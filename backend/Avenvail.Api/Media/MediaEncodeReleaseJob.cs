@@ -13,7 +13,8 @@ namespace Avenvail.Api.Media;
 /// <summary>
 /// Deletes an encode job's files on the media service, cancelling it if it still runs. A finished job is kept until its
 /// step's result is saved, so a step that has to run again takes the same result instead of encoding twice. A job whose
-/// id was never saved, such as when Avenvail stopped right after sending it, is found by its idempotency key.
+/// id was never saved, such as when Avenvail stopped right after sending it or the run was cancelled mid-send, is found by
+/// its idempotency key, looking again while the send may still be under way.
 /// </summary>
 public sealed class MediaEncodeReleaseJob(AvenvailDbContext db, ConnectionService connections, ConnectionRegistry registry, ILogger<MediaEncodeReleaseJob> logger) : IJobHandler
 {
@@ -25,6 +26,12 @@ public sealed class MediaEncodeReleaseJob(AvenvailDbContext db, ConnectionServic
 
     /// <summary>How long a release waits for a step that hasn't been saved yet before looking again.</summary>
     public static readonly TimeSpan WaitForStep = TimeSpan.FromMinutes(5);
+
+    /// <summary>How often a release looks again for a job whose step may still be sending it.</summary>
+    public static readonly TimeSpan InFlightCheck = TimeSpan.FromSeconds(10);
+
+    /// <summary>How long after a sending step stopped the worker may still register what it received.</summary>
+    public static readonly TimeSpan SubmitSettle = TimeSpan.FromSeconds(30);
 
     public sealed record Payload(Guid JobId);
 
@@ -47,7 +54,12 @@ public sealed class MediaEncodeReleaseJob(AvenvailDbContext db, ConnectionServic
             try
             {
                 await using var lease = await WorkflowMediaEncoding.ClientAsync(connections, registry, connection, ct);
-                if ((job.RemoteId ?? (await lease.Client.FindEncodeAsync(job.IdempotencyKey, ct))?.Id) is { } remoteId)
+                var remoteId = job.RemoteId ?? (await lease.Client.FindEncodeAsync(job.IdempotencyKey, ct))?.Id;
+                if (remoteId is null && job.State == MediaEncodeJobState.Submitting && await InFlightAsync(job, ct) is { } wait)
+                {
+                    throw new DeferJobException(wait, "The encode may still be on its way to the media worker.");
+                }
+                if (remoteId is not null)
                 {
                     await lease.Client.DeleteEncodeAsync(remoteId, ct);
                 }
@@ -60,6 +72,30 @@ public sealed class MediaEncodeReleaseJob(AvenvailDbContext db, ConnectionServic
         job.ReleasedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         MediaMetrics.Released.Add(1);
+    }
+
+    /// <summary>
+    /// How long to wait before looking for a job by its key again, while it may still be on its way: the run's step is
+    /// running, or stopped too recently for the worker to have registered what it received.
+    /// </summary>
+    private async Task<TimeSpan?> InFlightAsync(MediaEncodeJob job, CancellationToken ct)
+    {
+        var key = WorkflowEngine.RunKey(job.RunId);
+        var step = await db.Jobs.AsNoTracking()
+            .Where(j => j.DedupKey == key)
+            .OrderByDescending(j => j.CreatedAt)
+            .Select(j => new { j.State, j.CompletedAt })
+            .FirstOrDefaultAsync(ct);
+        if (step is null)
+        {
+            return null;
+        }
+        if (step.State == JobState.Running)
+        {
+            return InFlightCheck;
+        }
+        var settled = (step.CompletedAt ?? DateTime.MinValue) + SubmitSettle - DateTime.UtcNow;
+        return settled > TimeSpan.Zero ? settled : null;
     }
 
     /// <summary>The step's result is saved, or it will never be: the step or its run ended, or the run was cancelled.</summary>

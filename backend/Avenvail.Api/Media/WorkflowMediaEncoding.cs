@@ -32,6 +32,9 @@ public sealed class WorkflowMediaEncoding(
     /// <summary>How long a step waits before trying a full service again, when the service doesn't say.</summary>
     public static readonly TimeSpan BusyDelay = TimeSpan.FromSeconds(30);
 
+    /// <summary>The most time saving a sent job's id, and deleting it when the run was cancelled meanwhile, may take.</summary>
+    public static readonly TimeSpan CleanupTimeout = TimeSpan.FromSeconds(30);
+
     public static readonly TimeSpan MinCheckInterval = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan MaxCheckInterval = TimeSpan.FromSeconds(60);
 
@@ -195,10 +198,39 @@ public sealed class WorkflowMediaEncoding(
             }
             MediaMetrics.Submit.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
+        using var cleanup = new CancellationTokenSource(CleanupTimeout);
         job.RemoteId = status.Id;
         job.State = MediaEncodeJobState.Running;
-        await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(cleanup.Token);
+        await db.Entry(job).ReloadAsync(cleanup.Token);
+        var canceled = await db.WorkflowRuns.AnyAsync(r => r.Id == job.RunId && r.CancelRequestedAt != null, cleanup.Token);
+        if (canceled || job.ReleasedAt is not null)
+        {
+            await DeleteCanceledAsync(job, client, cleanup.Token);
+            throw canceled ? new RunCanceledException() : new NodeException("media_job_lost", "The encode was released while it was being sent.", retryable: true);
+        }
         return status;
+    }
+
+    /// <summary>
+    /// The run was cancelled, or its release already looked for the job, while it was being sent: deletes it now. When that
+    /// fails, a release is queued to try again.
+    /// </summary>
+    private async Task DeleteCanceledAsync(MediaEncodeJob job, IMediaClient client, CancellationToken ct)
+    {
+        try
+        {
+            await client.DeleteEncodeAsync(job.RemoteId!, ct);
+            job.ReleasedAt = DateTime.UtcNow;
+            MediaMetrics.Released.Add(1);
+        }
+        catch (Exception e) when (e is NodeException or OperationCanceledException)
+        {
+            logger.LogWarning("Couldn't delete the encode of cancelled run {RunId} at once; a release tries again", job.RunId);
+            job.ReleasedAt = null;
+            await QueueReleaseAsync(db, job, DateTime.UtcNow, ct);
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>The service no longer has the job: it restarted, or kept the job past its retention. Nothing is left to delete there.</summary>

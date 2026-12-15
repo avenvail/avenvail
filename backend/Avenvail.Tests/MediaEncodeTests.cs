@@ -66,8 +66,16 @@ public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConne
     public static List<RemoteJob> Submitted { get; } = [];
     public static List<string> Deleted { get; } = [];
 
+    /// <summary>When set, a submit waits on it after receiving the file and before registering the job, as a large upload's end would.</summary>
+    public static TaskCompletionSource? HoldBeforeRegistering { get; set; }
+    public static TaskCompletionSource SubmitReceived { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public static TaskCompletionSource SubmitCanceled { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public static void Reset()
     {
+        HoldBeforeRegistering = null;
+        SubmitReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        SubmitCanceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Instance = "first";
         MaxJobs = 4;
         SubmitFails = null;
@@ -116,12 +124,19 @@ public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConne
             {
                 read += n;
             }
+            if (HoldBeforeRegistering is { } hold)
+            {
+                using var canceled = ct.Register(() => SubmitCanceled.TrySetResult());
+                SubmitReceived.TrySetResult();
+                await hold.Task;
+            }
             var job = new RemoteJob(Guid.NewGuid().ToString("N"), idempotencyKey, recipe, read);
             lock (Jobs)
             {
                 Jobs.Add(job);
                 Submitted.Add(job);
             }
+            ct.ThrowIfCancellationRequested();
             return Status(job);
         }
 
@@ -289,7 +304,7 @@ public sealed class MediaEncodeTests : IDisposable
         { "id": "inspect", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.encode.content" }, "name": "encoded" } }
         """;
 
-    private async Task<Guid> StartAsync(Guid fileId, string then = Inspect)
+    private async Task<Guid> StartAsync(Guid fileId, string then = Inspect, bool drain = true)
     {
         await ApiAsync(HttpMethod.Post, "/api/v1/connections", new { typeId = "example.encoder.fake", name = "Encoder", settings = new { } }, HttpStatusCode.Created);
         var definition = $$"""
@@ -304,7 +319,10 @@ public sealed class MediaEncodeTests : IDisposable
         await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/enable");
         var result = await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/runs", new { fileIds = new[] { fileId } });
         var runId = result.GetProperty("runs")[0].GetProperty("runId").GetGuid();
-        await DrainAsync();
+        if (drain)
+        {
+            await DrainAsync();
+        }
         return runId;
     }
 
@@ -503,6 +521,62 @@ public sealed class MediaEncodeTests : IDisposable
 
         Assert.Equal([remote.Id], FakeEncoderConnectionType.Deleted);
         Assert.NotNull(Assert.Single(await JobsAsync(runId)).ReleasedAt);
+    }
+
+    [Fact]
+    public async Task Cancelling_while_the_file_is_sent_deletes_the_job_the_worker_registers_after()
+    {
+        var hold = FakeEncoderConnectionType.HoldBeforeRegistering = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runId = await StartAsync(await UploadAsync("original video"), drain: false);
+        var draining = Task.Run(DrainAsync);
+        await FakeEncoderConnectionType.SubmitReceived.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{runId}/cancel");
+        await FakeEncoderConnectionType.SubmitCanceled.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var released = false;
+        while (await Runner.ClaimAsync("other", CancellationToken.None) is { } job)
+        {
+            released |= job.Type == MediaEncodeReleaseJob.Type;
+            await Runner.RunAsync(job, CancellationToken.None);
+        }
+        Assert.True(released);
+        Assert.Null(Assert.Single(await JobsAsync(runId)).ReleasedAt);
+
+        hold.SetResult();
+        await draining.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal("canceled", await RunStateAsync(runId));
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Empty(FakeEncoderConnectionType.Deleted);
+
+        await ResumeAsync();
+        Assert.Equal([remote.Id], FakeEncoderConnectionType.Deleted);
+        Assert.NotNull(Assert.Single(await JobsAsync(runId)).ReleasedAt);
+    }
+
+    [Fact]
+    public async Task A_send_that_finishes_after_the_run_was_cancelled_deletes_its_job_at_once()
+    {
+        var poll = WorkflowStepJob.CancelPollInterval;
+        WorkflowStepJob.CancelPollInterval = TimeSpan.FromHours(1);
+        try
+        {
+            var hold = FakeEncoderConnectionType.HoldBeforeRegistering = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var runId = await StartAsync(await UploadAsync("original video"), drain: false);
+            var draining = Task.Run(DrainAsync);
+            await FakeEncoderConnectionType.SubmitReceived.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+            await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{runId}/cancel");
+            hold.SetResult();
+            await draining.WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.Equal("canceled", await RunStateAsync(runId));
+            Assert.Equal([Assert.Single(FakeEncoderConnectionType.Submitted).Id], FakeEncoderConnectionType.Deleted);
+            Assert.NotNull(Assert.Single(await JobsAsync(runId)).ReleasedAt);
+        }
+        finally
+        {
+            WorkflowStepJob.CancelPollInterval = poll;
+        }
     }
 
     [Fact]
