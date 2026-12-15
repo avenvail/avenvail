@@ -275,7 +275,8 @@ public sealed class UnitTests
         var unrelated = Path.Combine(root, "holiday.mp4");
         var lookalike = Path.Combine(mine, "notes.in");
         var stale = Path.Combine(mine, Guid.NewGuid().ToString("N") + ".in");
-        foreach (var file in new[] { unrelated, lookalike, stale })
+        var report = Path.Combine(mine, Guid.NewGuid().ToString("N") + ".in.report");
+        foreach (var file in new[] { unrelated, lookalike, stale, report })
         {
             File.WriteAllText(file, "x");
         }
@@ -286,6 +287,7 @@ public sealed class UnitTests
                 Assert.True(File.Exists(unrelated));
                 Assert.True(File.Exists(lookalike));
                 Assert.False(File.Exists(stale));
+                Assert.False(File.Exists(report));
                 Assert.Equal(mine, space.Path);
                 Assert.Throws<InvalidOperationException>(() => MediaScratch.Open(root));
             }
