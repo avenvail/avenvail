@@ -226,6 +226,10 @@ public sealed class OutboundHttp
             {
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
                 var response = await SendGuardedAsync(request, dispatch, linked.Token);
+                if (DownloadAllowance(response) is { } allowance)
+                {
+                    deadline.CancelAfter(policy.Timeout + allowance);
+                }
                 var limited = await LimitAsync(response, Math.Max(policy.MaxResponseBytes, policy.MaxDownloadBytes), deadline, linked.Token);
                 deadline = null;
                 return limited;
@@ -322,6 +326,15 @@ public sealed class OutboundHttp
         /// <summary>Whether the body streams a file: an <see cref="OutboundFileContent"/>, or multipart content with one.</summary>
         private static bool Streams(HttpContent? content) =>
             content is OutboundFileContent || (content is MultipartContent parts && parts.Any(p => p is OutboundFileContent));
+
+        /// <summary>
+        /// Extra time to receive a large file a connection may download, at the same rate as uploads, from when its headers
+        /// arrive. Only for a declared length over the buffered response limit and within the download limit.
+        /// </summary>
+        private TimeSpan? DownloadAllowance(HttpResponseMessage response) =>
+            response.Content.Headers.ContentLength is { } length && length > policy.MaxResponseBytes && length <= policy.MaxDownloadBytes
+                ? TimeSpan.FromSeconds(length / (double)Outbound.MinUploadBytesPerSecond)
+                : null;
 
         private TimeSpan UploadAllowance(HttpContent? content) =>
             policy.MaxUploadBytes > 0 && Streams(content) && content!.Headers.ContentLength is { } length

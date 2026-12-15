@@ -59,7 +59,7 @@ public static class WorkflowEndpoints
 
     public sealed record ReservationItem(Guid FileId, [property: ApiValues(typeof(ReservationStates))] string State, string OnFailure, string? CommittedByStepId, DateTime? QuarantinedAt, DateTime? ExpiresAt);
 
-    public sealed record StepItem(string StepId, string NodeType, [property: ApiValues(typeof(StepState))] string State, string? Port, int Attempts, string? ContinuationReason, DateTime? ResumeAt, string? ErrorCode, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorMessage = null);
+    public sealed record StepItem(string StepId, string NodeType, [property: ApiValues(typeof(StepState))] string State, string? Port, int Attempts, string? ContinuationReason, DateTime? ResumeAt, string? ErrorCode, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorMessage = null, double? Progress = null);
 
     public sealed record HistoryItem(string StepId, int RetryNumber, string NodeType, string? PluginRelease, [property: ApiValues(typeof(StepState))] string State, string? Port, int Attempts, JsonNode? Settings, JsonNode? Outputs, string? ErrorCode, string? ErrorMessage, string? Log, DateTime? StartedAt, DateTime CompletedAt);
 
@@ -458,7 +458,8 @@ public static class WorkflowEndpoints
             },
             JsonNode.Parse(revision.Revision.Definition)!,
             [.. steps.OrderBy(s => order.GetValueOrDefault(s.StepId, int.MaxValue)).Select(s => new StepItem(
-                s.StepId, $"{s.NodeType}@{s.NodeVersion}", StateName(s.State), s.Port, s.Attempts, s.ContinuationReason, s.ResumeAt, s.ErrorCode, s.StartedAt, s.CompletedAt, s.ErrorMessage))],
+                s.StepId, $"{s.NodeType}@{s.NodeVersion}", StateName(s.State), s.Port, s.Attempts, s.ContinuationReason, s.ResumeAt, s.ErrorCode, s.StartedAt, s.CompletedAt, s.ErrorMessage,
+                s.State is StepState.Running or StepState.Waiting ? s.Progress : null))],
             [.. history.Select(h => new HistoryItem(
                 h.StepId, h.RetryNumber, h.NodeType, h.PluginRelease, StateName(h.State), h.Port, h.Attempts,
                 h.Settings is null ? null : JsonNode.Parse(h.Settings), h.Outputs is null ? null : JsonNode.Parse(h.Outputs),

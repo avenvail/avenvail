@@ -157,8 +157,19 @@ public abstract class NodeDescriptor
 
     public virtual RetryPolicy Retry => new();
 
-    /// <summary>At most 10 minutes.</summary>
+    public static readonly TimeSpan MaxTimeout = TimeSpan.FromMinutes(10);
+
+    public static readonly TimeSpan MaxLongTimeout = TimeSpan.FromHours(6);
+
+    /// <summary>At most <see cref="MaxTimeout"/>, or <see cref="MaxLongTimeout"/> for a <see cref="LongRunning"/> node.</summary>
     public virtual TimeSpan Timeout => TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// An attempt may hold a worker for minutes or hours, such as sending a large video to a worker or receiving the result.
+    /// Such steps run in the long-job lane, so they never hold up thumbnails and quick steps, and may declare a longer
+    /// <see cref="Timeout"/>.
+    /// </summary>
+    public virtual bool LongRunning => false;
 
     public virtual bool AdminOnly => false;
 
@@ -386,6 +397,9 @@ public sealed class RetryLaterException(string code, string message, DateTime re
     public string Code { get; } = code;
 
     public DateTime RetryAt { get; } = retryAt;
+
+    /// <summary>How far along outside work the step waits for is, from 0 to 1, when it's known. The run view shows it with the message.</summary>
+    public double? Progress { get; init; }
 }
 
 public sealed record FileRef(Guid Id);

@@ -597,6 +597,7 @@ export function startRunAsync(store: DemoStore, workflow: Api.WorkflowDetail, de
 			startedAt: step === definition.trigger ? now : null,
 			completedAt: step === definition.trigger ? now : null,
 			errorMessage: null,
+			progress: null,
 		})),
 		history: [],
 		reservation: null,

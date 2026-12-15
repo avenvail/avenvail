@@ -1966,6 +1966,7 @@ export type StepItem = {
     startedAt: null | string;
     completedAt: null | string;
     errorMessage: null | string;
+    progress: null | number;
 };
 
 export type StorageInfo = {

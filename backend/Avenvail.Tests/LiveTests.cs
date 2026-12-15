@@ -10,6 +10,7 @@ using Avenvail.Api.Auth;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.Live;
+using Avenvail.Api.Workflows;
 
 namespace Avenvail.Tests;
 
@@ -458,6 +459,54 @@ public sealed class LiveTests : IDisposable
         Assert.Equal(2, live.CountFor(owner));
         live.Publish([new LiveNotice(owner, LiveEventNames.EndSessions)]);
         Assert.True(other.Ended.IsCancellationRequested);
+    }
+
+    [Theory]
+    [InlineData(RunState.Waiting, StepState.Waiting, RunState.Running, StepState.Running, LiveEventNames.RunsProgress)]
+    [InlineData(RunState.Running, StepState.Running, RunState.Waiting, StepState.Waiting, LiveEventNames.RunsProgress)]
+    [InlineData(RunState.Running, StepState.Running, RunState.Succeeded, StepState.Succeeded, LiveEventNames.RunsChanged)]
+    [InlineData(RunState.Queued, StepState.Pending, RunState.Running, StepState.Running, LiveEventNames.RunsChanged)]
+    public void A_run_checking_on_outside_work_sends_progress_not_a_change(RunState runBefore, StepState stepBefore, RunState runAfter, StepState stepAfter, string expected)
+    {
+        var factory = Factory();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var run = new WorkflowRun { OwnerId = Guid.NewGuid(), WorkflowId = Guid.NewGuid(), SubjectFileId = Guid.NewGuid(), TriggerData = "{}", State = runBefore };
+        var step = new WorkflowStepRun { RunId = run.Id, StepId = "encode", NodeType = "example.encode", State = stepBefore };
+        db.Attach(run);
+        db.Attach(step);
+
+        run.State = runAfter;
+        run.StepsExecuted++;
+        step.State = stepAfter;
+        step.Progress = 0.5;
+        var notices = new List<LiveNotice>();
+        foreach (var entry in db.ChangeTracker.Entries())
+        {
+            LiveChanges.Collect(entry, notices, NullLogger.Instance);
+        }
+
+        Assert.Equal(2, notices.Count);
+        Assert.All(notices, n => Assert.Equal(expected, n.Event));
+        Assert.All(notices, n => Assert.Equal(run.Id, n.RunId));
+        Assert.Contains(notices, n => n.FileId == run.SubjectFileId);
+    }
+
+    [Fact]
+    public void Asking_to_cancel_a_waiting_run_is_a_change()
+    {
+        var factory = Factory();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var run = new WorkflowRun { OwnerId = Guid.NewGuid(), WorkflowId = Guid.NewGuid(), TriggerData = "{}", State = RunState.Waiting };
+        db.Attach(run);
+
+        run.State = RunState.Running;
+        run.CancelRequestedAt = DateTime.UtcNow;
+        var notices = new List<LiveNotice>();
+        LiveChanges.Collect(db.Entry(run), notices, NullLogger.Instance);
+
+        Assert.Equal(LiveEventNames.RunsChanged, Assert.Single(notices).Event);
     }
 
     // The endpoint.

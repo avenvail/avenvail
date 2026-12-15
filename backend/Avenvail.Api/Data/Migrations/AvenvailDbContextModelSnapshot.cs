@@ -1702,6 +1702,76 @@ namespace Avenvail.Api.Data.Migrations
                     b.ToTable("LegacyLinks");
                 });
 
+            modelBuilder.Entity("Avenvail.Api.Media.MediaEncodeJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Generation")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("MaxOutputBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecipeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReleasedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RemoteId")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StepId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WorkerInstanceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReleasedAt");
+
+                    b.HasIndex("ConnectionId", "ReleasedAt");
+
+                    b.HasIndex("RunId", "StepId", "Generation")
+                        .IsUnique();
+
+                    b.ToTable("MediaEncodeJobs", (string)null);
+                });
+
             modelBuilder.Entity("Avenvail.Api.Transcription.Transcript", b =>
                 {
                     b.Property<Guid>("FileId")
@@ -2628,6 +2698,9 @@ namespace Avenvail.Api.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<double?>("Progress")
+                        .HasColumnType("REAL");
+
                     b.Property<DateTime?>("ResumeAt")
                         .HasColumnType("TEXT");
 
@@ -2675,6 +2748,9 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.Property<bool>("Baseline")
                         .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("BlobId")
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
@@ -2729,6 +2805,8 @@ namespace Avenvail.Api.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BlobId");
 
                     b.HasIndex("OwnerId");
 
@@ -3379,6 +3457,15 @@ namespace Avenvail.Api.Data.Migrations
                         .WithMany()
                         .HasForeignKey("SourceId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Media.MediaEncodeJob", b =>
+                {
+                    b.HasOne("Avenvail.Api.Workflows.WorkflowRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

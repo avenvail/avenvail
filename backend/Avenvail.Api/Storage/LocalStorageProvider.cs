@@ -4,7 +4,7 @@ namespace Avenvail.Api.Storage;
 /// Filesystem provider. Objects are written to a staging file, flushed to disk and atomically
 /// moved into place, so a key either holds a complete object or nothing.
 /// </summary>
-public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity, IStorageMaintenance
+public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity, IStorageMaintenance, IStorageAdoption
 {
     private const int BufferSize = 81920;
     private readonly string _root;
@@ -56,6 +56,34 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity, I
             TryDelete(staging);
             throw;
         }
+    }
+
+    public Task<StoredObject> AdoptAsync(string key, string path, CancellationToken ct)
+    {
+        var final = Resolve(key);
+        if (File.Exists(final))
+        {
+            throw new StorageObjectExistsException(key);
+        }
+        long size;
+        using (var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.None))
+        {
+            using (new PerformanceMetrics.Timing(PerformanceMetrics.Flush))
+            {
+                fs.Flush(flushToDisk: true);
+            }
+            size = fs.Length;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(final)!);
+        try
+        {
+            File.Move(path, final, overwrite: false);
+        }
+        catch (IOException) when (File.Exists(final))
+        {
+            throw new StorageObjectExistsException(key);
+        }
+        return Task.FromResult(new StoredObject(key, size));
     }
 
     public Task<Stream> OpenReadAsync(string key, ReadRange? range, CancellationToken ct)

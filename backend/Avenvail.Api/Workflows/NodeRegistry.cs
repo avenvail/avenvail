@@ -112,9 +112,13 @@ public static class NodeServiceCollectionExtensions
             }
             services.TryAddScoped(executor);
         }
-        if (registration.Descriptor.Timeout > TimeSpan.FromMinutes(10))
+        if (registration.Descriptor is { LongRunning: false, Timeout: var timeout } && timeout > NodeDescriptor.MaxTimeout)
         {
             throw new InvalidOperationException($"Node '{registration.Descriptor.Id}' may declare a timeout of at most 10 minutes.");
+        }
+        if (registration.Descriptor.Timeout > NodeDescriptor.MaxLongTimeout)
+        {
+            throw new InvalidOperationException($"Node '{registration.Descriptor.Id}' may declare a timeout of at most 6 hours.");
         }
         services.AddSingleton(registration);
         return services;

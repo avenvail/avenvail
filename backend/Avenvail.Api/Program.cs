@@ -122,6 +122,8 @@ builder.Services.AddScoped<Avenvail.Api.Transcription.TranscriptionService>();
 builder.Services.AddScoped<Avenvail.Api.Transcription.TranscriptionAudio>();
 builder.Services.AddScoped<Avenvail.Api.Transcription.TranscriptionProcessing>();
 builder.Services.AddScoped<Avenvail.Plugins.Capabilities.IWorkflowTranscription, Avenvail.Api.Transcription.WorkflowTranscription>();
+builder.Services.AddScoped<Avenvail.Plugins.Capabilities.IWorkflowMediaEncoding, Avenvail.Api.Media.WorkflowMediaEncoding>();
+builder.Services.AddJob<Avenvail.Api.Media.MediaEncodeReleaseJob>(Avenvail.Api.Media.MediaEncodeReleaseJob.Type, Avenvail.Api.Media.MediaEncodeReleaseJob.MaxAttempts);
 builder.Services.AddSingleton<Avenvail.Plugins.IFileProcessor, Avenvail.Api.Transcription.TranscriptionProcessor>();
 builder.Services.AddScoped<Avenvail.Api.Transcription.TranscriptionSubmitJob>();
 builder.Services.AddSingleton(new JobType(Avenvail.Api.Transcription.TranscriptionService.SubmitJobType, typeof(Avenvail.Api.Transcription.TranscriptionSubmitJob), 5, Avenvail.Api.Transcription.TranscriptionSubmitJob.Timeout, Long: true));

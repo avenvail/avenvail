@@ -7,6 +7,8 @@ public static class LiveEventNames
     public const string FilesRemoved = "files.removed";
     public const string FoldersChanged = "folders.changed";
     public const string RunsChanged = "runs.changed";
+    /// <summary>A run or step moved between running and waiting, or reported progress. Lists of files and runs don't change.</summary>
+    public const string RunsProgress = "runs.progress";
     public const string QuarantineChanged = "quarantine.changed";
     public const string ImportsChanged = "imports.changed";
     public const string TagsChanged = "tags.changed";

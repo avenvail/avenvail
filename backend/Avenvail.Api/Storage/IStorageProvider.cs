@@ -36,6 +36,17 @@ public interface IStorageCapacity
     long? GetAvailableBytes();
 }
 
+/// <summary>Optional capability: providers that can take a local file as an object by moving it instead of copying it.</summary>
+public interface IStorageAdoption
+{
+    /// <summary>
+    /// Makes the file at <paramref name="path"/> the object at <paramref name="key"/>, flushed to disk, and removes it from
+    /// <paramref name="path"/>. On the same volume that's a rename; across volumes the file is copied first.
+    /// </summary>
+    /// <exception cref="StorageObjectExistsException">An object already exists at the key.</exception>
+    Task<StoredObject> AdoptAsync(string key, string path, CancellationToken ct);
+}
+
 /// <summary>Optional capability: providers that can leave partial writes behind after a process crash.</summary>
 public interface IStorageMaintenance
 {

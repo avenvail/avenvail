@@ -4522,7 +4522,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:06.8338636Z",
 							"completedAt": "2026-12-13T18:47:06.8338636Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "is-screenshot",
@@ -4535,7 +4536,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:06.841169Z",
 							"completedAt": "2026-12-13T18:47:06.8431554Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "other",
@@ -4548,7 +4550,8 @@
 							"errorCode": null,
 							"startedAt": null,
 							"completedAt": "2026-12-13T18:47:06.8434191Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "rename",
@@ -4561,7 +4564,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:06.8478844Z",
 							"completedAt": "2026-12-13T18:47:06.8527592Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -4574,7 +4578,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:06.8568072Z",
 							"completedAt": "2026-12-13T18:47:06.8612237Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -4792,7 +4797,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:05.2840205Z",
 							"completedAt": "2026-12-13T18:47:05.2840205Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "is-screenshot",
@@ -4805,7 +4811,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:05.2897642Z",
 							"completedAt": "2026-12-13T18:47:05.2920542Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "other",
@@ -4818,7 +4825,8 @@
 							"errorCode": null,
 							"startedAt": null,
 							"completedAt": "2026-12-13T18:47:05.2922727Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "rename",
@@ -4831,7 +4839,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:05.2973182Z",
 							"completedAt": "2026-12-13T18:47:05.3024878Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -4844,7 +4853,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:05.3070093Z",
 							"completedAt": "2026-12-13T18:47:05.3113317Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -5062,7 +5072,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:03.6118387Z",
 							"completedAt": "2026-12-13T18:47:03.6118387Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "is-screenshot",
@@ -5075,7 +5086,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:03.6187946Z",
 							"completedAt": "2026-12-13T18:47:03.6230981Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "other",
@@ -5088,7 +5100,8 @@
 							"errorCode": null,
 							"startedAt": null,
 							"completedAt": "2026-12-13T18:47:03.6234223Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "rename",
@@ -5101,7 +5114,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:03.6291898Z",
 							"completedAt": "2026-12-13T18:47:03.6367266Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -5114,7 +5128,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:03.6421118Z",
 							"completedAt": "2026-12-13T18:47:03.6469943Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -5332,7 +5347,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:01.7598757Z",
 							"completedAt": "2026-12-13T18:47:01.7598757Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "is-screenshot",
@@ -5345,7 +5361,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:01.7660926Z",
 							"completedAt": "2026-12-13T18:47:01.7690171Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "other",
@@ -5358,7 +5375,8 @@
 							"errorCode": null,
 							"startedAt": null,
 							"completedAt": "2026-12-13T18:47:01.7692787Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "rename",
@@ -5371,7 +5389,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:01.7732958Z",
 							"completedAt": "2026-12-13T18:47:01.7789708Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -5384,7 +5403,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:01.7831537Z",
 							"completedAt": "2026-12-13T18:47:01.7872133Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -5602,7 +5622,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:00.2129633Z",
 							"completedAt": "2026-12-13T18:47:00.2129633Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "is-screenshot",
@@ -5615,7 +5636,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:00.2428912Z",
 							"completedAt": "2026-12-13T18:47:00.2550334Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "other",
@@ -5628,7 +5650,8 @@
 							"errorCode": null,
 							"startedAt": null,
 							"completedAt": "2026-12-13T18:47:00.2554386Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "rename",
@@ -5641,7 +5664,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:00.2719979Z",
 							"completedAt": "2026-12-13T18:47:00.2914315Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -5654,7 +5678,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:00.2963308Z",
 							"completedAt": "2026-12-13T18:47:00.3095756Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -6129,7 +6154,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:46:39.7980606Z",
 							"completedAt": "2026-12-13T18:46:39.7980606Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "tag",
@@ -6142,7 +6168,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:46:39.8112322Z",
 							"completedAt": "2026-12-13T18:46:39.8220704Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -6155,7 +6182,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:46:39.8293235Z",
 							"completedAt": "2026-12-13T18:46:39.83684Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -6289,7 +6317,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:46:37.8860495Z",
 							"completedAt": "2026-12-13T18:46:37.8860495Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "tag",
@@ -6302,7 +6331,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:46:38.070712Z",
 							"completedAt": "2026-12-13T18:46:38.1771513Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -6315,7 +6345,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:46:38.2170605Z",
 							"completedAt": "2026-12-13T18:46:38.2332814Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [

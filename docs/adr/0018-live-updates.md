@@ -14,7 +14,7 @@ Pages polled for changes they couldn't see: workflow spinners, preview processin
 - `GET /api/v1/events` is a Server-Sent Events stream (`TypedResults.ServerSentEvents`). One `EventSource` per browser tab.
 - Browser sessions only: the `Session` policy refuses API tokens, nothing is read from the query string, and the request must be same-origin (`Sec-Fetch-Site` and `Origin`). Unauthenticated requests get the usual JSON 401, never a redirect.
 - Events are **invalidation hints**: ids and reason codes, never names, contents or extracted data. Clients refetch through the normal permission-checked API. There are no event ids and no replay; every (re)connect starts with `ready`, after which the client refetches what it shows.
-- Event names: `files.changed`, `files.removed`, `folders.changed`, `runs.changed`, `tags.changed`, `fields.changed`, `workflows.changed`, `quarantine.changed`, `imports.changed`, `resync`, plus `ready` and `heartbeat`. Clients ignore unknown events and fields. The contract is experimental.
+- Event names: `files.changed`, `files.removed`, `folders.changed`, `runs.changed`, `runs.progress`, `tags.changed`, `fields.changed`, `workflows.changed`, `quarantine.changed`, `imports.changed`, `resync`, plus `ready` and `heartbeat`. Clients ignore unknown events and fields. The contract is experimental.
 - Responses carry `Cache-Control: no-cache, no-store, no-transform`, `X-Accel-Buffering: no` and `Content-Encoding: identity`, a 3 second reconnect hint and a heartbeat every 25 seconds.
 
 ### Publishing only after commit

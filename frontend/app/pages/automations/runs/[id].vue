@@ -158,6 +158,15 @@
 								<span v-if="step.attempts > 1" class="text-meta text-muted">{{ t('automations.run.attempts', step.attempts) }}</span>
 								<span class="ms-auto text-meta text-muted tabular-nums">{{ duration(step.startedAt, step.completedAt) }}</span>
 							</div>
+							<div v-if="inFlight(step)" class="border-t border-default px-3 py-2 space-y-1.5 text-sm" :data-testid="`run-step-progress-${step.stepId}`">
+								<p v-if="step.errorMessage" class="text-muted">
+									{{ step.errorMessage }}
+								</p>
+								<div v-if="step.progress !== null" class="flex items-center gap-2">
+									<UProgress :model-value="Math.round(step.progress * 100)" size="sm" class="flex-1" :aria-label="t('automations.run.progress', { step: label(step.stepId) })" />
+									<span class="text-meta text-muted tabular-nums">{{ t('automations.run.percent', { value: Math.round(step.progress * 100) }) }}</span>
+								</div>
+							</div>
 							<div v-for="(entry, i) in visible.filter(e => e.stepId === step.stepId)" :key="i" class="border-t border-default px-3 py-2 space-y-2 text-sm">
 								<p v-if="entry.retryNumber" class="text-meta text-muted">
 									{{ t('automations.run.retryNumber', { n: entry.retryNumber }) }}
@@ -238,7 +247,7 @@ const breadcrumb = computed(() => [
 
 const open = computed(() => !!detail.value && openRunStates.includes(detail.value.run.state))
 useLiveRefresh(load, {
-	events: ['runs.changed'],
+	events: ['runs.changed', 'runs.progress'],
 	matches: change => change.runIds?.includes(id.value) ?? false,
 	fallback: 3000,
 	polling: () => open.value,
@@ -329,6 +338,10 @@ const reservationIcon: Record<ReservationState, StatusStyle> = {
 
 function json(value: unknown) {
 	return JSON.stringify(value, null, 2)
+}
+
+function inFlight(step: RunDetail['steps'][number]) {
+	return (step.state === 'running' || step.state === 'waiting') && (!!step.errorMessage || step.progress !== null)
 }
 
 function duration(start: string | null, end: string | null) {

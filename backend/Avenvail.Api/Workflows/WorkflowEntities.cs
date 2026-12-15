@@ -140,6 +140,8 @@ public sealed class WorkflowStepRun
     public DateTime? ExternalStartedAt { get; set; }
     /// <summary>The outside change carries the idempotency key and the receiver is configured to drop repeats, so Avenvail retries it.</summary>
     public bool ExternalKeyed { get; set; }
+    /// <summary>How far along the outside work a waiting step checks on is, from 0 to 1. Only meaningful while the step waits or runs.</summary>
+    public double? Progress { get; set; }
 }
 
 /// <summary>A step's internal mutation, recorded with its result in the same transaction so a repeat returns it.</summary>
@@ -256,6 +258,11 @@ public sealed class WorkingItem
     public string? Source { get; init; }
     /// <summary>Received or loaded content, which sets how much working content the run may make.</summary>
     public bool Baseline { get; init; }
+    /// <summary>
+    /// The library blob that holds the content instead of a working file: a loaded file read in place, or content a save
+    /// moved into storage. A blob a working item names isn't deleted while the item exists.
+    /// </summary>
+    public Guid? BlobId { get; set; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
 }
 
@@ -351,6 +358,7 @@ public static class WorkflowModel
             w.Property(x => x.Path).HasMaxLength(200);
             w.HasIndex(x => x.RunId);
             w.HasIndex(x => x.OwnerId);
+            w.HasIndex(x => x.BlobId);
         });
         model.Entity<WorkflowSchedule>(s =>
         {

@@ -72,7 +72,7 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 
 	const testOpenRun = computed(() => !!testRun.value && openRunStates.includes(testRun.value.run.state))
 	const live = useLiveRefresh(async (signal) => { if (testRunId) await poll(testRunId, signal) }, {
-		events: ['runs.changed'],
+		events: ['runs.changed', 'runs.progress'],
 		active: () => !!testRunId,
 		matches: change => !!testRunId && (change.runIds?.includes(testRunId) ?? false),
 		fallback: 2000,
