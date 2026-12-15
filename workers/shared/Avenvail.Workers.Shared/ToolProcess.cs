@@ -15,6 +15,12 @@ public sealed record ToolCommand(string FileName, IReadOnlyList<string> Argument
     public int ErrorTailChars { get; init; } = 16 * 1024;
 
     public IReadOnlyDictionary<string, string>? Environment { get; init; }
+
+    /// <summary>Receives the tool's output line by line as it's written, instead of it being kept, for tools that report progress there.</summary>
+    public Action<string>? OutputLine { get; init; }
+
+    /// <summary>Receives the tool's process id once it has started.</summary>
+    public Action<int>? Started { get; init; }
 }
 
 /// <param name="ErrorTail">The end of what the tool wrote to its error output.</param>
@@ -68,10 +74,13 @@ public static class ToolProcess
             throw new ToolStartException(name, e);
         }
         using var process = started ?? throw new ToolStartException(name);
+        command.Started?.Invoke(process.Id);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
-            var output = ReadAllAsync(process.StandardOutput, command.MaxOutputChars, name, stop.Token);
+            var output = command.OutputLine is { } line
+                ? ReadLinesAsync(process.StandardOutput, line, stop.Token)
+                : ReadAllAsync(process.StandardOutput, command.MaxOutputChars, name, stop.Token);
             var error = ReadTailAsync(process.StandardError, command.ErrorTailChars, stop.Token);
             var readers = new List<Task> { output, error };
             while (readers.Count > 0)
@@ -114,6 +123,15 @@ public static class ToolProcess
             text.Append(buffer, 0, read);
         }
         return text.ToString();
+    }
+
+    private static async Task<string> ReadLinesAsync(StreamReader reader, Action<string> line, CancellationToken ct)
+    {
+        while (await reader.ReadLineAsync(ct) is { } text)
+        {
+            line(text);
+        }
+        return "";
     }
 
     private static async Task<string> ReadTailAsync(StreamReader reader, int maxChars, CancellationToken ct)

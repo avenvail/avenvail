@@ -102,7 +102,7 @@ public sealed class WorkerTests(WorkerFactory factory)
         var manifest = await factory.Authorized().GetFromJsonAsync<Manifest>("/v1/manifest", Json);
         Assert.Equal(("avenvail.media", 1), (manifest!.Id, manifest.Protocol));
         Assert.StartsWith("ffmpeg ", manifest.Engine);
-        Assert.Equal(["probe", "poster", "audio"], manifest.Operations);
+        Assert.Equal(["probe", "poster", "audio", "encode"], manifest.Operations);
         Assert.Contains("mov", manifest.Formats);
         Assert.DoesNotContain("hls", manifest.Formats);
         Assert.DoesNotContain("concat", manifest.Formats);
