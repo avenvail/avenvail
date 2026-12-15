@@ -30,6 +30,9 @@ internal static class EncodePlanner
 
     private static readonly HashSet<string> TextSubtitles = ["subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text"];
 
+    /// <summary>Subtitles Matroska holds as they are; other text subtitles, such as MP4's, become SubRip.</summary>
+    private static readonly HashSet<string> MatroskaSubtitles = ["subrip", "srt", "ass", "ssa", "webvtt", "hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"];
+
     /// <summary>What each container takes as it is, so keeping the sound doesn't re-encode it.</summary>
     private static readonly Dictionary<string, HashSet<string>> CopyableAudio = new()
     {
@@ -139,15 +142,18 @@ internal static class EncodePlanner
         {
             arguments.AddRange(["-ss", Seconds(s)]);
         }
-        arguments.AddRange(["-i", "file:" + input]);
+        arguments.AddRange(["-i", "file:" + input, "-threads", Text(threads), "-filter_threads", Text(threads)]);
         if (duration is { } d && (start is not null || end is not null))
         {
             arguments.AddRange(["-t", Seconds(d)]);
         }
+        var streamTags = new List<string>();
+        var outputStreams = 0;
 
         if (video is not null)
         {
             arguments.AddRange(["-map", $"0:{Text(probe.VideoStream!.Value)}"]);
+            outputStreams++;
             if (video.Codec == "copy")
             {
                 arguments.AddRange(["-c:v", "copy"]);
@@ -186,8 +192,10 @@ internal static class EncodePlanner
             foreach (var track in tracks)
             {
                 arguments.AddRange(["-map", $"0:{Text(track.Index)}"]);
+                Language(streamTags, outputStreams++, track.Language);
             }
-            var copy = audio.Mode == "keep" && tracks.All(t => recipe.Container == "mkv" || CopyableAudio[recipe.Container].Contains(t.Codec));
+            var exactStart = start is not null && video is { Codec: not "copy" };
+            var copy = audio.Mode == "keep" && !exactStart && tracks.All(t => recipe.Container == "mkv" || CopyableAudio[recipe.Container].Contains(t.Codec));
             arguments.AddRange(copy
                 ? ["-c:a", "copy"]
                 : ["-c:a", "aac", "-b:a", $"{Text(audio.Kilobits ?? AudioRecipe.DefaultKilobits)}k"]);
@@ -195,14 +203,14 @@ internal static class EncodePlanner
 
         if (video is not null)
         {
-            var subtitles = probe.Detail.Subtitles.Where(t => recipe.Container == "mkv" || TextSubtitles.Contains(t.Codec)).ToList();
-            foreach (var track in subtitles)
+            var subtitles = probe.Detail.Subtitles.Where(t => TextSubtitles.Contains(t.Codec) || (recipe.Container == "mkv" && MatroskaSubtitles.Contains(t.Codec))).ToList();
+            for (var i = 0; i < subtitles.Count; i++)
             {
-                arguments.AddRange(["-map", $"0:{Text(track.Index)}"]);
-            }
-            if (subtitles.Count > 0)
-            {
-                arguments.AddRange(["-c:s", recipe.Container == "mkv" ? "copy" : "mov_text"]);
+                var track = subtitles[i];
+                arguments.AddRange(["-map", $"0:{Text(track.Index)}", $"-c:s:{Text(i)}", recipe.Container == "mkv"
+                    ? MatroskaSubtitles.Contains(track.Codec) ? "copy" : "srt"
+                    : "mov_text"]);
+                Language(streamTags, outputStreams++, track.Language);
             }
         }
 
@@ -212,7 +220,7 @@ internal static class EncodePlanner
         }
         else
         {
-            arguments.AddRange(["-map_metadata", "-1"]);
+            arguments.AddRange(["-map_metadata", "-1", "-map_metadata:s", "-1", .. streamTags]);
             if (probe.Facts.CreatedAt is { } created)
             {
                 arguments.AddRange(["-metadata", "creation_time=" + created.ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'", CultureInfo.InvariantCulture)]);
@@ -236,6 +244,14 @@ internal static class EncodePlanner
         }
         arguments.AddRange(["-fs", Text(limit + 1), "-f", format, "-y", "file:" + output]);
         return new EncodePlan(edits, transform, limit, duration, arguments, type);
+    }
+
+    private static void Language(List<string> tags, int outputStream, string? language)
+    {
+        if (language is not null)
+        {
+            tags.AddRange([$"-metadata:s:{Text(outputStream)}", "language=" + language]);
+        }
     }
 
     private static string Text(long value) => value.ToString(CultureInfo.InvariantCulture);

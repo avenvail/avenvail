@@ -92,6 +92,10 @@ public static class Fixtures
             "-f", "lavfi", "-i", "sine=frequency=600:duration=1", "-i", "subtitles.srt",
             "-map", "0", "-map", "1", "-map", "2", "-map", "3", "-c:v", "libx264", "-c:a", "libopus", "-ac:a:1", "2", "-c:s", "srt",
             "-disposition:a:0", "0", "-disposition:a:1", "default", "tracks.mkv");
+        Run("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=6", "-f", "lavfi", "-i", "sine=duration=6",
+            "-c:v", "libx264", "-g", "250", "-c:a", "aac", "-shortest", "one-keyframe.mkv");
+        Run("-i", "clip.mp4", "-map", "0", "-c", "copy", "-metadata:s:v:0", "LOCATION=+40.7128-074.0060/", "-metadata:s:a:0", "language=fra", "stream-location.mkv");
+        Run("-i", "clip.mp4", "-i", "subtitles.srt", "-map", "0", "-map", "1", "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text", "subtitled.mp4");
         Run("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=20", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "35", "long.mp4");
 
         var clip = File.ReadAllBytes(Path.Combine(dir, "clip.mp4"));

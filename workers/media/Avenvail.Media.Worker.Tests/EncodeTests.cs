@@ -168,6 +168,39 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
     }
 
     [FfmpegFact]
+    public async Task An_exact_trim_keeps_no_sound_from_before_the_start()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("one-keyframe.mkv", Key(), H264(container: "mkv", trim: new { start = 3, end = 4 })));
+
+        var probe = EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id));
+        Assert.InRange(double.Parse(probe["format"]!["duration"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture), 0.9, 1.1);
+        Assert.All(probe["streams"]!.AsArray(), s => Assert.InRange(double.Parse(s!["start_time"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture), -0.1, 0.1));
+    }
+
+    [FfmpegFact]
+    public async Task Location_on_a_stream_is_a_required_edit_and_is_removed()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("stream-location.mkv", Key(),
+            H264("smaller", container: "mkv", video: new { codec = "h264", crf = 0 }, stripLocation: true)));
+
+        Assert.Equal(["metadata"], status.RequiredEdits);
+        Assert.False(status.Skipped);
+        var probe = EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id));
+        Assert.All(probe["streams"]!.AsArray().Append(probe["format"]), s => Assert.DoesNotContain("LOCATION", s!["tags"]?.ToJsonString() ?? "", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("fra", EncodeWorkerFactory.Streams(probe, "audio").Single()["tags"]!["language"]!.GetValue<string>());
+    }
+
+    [FfmpegFact]
+    public async Task Mp4_subtitles_become_subrip_in_matroska()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("subtitled.mp4", Key(), H264(container: "mkv")));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var probe = EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id));
+        Assert.Equal("subrip", EncodeWorkerFactory.Streams(probe, "subtitle").Single()["codec_name"]!.GetValue<string>());
+    }
+
+    [FfmpegFact]
     public async Task A_result_over_the_limit_is_refused_not_cut_short()
     {
         var used = factory.EncodeScratchUsed;
@@ -370,6 +403,9 @@ public sealed class EncodePlanTests
         Assert.Equal("mov", After(plan.Arguments, "-f"));
         Assert.Equal("file:/s/in", After(plan.Arguments, "-i"));
         Assert.Equal("3", After(plan.Arguments, "-threads"));
+        var afterInput = plan.Arguments.Skip(plan.Arguments.ToList().IndexOf("-i")).ToList();
+        Assert.Equal("3", After(afterInput, "-threads"));
+        Assert.Equal("3", After(afterInput, "-filter_threads"));
         Assert.Equal("passthrough", After(plan.Arguments, "-fps_mode"));
         Assert.Equal("format=yuv420p", After(plan.Arguments, "-vf"));
         Assert.Equal("-1", After(plan.Arguments, "-map_metadata"));
@@ -409,11 +445,28 @@ public sealed class EncodePlanTests
         Assert.Equal("copy", After(mp4, "-c:a"));
         Assert.Contains("0:3", mp4);
         Assert.DoesNotContain("0:4", mp4);
-        Assert.Equal("mov_text", After(mp4, "-c:s"));
+        Assert.Equal("mov_text", After(mp4, "-c:s:0"));
         Assert.Contains("0:1", mkv);
         Assert.Contains("0:4", mkv);
-        Assert.Equal("copy", After(mkv, "-c:s"));
+        Assert.Equal("copy", After(mkv, "-c:s:0"));
+        Assert.Equal("copy", After(mkv, "-c:s:1"));
         Assert.Equal("aac", After(mov, "-c:a"));
+    }
+
+    [Fact]
+    public void An_exact_trim_encodes_the_sound_and_tags_keep_only_their_language()
+    {
+        var probe = Video(audio: [new AudioStream(1, "aac", true, 128_000, "fra")], subtitles: [new SubtitleStream(2, "mov_text", "eng")]);
+
+        var trimmed = EncodePlanner.Plan(Recipe(trim: new TrimRecipe(3)), probe, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        var mkv = EncodePlanner.Plan(Recipe(container: "mkv"), probe, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+
+        Assert.Equal("aac", After(trimmed, "-c:a"));
+        Assert.Equal("copy", After(mkv, "-c:a"));
+        Assert.Equal("srt", After(mkv, "-c:s:0"));
+        Assert.Equal("-1", After(mkv, "-map_metadata:s"));
+        Assert.Equal("language=fra", After(mkv, "-metadata:s:1"));
+        Assert.Equal("language=eng", After(mkv, "-metadata:s:2"));
     }
 
     [Fact]

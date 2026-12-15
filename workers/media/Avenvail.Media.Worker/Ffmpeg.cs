@@ -28,9 +28,10 @@ internal sealed record VideoColor(string? PixelFormat, string? Transfer, string?
 }
 
 /// <param name="Bitrate">Bits per second, when the file states it.</param>
-internal sealed record AudioStream(int Index, string Codec, bool Default, long? Bitrate);
+/// <param name="Language">The stream's language tag, kept when other tags are dropped.</param>
+internal sealed record AudioStream(int Index, string Codec, bool Default, long? Bitrate, string? Language = null);
 
-internal sealed record SubtitleStream(int Index, string Codec);
+internal sealed record SubtitleStream(int Index, string Codec, string? Language = null);
 
 internal sealed record Poster(byte[] Content, int Width, int Height, string Source);
 
@@ -263,11 +264,11 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
                     audio ??= stream;
                     if (Int(stream, "index") is { } audioIndex)
                     {
-                        audioStreams.Add(new AudioStream(audioIndex, Text(stream, "codec_name") ?? "unknown", Disposition(stream, "default"), Long(stream, "bit_rate")));
+                        audioStreams.Add(new AudioStream(audioIndex, Text(stream, "codec_name") ?? "unknown", Disposition(stream, "default"), Long(stream, "bit_rate"), Language(stream)));
                     }
                     break;
                 case "subtitle" when Int(stream, "index") is { } subtitleIndex:
-                    subtitles.Add(new SubtitleStream(subtitleIndex, Text(stream, "codec_name") ?? "unknown"));
+                    subtitles.Add(new SubtitleStream(subtitleIndex, Text(stream, "codec_name") ?? "unknown", Language(stream)));
                     break;
             }
         }
@@ -288,7 +289,7 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
         var color = video is { } moving
             ? new VideoColor(Text(moving, "pix_fmt"), Known(Text(moving, "color_transfer")), Known(Text(moving, "color_primaries")), Known(Text(moving, "color_space")))
             : null;
-        var detail = new StreamDetail(color, audioStreams, subtitles, HasDeviceTags(format), Tag(format, "title"));
+        var detail = new StreamDetail(color, audioStreams, subtitles, HasDeviceTags(format) || streams.Any(HasDeviceTags), Tag(format, "title"));
         return new Probed(facts, demuxer, duration, video is { } v ? Int(v, "index") : null, cover is { } c ? Int(c, "index") : null) { Detail = detail };
     }
 
@@ -301,8 +302,12 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
 
     private static readonly string[] DeviceTagParts = ["location", "gps", "make", "model", "manufacturer", "software", "serial"];
 
-    private static bool HasDeviceTags(JsonElement format) =>
-        format.TryGetProperty("tags", out var tags) && tags.ValueKind == JsonValueKind.Object
+    private static string? Language(JsonElement stream) =>
+        Tag(stream, "language") is { Length: > 0 and <= 16 } language && language != "und" && language.All(c => char.IsAsciiLetter(c) || c == '-') ? language : null;
+
+    /// <summary>Whether the file or one of its streams names a place or a device.</summary>
+    private static bool HasDeviceTags(JsonElement element) =>
+        element.TryGetProperty("tags", out var tags) && tags.ValueKind == JsonValueKind.Object
         && tags.EnumerateObject().Any(t => DeviceTagParts.Any(part => t.Name.Contains(part, StringComparison.OrdinalIgnoreCase)));
 
     private static string? Tag(JsonElement element, string name)
