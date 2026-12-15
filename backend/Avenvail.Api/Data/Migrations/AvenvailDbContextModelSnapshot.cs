@@ -2628,6 +2628,9 @@ namespace Avenvail.Api.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<double?>("Progress")
+                        .HasColumnType("REAL");
+
                     b.Property<DateTime?>("ResumeAt")
                         .HasColumnType("TEXT");
 

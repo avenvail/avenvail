@@ -386,6 +386,9 @@ public sealed class RetryLaterException(string code, string message, DateTime re
     public string Code { get; } = code;
 
     public DateTime RetryAt { get; } = retryAt;
+
+    /// <summary>How far along outside work the step waits for is, from 0 to 1, when it's known. The run view shows it with the message.</summary>
+    public double? Progress { get; init; }
 }
 
 public sealed record FileRef(Guid Id);

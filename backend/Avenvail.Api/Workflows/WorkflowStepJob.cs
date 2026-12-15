@@ -274,7 +274,7 @@ public sealed class WorkflowStepJob(
         if (error is RetryLaterException later)
         {
             logger.LogInformation("Step {StepId} of run {RunId} waits until {RetryAt}: {Code}", step.Id, run.Id, later.RetryAt, later.Code);
-            await ThrottledAsync(run.Id, step.Id, later.Code, Redactor.Redact(later.Message, secrets), Later(later.RetryAt), resolved, logText);
+            await ThrottledAsync(run.Id, step.Id, later.Code, Redactor.Redact(later.Message, secrets), Later(later.RetryAt), resolved, logText, later.Progress is { } p && double.IsFinite(p) ? Math.Clamp(p, 0, 1) : null);
             return;
         }
         if (error is not null)
@@ -579,6 +579,7 @@ public sealed class WorkflowStepJob(
             s.ErrorMessage = null;
             s.ContinuationReason = null;
             s.ResumeAt = null;
+            s.Progress = null;
             s.CompletedAt = DateTime.UtcNow;
             db.WorkflowStepHistory.Add(WorkflowEngine.History(run, revision.Definition.Options.History, s, settings, node?.Descriptor, log));
             return Task.FromResult(Handover(db, run, revision, steps));
@@ -618,7 +619,7 @@ public sealed class WorkflowStepJob(
     }
 
     /// <summary>A limit or the service asked to wait. The step waits without using an attempt or counting toward the run's steps.</summary>
-    private Task ThrottledAsync(Guid runId, string stepId, string code, string message, DateTime retryAt, JsonObject? settings, string? log) =>
+    private Task ThrottledAsync(Guid runId, string stepId, string code, string message, DateTime retryAt, JsonObject? settings, string? log, double? progress = null) =>
         BookkeepAsync(runId, async (db, run, steps) =>
         {
             var s = steps.Single(x => x.StepId == stepId);
@@ -634,6 +635,7 @@ public sealed class WorkflowStepJob(
             s.State = StepState.Waiting;
             s.ContinuationReason = "throttled";
             s.ResumeAt = retryAt;
+            s.Progress = progress;
             s.ErrorCode = code;
             s.ErrorMessage = Trim(message);
             run.State = RunState.Waiting;

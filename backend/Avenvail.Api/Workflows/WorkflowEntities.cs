@@ -140,6 +140,8 @@ public sealed class WorkflowStepRun
     public DateTime? ExternalStartedAt { get; set; }
     /// <summary>The outside change carries the idempotency key and the receiver is configured to drop repeats, so Avenvail retries it.</summary>
     public bool ExternalKeyed { get; set; }
+    /// <summary>How far along the outside work a waiting step checks on is, from 0 to 1. Only meaningful while the step waits or runs.</summary>
+    public double? Progress { get; set; }
 }
 
 /// <summary>A step's internal mutation, recorded with its result in the same transaction so a repeat returns it.</summary>

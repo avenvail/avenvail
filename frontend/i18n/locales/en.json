@@ -2196,6 +2196,8 @@
     },
     "run": {
       "title": "Run",
+      "progress": "{step} progress",
+      "percent": "{value}%",
       "loadError": "Couldn't load the run",
       "cancel": "Cancel run",
       "cancelError": "Couldn't cancel the run",

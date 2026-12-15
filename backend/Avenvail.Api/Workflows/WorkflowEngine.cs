@@ -253,6 +253,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<AvenvailOptions> o
                 s.ErrorCode = null;
                 s.ErrorMessage = null;
                 s.ContinuationReason = null;
+                s.Progress = null;
                 s.CompletedAt = null;
                 break;
             case "done":
@@ -477,6 +478,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<AvenvailOptions> o
             step.ErrorCode = null;
             step.ErrorMessage = null;
             step.ContinuationReason = null;
+            step.Progress = null;
             step.ResumeAt = null;
             step.StartedAt = null;
             step.CompletedAt = null;

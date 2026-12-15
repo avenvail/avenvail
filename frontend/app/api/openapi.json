@@ -22838,7 +22838,8 @@
           "errorCode",
           "startedAt",
           "completedAt",
-          "errorMessage"
+          "errorMessage",
+          "progress"
         ],
         "type": "object",
         "properties": {
@@ -22911,6 +22912,13 @@
               "null",
               "string"
             ]
+          },
+          "progress": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },

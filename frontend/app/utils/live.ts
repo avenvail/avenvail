@@ -8,7 +8,7 @@ export interface LiveChange {
 	reasons?: string[]
 }
 
-export type LiveEvent = 'files.changed' | 'files.removed' | 'folders.changed' | 'runs.changed' | 'quarantine.changed'
+export type LiveEvent = 'files.changed' | 'files.removed' | 'folders.changed' | 'runs.changed' | 'runs.progress' | 'quarantine.changed'
 	| 'imports.changed' | 'tags.changed' | 'fields.changed' | 'workflows.changed' | 'upload-links.changed' | 'short-links.changed'
 
 export type LiveState = 'idle' | 'connecting' | 'open' | 'retrying' | 'stopped'
@@ -31,7 +31,7 @@ export interface LiveOptions {
 	clearTimer?: (handle: unknown) => void
 }
 
-const events: LiveEvent[] = ['files.changed', 'files.removed', 'folders.changed', 'runs.changed', 'quarantine.changed',
+const events: LiveEvent[] = ['files.changed', 'files.removed', 'folders.changed', 'runs.changed', 'runs.progress', 'quarantine.changed',
 	'imports.changed', 'tags.changed', 'fields.changed', 'workflows.changed', 'upload-links.changed', 'short-links.changed']
 const closed = 2
 const firstRetry = 5_000

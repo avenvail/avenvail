@@ -27,6 +27,7 @@ public sealed class ContentTestNodesPlugin : IAvenvailPlugin
     {
         plugin.AddNode<AppendNode, AppendExecutor>();
         plugin.AddNode<InspectNode, InspectExecutor>();
+        plugin.AddNode<WaitForNode, WaitForExecutor>();
     }
 }
 
@@ -89,6 +90,29 @@ public sealed class InspectExecutor(AvenvailDbContext db, WorkingStorage working
         }
         return NodeResult.Next(new { text });
     }
+}
+
+/// <summary>Waits on pretend outside work, reporting <see cref="Progress"/>, until a test sets <see cref="Done"/>.</summary>
+public sealed class WaitForNode : NodeDescriptor<WaitForNode.Settings>
+{
+    public static volatile bool Done;
+    public static double? Progress;
+
+    public sealed record Settings(string Name = "work");
+
+    public override string Id => "example.content.wait";
+    public override int Version => 1;
+    public override NodeKind Kind => NodeKind.Transform;
+    public override string Name => "Wait for work";
+    public override IReadOnlyList<NodeOutput> Outputs => [];
+}
+
+public sealed class WaitForExecutor : INodeExecutor<WaitForNode.Settings>
+{
+    public Task<NodeResult> ExecuteAsync(NodeContext<WaitForNode.Settings> step, CancellationToken ct) =>
+        WaitForNode.Done
+            ? Task.FromResult(NodeResult.Next(new { }))
+            : throw new RetryLaterException("work_running", "Working.", DateTime.UtcNow.AddHours(1)) { Progress = WaitForNode.Progress };
 }
 
 public sealed class WorkingContentTests : IDisposable

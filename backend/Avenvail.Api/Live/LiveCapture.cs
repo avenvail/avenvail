@@ -288,12 +288,18 @@ public static class LiveChanges
                 break;
             case WorkflowRun r when entry.State is EntityState.Added or EntityState.Modified:
                 var stateChanged = entry.State == EntityState.Added || Changed(entry, nameof(WorkflowRun.State)) || Changed(entry, nameof(WorkflowRun.CancelRequestedAt));
-                notices.Add(new LiveNotice(r.OwnerId, LiveEventNames.RunsChanged, RunId: r.Id, WorkflowId: r.WorkflowId, FileId: stateChanged ? r.SubjectFileId : null));
+                var runEvent = entry.State == EntityState.Modified && Polling(entry, nameof(WorkflowRun.State), RunState.Running, RunState.Waiting) && !Changed(entry, nameof(WorkflowRun.CancelRequestedAt))
+                    ? LiveEventNames.RunsProgress
+                    : LiveEventNames.RunsChanged;
+                notices.Add(new LiveNotice(r.OwnerId, runEvent, RunId: r.Id, WorkflowId: r.WorkflowId, FileId: stateChanged ? r.SubjectFileId : null));
                 break;
             case WorkflowStepRun s when entry.State is EntityState.Added or EntityState.Modified:
                 if (entry.Context.ChangeTracker.Entries<WorkflowRun>().FirstOrDefault(e => e.Entity.Id == s.RunId)?.Entity is { } run)
                 {
-                    notices.Add(new LiveNotice(run.OwnerId, LiveEventNames.RunsChanged, RunId: run.Id, WorkflowId: run.WorkflowId));
+                    var stepEvent = entry.State == EntityState.Modified && Polling(entry, nameof(WorkflowStepRun.State), StepState.Running, StepState.Waiting)
+                        ? LiveEventNames.RunsProgress
+                        : LiveEventNames.RunsChanged;
+                    notices.Add(new LiveNotice(run.OwnerId, stepEvent, RunId: run.Id, WorkflowId: run.WorkflowId));
                 }
                 break;
             case Imports.ImportRun i when entry.State is EntityState.Added or EntityState.Modified:
@@ -325,6 +331,18 @@ public static class LiveChanges
     }
 
     private static bool Changed(EntityEntry entry, string property) => entry.Property(property).IsModified;
+
+    /// <summary>
+    /// The state was and stays one of <paramref name="running"/> and <paramref name="waiting"/>: a step checking on outside
+    /// work, which changes nothing a list shows.
+    /// </summary>
+    private static bool Polling<T>(EntityEntry entry, string property, T running, T waiting)
+        where T : struct, Enum
+    {
+        var state = entry.Property(property);
+        return state.OriginalValue is T before && state.CurrentValue is T after
+            && (before.Equals(running) || before.Equals(waiting)) && (after.Equals(running) || after.Equals(waiting));
+    }
 
     private static readonly Dictionary<string, (string Event, string Reason)> FileEvents = new()
     {
