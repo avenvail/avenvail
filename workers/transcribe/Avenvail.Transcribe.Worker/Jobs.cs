@@ -275,9 +275,9 @@ public sealed class Jobs : IHostedService, IDisposable
         {
             return;
         }
-        _sweeping = on;
         var interval = on ? _settings.SweepInterval : Timeout.InfiniteTimeSpan;
         _sweeper.Change(interval, interval);
+        _sweeping = on;
     }
 
     public Job? Find(string id)
@@ -336,10 +336,11 @@ public sealed class Jobs : IHostedService, IDisposable
             }
             CheckRoom();
             CheckModel(request);
+            // Armed before the job is registered, so a timer failure can't leave a job that never runs or expires.
+            SetSweeping(true);
             job = new Job(request, input, pcm, probe, reservation);
             _jobs[job.Id] = job;
             _byKey[request.IdempotencyKey] = job;
-            SetSweeping(true);
         }
         var status = job.Status();
         _queue.Writer.TryWrite(job);
@@ -536,6 +537,7 @@ public sealed class Jobs : IHostedService, IDisposable
         }
     }
 
+    /// <summary>Called holding the lock. Stops the sweep once the last job is gone, whether it expired or was deleted.</summary>
     private void Forget(Job job)
     {
         _jobs.Remove(job.Id);
@@ -543,6 +545,7 @@ public sealed class Jobs : IHostedService, IDisposable
         {
             _byKey.Remove(job.Request.IdempotencyKey);
         }
+        SetSweeping(_jobs.Count > 0);
     }
 
     internal void Sweep()
@@ -562,7 +565,6 @@ public sealed class Jobs : IHostedService, IDisposable
                     Forget(job);
                 }
             }
-            SetSweeping(_jobs.Count > 0);
         }
         foreach (var job in abandoned)
         {

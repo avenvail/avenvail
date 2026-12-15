@@ -274,6 +274,8 @@ public sealed class SettingsTests
     [InlineData("TRANSCRIBE_MAX_DURATION", "soon")]
     [InlineData("TRANSCRIBE_MAX_DURATION", "NaN")]
     [InlineData("TRANSCRIBE_MODEL_IDLE_TIMEOUT", "NaNm")]
+    [InlineData("TRANSCRIBE_MODEL_IDLE_TIMEOUT", "1200h")]
+    [InlineData("TRANSCRIBE_SWEEP_INTERVAL", "1200h")]
     [InlineData("TRANSCRIBE_CONCURRENCY", "0")]
     public void RefusesBadValues(string key, string value)
     {

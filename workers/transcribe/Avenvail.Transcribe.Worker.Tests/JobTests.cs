@@ -166,6 +166,8 @@ public sealed class JobTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, forget.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _factory.Authorized().GetAsync(new Uri($"/v1/jobs/{job.Id}", UriKind.Relative))).StatusCode);
         Assert.Empty(_factory.WorkFiles());
+        // Forgetting the last job stops the expiry sweep right away, without waiting for it to find nothing.
+        Assert.False(_factory.Services.GetRequiredService<Jobs>().Sweeping);
     }
 
     [FfmpegFact]
@@ -370,7 +372,8 @@ public sealed class ResultExpiryTests : IAsyncLifetime
         await Task.Delay(TimeSpan.FromSeconds(2));
 
         Assert.Equal(HttpStatusCode.NotFound, (await _factory.Authorized().GetAsync(new Uri($"/v1/jobs/{job.Id}/result", UriKind.Relative))).StatusCode);
-        Assert.Empty(_factory.WorkFiles());        Assert.False(jobs.Sweeping);
+        Assert.Empty(_factory.WorkFiles());
+        Assert.False(jobs.Sweeping);
     }
 }
 

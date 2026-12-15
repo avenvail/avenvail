@@ -30,6 +30,9 @@ public sealed record WorkerSettings
     /// <summary>How often expired jobs are looked for.</summary>
     public TimeSpan SweepInterval { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>The longest delay a .NET timer accepts.</summary>
+    internal static readonly TimeSpan MaxTimerDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
     /// <summary>The image the worker runs in, cpu or cuda, as shown in the manifest.</summary>
     public string Variant { get; init; } = "cpu";
 
@@ -71,6 +74,16 @@ public sealed record WorkerSettings
         if (settings.MaxDuration > TimeSpan.FromHours(24))
         {
             throw new InvalidOperationException("TRANSCRIBE_MAX_DURATION can be at most 24 hours.");
+        }
+        // Both arm timers, which take at most about 49 days. Refusing longer values here
+        // keeps a bad setting from failing later, in the middle of a request.
+        if (settings.SweepInterval > MaxTimerDelay)
+        {
+            throw new InvalidOperationException("TRANSCRIBE_SWEEP_INTERVAL can be at most 49 days.");
+        }
+        if (settings.ModelIdleTimeout > MaxTimerDelay)
+        {
+            throw new InvalidOperationException("TRANSCRIBE_MODEL_IDLE_TIMEOUT can be at most 49 days.");
         }
         return settings;
     }
