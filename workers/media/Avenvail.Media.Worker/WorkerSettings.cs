@@ -41,8 +41,8 @@ public sealed record WorkerSettings
     /// <summary>How many encodes run at once.</summary>
     public int EncodeConcurrency { get; init; } = 1;
 
-    /// <summary>Threads each encode may use.</summary>
-    public int EncodeThreads { get; init; } = Environment.ProcessorCount;
+    /// <summary>Threads each encode may use: one fewer than the cores, so posters and media details for new uploads keep a core.</summary>
+    public int EncodeThreads { get; init; } = Math.Max(1, Environment.ProcessorCount - 1);
 
     /// <summary>Encode jobs being received, waiting or running; finished ones don't count.</summary>
     public int MaxJobs { get; init; } = 4;

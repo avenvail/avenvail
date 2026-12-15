@@ -310,6 +310,8 @@ public sealed class UnitTests
         Assert.Null(WorkerSettings.From(Config(("MEDIA_AUTH", "off"))).Token);
         var settings = WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_SCRATCH_BYTES", "1000")));
         Assert.Equal(1000, settings.ScratchBytes);
+        Assert.Equal(Math.Max(1, Environment.ProcessorCount - 1), settings.EncodeThreads);
+        Assert.Equal(3, WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_ENCODE_THREADS", "3"))).EncodeThreads);
         Assert.Throws<InvalidOperationException>(() => WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_THREADS", "-1"))));
         foreach (var (key, value) in new[] { ("MEDIA_MAX_POSTER_SIDE", "8"), ("MEDIA_MAX_POSTER_SIDE", "99999"), ("MEDIA_TIMEOUT_SECONDS", "86400"),
             ("MEDIA_CONCURRENCY", "4294967297"), ("MEDIA_THREADS", "two") })
