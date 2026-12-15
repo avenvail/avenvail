@@ -275,7 +275,7 @@ The reserved primary file has its own state, separate from the run's:
 - A working file is staged bytes plus a name and detected type, under the data directory's temp folder.
 - Content nodes take a `content` value and return a new one; they never change their input, so branches can share a working file.
 - Each new working file's type is detected from its bytes, and it's hashed as it's written, so it isn't read again to hash it.
-- Load content on local storage doesn't copy: the working file reads the library blob in place, and the blob isn't deleted while a working file names it. On storage that can't seek (S3), the file is copied into staging. Loaded files don't count toward the staging limits; copies do.
+- Load content on local storage doesn't copy: the working file reads the library blob in place, and the blob isn't deleted while a working file names it. The working item names the blob before anything is read, in a transaction that checks the file is still active, so a permanent delete during the load can't purge it. On storage that can't seek (S3), the file is copied into staging. Loaded files don't count toward the staging limits; copies do.
 - Per-run limits: at most 10 working files and 4 times the run's **baseline** in total. The baseline is the received size in an intake run, and in a library run the total size of the content it loaded with Load content, with a floor of 64 MiB in both. A global staging limit covers all runs (see [Limits](#concurrency-and-limits)).
 
 ### Save file

@@ -92,6 +92,22 @@ public sealed class InspectExecutor(AvenvailDbContext db, WorkingStorage working
     }
 }
 
+/// <summary>Runs <see cref="During"/> once, while content is being inspected, for tests that race inspection.</summary>
+public sealed class HookInspector : IContentInspector
+{
+    public static Action? During { get; set; }
+
+    public bool Accepts(string mimeType) => During is not null;
+
+    public FileFacts? Inspect(Stream content)
+    {
+        var during = During;
+        During = null;
+        during?.Invoke();
+        return null;
+    }
+}
+
 /// <summary>Waits on pretend outside work, reporting <see cref="Progress"/>, until a test sets <see cref="Done"/>.</summary>
 public sealed class WaitForNode : NodeDescriptor<WaitForNode.Settings>
 {
@@ -126,7 +142,11 @@ public sealed class WorkingContentTests : IDisposable
         _factory = new AvenvailFactory
         {
             Settings = new Dictionary<string, string> { ["Avenvail:Jobs:RetryDelay"] = "00:00:00", ["Avenvail:Workflows:MinRetryDelay"] = "00:00:00" },
-            ExtraServices = s => s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(ContentTestNodesPlugin)),
+            ExtraServices = s =>
+            {
+                s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(ContentTestNodesPlugin));
+                s.AddSingleton<IContentInspector, HookInspector>();
+            },
         };
         lock (InspectNode.Records)
         {
@@ -265,6 +285,38 @@ public sealed class WorkingContentTests : IDisposable
             await using var stored = await storage.OpenReadAsync(copy.Blob!.ObjectKey, null, CancellationToken.None);
             Assert.Equal("hello!", await new StreamReader(stored).ReadToEndAsync());
         }
+    }
+
+    [Fact]
+    public async Task A_file_deleted_for_good_while_it_loads_keeps_its_content_for_the_run()
+    {
+        var subject = await UploadAsync("subject"u8.ToArray(), "subject.txt");
+        var other = await UploadAsync("hello"u8.ToArray(), "other.txt");
+        await DrainAsync();
+        bool? purged = null;
+        HookInspector.During = () => purged = DeleteForGoodAsync(other).GetAwaiter().GetResult();
+
+        await RunAsync($$"""
+            { "id": "load", "type": "avenvail.core.load-content@1", "settings": { "target": { "id": "{{other}}" } } },
+            { "id": "see-loaded", "type": "example.content.inspect@1", "settings": { "content": { "ref": "steps.load.content" } } }
+            """, """{ "from": "trigger", "to": "load" }, { "from": "load", "to": "see-loaded" }""", subject);
+
+        Assert.False(purged);
+        Assert.Equal("hello", Assert.Single(InspectNode.Records).Text);
+    }
+
+    /// <summary>Deletes a file permanently, as emptying the trash does, and tries to purge its blob at once.</summary>
+    private async Task<bool> DeleteForGoodAsync(Guid fileId)
+    {
+        var blobId = await WithDb(async db =>
+        {
+            var blob = await db.Files.Where(f => f.Id == fileId).Select(f => f.BlobId!.Value).SingleAsync();
+            await db.Files.Where(f => f.Id == fileId).ExecuteUpdateAsync(u => u.SetProperty(f => f.State, FileState.Deleted));
+            await db.Blobs.Where(b => b.Id == blob).ExecuteUpdateAsync(u => u.SetProperty(b => b.State, BlobState.PendingDelete));
+            return blob;
+        });
+        using var scope = _factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<StorageReconciler>().TryPurgeAsync(blobId, CancellationToken.None);
     }
 
     [Fact]

@@ -66,6 +66,15 @@ public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConne
     public static List<RemoteJob> Submitted { get; } = [];
     public static List<string> Deleted { get; } = [];
 
+    /// <summary>The next delete hangs until it's cancelled, as an unresponsive worker would.</summary>
+    public static bool NextDeleteHangs { get; set; }
+
+    /// <summary>When set, asking for the encoder waits until this many callers ask at once, to line concurrent steps up.</summary>
+    public static Barrier? EncoderBarrier { get; set; }
+
+    /// <summary>The next result download sends only this many bytes, as a cut connection would.</summary>
+    public static int? CutNextResultAt { get; set; }
+
     /// <summary>When set, a submit waits on it after receiving the file and before registering the job, as a large upload's end would.</summary>
     public static TaskCompletionSource? HoldBeforeRegistering { get; set; }
     public static TaskCompletionSource SubmitReceived { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -74,6 +83,9 @@ public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConne
     public static void Reset()
     {
         HoldBeforeRegistering = null;
+        CutNextResultAt = null;
+        EncoderBarrier = null;
+        NextDeleteHangs = false;
         SubmitReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
         SubmitCanceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Instance = "first";
@@ -100,8 +112,14 @@ public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConne
 
         public Task<MediaPoster> PosterAsync(OutboundFile file, int maxSide, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<MediaEncoder> EncoderAsync(CancellationToken ct) =>
-            Task.FromResult(new MediaEncoder(Instance, MaxJobs, 0, 10L << 30, null, ["mp4"], ["h264", "copy"], ["aac"]));
+        public async Task<MediaEncoder> EncoderAsync(CancellationToken ct)
+        {
+            if (EncoderBarrier is { } barrier)
+            {
+                await Task.Run(() => barrier.SignalAndWait(TimeSpan.FromSeconds(10), ct), ct);
+            }
+            return new MediaEncoder(Instance, MaxJobs, 0, 10L << 30, null, ["mp4"], ["h264", "copy"], ["aac"]);
+        }
 
         public async Task<MediaEncodeStatus> SubmitEncodeAsync(OutboundFile file, MediaEncodeRecipe recipe, string idempotencyKey, CancellationToken ct)
         {
@@ -167,16 +185,23 @@ public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConne
             {
                 throw new NodeException("media_output_too_large", "Too large.");
             }
-            await destination.WriteAsync(job.Result, ct);
+            var sent = CutNextResultAt is { } cut ? job.Result.AsMemory(0, cut) : job.Result;
+            CutNextResultAt = null;
+            await destination.WriteAsync(sent, ct);
             return new MediaEncodeOutput("video/mp4", job.Result.Length, 1280, 720, TimeSpan.FromSeconds(12));
         }
 
-        public Task<bool> DeleteEncodeAsync(string id, CancellationToken ct)
+        public async Task<bool> DeleteEncodeAsync(string id, CancellationToken ct)
         {
+            if (NextDeleteHangs)
+            {
+                NextDeleteHangs = false;
+                await Task.Delay(Timeout.Infinite, ct);
+            }
             lock (Jobs)
             {
                 Deleted.Add(id);
-                return Task.FromResult(Jobs.RemoveAll(j => j.Id == id) > 0);
+                return Jobs.RemoveAll(j => j.Id == id) > 0;
             }
         }
     }
@@ -429,6 +454,25 @@ public sealed class MediaEncodeTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_steps_starting_at_once_on_a_worker_that_takes_one_job_send_only_one()
+    {
+        FakeEncoderConnectionType.MaxJobs = 1;
+        var first = await StartAsync(await UploadAsync("first video"), drain: false);
+        var workflow = await WithDb(db => db.WorkflowRuns.Where(r => r.Id == first).Select(r => r.WorkflowId).SingleAsync());
+        var second = (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/runs", new { fileIds = new[] { await UploadAsync("second video") } }))
+            .GetProperty("runs")[0].GetProperty("runId").GetGuid();
+        using var barrier = FakeEncoderConnectionType.EncoderBarrier = new Barrier(2);
+
+        await Task.WhenAll(Task.Run(DrainAsync), Task.Run(DrainAsync));
+        FakeEncoderConnectionType.EncoderBarrier = null;
+
+        Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Equal(1, await WithDb(db => db.Set<MediaEncodeJob>().CountAsync()));
+        var codes = new[] { (await StepAsync(first)).GetProperty("errorCode").GetString(), (await StepAsync(second)).GetProperty("errorCode").GetString() };
+        Assert.Equal(["media_busy", "media_encoding"], codes.Order());
+    }
+
+    [Fact]
     public async Task Cancelling_a_run_cancels_its_encode_on_the_worker()
     {
         var runId = await StartAsync(await UploadAsync("original video"));
@@ -486,6 +530,24 @@ public sealed class MediaEncodeTests : IDisposable
         Assert.Empty(InspectNode.Records);
         Assert.Equal([remote.Id], FakeEncoderConnectionType.Deleted);
         Assert.Equal(MediaEncodeJobState.Failed, Assert.Single(await JobsAsync(runId)).State);
+    }
+
+    [Fact]
+    public async Task A_result_shorter_than_the_worker_said_is_refused_and_taken_again()
+    {
+        var runId = await StartAsync(await UploadAsync("original video"));
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("fifteen bytes!!");
+        FakeEncoderConnectionType.CutNextResultAt = 5;
+
+        await ResumeAsync();
+        await ResumeAsync();
+
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        Assert.Equal("fifteen bytes!!", Assert.Single(InspectNode.Records).Text);
+        Assert.Equal(2, (await StepAsync(runId)).GetProperty("attempts").GetInt32());
+        Assert.Single(FakeEncoderConnectionType.Submitted);
     }
 
     [Fact]
@@ -576,6 +638,39 @@ public sealed class MediaEncodeTests : IDisposable
         finally
         {
             WorkflowStepJob.CancelPollInterval = poll;
+        }
+    }
+
+    [Fact]
+    public async Task A_delete_that_times_out_after_a_cancel_still_queues_a_release()
+    {
+        var poll = WorkflowStepJob.CancelPollInterval;
+        var cleanup = WorkflowMediaEncoding.CleanupTimeout;
+        WorkflowStepJob.CancelPollInterval = TimeSpan.FromHours(1);
+        WorkflowMediaEncoding.CleanupTimeout = TimeSpan.FromSeconds(2);
+        try
+        {
+            var hold = FakeEncoderConnectionType.HoldBeforeRegistering = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            FakeEncoderConnectionType.NextDeleteHangs = true;
+            var runId = await StartAsync(await UploadAsync("original video"), drain: false);
+            var draining = Task.Run(DrainAsync);
+            await FakeEncoderConnectionType.SubmitReceived.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+            await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{runId}/cancel");
+            await WithDb(db => db.Jobs.Where(j => j.Type == MediaEncodeReleaseJob.Type).ExecuteDeleteAsync());
+            hold.SetResult();
+            await draining.WaitAsync(TimeSpan.FromSeconds(30));
+            await ResumeAsync();
+
+            Assert.Equal("canceled", await RunStateAsync(runId));
+            Assert.False(FakeEncoderConnectionType.NextDeleteHangs);
+            Assert.Equal([Assert.Single(FakeEncoderConnectionType.Submitted).Id], FakeEncoderConnectionType.Deleted);
+            Assert.NotNull(Assert.Single(await JobsAsync(runId)).ReleasedAt);
+        }
+        finally
+        {
+            WorkflowStepJob.CancelPollInterval = poll;
+            WorkflowMediaEncoding.CleanupTimeout = cleanup;
         }
     }
 

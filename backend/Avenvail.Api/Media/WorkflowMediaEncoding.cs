@@ -32,8 +32,11 @@ public sealed class WorkflowMediaEncoding(
     /// <summary>How long a step waits before trying a full service again, when the service doesn't say.</summary>
     public static readonly TimeSpan BusyDelay = TimeSpan.FromSeconds(30);
 
-    /// <summary>The most time saving a sent job's id, and deleting it when the run was cancelled meanwhile, may take.</summary>
-    public static readonly TimeSpan CleanupTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// The most time saving a sent job's id, and deleting it when the run was cancelled meanwhile, may take; queueing a
+    /// release when that delete fails gets as long again.
+    /// </summary>
+    public static TimeSpan CleanupTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
     public static readonly TimeSpan MinCheckInterval = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan MaxCheckInterval = TimeSpan.FromSeconds(60);
@@ -140,17 +143,13 @@ public sealed class WorkflowMediaEncoding(
 
     /// <summary>
     /// Starts a new generation once the service has room for it. The largest result is fixed now: what the run can still hold,
-    /// counting a library input as loaded, within the most a connection may download.
+    /// counting a library input as loaded, within the most a connection may download. Counting the connection's jobs and
+    /// adding this one share a write transaction, so two steps can't both take the last place; the service is asked first.
     /// </summary>
     private async Task<MediaEncodeJob> StartAsync(StepEncodeRequest request, WorkflowContentStore working, Input input, Connection connection, string hash,
         IMediaClient client, int generation, CancellationToken ct)
     {
         var encoder = await client.EncoderAsync(ct);
-        var held = await db.Set<MediaEncodeJob>().CountAsync(j => j.ConnectionId == connection.Id && j.ReleasedAt == null && j.State != MediaEncodeJobState.Lost, ct);
-        if (held >= encoder.MaxJobs)
-        {
-            throw Busy("The media worker has as many encodes as it takes. This one starts when one finishes.", null);
-        }
         var allowance = await working.AllowanceAsync(input.Library ? input.Size : 0, ct);
         var max = Math.Min(Math.Min(request.Recipe.MaxOutputBytes, allowance), AvenvailMediaLimits.MaxEncodeBytes);
         if (encoder.MaxOutputBytes > 0)
@@ -169,8 +168,17 @@ public sealed class WorkflowMediaEncoding(
             MaxOutputBytes = max,
             WorkerInstanceId = encoder.InstanceId,
         };
-        db.Add(job);
-        await db.SaveChangesAsync(ct);
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        {
+            var held = await db.Set<MediaEncodeJob>().CountAsync(j => j.ConnectionId == connection.Id && j.ReleasedAt == null && j.State != MediaEncodeJobState.Lost, ct);
+            if (held >= encoder.MaxJobs)
+            {
+                throw Busy("The media worker has as many encodes as it takes. This one starts when one finishes.", null);
+            }
+            db.Add(job);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
         return job;
     }
 
@@ -218,19 +226,28 @@ public sealed class WorkflowMediaEncoding(
     /// </summary>
     private async Task DeleteCanceledAsync(MediaEncodeJob job, IMediaClient client, CancellationToken ct)
     {
+        var deleted = false;
         try
         {
             await client.DeleteEncodeAsync(job.RemoteId!, ct);
-            job.ReleasedAt = DateTime.UtcNow;
-            MediaMetrics.Released.Add(1);
+            deleted = true;
         }
         catch (Exception e) when (e is NodeException or OperationCanceledException)
         {
             logger.LogWarning("Couldn't delete the encode of cancelled run {RunId} at once; a release tries again", job.RunId);
-            job.ReleasedAt = null;
-            await QueueReleaseAsync(db, job, DateTime.UtcNow, ct);
         }
-        await db.SaveChangesAsync(ct);
+        using var save = new CancellationTokenSource(CleanupTimeout);
+        if (deleted)
+        {
+            job.ReleasedAt = DateTime.UtcNow;
+            MediaMetrics.Released.Add(1);
+        }
+        else
+        {
+            job.ReleasedAt = null;
+            await QueueReleaseAsync(db, job, DateTime.UtcNow, save.Token);
+        }
+        await db.SaveChangesAsync(save.Token);
     }
 
     /// <summary>The service no longer has the job: it restarted, or kept the job past its retention. Nothing is left to delete there.</summary>
@@ -298,8 +315,15 @@ public sealed class WorkflowMediaEncoding(
         var started = Stopwatch.GetTimestamp();
         MediaEncodeOutput? output = null;
         var described = status.Output!;
-        var result = await working.CreateAsync(request.Name, async (stream, token) => output = await client.EncodeResultAsync(job.RemoteId!, stream, job.MaxOutputBytes, token),
-            input.Library ? input.Size : 0, ct);
+        var result = await working.CreateAsync(request.Name, async (stream, token) =>
+        {
+            output = await client.EncodeResultAsync(job.RemoteId!, stream, job.MaxOutputBytes, token);
+            if (stream.Position != described.Bytes)
+            {
+                throw new NodeException("media_result_incomplete",
+                    $"The media worker sent {stream.Position:N0} bytes of a {described.Bytes:N0}-byte result. Its result is kept, so the step takes it again.", retryable: true);
+            }
+        }, input.Library ? input.Size : 0, ct);
         MediaMetrics.Result.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return new StepEncode(false, null, new ContentRef(result.Id), status.Goal, status.RequiredEdits, status.InputBytes, result.Size,
             output?.Width ?? described.Width, output?.Height ?? described.Height, output?.Duration ?? described.Duration);
