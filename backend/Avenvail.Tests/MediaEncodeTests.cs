@@ -45,8 +45,6 @@ public sealed class FakeEncoderConnection : ConnectionTypeDescriptor<FakeEncoder
 /// <summary>An encoding media service the tests script: jobs are kept in memory and finish when a test says so.</summary>
 public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConnection.Settings>
 {
-    public const string Collection = "Fake encoder";
-
     public sealed class RemoteJob(string id, string key, MediaEncodeRecipe recipe, long inputBytes)
     {
         public string Id => id;
@@ -197,7 +195,8 @@ public sealed class EncodeTestExecutor(IWorkflowMediaEncoding encoding) : INodeE
     }
 }
 
-[Collection(FakeEncoderConnectionType.Collection)]
+/// <summary>Not run alongside other tests: they share the fake encoder, and one measures what this process writes.</summary>
+[Collection(AllocationCollection.Name)]
 public sealed class MediaEncodeTests : IDisposable
 {
     private readonly AvenvailFactory _factory;
@@ -210,6 +209,7 @@ public sealed class MediaEncodeTests : IDisposable
         {
             Settings = new Dictionary<string, string> { ["Avenvail:Jobs:RetryDelay"] = "00:00:00", ["Avenvail:Workflows:MinRetryDelay"] = "00:00:00" },
             ExtraServices = s => s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(FakeEncoderPlugin), typeof(ContentTestNodesPlugin)),
+            MaxUploadBytes = 100L * 1024 * 1024,
         };
         lock (InspectNode.Records)
         {
@@ -266,10 +266,12 @@ public sealed class MediaEncodeTests : IDisposable
         await DrainAsync();
     }
 
-    private async Task<Guid> UploadAsync(string text)
+    private Task<Guid> UploadAsync(string text) => UploadAsync(Encoding.UTF8.GetBytes(text));
+
+    private async Task<Guid> UploadAsync(byte[] bytes)
     {
         var content = new MultipartFormDataContent();
-        var file = new ByteArrayContent(Encoding.UTF8.GetBytes(text));
+        var file = new ByteArrayContent(bytes);
         file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         content.Add(file, "file", "clip.txt");
         using var client = _factory.TokenClient();
@@ -278,13 +280,21 @@ public sealed class MediaEncodeTests : IDisposable
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
 
-    private async Task<Guid> StartAsync(Guid fileId)
+    private const string Inspect = """
+        { "id": "inspect", "type": "example.content.inspect@1", "settings": { "content": { "ref": "steps.encode.content" } } }
+        """;
+
+    private const string Save = """
+        { "id": "inspect", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.encode.content" }, "name": "encoded" } }
+        """;
+
+    private async Task<Guid> StartAsync(Guid fileId, string then = Inspect)
     {
         await ApiAsync(HttpMethod.Post, "/api/v1/connections", new { typeId = "example.encoder.fake", name = "Encoder", settings = new { } }, HttpStatusCode.Created);
-        var definition = """
+        var definition = $$"""
             { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" }, "steps": [
               { "id": "encode", "type": "example.encoder.encode@1", "settings": {} },
-              { "id": "inspect", "type": "example.content.inspect@1", "settings": { "content": { "ref": "steps.encode.content" } } }
+              {{then}}
             ], "edges": [{ "from": "trigger", "to": "encode" }, { "from": "encode", "to": "inspect" }] }
             """;
         var created = await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Encode", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
@@ -458,6 +468,35 @@ public sealed class MediaEncodeTests : IDisposable
 
         Assert.Equal([remote.Id], FakeEncoderConnectionType.Deleted);
         Assert.Equal(0, await WithDb(db => MediaEncodeReleaseJob.QueueStrandedAsync(db, CancellationToken.None)));
+    }
+
+    /// <summary>What this process wrote through system calls, from /proc/self/io: files and the database, not the network.</summary>
+    private static long Written() =>
+        long.Parse(File.ReadLines("/proc/self/io").First(l => l.StartsWith("wchar:", StringComparison.Ordinal))[6..].Trim(), System.Globalization.CultureInfo.InvariantCulture);
+
+    [Fact]
+    public async Task Encoding_a_library_video_and_saving_it_writes_the_result_once()
+    {
+        if (!File.Exists("/proc/self/io"))
+        {
+            return;
+        }
+        const int input = 64 * 1024 * 1024;
+        const int output = 32 * 1024 * 1024;
+        var fileId = await UploadAsync(new byte[input]);
+        await DrainAsync();
+
+        var before = Written();
+        var runId = await StartAsync(fileId, Save);
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = new byte[output];
+        await ResumeAsync();
+        var written = Written() - before;
+
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        Assert.Equal(input, remote.InputBytes);
+        Assert.True(written < output + (8 * 1024 * 1024), $"Wrote {written / (1024 * 1024)} MiB for a {output / (1024 * 1024)} MiB result.");
     }
 
     [Theory]
