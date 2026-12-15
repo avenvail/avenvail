@@ -21,7 +21,27 @@ class BenchmarkTests(unittest.TestCase):
         app = [[1, 80_000_000, 0], [2, 30_000_000, 1_000_000]]
         worker = [[1.1, 10_000_000, 0], [2.1, 30_000_000, 500_000]]
         result = resources([app, worker])
-        self.assertEqual(result, dict(peak_mb=90, final_mb=60, median_mb=75, cpu_pct=150, cpu_s=1.5))
+        self.assertEqual(result, dict(peak_mb=90, final_mb=60, median_mb=75, cpu_pct=150, cpu_s=1.5,
+                                      worker_peak_mb=30))
+
+    def test_written_bytes_add_up_across_containers(self):
+        app = [[1, 10, 0, 0, 1_000_000], [2, 10, 0, 0, 5_000_000]]
+        worker = [[1, 10, 0, 0, 0], [2, 10, 0, 0, 2_000_000]]
+        self.assertEqual(resources([app, worker])["written_mb"], 6)
+        self.assertNotIn("written_mb", resources([[r[:4] for r in app]]))
+
+    def test_video_isolation_uploads_distinct_files_before_and_during_the_encode(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("dataset.clips") as clips:
+            folder = Path(tmp)
+            clips.return_value = [folder / f"clip{i}.mov" for i in range(13)]
+            paths = dataset(folder, "video-isolation", "media")
+            clips.assert_called_once_with(folder, "media", [60] + [3] * 12)
+            self.assertEqual(paths[0].name, "clip0.mov")
+            idle, busy = paths[1:13], paths[13:]
+            self.assertEqual([p.suffix for p in idle], [".mov"] * 6 + [".jpg"] * 6)
+            self.assertEqual([p.suffix for p in busy], [".mov"] * 6 + [".jpg"] * 6)
+            self.assertEqual(len(set(paths)), 25)
+            self.assertEqual(len(manifest([p for p in paths if p.suffix == ".jpg"])["sha256"]), 12)
 
     def test_window_keeps_the_samples_around_its_edges(self):
         rows = [[t, 0, t * 1e6] for t in (0.5, 1.5, 2.5, 3.5)]

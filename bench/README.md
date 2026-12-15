@@ -28,12 +28,18 @@ The data is synthetic. Comparing results with a different dataset or host can be
 | library | 10,000 small binary uploads with distinct names and identical contents |
 | ocr | Mixed set with the searchable-images workflow and local worker |
 | idle | Two minutes of rest followed by 15 minutes of sampling |
+| video | Six 10-second portrait HDR HEVC phone-style clips through an intake workflow with Compress video, saved as the upload |
+| video-isolation | Six clips and six large photos with the media worker idle, then six more of each during a long *Higher quality* encode, then the encode is cancelled |
+| idle-media | The idle case with the media worker and a Compress video workflow |
 
 ```sh
 python bench/run.py --image av-bench:candidate --case mixed --clients 1 2 4 8 16
 python bench/run.py --image av-bench:candidate --case idle
 docker pull ghcr.io/avenvail/avenvail-ocr:0.15.0
 python bench/run.py --image av-bench:candidate --case ocr --worker ghcr.io/avenvail/avenvail-ocr:0.15.0
+docker build -f workers/media/Dockerfile -t av-media:candidate .
+python bench/run.py --image av-bench:candidate --media-worker av-media:candidate --case video video-isolation --cpus 2
+python bench/run.py --image av-bench:candidate --media-worker av-media:candidate --case idle-media
 dotnet build bench/hook -c Release
 python bench/run.py --image av-bench:candidate --case mixed --diagnostics
 ```
@@ -45,7 +51,10 @@ Each timestamped directory under `bench/results` contains raw JSON per run and a
 - Latency covers sending each multipart request and reading the response. Percentiles use nearest rank on successful uploads. Throughput counts accepted files per burst second. Status 0 includes transport errors and size mismatches. Returned link pairs are checked without persisting their values.
 - Total is the main figure: seconds from the first upload until the queue has drained (burst plus drain). CPU ms/file is the CPU time of every container in the run, divided by accepted uploads; it includes drain and the recovery window, so compare it at equal `--recovery`. Search and drain times start at the last response. The search probes check a filename, all text PDF markers where applicable, and all 200 PNG markers with OCR. Drain is the first of three consecutive quiet samples after the burst. A nonzero exit signals upload, link, job, search or drain failure. Extend `--timeout` for slow backlogs.
 - Queue rows contain elapsed seconds, queued, running, undispatched, succeeded and failed counts. Only future recurring work is excluded. The observer polls SQLite every half second.
-- App and worker rows contain elapsed seconds, cgroup memory minus inactive file cache in bytes, cumulative CPU microseconds and process RSS bytes. Samples are about a second apart and can miss brief peaks. CPU counters run from the last sample before the first upload, so the start of the burst is counted. CPU is a percentage of one core across the measurement window, including processing and recovery. MB is decimal. Final memory is the last sample after waiting `--recovery` seconds following the probes. Sampling itself consumes some CPU.
+- App and worker rows contain elapsed seconds, cgroup memory minus inactive file cache in bytes, cumulative CPU microseconds, process RSS bytes and cumulative bytes written. Samples are about a second apart and can miss brief peaks. CPU counters run from the last sample before the first upload, so the start of the burst is counted. CPU is a percentage of one core across the measurement window, including processing and recovery. MB is decimal. Final memory is the last sample after waiting `--recovery` seconds following the probes. Sampling itself consumes some CPU.
+- The video cases need `--media-worker`, an image with encode jobs, and run only against app images that have the Compress video step. Their clips are made before measuring with the media worker image's own ffmpeg: H.265 10-bit HLG at 1920 × 1080 with a 90° rotation and AAC sound, like a recent phone's. The video case also reports how many uploads were saved as MP4 and the input and output sizes. A run fails unless every clip is compressed.
+- Video isolation reports, for videos and photos, the median milliseconds from upload until the thumbnail (and for videos, media details) is ready, with the worker idle and during the encode, and their ratio. It then cancels the encode and reports how many seconds until the worker's `/scratch` is back to its size before the encode. A run fails when the encode had finished before the busy uploads did, or when a file never got its thumbnail or the scratch space wasn't reclaimed within two minutes.
+- Written MB is from each container's cgroup block I/O counters, so it covers files written to disk, not to memory. Hosts whose storage isn't a block device that the cgroup can see, such as some cloud VMs, report 0. Worker peak MB is the largest single sample of the workers alone.
 - The optional startup hook records managed bytes, cumulative allocation and GC counts, thread-pool threads and queued work items, EF command counts, and the count, total and maximum of every `Avenvail.Performance` instrument, split by tag (for example `operation=upload` or `begin_wait=lt150`). The report lists them per run under Diagnostics. The instruments are described in the developer docs under Performance testing. On instrumented builds the upload transaction begin timer includes acquisition overhead. Transaction duration covers work through commit. Storage includes flush, and job timing includes completion handling. Overlapping durations cannot be added together. No SQL text, credentials or uploaded content are collected.
 
 For overhead, compare an unchanged build and the instrumented candidate with diagnostics off, then repeat with diagnostics on separately. Keep diagnostic runs out of the milestone comparison. Do not run tests or builds alongside a timed comparison.
