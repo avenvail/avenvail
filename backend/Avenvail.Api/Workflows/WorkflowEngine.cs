@@ -19,9 +19,11 @@ public sealed record LoadedRevision(WorkflowRevision Revision, WorkflowDefinitio
 /// Run bookkeeping that the step job, dispatch and the API share: creating runs, deciding the next step, and
 /// finishing runs. Every method works on the caller's context and transaction; none of them saves.
 /// </summary>
-public sealed class WorkflowEngine(JobRegistry jobs, IOptions<AvenvailOptions> options)
+public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOptions<AvenvailOptions> options)
 {
     public const string StepJobType = "workflow.step";
+    /// <summary>A step whose node is <see cref="NodeDescriptor.LongRunning"/>, run by the long-job workers.</summary>
+    public const string LongStepJobType = "workflow.step.long";
     public const string DispatchJobType = "workflow.dispatch";
     public const string PruneJobType = "workflow.prune";
     public const string FinalizeJobType = "workflow.finalize";
@@ -169,14 +171,14 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<AvenvailOptions> o
         var next = ready.OrderBy(id => graph.Depth[id]).ThenBy(id => id, StringComparer.Ordinal).First();
         run.State = RunState.Running;
         run.StartedAt ??= DateTime.UtcNow;
-        AddStepJob(db, run, next, DateTime.UtcNow);
+        AddStepJob(db, run, next, DateTime.UtcNow, definition.Step(next)?.Type is { } type && nodes.Find(type)?.Descriptor.LongRunning == true);
         return next;
     }
 
-    public void AddStepJob(AvenvailDbContext db, WorkflowRun run, string stepId, DateTime dueAt) =>
+    public void AddStepJob(AvenvailDbContext db, WorkflowRun run, string stepId, DateTime dueAt, bool longRunning = false) =>
         db.Jobs.Add(new Job
         {
-            Type = StepJobType,
+            Type = longRunning ? LongStepJobType : StepJobType,
             Payload = JsonSerializer.Serialize(new StepPayload(run.Id, stepId)),
             DedupKey = RunKey(run.Id),
             MaxAttempts = jobs.Get(StepJobType).MaxAttempts,

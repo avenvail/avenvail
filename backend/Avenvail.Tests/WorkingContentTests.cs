@@ -104,6 +104,7 @@ public sealed class WaitForNode : NodeDescriptor<WaitForNode.Settings>
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Transform;
     public override string Name => "Wait for work";
+    public override bool LongRunning => true;
     public override IReadOnlyList<NodeOutput> Outputs => [];
 }
 

@@ -70,11 +70,11 @@ public sealed class JobRegistry(
 
 public static class JobServiceCollectionExtensions
 {
-    public static IServiceCollection AddJob<THandler>(this IServiceCollection services, string name, int maxAttempts = 5, TimeSpan? timeout = null)
+    public static IServiceCollection AddJob<THandler>(this IServiceCollection services, string name, int maxAttempts = 5, TimeSpan? timeout = null, bool longRunning = false)
         where THandler : class, IJobHandler
     {
         services.TryAddScoped<THandler>();
-        services.AddSingleton(new JobType(name, typeof(THandler), maxAttempts, timeout ?? TimeSpan.FromMinutes(10)));
+        services.AddSingleton(new JobType(name, typeof(THandler), maxAttempts, timeout ?? TimeSpan.FromMinutes(10), longRunning));
         return services;
     }
 

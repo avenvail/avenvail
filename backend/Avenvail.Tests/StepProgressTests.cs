@@ -8,6 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Plugins;
+using Avenvail.Api.Workflows;
+using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Tests;
 
@@ -92,6 +94,15 @@ public sealed class StepProgressTests : IDisposable
         Assert.Equal("waiting", step.GetProperty("state").GetString());
         Assert.Equal(JsonValueKind.Null, step.GetProperty("progress").ValueKind);
 
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            var job = await db.Jobs.SingleAsync(j => j.State == JobState.Queued);
+            Assert.Equal(WorkflowEngine.LongStepJobType, job.Type);
+            await db.Jobs.Where(j => j.Id == job.Id).ExecuteUpdateAsync(u => u.SetProperty(j => j.DueAt, DateTime.UtcNow.AddSeconds(-1)));
+        }
+        Assert.Null(await Runner.ClaimAsync("standard", CancellationToken.None, JobLane.Standard));
+
         WaitForNode.Progress = 0.4;
         await ResumeAsync();
         step = await StepAsync(runId);
@@ -108,5 +119,22 @@ public sealed class StepProgressTests : IDisposable
         Assert.Equal("succeeded", step.GetProperty("state").GetString());
         Assert.Equal(JsonValueKind.Null, step.GetProperty("progress").ValueKind);
         Assert.Equal(1, step.GetProperty("attempts").GetInt32());
+    }
+
+    private sealed class SlowNode(bool longRunning) : NodeDescriptor<WaitForNode.Settings>
+    {
+        public override string Id => "example.content.slow";
+        public override int Version => 1;
+        public override NodeKind Kind => NodeKind.Transform;
+        public override string Name => "Slow";
+        public override bool LongRunning => longRunning;
+        public override TimeSpan Timeout => TimeSpan.FromHours(1);
+    }
+
+    [Fact]
+    public void Only_long_running_nodes_may_take_longer_than_ten_minutes()
+    {
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddWorkflowNode(new NodeRegistration("example", "1", new SlowNode(false), null)));
+        new ServiceCollection().AddWorkflowNode(new NodeRegistration("example", "1", new SlowNode(true), null));
     }
 }
