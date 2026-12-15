@@ -316,7 +316,7 @@ import workflows from '#workflow-library'
 
 const { links } = useAppConfig()
 
-const facts = ['One Docker container', 'No external database', 'About 150 MB idle RAM']
+const facts = ['One Docker container', 'No external database', 'About 190 MB idle RAM']
 
 const uses = [
 	{ title: 'Upload and share', text: 'Host screenshots, videos, and documents with ShareX support, share links, and upload requests.', link: 'Uploading and sharing', href: '#share' },

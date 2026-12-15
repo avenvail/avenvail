@@ -8,7 +8,7 @@ Logos, screenshots and copy for directory listings, articles and anything else t
 - Category: Self-hosted file library
 - Tagline: Simple to start. Powerful by choice.
 - Short description: Upload, organize, share and automate your files in one lightweight, self-hosted app. Use it as a simple file uploader, a searchable library, or a powerful automation platform.
-- Longer description: Avenvail is an open-source, self-hosted file library for uploading, organizing, sharing and automating your files. Use it as a lightweight ShareX uploader, a searchable personal file library, an automated file processing platform, or all three. It runs in one Docker container with no external database, cache or queue server, uses about 150 MB of RAM at idle, and goes from Docker to ShareX uploads in under a minute. AI providers, OCR and media workers, and the MCP server are opt-in.
+- Longer description: Avenvail is an open-source, self-hosted file library for uploading, organizing, sharing and automating your files. Use it as a lightweight ShareX uploader, a searchable personal file library, an automated file processing platform, or all three. It runs in one Docker container with no external database, cache or queue server, uses about 190 MB of RAM at idle, and goes from Docker to ShareX uploads in under a minute. AI providers, OCR and media workers, and the MCP server are opt-in.
 - License: AGPL-3.0-or-later
 - Website: https://avenvail.dev
 - Documentation: https://docs.avenvail.dev
