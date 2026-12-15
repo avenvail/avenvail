@@ -16,7 +16,7 @@ RUN dotnet publish workers/media/Avenvail.Media.Worker/Avenvail.Media.Worker.csp
     -r "$(cat /rid)" --self-contained false -p:UseAppHost=false -p:InformationalVersion=$VERSION
 
 # Runs the worker's tests against the same ffmpeg package the image ships: docker build --target test -f workers/media/Dockerfile .
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS test
+FROM mcr.microsoft.com/dotnet/sdk:10.0-resolute@sha256:825d585ec4050d57b672947fb76ecd299c780d65142daada24b20b13cbadcca3 AS test
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY global.json Directory.Build.props ./
@@ -24,8 +24,8 @@ COPY workers/shared/ workers/shared/
 COPY workers/media/ workers/media/
 RUN dotnet test workers/media/Avenvail.Media.Worker.Tests -c Release
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7
-# The distribution's ffmpeg (the .NET 10 images are Ubuntu 24.04): fixes arrive with normal image rebuilds, for amd64 and arm64 alike.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:f198eefd7be1ca040f297ebad00bd4b61537fb3e827971b0ae83e5be87bf99a6
+# Ubuntu 26.04's ffmpeg (8.0): fixes arrive with normal image rebuilds, for amd64 and arm64 alike.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
