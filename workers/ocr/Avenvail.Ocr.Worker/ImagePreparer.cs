@@ -12,11 +12,11 @@ public static class ImagePreparer
         var (width, height) = (codec.Info.Width, codec.Info.Height);
         if (width <= 0 || height <= 0)
         {
-            throw new OcrException(422, "image_invalid", "The image has no pixels.");
+            throw new WorkerException(422, "image_invalid", "The image has no pixels.");
         }
         if ((long)width * height > settings.MaxPixels)
         {
-            throw new OcrException(413, "image_too_large", $"The image is {width}×{height} pixels. This worker reads images of up to {settings.MaxPixels / 1_000_000.0:0.#} megapixels.");
+            throw new WorkerException(413, "image_too_large", $"The image is {width}×{height} pixels. This worker reads images of up to {settings.MaxPixels / 1_000_000.0:0.#} megapixels.");
         }
         return (width, height);
     }
@@ -37,7 +37,7 @@ public static class ImagePreparer
         using var prepared = new SKBitmap(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque));
         var gray = prepared.GetPixelSpan();
         using (var decoded = SKBitmap.Decode(codec, new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul))
-            ?? throw new OcrException(422, "image_invalid", "The image can't be decoded."))
+            ?? throw new WorkerException(422, "image_invalid", "The image can't be decoded."))
         {
             Gray(decoded, gray);
         }

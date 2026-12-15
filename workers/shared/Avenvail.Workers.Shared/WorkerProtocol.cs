@@ -8,7 +8,7 @@ namespace Avenvail.Workers.Shared;
 public static class WorkerProtocol
 {
     /// <summary>Protect versioned endpoints and return the worker error envelope for expected failures.</summary>
-    public static void UseWorkerProtocol(this IApplicationBuilder app, string? secret, string tokenSetting)
+    public static void UseWorkerProtocol(this IApplicationBuilder app, string? secret, string tokenSetting, int retryAfterSeconds = 10)
     {
         var token = secret is null ? null : Encoding.UTF8.GetBytes(secret);
         app.Use(async (context, next) =>
@@ -30,7 +30,7 @@ public static class WorkerProtocol
             {
                 if (e.Retryable)
                 {
-                    context.Response.Headers.RetryAfter = "10";
+                    context.Response.Headers.RetryAfter = retryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 }
                 context.Response.StatusCode = e.Status;
                 await context.Response.WriteAsJsonAsync(new ErrorBody(e.Detail), context.RequestAborted);

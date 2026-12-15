@@ -359,14 +359,18 @@ public sealed class ResultExpiryTests : IAsyncLifetime
     [FfmpegFact]
     public async Task FinishedResultsExpire()
     {
+        var jobs = _factory.Services.GetRequiredService<Jobs>();
+        Assert.False(jobs.Sweeping);
+
         var response = await _factory.SubmitAsync("tone.ogg", "model=alpha");
+        Assert.True(jobs.Sweeping);
         var job = (await response.Content.ReadFromJsonAsync<JobStatus>(new JsonSerializerOptions(JsonSerializerDefaults.Web)))!;
         Assert.Equal(JobStates.Completed, (await _factory.FinishedAsync(job.Id)).State);
 
         await Task.Delay(TimeSpan.FromSeconds(2));
 
         Assert.Equal(HttpStatusCode.NotFound, (await _factory.Authorized().GetAsync(new Uri($"/v1/jobs/{job.Id}/result", UriKind.Relative))).StatusCode);
-        Assert.Empty(_factory.WorkFiles());
+        Assert.Empty(_factory.WorkFiles());        Assert.False(jobs.Sweeping);
     }
 }
 

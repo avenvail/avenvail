@@ -18,16 +18,6 @@ public sealed record OcrResponse(string Text, double? Confidence, IReadOnlyList<
 
 public sealed record Word(string Text, double Confidence, int Left, int Top, int Width, int Height, int Block, int Line);
 
-public sealed record ErrorBody(ErrorDetail Error);
-
-public sealed record ErrorDetail(string Code, string Message, bool Retryable);
-
-public sealed class OcrException(int status, string code, string message, bool retryable = false) : Exception(message)
-{
-    public int Status { get; } = status;
-    public string Code { get; } = code;
-    public bool Retryable { get; } = retryable;
-}
 
 public enum Preset
 {
@@ -83,7 +73,7 @@ public sealed record OcrOptions(IReadOnlyList<string> Languages, Preset Preset, 
         var languages = ((string?)query["languages"] ?? "eng").Split(['+', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (languages.Length is 0 or > 5)
         {
-            throw new OcrException(400, "request_invalid", "Give one to five languages.");
+            throw new WorkerException(400, "request_invalid", "Give one to five languages.");
         }
         return new OcrOptions(
             languages,
@@ -96,13 +86,13 @@ public sealed record OcrOptions(IReadOnlyList<string> Languages, Preset Preset, 
                 "" => null,
                 "true" => true,
                 "false" => false,
-                _ => throw new OcrException(400, "request_invalid", "threshold is true or false."),
+                _ => throw new WorkerException(400, "request_invalid", "threshold is true or false."),
             },
             query["timeout"].ToString() switch
             {
                 "" => null,
                 var t when int.TryParse(t, out var seconds) && seconds is >= 1 and <= 3600 => TimeSpan.FromSeconds(seconds),
-                _ => throw new OcrException(400, "request_invalid", "timeout is a number of seconds from 1 to 3600."),
+                _ => throw new WorkerException(400, "request_invalid", "timeout is a number of seconds from 1 to 3600."),
             });
     }
 
@@ -115,13 +105,13 @@ public sealed record OcrOptions(IReadOnlyList<string> Languages, Preset Preset, 
         }
         return System.Enum.TryParse<T>(value, ignoreCase: true, out var parsed) && !int.TryParse(value, out _)
             ? parsed
-            : throw new OcrException(400, "request_invalid", $"{name} can't be {value}.");
+            : throw new WorkerException(400, "request_invalid", $"{name} can't be {value}.");
     }
 
     private static int? ScaleOf(string? value) => value switch
     {
         null or "" or "auto" => null,
         _ when int.TryParse(value, out var scale) && scale is >= 1 and <= 4 => scale,
-        _ => throw new OcrException(400, "request_invalid", "scale is auto or 1 to 4."),
+        _ => throw new WorkerException(400, "request_invalid", "scale is auto or 1 to 4."),
     };
 }

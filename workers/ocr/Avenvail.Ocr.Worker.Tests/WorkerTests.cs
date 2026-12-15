@@ -188,7 +188,7 @@ public sealed class WorkerTests(WorkerFactory factory)
         var image = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "light.png"));
         var settings = new WorkerSettings { Token = WorkerFactory.Token, MaxPixels = 100_000 };
         using var codec = SkiaSharp.SKCodec.Create(new MemoryStream(image));
-        var e = Assert.Throws<OcrException>(() => ImagePreparer.Measure(codec, settings));
+        var e = Assert.Throws<WorkerException>(() => ImagePreparer.Measure(codec, settings));
         Assert.Equal((413, "image_too_large"), (e.Status, e.Code));
     }
 

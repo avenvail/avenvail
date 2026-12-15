@@ -215,6 +215,7 @@ public sealed class Jobs : IHostedService, IDisposable
     private readonly CancellationTokenSource _stopping = new();
     private readonly List<Task> _runners = [];
     private Timer? _sweeper;
+    private bool _sweeping;
     private bool _started;
 
     public Jobs(WorkerSettings settings, ModelStore store, ModelHost host, AudioDecoder decoder, ILogger<Jobs> logger)
@@ -250,8 +251,33 @@ public sealed class Jobs : IHostedService, IDisposable
             {
                 _runners.Add(Task.Run(RunnersAsync));
             }
-            _sweeper = new Timer(_ => Sweep(), null, _settings.SweepInterval, _settings.SweepInterval);
+            _sweeper = new Timer(_ => Sweep(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            SetSweeping(_jobs.Count > 0);
         }
+    }
+
+    /// <summary>Whether the expiry sweep is scheduled. It runs only while the worker holds jobs, so an idle worker wakes for nothing.</summary>
+    internal bool Sweeping
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _sweeping;
+            }
+        }
+    }
+
+    /// <summary>Called holding the lock.</summary>
+    private void SetSweeping(bool on)
+    {
+        if (_sweeper is null || on == _sweeping)
+        {
+            return;
+        }
+        _sweeping = on;
+        var interval = on ? _settings.SweepInterval : Timeout.InfiniteTimeSpan;
+        _sweeper.Change(interval, interval);
     }
 
     public Job? Find(string id)
@@ -313,6 +339,7 @@ public sealed class Jobs : IHostedService, IDisposable
             job = new Job(request, input, pcm, probe, reservation);
             _jobs[job.Id] = job;
             _byKey[request.IdempotencyKey] = job;
+            SetSweeping(true);
         }
         var status = job.Status();
         _queue.Writer.TryWrite(job);
@@ -535,6 +562,7 @@ public sealed class Jobs : IHostedService, IDisposable
                     Forget(job);
                 }
             }
+            SetSweeping(_jobs.Count > 0);
         }
         foreach (var job in abandoned)
         {

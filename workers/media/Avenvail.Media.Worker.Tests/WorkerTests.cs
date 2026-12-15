@@ -32,7 +32,7 @@ public class WorkerFactory : WebApplicationFactory<Program>
     }
 
     public IEnumerable<string> WorkFiles() =>
-        Directory.EnumerateFiles(Path.Combine(Scratch, ScratchSpace.Folder)).Where(f => Path.GetFileName(f) != ".lock");
+        Directory.EnumerateFiles(Path.Combine(Scratch, MediaScratch.Folder)).Where(f => Path.GetFileName(f) != ".lock");
 
     public HttpClient Authorized()
     {

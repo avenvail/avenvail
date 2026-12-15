@@ -20,7 +20,7 @@ public static class WorkerConfiguration
             _ => 0,
         };
         var number = unit == 0 ? text : text[..^1];
-        if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || value < 0 || (value == 0 && !allowZero) || double.IsInfinity(value))
+        if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || value < 0 || (value == 0 && !allowZero) || !double.IsFinite(value))
         {
             throw new InvalidOperationException($"{key} must be a duration such as 90s, 15m or 4h{(allowZero ? ", or 0" : "")}.");
         }

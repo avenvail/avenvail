@@ -1,3 +1,5 @@
+using static Avenvail.Workers.Shared.WorkerConfiguration;
+
 namespace Avenvail.Media.Worker;
 
 public sealed record WorkerSettings
@@ -68,14 +70,4 @@ public sealed record WorkerSettings
 
     /// <summary>How long a file may wait and be worked on in all, within the five minutes Avenvail waits for an answer.</summary>
     public static readonly TimeSpan AnswerDeadline = TimeSpan.FromSeconds(270);
-
-    private static int? Int(IConfiguration config, string key, int min, int max) =>
-        Long(config, key) is not { } value ? null
-            : value >= min && value <= max ? (int)value
-            : throw new InvalidOperationException($"{key} must be a whole number from {min} to {max}.");
-
-    private static long? Long(IConfiguration config, string key) =>
-        config[key] is { Length: > 0 } value
-            ? long.TryParse(value, out var parsed) && parsed > 0 ? parsed : throw new InvalidOperationException($"{key} must be a positive whole number.")
-            : null;
 }

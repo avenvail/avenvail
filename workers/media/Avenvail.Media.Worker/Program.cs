@@ -1,8 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Avenvail.Media.Worker;
 using Avenvail.Workers.Shared;
@@ -16,8 +14,8 @@ var builder = WebApplication.CreateSlimBuilder(args);
 var settings = WorkerSettings.From(builder.Configuration);
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton<Ffmpeg>();
-builder.Services.AddSingleton<ScratchBudget>();
-builder.Services.AddSingleton(_ => ScratchSpace.Open(settings.ScratchDirectory));
+builder.Services.AddSingleton(new ScratchBudget(settings.ScratchBytes));
+builder.Services.AddSingleton(_ => MediaScratch.Open(settings.ScratchDirectory));
 builder.Services.AddSingleton(new Slots(new SemaphoreSlim(settings.Concurrency), new SemaphoreSlim(settings.MaxUploads)));
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = settings.MaxInputBytes);
@@ -30,32 +28,14 @@ if (settings.Token is null)
     app.Logger.LogWarning("MEDIA_AUTH is off: anything that can reach this worker can use it. Only do this on a private network.");
 }
 
-var token = settings.Token is null ? null : Encoding.UTF8.GetBytes(settings.Token);
 var version = typeof(Protocol).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
 
+app.UseWorkerProtocol(settings.Token, "MEDIA_TOKEN");
 app.Use(async (context, next) =>
 {
     try
     {
-        if (token is not null && context.Request.Path.StartsWithSegments("/v1"))
-        {
-            var header = context.Request.Headers.Authorization.ToString();
-            var given = Encoding.UTF8.GetBytes(header.StartsWith("Bearer ", StringComparison.Ordinal) ? header[7..] : "");
-            if (!CryptographicOperations.FixedTimeEquals(given, token))
-            {
-                throw new MediaException(401, "unauthorized", "The token doesn't match this worker's MEDIA_TOKEN.");
-            }
-        }
         await next(context);
-    }
-    catch (MediaException e) when (!context.Response.HasStarted)
-    {
-        if (e.Retryable)
-        {
-            context.Response.Headers.RetryAfter = "10";
-        }
-        context.Response.StatusCode = e.Status;
-        await context.Response.WriteAsJsonAsync(new ErrorBody(new ErrorDetail(e.Code, e.Message, e.Retryable)), context.RequestAborted);
     }
     catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested && !context.Response.HasStarted)
     {
@@ -84,7 +64,7 @@ app.MapPost("/v1/poster", async (HttpContext context, Ffmpeg ffmpeg, ScratchBudg
     {
         "" => Math.Min(1280, settings.MaxPosterSide),
         var s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n is >= 32 and <= 16384 => Math.Min(n, settings.MaxPosterSide),
-        _ => throw new MediaException(400, "request_invalid", "size is a number of pixels from 32 to 16384. Sizes over the worker's MEDIA_MAX_POSTER_SIDE are made at that size."),
+        _ => throw new WorkerException(400, "request_invalid", "size is a number of pixels from 32 to 16384. Sizes over the worker's MEDIA_MAX_POSTER_SIDE are made at that size."),
     };
     var stopwatch = Stopwatch.StartNew();
     await using var work = await Work.StartAsync(context, settings, scratch, space, slots, outputBytes: settings.MaxOutputBytes);

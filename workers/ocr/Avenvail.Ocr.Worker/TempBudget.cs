@@ -10,7 +10,7 @@ public sealed class TempBudget(WorkerSettings settings)
         if (Interlocked.Add(ref _used, bytes) > settings.MaxTempBytes)
         {
             Interlocked.Add(ref _used, -bytes);
-            throw new OcrException(503, "busy", "The worker is out of room for temporary files. Try again shortly.", retryable: true);
+            throw new WorkerException(503, "busy", "The worker is out of room for temporary files. Try again shortly.", retryable: true);
         }
         return new Reservation(this, bytes);
     }

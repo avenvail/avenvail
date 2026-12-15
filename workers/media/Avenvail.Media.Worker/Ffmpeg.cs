@@ -52,7 +52,7 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
     internal static IReadOnlyList<string> PosterArguments(Probed probe, string input, string output, int size, int threads, double seek)
     {
         var cover = probe.VideoStream is null;
-        var stream = probe.VideoStream ?? probe.CoverStream ?? throw new MediaException(422, "no_picture", "The file has no picture to make a poster from.");
+        var stream = probe.VideoStream ?? probe.CoverStream ?? throw new WorkerException(422, "no_picture", "The file has no picture to make a poster from.");
         var scale = string.Create(CultureInfo.InvariantCulture, $"scale=w='min({size},iw)':h='min({size},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2");
         var arguments = new List<string>
         {
@@ -82,14 +82,14 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
         var file = new FileInfo(output);
         if (!file.Exists || file.Length == 0)
         {
-            throw new MediaException(422, "media_unreadable", "ffmpeg found no picture it could decode.");
+            throw new WorkerException(422, "media_unreadable", "ffmpeg found no picture it could decode.");
         }
         if (file.Length > settings.MaxOutputBytes)
         {
-            throw new MediaException(422, "output_too_large", "The poster came out larger than the worker's output limit.");
+            throw new WorkerException(422, "output_too_large", "The poster came out larger than the worker's output limit.");
         }
         var content = await File.ReadAllBytesAsync(output, ct);
-        var (width, height) = WebpSize.Read(content) ?? throw new MediaException(500, "engine_failed", "ffmpeg didn't make a WebP image.");
+        var (width, height) = WebpSize.Read(content) ?? throw new WorkerException(500, "engine_failed", "ffmpeg didn't make a WebP image.");
         return new Poster(content, width, height, probe.VideoStream is null ? "cover" : "frame");
     }
 
@@ -101,7 +101,7 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
     {
         if (probe.Facts.Audio is null)
         {
-            throw new MediaException(422, "no_audio", "The file has no sound.");
+            throw new WorkerException(422, "no_audio", "The file has no sound.");
         }
         var arguments = new List<string>
         {
@@ -123,11 +123,11 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
         var file = new FileInfo(output);
         if (!file.Exists || file.Length == 0)
         {
-            throw new MediaException(422, "media_unreadable", "ffmpeg found no sound it could decode.");
+            throw new WorkerException(422, "media_unreadable", "ffmpeg found no sound it could decode.");
         }
         if (file.Length > request.MaxBytes)
         {
-            throw new MediaException(422, "output_too_large", $"The audio comes out larger than {request.MaxBytes} bytes at {request.Kilobits} kbps.");
+            throw new WorkerException(422, "output_too_large", $"The audio comes out larger than {request.MaxBytes} bytes at {request.Kilobits} kbps.");
         }
         return file.Length;
     }
@@ -138,12 +138,12 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
         var root = doc.RootElement;
         if (!root.TryGetProperty("format", out var format) || Text(format, "format_name") is not { Length: > 0 } formatName)
         {
-            throw new MediaException(422, "media_unreadable", "ffprobe didn't recognize the file.");
+            throw new WorkerException(422, "media_unreadable", "ffprobe didn't recognize the file.");
         }
         var demuxer = formatName.Split(',')[0];
         if (!Formats.Contains(demuxer))
         {
-            throw new MediaException(422, "format_not_allowed", "The file's format isn't one this worker reads.");
+            throw new WorkerException(422, "format_not_allowed", "The file's format isn't one this worker reads.");
         }
         var streams = root.TryGetProperty("streams", out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToList() : [];
         JsonElement? video = null, cover = null, audio = null;
@@ -260,15 +260,15 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
         }
         catch (ToolOutputTooLargeException)
         {
-            throw new MediaException(422, "output_too_large", "ffmpeg's output is larger than the worker's limit.");
+            throw new WorkerException(422, "output_too_large", "ffmpeg's output is larger than the worker's limit.");
         }
         catch (ToolStartException)
         {
-            throw new MediaException(500, "engine_failed", $"{Path.GetFileName(tool)} didn't start.");
+            throw new WorkerException(500, "engine_failed", $"{Path.GetFileName(tool)} didn't start.");
         }
         if (result.ExitCode != 0)
         {
-            throw new MediaException(422, "media_unreadable", $"{Path.GetFileName(tool)} couldn't read the file: {Reason(result.ErrorTail, input, result.ExitCode)}");
+            throw new WorkerException(422, "media_unreadable", $"{Path.GetFileName(tool)} couldn't read the file: {Reason(result.ErrorTail, input, result.ExitCode)}");
         }
         return result.Output;
     }
