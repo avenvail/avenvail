@@ -381,6 +381,27 @@ public sealed class EncodePlanTests
         Assert.Equal((expectedWidth, expectedHeight), EncodePlanner.TargetSize(new VideoRecipe("h264", MaxWidth: maxWidth, MaxHeight: maxHeight, Enlarge: enlarge), width, height));
 
     [Fact]
+    public void Peak_memory_comes_from_ffmpegs_report_whichever_unit_it_prints()
+    {
+        var report = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".report");
+        try
+        {
+            File.WriteAllLines(report, ["bench: utime=0.101s stime=0.010s rtime=0.054s", "bench: maxrss=66304kB"]);
+            Assert.Equal(66304L * 1024, Ffmpeg.ReportedPeak(report));
+            File.WriteAllLines(report, ["bench: maxrss=1024KiB"]);
+            Assert.Equal(1024L * 1024, Ffmpeg.ReportedPeak(report));
+            File.WriteAllLines(report, ["Conversion failed!"]);
+            Assert.Null(Ffmpeg.ReportedPeak(report));
+        }
+        finally
+        {
+            File.Delete(report);
+        }
+        Assert.Null(Ffmpeg.ReportedPeak(report));
+        Assert.Equal(@"C\:\\scratch\'s 100%%.report", Ffmpeg.ReportPath(@"C:\scratch's 100%.report"));
+    }
+
+    [Fact]
     public void Only_edits_the_input_does_not_already_meet_are_required()
     {
         Assert.Empty(EncodePlanner.RequiredEdits(Recipe(video: new VideoRecipe("h264", MaxWidth: 1920, MaxFrameRate: 60), audio: new AudioRecipe("encode", Kilobits: 128),

@@ -2,7 +2,10 @@
 # Build from the repository root: docker build -f workers/transcribe/Dockerfile .
 # The CUDA image (amd64): docker build --target cuda -f workers/transcribe/Dockerfile .
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS aspnet
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:f198eefd7be1ca040f297ebad00bd4b61537fb3e827971b0ae83e5be87bf99a6 AS aspnet
+
+# The .NET runtime the CUDA image copies, from the image matching its Ubuntu 24.04 base.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS aspnet-noble
 
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 ARG TARGETARCH
@@ -34,7 +37,7 @@ RUN dotnet restore workers/transcribe/Avenvail.Transcribe.Worker/Avenvail.Transc
 
 # Runs the worker's tests against the image's ffmpeg, including whisper.cpp itself with its tiny test model:
 # docker build --target test -f workers/transcribe/Dockerfile .
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS test
+FROM mcr.microsoft.com/dotnet/sdk:10.0-resolute@sha256:825d585ec4050d57b672947fb76ecd299c780d65142daada24b20b13cbadcca3 AS test
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libgomp1 && rm -rf /var/lib/apt/lists/*
 ADD --checksum=sha256:c486fb9f14a28b1c1dc252741a431646cc573450c900b9d9c406e10294aa01e6 \
     https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/models/for-tests-ggml-tiny.bin /test-models/for-tests-ggml-tiny.bin
@@ -45,7 +48,8 @@ COPY workers/shared/ workers/shared/
 COPY workers/transcribe/ workers/transcribe/
 RUN dotnet test workers/transcribe/Avenvail.Transcribe.Worker.Tests -c Release
 
-# NVIDIA's CUDA 12.9 base with only the cuBLAS libraries whisper.cpp needs, and the .NET runtime copied in.
+# NVIDIA's CUDA 12.9 base with only the cuBLAS libraries whisper.cpp needs, and the .NET runtime copied in. NVIDIA has no
+# Ubuntu 26.04 base yet, so this image keeps Ubuntu 24.04 and its ffmpeg 6.1, which is enough for decoding audio.
 # Without a GPU, whisper.cpp falls back to the CPU build that ships alongside.
 FROM nvidia/cuda:12.9.2-base-ubuntu24.04@sha256:bb0d3cf98bade70e5bf3e15d92355d1418b9628f59b7ed853e83ea66ff20fa49 AS cuda
 RUN apt-get update \
@@ -54,7 +58,7 @@ RUN apt-get update \
     && (userdel -r ubuntu 2>/dev/null || true) \
     && groupadd --gid 1654 app && useradd --uid 1654 --gid 1654 --no-create-home --shell /usr/sbin/nologin app \
     && mkdir /models /scratch && chown 1654 /models /scratch
-COPY --from=aspnet /usr/share/dotnet /usr/share/dotnet
+COPY --from=aspnet-noble /usr/share/dotnet /usr/share/dotnet
 RUN ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet \
     && printf '#!/bin/sh\nexec dotnet /app/Avenvail.Transcribe.Worker.dll models "$@"\n' > /usr/local/bin/models && chmod 755 /usr/local/bin/models
 ARG REVISION=""
@@ -81,7 +85,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 CMD ["/u
 ENTRYPOINT ["dotnet", "Avenvail.Transcribe.Worker.dll"]
 
 FROM aspnet
-# The distribution's ffmpeg (the .NET 10 images are Ubuntu 24.04), as in the media worker.
+# Ubuntu 26.04's ffmpeg (8.0), as in the media worker.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg libgomp1 \
     && rm -rf /var/lib/apt/lists/* \

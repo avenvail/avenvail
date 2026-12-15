@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Avenvail.Workers.Shared;
 
 namespace Avenvail.Media.Worker;
@@ -36,7 +37,7 @@ internal sealed record SubtitleStream(int Index, string Codec, string? Language 
 internal sealed record Poster(byte[] Content, int Width, int Height, string Source);
 
 /// <summary>Runs ffprobe and ffmpeg as child processes, reading local files only, in formats on the allowlist only.</summary>
-public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
+public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
 {
     public static readonly IReadOnlyList<string> Formats = MediaFormats.Demuxers;
 
@@ -160,7 +161,8 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
 
     /// <summary>
     /// Runs an encode at low priority, so posters and probes get the processor first, reporting how far it has got.
-    /// The process's peak memory is read from /proc while it runs.
+    /// The process's peak memory is read from /proc while it runs, then taken from ffmpeg's own report once it ends,
+    /// since a short encode can finish between progress lines.
     /// </summary>
     internal async Task EncodeAsync(EncodePlan plan, string input, Action<EncodeProgress> progress, CancellationToken ct)
     {
@@ -168,8 +170,10 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
         long? peak = null;
         long written = 0;
         var position = 0.0;
-        var command = new ToolCommand("nice", ["-n", "10", settings.Ffmpeg, .. plan.Arguments])
+        var report = input + ".report";
+        var command = new ToolCommand("nice", ["-n", "10", settings.Ffmpeg, "-benchmark", .. plan.Arguments])
         {
+            Environment = new Dictionary<string, string> { ["FFREPORT"] = $"file={ReportPath(report)}:level=32" },
             Started = id => pid = id,
             OutputLine = line =>
             {
@@ -203,6 +207,14 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
         {
             throw new WorkerException(500, "engine_failed", "ffmpeg didn't start.");
         }
+        finally
+        {
+            if (ReportedPeak(report) is { } reported)
+            {
+                progress(new EncodeProgress(plan.Duration is > 0 and var d ? Math.Clamp(position / d, 0, 1) : null, written, Math.Max(reported, peak ?? 0)));
+            }
+            ScratchSpace.Delete(report);
+        }
         if (result.ExitCode == 137)
         {
             throw new WorkerException(422, "encode_out_of_memory", "ffmpeg ran out of memory and was stopped. Give the media worker more memory, or ask for a smaller picture.");
@@ -212,6 +224,34 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
             throw new WorkerException(422, "encode_failed", $"ffmpeg couldn't encode the file: {Reason(result.ErrorTail, input, result.ExitCode)}");
         }
     }
+
+    /// <summary>Escapes a path for FFREPORT, whose values are split on colons and expand percent signs.</summary>
+    internal static string ReportPath(string path) =>
+        path.Replace("\\", "\\\\", StringComparison.Ordinal).Replace(":", "\\:", StringComparison.Ordinal)
+            .Replace("'", "\\'", StringComparison.Ordinal).Replace("%", "%%", StringComparison.Ordinal);
+
+    /// <summary>The peak memory ffmpeg's -benchmark wrote to its report as it exited, or null if it didn't get that far.</summary>
+    internal static long? ReportedPeak(string report)
+    {
+        try
+        {
+            foreach (var line in File.ReadLines(report))
+            {
+                var match = MaxRss().Match(line);
+                if (match.Success && long.TryParse(match.Groups[1].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var kb))
+                {
+                    return kb * 1024;
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+        return null;
+    }
+
+    [GeneratedRegex(@"^bench: maxrss=(\d+)\s*ki?B", RegexOptions.IgnoreCase)]
+    private static partial Regex MaxRss();
 
     /// <summary>The most memory the process has held, from /proc, or null once it's gone or where there's no /proc.</summary>
     internal static long? PeakMemory(int pid)
