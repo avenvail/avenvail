@@ -163,7 +163,7 @@ internal static class EncodePlanner
                 var filters = new List<string>();
                 if (probe.Detail.Color is { IsHdr: true })
                 {
-                    filters.Add("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv");
+                    filters.Add("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709");
                 }
                 var size = TargetSize(video, facts!.Width, facts.Height)!.Value;
                 if (size != (facts.Width, facts.Height))

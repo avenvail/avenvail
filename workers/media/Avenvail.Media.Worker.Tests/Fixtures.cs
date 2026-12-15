@@ -33,7 +33,10 @@ public sealed class FfmpegTheoryAttribute : TheoryAttribute
     }
 }
 
-/// <summary>Tiny media files made with ffmpeg's own test sources, so none are checked in.</summary>
+/// <summary>
+/// Tiny media files made with ffmpeg's own test sources, so none are checked in. Colour tags are set on the frames with
+/// setparams as well as on the encoder, since ffmpeg 7 and later take them from the frames.
+/// </summary>
 public static class Fixtures
 {
     public const string Title = "Private holiday title";
@@ -83,11 +86,12 @@ public static class Fixtures
         Run("-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "1", "silence.wav");
 
         Run("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=2", "-f", "lavfi", "-i", "sine=duration=2",
+            "-vf", "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "aac", "-shortest",
             "-metadata", "creation_time=2024-05-06T07:08:09Z", "-metadata", "location=+40.7128-074.0060/", "upright.mp4");
         Run("-display_rotation", "90", "-i", "upright.mp4", "-c", "copy", "-map_metadata", "0", "portrait.mp4");
-        Run("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=1", "-c:v", "libx265", "-x265-params", "log-level=none",
-            "-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", "-tag:v", "hvc1", "hlg.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=1", "-vf", "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc",
+            "-c:v", "libx265", "-x265-params", "log-level=none", "-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", "-tag:v", "hvc1", "hlg.mp4");
         Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=25:duration=1", "-f", "lavfi", "-i", "sine=frequency=300:duration=1",
             "-f", "lavfi", "-i", "sine=frequency=600:duration=1", "-i", "subtitles.srt",
             "-map", "0", "-map", "1", "-map", "2", "-map", "3", "-c:v", "libx264", "-c:a", "libopus", "-ac:a:1", "2", "-c:s", "srt",
