@@ -89,6 +89,13 @@ describe('useNodePicker', () => {
 		for (const [old, id] of Object.entries(renamed)) expect([old, p.search(old)[0]?.node.id]).toEqual([old, id])
 	})
 
+	it('still finds steps by words spread over their name and description', async () => {
+		const p = await picker()
+		expect(ids(p.search('compress smaller'))).toEqual(expect.arrayContaining(['avenvail.images.compress', 'avenvail.media.compress-video']))
+		expect(ids(p.search('image location'))).toContain('avenvail.images.strip-metadata')
+		expect(ids(p.search('file exact'))).toContain('avenvail.core.already-in-library')
+	})
+
 	it('only shows a connection as ready once it is known to be there', async () => {
 		const failed = await picker({}, { connections: 'fail' })
 		expect(statusOf(failed, 'avenvail.media.compress-video')).toEqual(['unknown'])
@@ -98,6 +105,14 @@ describe('useNodePicker', () => {
 		const none = await picker()
 		expect(statusOf(none, 'avenvail.media.compress-video')).toEqual(['missing'])
 		expect(statusOf(none, 'avenvail.ai.summarize')).toEqual(['missing'])
+	})
+
+	it('stops counting an instance default when checking it again fails', async () => {
+		const p = await picker({}, { instance: [{ key: 'media@1', offers: [] }, { key: 'transcription@1', offers: [['segments']] }] })
+		expect(statusOf(p, 'avenvail.transcription.transcribe')).toEqual(['ready'])
+		mocked(Api.listInstanceConnections).mockRejectedValue(new Error('offline'))
+		await p.prepare()
+		expect(statusOf(p, 'avenvail.transcription.transcribe')).toEqual(['unknown'])
 	})
 
 	it('counts an instance default the person may use', async () => {

@@ -128,7 +128,7 @@ export function searchEntries(entries: PickerEntry[], rawQuery: string, boost?: 
 		if (!score && tokens.length > 1) {
 			const all = fields.flatMap(f => textWords(f.text).map(w => ({ w, weight: f.weight })))
 			const hits = tokens.map(token => Math.max(0, ...all.filter(x => x.w.startsWith(token)).map(x => x.weight)))
-			if (hits.every(h => h > 0)) score = Math.min(...hits) - 420
+			if (hits.every(h => h > 0)) score = Math.min(580, Math.min(...hits) - 350)
 		}
 		if (score <= 0) continue
 		if (boost?.(entry)) score += 50

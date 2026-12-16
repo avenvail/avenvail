@@ -102,7 +102,7 @@ export function useNodePicker(context: MaybeRefOrGetter<PickerContext>) {
 			catalogue.load(),
 			recent.load(),
 			connectionStore.ensure().catch(() => {}),
-			refreshInstance().catch(() => {}),
+			refreshInstance().catch(() => { instanceLoaded.value = false }),
 		])
 	}
 
