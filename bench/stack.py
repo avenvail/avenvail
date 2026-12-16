@@ -83,12 +83,17 @@ class Client:
             compress = dict(id="compress", type="avenvail.media.compress-video@1",
                             settings=dict(connection={"id": connection["id"]}))
             if case == "video":
-                compress["settings"]["content"] = {"ref": "trigger.content"}
-                definition = dict(schemaVersion=1, kind="intake", steps=[compress, dict(
+                resize = dict(id="resize", type="avenvail.media.resize-video@1",
+                              settings=dict(content={"ref": "trigger.content"}, maxHeight=720))
+                rate = dict(id="rate", type="avenvail.media.change-frame-rate@1",
+                            settings=dict(content={"ref": "steps.resize.content"}, maxFrameRate=24))
+                compress["settings"]["content"] = {"ref": "steps.rate.content"}
+                definition = dict(schemaVersion=1, kind="intake", steps=[resize, rate, compress, dict(
                     id="save", type="avenvail.core.save-file@1",
                     settings=dict(content={"ref": "steps.compress.content"}, primary=True))],
                     trigger=dict(type="avenvail.core.file-received@1", settings=dict(mimeTypes=["video/*"])),
-                    edges=[{"from": "trigger", "to": "compress"}, {"from": "compress", "to": "save"}])
+                    edges=[{"from": "trigger", "to": "resize"}, {"from": "resize", "to": "rate"},
+                           {"from": "rate", "to": "compress"}, {"from": "compress", "to": "save"}])
             else:
                 compress["settings"].update(quality="higher", speed="slow")
                 definition = dict(schemaVersion=1, kind="library", steps=[compress],

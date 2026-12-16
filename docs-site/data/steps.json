@@ -1241,6 +1241,37 @@
       }
     ]
   },
+  "avenvail.media.change-frame-rate@1": {
+    "name": "Change frame rate",
+    "kind": "content",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipReason",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
   "avenvail.media.compress-video@1": {
     "name": "Compress video",
     "kind": "content",
@@ -1253,6 +1284,37 @@
     "mayCost": false,
     "retrySafety": "safe",
     "timeoutSeconds": 21600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipReason",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
+  "avenvail.media.modify-audio@1": {
+    "name": "Modify audio",
+    "kind": "content",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
     "maxAttempts": 3,
     "outputs": [
       {
@@ -1364,6 +1426,99 @@
       {
         "name": "sampleRate",
         "type": "number",
+        "mayBeEmpty": true
+      }
+    ]
+  },
+  "avenvail.media.remove-metadata@1": {
+    "name": "Remove metadata",
+    "kind": "content",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipReason",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
+  "avenvail.media.resize-video@1": {
+    "name": "Resize video",
+    "kind": "content",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipReason",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
+  "avenvail.media.trim-video@1": {
+    "name": "Trim video",
+    "kind": "content",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipReason",
+        "type": "string",
         "mayBeEmpty": true
       }
     ]

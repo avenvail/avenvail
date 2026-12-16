@@ -73,7 +73,8 @@ internal static class EncodePlanner
                 edits.Add("audio");
             }
         }
-        if (recipe.StripLocation && probe.Detail.DeviceTags)
+        if ((recipe.StripLocation || recipe.RemoveAllMetadata) && probe.Detail.DeviceTags
+            || recipe.RemoveAllMetadata && (probe.Facts.CreatedAt is not null || probe.Detail.Title is { Length: > 0 }))
         {
             edits.Add("metadata");
         }
@@ -194,7 +195,7 @@ internal static class EncodePlanner
                 arguments.AddRange(["-map", $"0:{Text(track.Index)}"]);
                 Language(streamTags, outputStreams++, track.Language);
             }
-            var exactStart = start is not null && video?.Codec != "copy";
+            var exactStart = start is not null && (video is null ? recipe.Trim!.Mode == "exact" : video.Codec != "copy");
             var copy = audio.Mode == "keep" && !exactStart && tracks.All(t => recipe.Container == "mkv" || CopyableAudio[recipe.Container].Contains(t.Codec));
             arguments.AddRange(copy
                 ? ["-c:a", "copy"]
@@ -221,11 +222,11 @@ internal static class EncodePlanner
         else
         {
             arguments.AddRange(["-map_metadata", "-1", "-map_metadata:s", "-1", .. streamTags]);
-            if (probe.Facts.CreatedAt is { } created)
+            if (!recipe.RemoveAllMetadata && probe.Facts.CreatedAt is { } created)
             {
                 arguments.AddRange(["-metadata", "creation_time=" + created.ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'", CultureInfo.InvariantCulture)]);
             }
-            if (probe.Detail.Title is { Length: > 0 } title)
+            if (!recipe.RemoveAllMetadata && probe.Detail.Title is { Length: > 0 } title)
             {
                 arguments.AddRange(["-metadata", "title=" + title]);
             }

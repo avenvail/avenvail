@@ -361,11 +361,66 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 			const size = Math.max(1, Math.round((file?.detail.size ?? 1_000_000) * 0.35))
 			return { port: 'next', outputs: { content: { type: 'content', name, mimeType: 'video/mp4', size }, skipped: false, skipReason: null } }
 		}
+		case 'avenvail.media.trim-video':
+		case 'avenvail.media.resize-video':
+		case 'avenvail.media.change-frame-rate':
+		case 'avenvail.media.modify-audio':
+		case 'avenvail.media.remove-metadata': {
+			const input = (settings.content ?? null) as { name?: string, mimeType?: string, pending?: string | null } | null
+			const before = input?.pending ? [input.pending.charAt(0).toLowerCase() + input.pending.slice(1)] : []
+			const pending = [...before, mediaEdit(node.id, settings)].join(', ')
+			const content = {
+				type: 'content',
+				name: input?.name ?? file?.detail.name ?? 'video.mp4',
+				mimeType: input?.mimeType ?? file?.detail.mimeType ?? 'video/mp4',
+				size: 0,
+				pending: pending.charAt(0).toUpperCase() + pending.slice(1),
+			}
+			return { port: 'next', outputs: { content, skipped: false, skipReason: null } }
+		}
 		default: {
 			const outputs: Record<string, unknown> = {}
 			for (const output of node.outputs) outputs[output.name] = placeholder(output.type, file)
 			return { port: node.ports[0] ?? 'next', outputs }
 		}
+	}
+}
+
+/** Seconds in a duration setting, which arrives as h:mm:ss. */
+function seconds(value: unknown) {
+	if (typeof value !== 'string') return null
+	const parts = value.split(':').map(Number)
+	return parts.some(Number.isNaN) ? null : parts.reduce((total, part) => total * 60 + part, 0)
+}
+
+function clockTime(total: number) {
+	const whole = Math.floor(total)
+	const h = Math.floor(whole / 3600)
+	const m = Math.floor(whole / 60) % 60
+	const s = String(whole % 60).padStart(2, '0')
+	return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
+}
+
+/** How an edit step describes the edit it adds, as the server's description of pending edits words it. */
+export function mediaEdit(type: string, settings: Record<string, unknown>) {
+	switch (type) {
+		case 'avenvail.media.trim-video': {
+			const start = seconds(settings.start) ?? 0
+			const end = seconds(settings.end) ?? (seconds(settings.length) != null ? start + seconds(settings.length)! : null)
+			if (end == null) return `trimmed from ${clockTime(start)}`
+			return start ? `trimmed ${clockTime(start)} to ${clockTime(end)}` : `trimmed to the first ${clockTime(end)}`
+		}
+		case 'avenvail.media.resize-video': {
+			const width = settings.maxWidth as number | undefined
+			const height = settings.maxHeight as number | undefined
+			return width && height ? `resized to fit ${width}×${height}` : width ? `resized to ${width} wide` : `resized to ${height ?? 720} high`
+		}
+		case 'avenvail.media.change-frame-rate':
+			return `frame rate capped at ${settings.maxFrameRate ?? 30}`
+		case 'avenvail.media.modify-audio':
+			return settings.change === 'reencode' ? `audio re-encoded at ${settings.kilobits ?? 160} kbit/s` : 'audio removed'
+		default:
+			return settings.remove === 'all' ? 'all metadata removed' : 'location and device tags removed'
 	}
 }
 

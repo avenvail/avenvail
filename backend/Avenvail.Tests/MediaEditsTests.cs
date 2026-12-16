@@ -1,0 +1,98 @@
+using Avenvail.Api.Media;
+using Avenvail.Api.Workflows;
+using Avenvail.Plugins;
+using Avenvail.Plugins.Capabilities;
+using Avenvail.Plugins.Workflows;
+
+namespace Avenvail.Tests;
+
+public sealed class MediaEditsTests
+{
+    [Fact]
+    public void A_later_trim_is_within_the_earlier_ones_timeline_and_keeps_the_exact_cut_if_either_asked_for_it()
+    {
+        var edits = new MediaEdits(new MediaTrimEdit(5, null, Fast: true)).Then(new MediaEdits(new MediaTrimEdit(2, 5, Fast: false)));
+        Assert.Equal(new MediaTrimEdit(7, 10, Fast: false), edits.Trim);
+
+        var cut = new MediaEdits(new MediaTrimEdit(0, 10, Fast: true)).Then(new MediaEdits(new MediaTrimEdit(4, 20, Fast: true)));
+        Assert.Equal(new MediaTrimEdit(4, 10, Fast: true), cut.Trim);
+
+        var empty = Assert.Throws<NodeException>(() => new MediaEdits(new MediaTrimEdit(0, 10)).Then(new MediaEdits(new MediaTrimEdit(12, null))));
+        Assert.Equal("trim_empty", empty.Code);
+    }
+
+    [Fact]
+    public void The_smaller_size_and_lower_frame_rate_win_and_removals_are_never_undone()
+    {
+        var edits = new MediaEdits(MaxWidth: 1920, MaxFrameRate: 30, Metadata: MediaMetadataEdit.All, Audio: new MediaAudioEdit(true))
+            .Then(new MediaEdits(MaxWidth: 1280, MaxHeight: 1080, MaxFrameRate: 60, Metadata: MediaMetadataEdit.Location, Audio: new MediaAudioEdit(false, 96)));
+        Assert.Equal((1280, 1080, 30.0, MediaMetadataEdit.All, new MediaAudioEdit(true)), (edits.MaxWidth, edits.MaxHeight, edits.MaxFrameRate, edits.Metadata, edits.Audio));
+
+        var enlarged = new MediaEdits(MaxWidth: 640).Then(new MediaEdits(MaxWidth: 1920, Enlarge: true));
+        Assert.Equal((1920, true), (enlarged.MaxWidth, enlarged.Enlarge));
+
+        var bitrate = new MediaEdits(Audio: new MediaAudioEdit(false, 128)).Then(new MediaEdits(Audio: new MediaAudioEdit(false, 64)));
+        Assert.Equal(64, bitrate.Audio!.Kilobits);
+        Assert.True(MediaEdits.None.Then(MediaEdits.None).IsEmpty);
+    }
+
+    [Fact]
+    public void Only_resizing_capping_the_frame_rate_or_an_exact_trim_encodes_the_picture_again()
+    {
+        Assert.False(new MediaEdits(new MediaTrimEdit(2, null, Fast: true), Audio: new MediaAudioEdit(true), Metadata: MediaMetadataEdit.All).EncodesVideo);
+        Assert.True(new MediaEdits(new MediaTrimEdit(2, null)).EncodesVideo);
+        Assert.True(new MediaEdits(MaxHeight: 720).EncodesVideo);
+        Assert.True(new MediaEdits(MaxFrameRate: 30).EncodesVideo);
+    }
+
+    [Fact]
+    public void Edits_are_described_for_people()
+    {
+        Assert.Equal("Trimmed 0:05 to 1:02:03.5, resized to fit 1280×720, frame rate capped at 29.97, audio re-encoded at 160 kbit/s, all metadata removed",
+            new MediaEdits(new MediaTrimEdit(5, 3723.5), 1280, 720, MaxFrameRate: 29.97, Audio: new MediaAudioEdit(false), Metadata: MediaMetadataEdit.All).Describe());
+        Assert.Equal("Trimmed to the first 0:30, resized to 720 high", new MediaEdits(new MediaTrimEdit(0, 30), MaxHeight: 720).Describe());
+        Assert.Equal("Trimmed from 0:10, audio removed, location and device tags removed",
+            new MediaEdits(new MediaTrimEdit(10, null), Audio: new MediaAudioEdit(true), Metadata: MediaMetadataEdit.Location).Describe());
+        Assert.Equal("", MediaEdits.None.Describe());
+    }
+
+    [Fact]
+    public void Whats_known_of_a_video_follows_its_edits()
+    {
+        var before = new FileMedia(false, TimeSpan.FromSeconds(60), 1920, 1080, new MediaDetails(FrameRate: 59.94, HasAudio: true));
+        var after = new MediaEdits(new MediaTrimEdit(50, 90), MaxHeight: 720, MaxFrameRate: 30, Audio: new MediaAudioEdit(true)).Project(before);
+        Assert.Equal((TimeSpan.FromSeconds(10), 1280, 720, 30.0, false), (after.Duration, after.Width, after.Height, after.Details!.FrameRate, after.Details.HasAudio));
+
+        var small = new MediaEdits(MaxWidth: 3840).Project(before);
+        Assert.Equal((1920, 1080), (small.Width, small.Height));
+    }
+
+    [Fact]
+    public void Edits_on_their_own_copy_the_streams_when_they_can_and_otherwise_encode_close_to_the_original()
+    {
+        var copy = WorkflowMediaEdits.Recipe(new MediaEdits(new MediaTrimEdit(2, null, Fast: true), Metadata: MediaMetadataEdit.All), "video/quicktime", "IMG_0042.MOV");
+        Assert.Equal(("smaller", "mov", new MediaVideoRecipe("copy"), new MediaTrimRecipe(2, null, "fast"), true, true),
+            (copy.Goal, copy.Container, copy.Video, copy.Trim, copy.StripLocation, copy.RemoveAllMetadata));
+        Assert.Equal("IMG_0042.MOV", WorkflowMediaEdits.Name("IMG_0042.MOV", "video/quicktime", copy));
+
+        var encode = WorkflowMediaEdits.Recipe(new MediaEdits(MaxWidth: 1280, Audio: new MediaAudioEdit(true)), "video/quicktime", "IMG_0042.MOV");
+        Assert.Equal(("mp4", new MediaVideoRecipe("h264", "higher", WorkflowMediaEdits.ApplyCrf, "medium", 1280), new MediaAudioRecipe("remove")),
+            (encode.Container, encode.Video, encode.Audio));
+        Assert.Equal("IMG_0042.mp4", WorkflowMediaEdits.Name("IMG_0042.MOV", "video/quicktime", encode));
+
+        var audio = WorkflowMediaEdits.Recipe(new MediaEdits(new MediaTrimEdit(0, 30)), "audio/mpeg", "memo.mp3");
+        Assert.Equal(("mp4", null, new MediaTrimRecipe(null, 30)), (audio.Container, audio.Video, audio.Trim));
+        Assert.Equal("memo.m4a", WorkflowMediaEdits.Name("memo.mp3", "audio/mpeg", audio));
+    }
+
+    [Fact]
+    public void Edits_are_stored_compactly_and_read_back_whole()
+    {
+        var edits = new MediaEdits(new MediaTrimEdit(1.5, 9, true), MaxHeight: 720, Audio: new MediaAudioEdit(false, 96), Metadata: MediaMetadataEdit.Location);
+        var json = MediaEditsJson.Write(edits);
+        Assert.DoesNotContain("maxWidth", json);
+        Assert.Contains("\"metadata\":\"location\"", json);
+        Assert.Equal(edits, MediaEditsJson.Parse(json));
+        Assert.Equal(MediaEdits.None, MediaEditsJson.Parse(MediaEditsJson.Write(MediaEdits.None)));
+    }
+}

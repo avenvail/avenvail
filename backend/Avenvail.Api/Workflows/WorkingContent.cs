@@ -8,6 +8,7 @@ using Avenvail.Api.FileData;
 using Avenvail.Api.Files;
 using Avenvail.Api.Storage;
 using Avenvail.Plugins;
+using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Workflows;
@@ -277,7 +278,8 @@ public static class WorkingItems
         item.Height,
         item.TakenAt,
         receivedAt,
-        item.Source is null ? null : JsonSerializer.Deserialize<ContentSource>(item.Source, WorkflowJson.Options));
+        item.Source is null ? null : JsonSerializer.Deserialize<ContentSource>(item.Source, WorkflowJson.Options),
+        item.Pending ? MediaEditsJson.Parse(item.Edits!).Describe() : null);
 
     public static WorkingAttachmentValue ToAttachmentValue(WorkingItem item) =>
         new(item.Id, item.Name, KindOf(item.MimeType), item.Size);
@@ -299,6 +301,10 @@ public static class WorkingItems
     /// </summary>
     public static async Task<Stream> OpenAsync(IServiceProvider services, WorkingItem item, CancellationToken ct)
     {
+        if (item.Pending)
+        {
+            throw new NodeException("media_edits_pending", $"The edits waiting on {item.Name} haven't been applied yet.", retryable: true);
+        }
         if (item.BlobId is { } blobId)
         {
             var key = await services.GetRequiredService<AvenvailDbContext>().Blobs.AsNoTracking()
@@ -627,9 +633,12 @@ public sealed class WorkflowContentStore(
 
     private async Task<long> AllowanceAsync(AvenvailDbContext db, CancellationToken ct) => await AllowanceAsync(db, 0, ct);
 
-    private async Task<long> AllowanceAsync(AvenvailDbContext db, long libraryInputBytes, CancellationToken ct)
+    private async Task<long> AllowanceAsync(AvenvailDbContext db, long libraryInputBytes, CancellationToken ct, bool newItem = true)
     {
-        await CheckCountAsync(db, ct);
+        if (newItem)
+        {
+            await CheckCountAsync(db, ct);
+        }
         var items = await db.WorkingItems.Where(i => i.RunId == run.RunId).Select(i => new { i.Size, i.Baseline }).ToListAsync(ct);
         var baseline = Math.Max(Options.MinWorkingBaselineBytes, items.Where(i => i.Baseline).Sum(i => i.Size) + libraryInputBytes);
         var left = (baseline * Options.MaxWorkingBytesFactor) - items.Sum(i => i.Size);
@@ -644,6 +653,100 @@ public sealed class WorkflowContentStore(
             throw new NodeException("staging_full", "There's no room to stage more working files right now.", retryable: true);
         }
         return Math.Min(left, global);
+    }
+
+    /// <summary>One of the run's items as stored.</summary>
+    internal async Task<WorkingItem> ItemAsync(Guid id, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await FindAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), id, ct);
+    }
+
+    internal RunIdentity Run => run;
+
+    /// <summary>
+    /// New content made of <paramref name="source"/> with media edits waiting on it. It has no bytes until the edits are
+    /// applied with <see cref="FillAsync"/>.
+    /// </summary>
+    internal async Task<WorkflowContent> AddEditedAsync(WorkingItem source, MediaEdits edits, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        await CheckCountAsync(db, ct);
+        var id = Guid.CreateVersion7();
+        var item = new WorkingItem
+        {
+            Id = id,
+            RunId = run.RunId,
+            OwnerId = run.OwnerId,
+            StepId = run.StepId,
+            Path = WorkingStorage.WorkingPath(run.RunId, id),
+            Name = source.Name,
+            MimeType = source.MimeType,
+            Sha256 = "",
+            TakenAt = source.TakenAt,
+            SourceId = source.Id,
+            Edits = MediaEditsJson.Write(edits),
+        };
+        db.WorkingItems.Add(item);
+        await db.SaveChangesAsync(ct);
+        return WorkingItems.ToValue(item, await WorkingItems.ReceivedAtAsync(db, run.RunId, ct));
+    }
+
+    /// <summary>
+    /// Gives an item with pending edits its bytes: what <paramref name="write"/> writes, under <paramref name="name"/>. The
+    /// bytes go to a file of their own first and replace the item's only while its edits are still pending, so two steps
+    /// applying the same edits at once both end with the same content.
+    /// </summary>
+    internal async Task<WorkflowContent> FillAsync(Guid id, string name, Func<Stream, CancellationToken, Task> write, long libraryInputBytes, CancellationToken ct)
+    {
+        var clean = UploadService.SanitizeFileName(name);
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var item = await FindAsync(db, id, ct);
+        if (item.Pending)
+        {
+            var allowance = await AllowanceAsync(db, libraryInputBytes, ct, newItem: false);
+            var temp = WorkingStorage.WorkingPath(run.RunId, Guid.CreateVersion7());
+            try
+            {
+                string sha;
+                await using (var file = storage.Create(temp))
+                {
+                    await using (var limited = new LimitedWriteStream(file, allowance))
+                    {
+                        await write(limited, ct);
+                        sha = limited.Sha256();
+                    }
+                    await file.FlushAsync(ct);
+                }
+                string mime;
+                long size;
+                FileFacts? facts;
+                await using (var read = storage.OpenRead(temp))
+                {
+                    (mime, sha, size, facts) = await scope.ServiceProvider.GetRequiredService<ContentInspection>().InspectAsync(read, clean, ct, sha);
+                }
+                if (await db.WorkingItems.AnyAsync(i => i.Id == id && i.AppliedAt == null, ct))
+                {
+                    storage.Move(temp, item.Path);
+                    await db.WorkingItems.Where(i => i.Id == id && i.AppliedAt == null).ExecuteUpdateAsync(u => u
+                        .SetProperty(i => i.Name, clean)
+                        .SetProperty(i => i.MimeType, mime)
+                        .SetProperty(i => i.Sha256, sha)
+                        .SetProperty(i => i.Size, size)
+                        .SetProperty(i => i.Width, facts == null ? null : facts.Width)
+                        .SetProperty(i => i.Height, facts == null ? null : facts.Height)
+                        .SetProperty(i => i.AppliedAt, DateTime.UtcNow), ct);
+                }
+            }
+            finally
+            {
+                storage.Delete(temp);
+            }
+            item = await FindAsync(db, id, ct);
+        }
+        return WorkingItems.ToValue(item, await WorkingItems.ReceivedAtAsync(db, run.RunId, ct));
     }
 
     private async Task<WorkingItem> FindAsync(AvenvailDbContext db, Guid id, CancellationToken ct) =>
@@ -709,4 +812,18 @@ public sealed class WorkflowContentStore(
             }
         }
     }
+}
+
+/// <summary>How a working item stores its pending media edits.</summary>
+internal static class MediaEditsJson
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    public static string Write(MediaEdits edits) => JsonSerializer.Serialize(edits, Options);
+
+    public static MediaEdits Parse(string json) => JsonSerializer.Deserialize<MediaEdits>(json, Options) ?? MediaEdits.None;
 }

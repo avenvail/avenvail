@@ -98,12 +98,17 @@ public sealed class MediaEncodeReleaseJob(AvenvailDbContext db, ConnectionServic
         return settled > TimeSpan.Zero ? settled : null;
     }
 
-    /// <summary>The step's result is saved, or it will never be: the step or its run ended, or the run was cancelled.</summary>
+    /// <summary>
+    /// The step's result is saved, or it will never be: the step or its run ended, or the run was cancelled. For a job applying
+    /// a working item's edits, the item has its bytes or is gone.
+    /// </summary>
     private Task<bool> StepDoneAsync(MediaEncodeJob job, CancellationToken ct) =>
         db.WorkflowRuns.AnyAsync(r => r.Id == job.RunId && (r.CancelRequestedAt != null || r.State == RunState.Succeeded || r.State == RunState.Failed
             || r.State == RunState.CompletedWithErrors || r.State == RunState.Canceled
-            || db.WorkflowStepRuns.Any(s => s.RunId == r.Id && s.StepId == job.StepId
-                && (s.State == StepState.Succeeded || s.State == StepState.Failed || s.State == StepState.Skipped || s.State == StepState.Canceled))), ct);
+            || (job.WorkingItemId == null
+                ? db.WorkflowStepRuns.Any(s => s.RunId == r.Id && s.StepId == job.StepId
+                    && (s.State == StepState.Succeeded || s.State == StepState.Failed || s.State == StepState.Skipped || s.State == StepState.Canceled))
+                : !db.WorkingItems.Any(i => i.Id == job.WorkingItemId && i.AppliedAt == null))), ct);
 
     /// <summary>
     /// Queues releases a crash or a run ending elsewhere left undone: jobs of runs that ended, or are gone, with no release

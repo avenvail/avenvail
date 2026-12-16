@@ -17,6 +17,7 @@ namespace Avenvail.Media.Worker;
 /// <param name="Video">How to make the picture, or null for none. Required, so a picture is never left out by omission.</param>
 /// <param name="StripLocation">Location and device tags must go: a required edit, unlike the cleanup every encode does anyway.</param>
 /// <param name="KeepMetadata">Keep every tag, location included, instead of only the creation time and title.</param>
+/// <param name="RemoveAllMetadata">No tags at all, not even the creation time and title: a required edit.</param>
 public sealed record Recipe(
     string Goal,
     long MaxOutputBytes,
@@ -25,7 +26,8 @@ public sealed record Recipe(
     AudioRecipe? Audio = null,
     TrimRecipe? Trim = null,
     bool StripLocation = false,
-    bool KeepMetadata = false)
+    bool KeepMetadata = false,
+    bool RemoveAllMetadata = false)
 {
     public const string HeaderName = "Avenvail-Recipe";
 
@@ -71,9 +73,9 @@ public sealed record Recipe(
         {
             throw Invalid("maxOutputBytes is a positive number of bytes.");
         }
-        if (StripLocation && KeepMetadata)
+        if (KeepMetadata && (StripLocation || RemoveAllMetadata))
         {
-            throw Invalid("stripLocation and keepMetadata can't both be on.");
+            throw Invalid("keepMetadata can't be on with stripLocation or removeAllMetadata.");
         }
         var audio = AudioOrDefault;
         OneOf(audio.Mode, AudioRecipe.Modes, "audio.mode");

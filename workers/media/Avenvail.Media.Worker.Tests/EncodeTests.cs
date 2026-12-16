@@ -221,6 +221,23 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
     }
 
     [FfmpegFact]
+    public async Task Removing_all_metadata_from_a_copied_phone_video_leaves_no_tags_and_the_picture_untouched()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("iphone.mov", Key(),
+            new { goal = "smaller", maxOutputBytes = 100_000_000, container = "mov", video = new { codec = "copy" }, stripLocation = true, removeAllMetadata = true }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        Assert.Equal(["metadata"], status.RequiredEdits);
+        var probe = EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id));
+        var tags = probe["format"]!["tags"]?.AsObject();
+        Assert.False(tags?.ContainsKey("creation_time") ?? false);
+        Assert.DoesNotContain("com.apple.quicktime", tags?.ToJsonString() ?? "", StringComparison.Ordinal);
+        string Codec(JsonObject media) => EncodeWorkerFactory.Streams(media, "video").Single()["codec_name"]!.GetValue<string>();
+        Assert.Equal(Codec(EncodeWorkerFactory.Probe(Fixtures.PathOf("iphone.mov"))), Codec(probe));
+        Assert.Equal(Fixtures.Read("iphone.mov").Length, status.InputBytes);
+    }
+
+    [FfmpegFact]
     public async Task Mp4_subtitles_become_subrip_in_matroska()
     {
         var status = await factory.FinishedAsync(await factory.SubmitAsync("subtitled.mp4", Key(), H264(container: "mkv")));
@@ -383,8 +400,8 @@ public sealed class EncodePlanTests
         };
 
     private static Recipe Recipe(string goal = "transform", VideoRecipe? video = null, AudioRecipe? audio = null, TrimRecipe? trim = null, string container = "mp4",
-        bool stripLocation = false, bool keepMetadata = false) =>
-        new(goal, 1_000_000, container, video ?? new VideoRecipe("h264"), audio, trim, stripLocation, keepMetadata);
+        bool stripLocation = false, bool keepMetadata = false, bool removeAll = false) =>
+        new(goal, 1_000_000, container, video ?? new VideoRecipe("h264"), audio, trim, stripLocation, keepMetadata, removeAll);
 
     private static string After(IReadOnlyList<string> arguments, string flag) => arguments[arguments.ToList().IndexOf(flag) + 1];
 
@@ -429,6 +446,28 @@ public sealed class EncodePlanTests
             Recipe(video: new VideoRecipe("h264", MaxWidth: 1280, MaxFrameRate: 24), audio: new AudioRecipe("remove"), trim: new TrimRecipe(End: 5), stripLocation: true),
             Video(deviceTags: true)));
         Assert.Equal(["audio"], EncodePlanner.RequiredEdits(Recipe(audio: new AudioRecipe("encode", Kilobits: 64)), Video()));
+    }
+
+    [Fact]
+    public void Removing_all_metadata_is_required_while_any_tag_is_there_and_keeps_none()
+    {
+        var created = new DateTime(2024, 5, 6, 7, 8, 9, DateTimeKind.Utc);
+        Assert.Empty(EncodePlanner.RequiredEdits(Recipe(removeAll: true), Video()));
+        Assert.Equal(["metadata"], EncodePlanner.RequiredEdits(Recipe(removeAll: true), Video(created: created)));
+        Assert.Empty(EncodePlanner.RequiredEdits(Recipe(stripLocation: true), Video(created: created)));
+
+        var plan = EncodePlanner.Plan(Recipe(removeAll: true), Video(created: created), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Equal("-1", After(plan, "-map_metadata"));
+        Assert.DoesNotContain(plan, a => a.StartsWith("creation_time=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_fast_trim_of_only_the_sound_copies_it_and_an_exact_one_encodes_it()
+    {
+        var fast = EncodePlanner.Plan(Recipe(trim: new TrimRecipe(3, Mode: "fast")) with { Video = null }, Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        var exact = EncodePlanner.Plan(Recipe(trim: new TrimRecipe(3)) with { Video = null }, Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Equal("copy", After(fast, "-c:a"));
+        Assert.Equal("aac", After(exact, "-c:a"));
     }
 
     [Fact]
@@ -554,6 +593,7 @@ public sealed class EncodePlanTests
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":{"codec":"h264","crf":52}}""")]
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":null,"trim":{"start":5,"end":2}}""")]
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":null,"stripLocation":true,"keepMetadata":true}""")]
+    [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":null,"removeAllMetadata":true,"keepMetadata":true}""")]
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":null,"args":"-i http://x"}""")]
     [InlineData("not json")]
     [InlineData("")]

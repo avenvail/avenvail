@@ -309,12 +309,20 @@ public sealed class MediaEncodeTests : IDisposable
 
     private Task<Guid> UploadAsync(string text) => UploadAsync(Encoding.UTF8.GetBytes(text));
 
-    private async Task<Guid> UploadAsync(byte[] bytes)
+    /// <summary>A QuickTime file type box, so uploads are detected as video, followed by <paramref name="text"/>.</summary>
+    private static byte[] Video(string text) => [0, 0, 0, 20, .. "ftypqt  "u8, 0, 0, 0, 0, .. "qt  "u8, .. Encoding.UTF8.GetBytes(text)];
+
+    /// <summary><see cref="Video"/> as the inspect step reads it back.</summary>
+    private static string VideoText(string text) => Encoding.UTF8.GetString(Video(text));
+
+    private Task<Guid> UploadVideoAsync(string text) => UploadAsync(Video(text), "clip.mov");
+
+    private async Task<Guid> UploadAsync(byte[] bytes, string name = "clip.txt")
     {
         var content = new MultipartFormDataContent();
         var file = new ByteArrayContent(bytes);
         file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        content.Add(file, "file", "clip.txt");
+        content.Add(file, "file", name);
         using var client = _factory.TokenClient();
         var response = await client.PostAsync("/api/v1/uploads", content);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -688,15 +696,15 @@ public sealed class MediaEncodeTests : IDisposable
     }
 
     private const string Compress = """
-        { "id": "encode", "type": "avenvail.media.compress-video@1", "settings": { "quality": "smaller", "maxWidth": 1280, "metadata": "remove" } }
+        { "id": "encode", "type": "avenvail.media.compress-video@1", "settings": { "quality": "smaller" } }
         """;
 
     [Fact]
     public async Task Compress_video_sends_a_smaller_mp4_recipe_and_returns_the_result_named_after_the_video()
     {
-        var runId = await StartAsync(await UploadAsync("original video"), encode: Compress);
+        var runId = await StartAsync(await UploadVideoAsync("original video"), encode: Compress);
         var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
-        Assert.Equal(("transform", "mp4", "h264", "smaller", 1280, true), (remote.Recipe.Goal, remote.Recipe.Container, remote.Recipe.Video!.Codec,
+        Assert.Equal(("smaller", "mp4", "h264", "smaller", null, false), (remote.Recipe.Goal, remote.Recipe.Container, remote.Recipe.Video!.Codec,
             remote.Recipe.Video.Quality, remote.Recipe.Video.MaxWidth, remote.Recipe.StripLocation));
         Assert.Equal("waiting", (await StepAsync(runId)).GetProperty("state").GetString());
 
@@ -715,7 +723,7 @@ public sealed class MediaEncodeTests : IDisposable
     [Fact]
     public async Task Compress_video_keeps_the_original_file_when_compressing_didnt_make_it_smaller()
     {
-        var runId = await StartAsync(await UploadAsync("original video"), encode: Compress);
+        var runId = await StartAsync(await UploadVideoAsync("original video"), encode: Compress);
         var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
         remote.State = MediaEncodeStates.Completed;
         remote.Skipped = true;
@@ -726,8 +734,8 @@ public sealed class MediaEncodeTests : IDisposable
         var outputs = await OutputsAsync(runId);
         Assert.True(outputs.GetProperty("skipped").GetBoolean());
         Assert.Equal("Compressing didn't make it smaller.", outputs.GetProperty("skipReason").GetString());
-        Assert.Equal("clip.txt", outputs.GetProperty("content").GetProperty("name").GetString());
-        Assert.Equal("original video", Assert.Single(InspectNode.Records).Text);
+        Assert.Equal("clip.mov", outputs.GetProperty("content").GetProperty("name").GetString());
+        Assert.Equal(VideoText("original video"), Assert.Single(InspectNode.Records).Text);
     }
 
     [Fact]
@@ -736,7 +744,7 @@ public sealed class MediaEncodeTests : IDisposable
         var compressContent = """
             { "id": "encode", "type": "avenvail.media.compress-video@1", "settings": { "content": { "ref": "steps.load.content" } } }
             """;
-        var runId = await StartAsync(await UploadAsync("original video"), encode: compressContent, load: true);
+        var runId = await StartAsync(await UploadVideoAsync("original video"), encode: compressContent, load: true);
         var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
         remote.State = MediaEncodeStates.Completed;
         remote.Skipped = true;
@@ -745,29 +753,28 @@ public sealed class MediaEncodeTests : IDisposable
 
         var loaded = (await OutputsAsync(runId, "load")).GetProperty("content").GetProperty("id").GetGuid();
         Assert.Equal(loaded, (await OutputsAsync(runId)).GetProperty("content").GetProperty("id").GetGuid());
-        Assert.Equal("original video", Assert.Single(InspectNode.Records).Text);
+        Assert.Equal(VideoText("original video"), Assert.Single(InspectNode.Records).Text);
     }
 
     [Fact]
-    public void Compress_video_turns_its_settings_into_one_recipe()
+    public void Compress_video_folds_the_edits_waiting_on_the_video_into_its_recipe()
     {
-        var recipe = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(
-            Quality: Avenvail.Plugins.Media.VideoQuality.Higher, Start: TimeSpan.FromSeconds(5), Length: TimeSpan.FromSeconds(10), MaxHeight: 720, MaxFrameRate: 30,
-            Audio: Avenvail.Plugins.Media.VideoAudio.Encode, AudioKilobits: 96, Crf: 21, Speed: Avenvail.Plugins.Media.EncodeSpeed.Slow));
+        var settings = new Avenvail.Plugins.Media.CompressVideoNode.Settings(Quality: Avenvail.Plugins.Media.VideoQuality.Higher, Crf: 21, Speed: Avenvail.Plugins.Media.EncodeSpeed.Slow);
+        var edits = new MediaEdits(new MediaTrimEdit(5, 15, Fast: true), MaxHeight: 720, MaxFrameRate: 30, Audio: new MediaAudioEdit(false, 96));
+        var recipe = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(settings, edits);
 
         Assert.Equal(new MediaTrimRecipe(5, 15), recipe.Trim);
         Assert.Equal(new MediaVideoRecipe("h264", "higher", 21, "slow", null, 720, MaxFrameRate: 30), recipe.Video);
         Assert.Equal(new MediaAudioRecipe("encode", Kilobits: 96), recipe.Audio);
         Assert.Equal(("smaller", "mp4", false, false), (recipe.Goal, recipe.Container, recipe.StripLocation, recipe.KeepMetadata));
 
-        Assert.Null(Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings()).Trim);
-        Assert.Equal("settings_invalid", Assert.Throws<NodeException>(() => Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(
-            new Avenvail.Plugins.Media.CompressVideoNode.Settings(End: TimeSpan.FromSeconds(4), Length: TimeSpan.FromSeconds(3)))).Code);
-        Assert.Equal("settings_invalid", Assert.Throws<NodeException>(() => Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(
-            new Avenvail.Plugins.Media.CompressVideoNode.Settings(Start: TimeSpan.FromSeconds(9), End: TimeSpan.FromSeconds(4)))).Code);
-        var remove = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(Metadata: Avenvail.Plugins.Media.VideoMetadata.Remove));
-        Assert.Equal(("transform", true, false), (remove.Goal, remove.StripLocation, remove.KeepMetadata));
-        var keep = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(Metadata: Avenvail.Plugins.Media.VideoMetadata.Keep));
+        var plain = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(), MediaEdits.None);
+        Assert.Equal((null, null), (plain.Trim, plain.Audio));
+        var remove = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(KeepAllMetadata: true), new MediaEdits(Metadata: MediaMetadataEdit.Location));
+        Assert.Equal(("transform", true, false, false), (remove.Goal, remove.StripLocation, remove.KeepMetadata, remove.RemoveAllMetadata));
+        var all = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(), new MediaEdits(Metadata: MediaMetadataEdit.All));
+        Assert.Equal(("transform", true, true), (all.Goal, all.StripLocation, all.RemoveAllMetadata));
+        var keep = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(KeepAllMetadata: true), MediaEdits.None);
         Assert.Equal(("smaller", false, true), (keep.Goal, keep.StripLocation, keep.KeepMetadata));
     }
 
@@ -815,6 +822,178 @@ public sealed class MediaEncodeTests : IDisposable
 
         Assert.Equal([remote.Id], FakeEncoderConnectionType.Deleted);
         Assert.Equal(0, await WithDb(db => MediaEncodeReleaseJob.QueueStrandedAsync(db, CancellationToken.None)));
+    }
+
+    /// <summary>Runs <paramref name="steps"/> on the file, after the trigger, joined by <paramref name="edges"/> (<c>from&gt;to</c>).</summary>
+    private async Task<Guid> RunStepsAsync(Guid fileId, string steps, params string[] edges)
+    {
+        await ApiAsync(HttpMethod.Post, "/api/v1/connections", new { typeId = "example.encoder.fake", name = "Encoder", settings = new { } }, HttpStatusCode.Created);
+        var joined = string.Join(", ", edges.Select(e => e.Split('>')).Select(e => $$"""{ "from": "{{e[0]}}", "to": "{{e[1]}}" }"""));
+        var definition = $$"""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" }, "steps": [{{steps}}], "edges": [{{joined}}] }
+            """;
+        var created = await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Edit", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/publish");
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/enable");
+        var result = await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/runs", new { fileIds = new[] { fileId } });
+        var runId = result.GetProperty("runs")[0].GetProperty("runId").GetGuid();
+        await DrainAsync();
+        return runId;
+    }
+
+    private static string InspectOf(string step, string id = "inspect") =>
+        $$"""{ "id": "{{id}}", "type": "example.content.inspect@1", "settings": { "content": { "ref": "steps.{{step}}.content" } } }""";
+
+    [Fact]
+    public async Task Edit_steps_finish_at_once_and_compress_applies_their_edits_in_its_one_encode()
+    {
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT5S", "length": "PT10S" } },
+            { "id": "resize", "type": "avenvail.media.resize-video@1", "settings": { "content": { "ref": "steps.trim.content" }, "maxHeight": 720 } },
+            { "id": "encode", "type": "avenvail.media.compress-video@1", "settings": { "content": { "ref": "steps.resize.content" } } },
+            """ + InspectOf("encode"), "trigger>trim", "trim>resize", "resize>encode", "encode>inspect");
+
+        Assert.Equal("succeeded", (await StepAsync(runId, "resize")).GetProperty("state").GetString());
+        var edited = (await OutputsAsync(runId, "resize")).GetProperty("content");
+        Assert.Equal("Trimmed 0:05 to 0:15, resized to 720 high", edited.GetProperty("pending").GetString());
+        Assert.Equal(0, edited.GetProperty("size").GetInt64());
+
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Equal($"{runId:N}:encode:g1", remote.Key);
+        Assert.Equal(Video("original video").Length, remote.InputBytes);
+        Assert.Equal(new MediaTrimRecipe(5, 15), remote.Recipe.Trim);
+        Assert.Equal((720, "h264"), (remote.Recipe.Video!.MaxHeight, remote.Recipe.Video.Codec));
+
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("small");
+        await ResumeAsync();
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        Assert.Equal("small", Assert.Single(InspectNode.Records).Text);
+        Assert.Single(FakeEncoderConnectionType.Submitted);
+    }
+
+    [Fact]
+    public async Task A_step_that_reads_the_file_waits_while_edits_that_allow_it_are_applied_by_copying_the_streams()
+    {
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT2S", "mode": "fast" } },
+            { "id": "clean", "type": "avenvail.media.remove-metadata@1", "settings": { "content": { "ref": "steps.trim.content" } } },
+            """ + InspectOf("clean"), "trigger>trim", "trim>clean", "clean>inspect");
+
+        var item = (await OutputsAsync(runId, "clean")).GetProperty("content").GetProperty("id").GetGuid();
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Equal($"{runId:N}:edits:{item:N}:g1", remote.Key);
+        Assert.Equal(("smaller", "mov", "copy", true), (remote.Recipe.Goal, remote.Recipe.Container, remote.Recipe.Video!.Codec, remote.Recipe.StripLocation));
+        Assert.Equal(new MediaTrimRecipe(2, null, "fast"), remote.Recipe.Trim);
+        var inspect = await StepAsync(runId, "inspect");
+        Assert.Equal("waiting", inspect.GetProperty("state").GetString());
+        Assert.StartsWith("Applying the edits to clip.mov.", inspect.GetProperty("errorMessage").GetString());
+
+        remote.State = MediaEncodeStates.Encoding;
+        remote.Progress = 0.5;
+        await ResumeAsync();
+        Assert.Equal(0.5, (await StepAsync(runId, "inspect")).GetProperty("progress").GetDouble());
+
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("trimmed");
+        await ResumeAsync();
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        Assert.Equal("trimmed", Assert.Single(InspectNode.Records).Text);
+
+        await ResumeAsync();
+        Assert.Equal([remote.Id], FakeEncoderConnectionType.Deleted);
+        Assert.Equal(item, Assert.Single(await JobsAsync(runId)).WorkingItemId);
+    }
+
+    [Fact]
+    public async Task An_exact_trim_on_its_own_is_applied_as_an_mp4_close_to_the_original_quality()
+    {
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT1S" } },
+            { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.trim.content" } } }
+            """, "trigger>trim", "trim>save");
+
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Equal(new MediaVideoRecipe("h264", "higher", WorkflowMediaEdits.ApplyCrf), remote.Recipe.Video);
+        Assert.Equal(("mp4", "exact"), (remote.Recipe.Container, remote.Recipe.Trim!.Mode));
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("trimmed");
+        await ResumeAsync();
+
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        var saved = await WithDb(db => db.Files.AsNoTracking().OrderByDescending(f => f.CreatedAt).FirstAsync());
+        Assert.Equal(("clip.mp4", 7L), (saved.DisplayName, saved.Size));
+    }
+
+    [Fact]
+    public async Task Branches_that_read_the_same_edited_video_share_one_encode()
+    {
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "length": "PT3S" } },
+            """ + InspectOf("trim") + ", " + InspectOf("trim", "inspect2"), "trigger>trim", "trim>inspect", "trim>inspect2");
+
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("trimmed");
+        await ResumeAsync();
+
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        Assert.Equal(["trimmed", "trimmed"], InspectNode.Records.Select(r => r.Text));
+        Assert.Single(FakeEncoderConnectionType.Submitted);
+    }
+
+    [Fact]
+    public async Task Edits_the_worker_finds_change_nothing_leave_the_original_bytes()
+    {
+        await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "clean", "type": "avenvail.media.remove-metadata@1", "settings": {} },
+            """ + InspectOf("clean"), "trigger>clean", "clean>inspect");
+
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        remote.State = MediaEncodeStates.Completed;
+        remote.Skipped = true;
+        await ResumeAsync();
+
+        Assert.Equal(VideoText("original video"), Assert.Single(InspectNode.Records).Text);
+    }
+
+    [Fact]
+    public async Task Edit_steps_skip_what_changes_nothing_nest_trims_and_refuse_files_that_arent_video()
+    {
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "whole", "type": "avenvail.media.trim-video@1", "settings": {} },
+            { "id": "first", "type": "avenvail.media.trim-video@1", "settings": { "content": { "ref": "steps.whole.content" }, "start": "PT5S" } },
+            { "id": "second", "type": "avenvail.media.trim-video@1", "settings": { "content": { "ref": "steps.first.content" }, "start": "PT2S", "length": "PT3S" } },
+            { "id": "mute", "type": "avenvail.media.modify-audio@1", "settings": { "content": { "ref": "steps.second.content" } } },
+            { "id": "again", "type": "avenvail.media.modify-audio@1", "settings": { "content": { "ref": "steps.mute.content" }, "change": "reencode" } }
+            """, "trigger>whole", "whole>first", "first>second", "second>mute", "mute>again");
+
+        var whole = await OutputsAsync(runId, "whole");
+        Assert.True(whole.GetProperty("skipped").GetBoolean());
+        Assert.Equal("The trim keeps the whole video.", whole.GetProperty("skipReason").GetString());
+        Assert.Equal(JsonValueKind.Null, whole.GetProperty("content").GetProperty("pending").ValueKind);
+        Assert.Equal("Trimmed 0:07 to 0:10, audio removed", (await OutputsAsync(runId, "mute")).GetProperty("content").GetProperty("pending").GetString());
+        Assert.Equal("The sound was already removed.", (await OutputsAsync(runId, "again")).GetProperty("skipReason").GetString());
+        Assert.Empty(FakeEncoderConnectionType.Submitted);
+
+        var text = await RunStepsAsync(await UploadAsync("notes"), """{ "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT1S" } }""", "trigger>trim");
+        Assert.Equal("input_invalid", (await StepAsync(text, "trim")).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task Cancelling_a_run_while_its_edits_are_applied_deletes_the_encode()
+    {
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT1S" } },
+            """ + InspectOf("trim"), "trigger>trim", "trim>inspect");
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{runId}/cancel");
+        await ResumeAsync();
+
+        Assert.Equal("canceled", await RunStateAsync(runId));
+        Assert.Contains(remote.Id, FakeEncoderConnectionType.Deleted);
     }
 
     /// <summary>What this process wrote through system calls, from /proc/self/io: files and the database, not the network.</summary>
