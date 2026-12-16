@@ -393,7 +393,8 @@ public sealed class EncodeJobs : IHostedService, IDisposable
                 throw new WorkerException(422, "too_long", $"The file is longer than this worker's limit of {_settings.MaxDuration.TotalHours:0.#} hours.");
             }
             CheckCodecs(job.Recipe);
-            var plan = EncodePlanner.Plan(job.Recipe, probe, job.Input, job.Output, job.InputBytes, job.MaxOutputBytes, _settings.EncodeThreads);
+            var lastFrame = FramePlanner.Tail(job.Recipe, probe) is { } tail ? await _ffmpeg.LastFrameAsync(probe, job.Input, tail.From, tail.To, ct) : null;
+            var plan = EncodePlanner.Plan(job.Recipe, probe, job.Input, job.Output, job.InputBytes, job.MaxOutputBytes, _settings.EncodeThreads, lastFrame);
             job.Planned(plan);
             job.MoveTo(JobStates.Encoding, from: JobStates.Probing);
             await _ffmpeg.EncodeAsync(plan, job.Input, job.Report, ct);
@@ -401,7 +402,9 @@ public sealed class EncodeJobs : IHostedService, IDisposable
             var file = new FileInfo(job.Output);
             if (!file.Exists || file.Length == 0)
             {
-                throw new WorkerException(422, "media_unreadable", "ffmpeg made nothing from the file.");
+                throw plan.IsImage
+                    ? new WorkerException(422, "frame_out_of_range", "The video has no frame at that point: its picture ends before it.")
+                    : new WorkerException(422, "media_unreadable", "ffmpeg made nothing from the file.");
             }
             if (file.Length > plan.Limit)
             {
@@ -416,9 +419,9 @@ public sealed class EncodeJobs : IHostedService, IDisposable
                 _logger.LogInformation("Encode job {Job} skipped ({Reason}) after {Elapsed:0.#} s", job.Id, reason, stopwatch.Elapsed.TotalSeconds);
                 return;
             }
-            var made = await _ffmpeg.ProbeAsync(job.Output, ct);
+            var output = await OutputAsync(job, plan, file.Length, ct);
             job.ReleaseInput(file.Length);
-            job.Complete(new EncodeOutput(plan.ContentType, file.Length, made.Facts.Video?.Width, made.Facts.Video?.Height, made.Facts.DurationMs), null);
+            job.Complete(output, null);
             _logger.LogInformation("Encoded job {Job}: {Input} -> {Output} bytes in {Elapsed:0.#} s", job.Id, job.InputBytes, file.Length, stopwatch.Elapsed.TotalSeconds);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !job.Cancel.IsCancellationRequested)
@@ -445,6 +448,24 @@ public sealed class EncodeJobs : IHostedService, IDisposable
             job.Fail(new ErrorDetail("engine_failed", "The encode failed.", true));
             _logger.LogError("Encode job {Job} failed: {Type}", job.Id, e.GetType().Name);
         }
+    }
+
+    /// <summary>What was made: a picture's size from its header, or a video's or sound's facts from ffprobe.</summary>
+    private async Task<EncodeOutput> OutputAsync(EncodeJob job, EncodePlan plan, long length, CancellationToken ct)
+    {
+        if (plan.IsImage)
+        {
+            var header = new byte[(int)Math.Min(length, 64 * 1024)];
+            await using (var stream = File.OpenRead(job.Output))
+            {
+                await stream.ReadExactlyAsync(header, ct);
+            }
+            var size = ImageSize.Read(header) ?? throw new WorkerException(500, "engine_failed", "ffmpeg didn't make the picture asked for.");
+            return new EncodeOutput(plan.ContentType, length, size.Width, size.Height, null);
+        }
+        var made = await _ffmpeg.ProbeAsync(job.Output, ct);
+        var video = job.Recipe.Video is null ? null : made.Facts.Video;
+        return new EncodeOutput(plan.ContentType, length, video?.Width, video?.Height, made.Facts.DurationMs);
     }
 
     private void CheckCodecs(Recipe recipe)

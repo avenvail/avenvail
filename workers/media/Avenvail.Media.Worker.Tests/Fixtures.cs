@@ -84,8 +84,8 @@ public static class Fixtures
             "-c:v", "libtheora", "-c:a", "libvorbis", "-shortest", "-f", "ogg", "clip.ogg");
         Run("-i", "clip.mp4", "-c", "copy", "-brand", "M4A ", "-f", "mp4", "clip.m4a");
         Run("-f", "lavfi", "-i", "sine=duration=2", "-c:a", "libmp3lame", "plain.mp3");
-        Run("-i", "plain.mp3", "-f", "lavfi", "-i", "testsrc2=size=300x300:duration=1", "-map", "0:a", "-map", "1:v", "-frames:v", "1",
-            "-c:a", "copy", "-c:v", "mjpeg", "-disposition:v", "attached_pic", "-id3v2_version", "3", "song.mp3");
+        Run("-f", "lavfi", "-i", "testsrc2=size=300x300", "-frames:v", "1", "cover.jpg");
+        Run("-i", "plain.mp3", "-i", "cover.jpg", "-map", "0:a", "-map", "1:v", "-c", "copy", "-disposition:v", "attached_pic", "-id3v2_version", "3", "song.mp3");
         Run("-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "1", "silence.wav");
         Run("-i", "clip.mp4", "-f", "lavfi", "-i", "sine=frequency=600:duration=2", "-map", "0:v", "-map", "0:a", "-map", "1:a", "-map_metadata", "-1", "-c:v", "copy", "-c:a", "aac",
             "-metadata", "artist=" + Private, "-metadata", "comment=" + Private, "-disposition:a:1", "0", "tagged.mov");
@@ -113,6 +113,16 @@ public static class Fixtures
         Run("-i", "clip.mp4", "-map", "0", "-c", "copy", "-metadata:s:v:0", "LOCATION=+40.7128-074.0060/", "-metadata:s:a:0", "language=fra", "stream-location.mkv");
         Run("-i", "clip.mp4", "-i", "subtitles.srt", "-map", "0", "-map", "1", "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text", "subtitled.mp4");
         Run("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=20", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "35", "long.mp4");
+
+        Run("-f", "lavfi", "-i", "color=c=red:s=64x48:r=24:d=0.25[a];color=c=blue:s=64x48:r=24:d=1[b];[a][b]concat=n=2:v=1:a=0",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "red-then-blue.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=64x48:rate=30:duration=2,drawbox=c=red:t=fill:enable='eq(n\\,59)',select='lt(n\\,10)+gte(n\\,55)'",
+            "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "red-last-vfr.mp4");
+
+        Run("-f", "lavfi", "-i", "sine=duration=3", "-itsoffset", "1", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=25:duration=2,drawbox=c=red:t=fill:enable='eq(n\\,49)'",
+            "-map", "0:a", "-map", "1:v", "-fps_mode", "passthrough", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "red-last-late-picture.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=64x48:rate=1/15:duration=45,drawbox=c=red:t=fill:enable='eq(n\\,2)'",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "red-last-slides.mp4");
 
         var clip = File.ReadAllBytes(Path.Combine(dir, "clip.mp4"));
         File.WriteAllBytes(Path.Combine(dir, "truncated.mp4"), clip[..(clip.Length / 3)]);

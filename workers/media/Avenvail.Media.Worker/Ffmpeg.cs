@@ -17,7 +17,14 @@ internal sealed record Probed(ProbeResponse Facts, string Demuxer, double? Durat
 
 /// <summary>What encoding needs to know beyond the facts Avenvail is told.</summary>
 /// <param name="DeviceTags">The file names where it was made or what made it, such as a location or a phone model.</param>
-internal sealed record StreamDetail(VideoColor? Color, IReadOnlyList<AudioStream> Audio, IReadOnlyList<SubtitleStream> Subtitles, bool DeviceTags, string? Title)
+/// <param name="VideoEnd">
+/// Seconds from the beginning the moving picture ends at, when its stream says: its own start plus its length, since sound can
+/// start before it or run on after it.
+/// </param>
+/// <param name="CoverCodec">The attached picture's codec, such as mjpeg or png.</param>
+/// <param name="StartTime">Seconds the file's timestamps start at, which seeking counts from.</param>
+internal sealed record StreamDetail(VideoColor? Color, IReadOnlyList<AudioStream> Audio, IReadOnlyList<SubtitleStream> Subtitles, bool DeviceTags, string? Title,
+    double? VideoEnd = null, string? CoverCodec = null, double StartTime = 0)
 {
     public static readonly StreamDetail Empty = new(null, [], [], false, null);
 }
@@ -30,7 +37,8 @@ internal sealed record VideoColor(string? PixelFormat, string? Transfer, string?
 
 /// <param name="Bitrate">Bits per second, when the file states it.</param>
 /// <param name="Language">The stream's language tag, kept when other tags are dropped.</param>
-internal sealed record AudioStream(int Index, string Codec, bool Default, long? Bitrate, string? Language = null);
+/// <param name="Bits">Bits per sample of lossless sound, when the file says.</param>
+internal sealed record AudioStream(int Index, string Codec, bool Default, long? Bitrate, string? Language = null, int? Bits = null);
 
 internal sealed record SubtitleStream(int Index, string Codec, string? Language = null);
 
@@ -304,7 +312,8 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
                     audio ??= stream;
                     if (Int(stream, "index") is { } audioIndex)
                     {
-                        audioStreams.Add(new AudioStream(audioIndex, Text(stream, "codec_name") ?? "unknown", Disposition(stream, "default"), Long(stream, "bit_rate"), Language(stream)));
+                        audioStreams.Add(new AudioStream(audioIndex, Text(stream, "codec_name") ?? "unknown", Disposition(stream, "default"), Long(stream, "bit_rate"), Language(stream),
+                            Int(stream, "bits_per_raw_sample") is > 0 and var raw ? raw : Int(stream, "bits_per_sample") is > 0 and var bits ? bits : null));
                     }
                     break;
                 case "subtitle" when Int(stream, "index") is { } subtitleIndex:
@@ -329,8 +338,64 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         var color = video is { } moving
             ? new VideoColor(Text(moving, "pix_fmt"), Known(Text(moving, "color_transfer")), Known(Text(moving, "color_primaries")), Known(Text(moving, "color_space")))
             : null;
-        var detail = new StreamDetail(color, audioStreams, subtitles, HasDeviceTags(format) || streams.Any(HasDeviceTags), Tag(format, "title"));
+        var detail = new StreamDetail(color, audioStreams, subtitles, HasDeviceTags(format) || streams.Any(HasDeviceTags), Tag(format, "title"),
+            VideoEnd(video, Offset(format, "start_time") ?? 0), cover is { } art ? Text(art, "codec_name") : null, Offset(format, "start_time") ?? 0);
         return new Probed(facts, demuxer, duration, video is { } v ? Int(v, "index") : null, cover is { } c ? Int(c, "index") : null) { Detail = detail };
+    }
+
+    private static double? VideoEnd(JsonElement? video, double fileStart) =>
+        video is { } stream && Seconds(stream, "duration") is { } length ? (Offset(stream, "start_time") ?? fileStart) - fileStart + length : null;
+
+    /// <summary>How far back from the end the last frame is looked for, widening when a window holds none, such as in a slideshow.</summary>
+    internal static readonly double[] TailWindows = [10, 60, 600, double.PositiveInfinity];
+
+    private static double? Offset(JsonElement element, string name) =>
+        Text(element, name) is { } text && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && double.IsFinite(s) ? s : null;
+
+    internal static IReadOnlyList<string> TailArguments(Probed probe, string input, double from, double to) =>
+    [
+        "-v", "error", "-hide_banner",
+        "-protocol_whitelist", "file", "-format_whitelist", FormatList, "-f", probe.Demuxer,
+        "-select_streams", probe.VideoStream!.Value.ToString(CultureInfo.InvariantCulture),
+        "-read_intervals", string.Create(CultureInfo.InvariantCulture, $"{from + probe.Detail.StartTime:0.######}%{to + probe.Detail.StartTime + 1:0.######}"),
+        "-show_entries", "packet=pts_time", "-of", "csv=p=0",
+        "file:" + input,
+    ];
+
+    /// <summary>
+    /// When the last frame from <paramref name="from"/> to before <paramref name="to"/> shows, in seconds from the beginning, read
+    /// from the packets near the end without decoding them; null when there's none. Frame spacing varies in phone and screen
+    /// recordings, so the length alone doesn't say. The search widens back towards <paramref name="from"/> until it finds one.
+    /// </summary>
+    internal async Task<double?> LastFrameAsync(Probed probe, string input, double from, double to, CancellationToken ct)
+    {
+        foreach (var width in TailWindows)
+        {
+            var start = Math.Max(from, to - width);
+            if (LastFrame(await RunAsync(settings.Ffprobe, TailArguments(probe, input, start, to), input, ct), probe.Detail.StartTime, from, to) is { } last)
+            {
+                return last;
+            }
+            if (start <= from)
+            {
+                break;
+            }
+        }
+        return null;
+    }
+
+    internal static double? LastFrame(string packets, double startTime, double from, double to)
+    {
+        double? last = null;
+        foreach (var line in packets.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (double.TryParse(line.TrimEnd(','), NumberStyles.Float, CultureInfo.InvariantCulture, out var pts) && double.IsFinite(pts)
+                && pts - startTime is var at && at >= from - 1e-6 && at < to - 1e-6 && (last is null || at > last))
+            {
+                last = at;
+            }
+        }
+        return last;
     }
 
     private static string? Known(string? value) => value is null or "unknown" or "reserved" ? null : value;
@@ -480,7 +545,14 @@ internal sealed record EncodeProgress(double? Progress, long OutputBytes, long? 
 public sealed record EncodeCapabilities(IReadOnlyList<string> VideoCodecs, IReadOnlyList<string> AudioCodecs)
 {
     private static readonly Dictionary<string, string> VideoEncoders = new() { ["h264"] = "libx264" };
-    private static readonly Dictionary<string, string> AudioEncoders = new() { ["aac"] = "aac" };
+    private static readonly Dictionary<string, string> AudioEncoders = new()
+    {
+        ["aac"] = "aac",
+        ["mp3"] = "libmp3lame",
+        ["opus"] = "libopus",
+        ["flac"] = "flac",
+        ["pcm"] = "pcm_s16le",
+    };
 
     public static EncodeCapabilities From(string encoders)
     {

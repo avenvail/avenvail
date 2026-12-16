@@ -990,6 +990,157 @@ public sealed class MediaEncodeTests : IDisposable
     }
 
     [Fact]
+    public async Task Convert_video_applies_the_edits_in_one_pass_and_names_the_result_by_its_format()
+    {
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "length": "PT10S", "mode": "fast" } },
+            { "id": "encode", "type": "avenvail.media.convert-video@1", "settings": { "content": { "ref": "steps.trim.content" }, "format": "mkv" } },
+            """ + InspectOf("encode"), "trigger>trim", "trim>encode", "encode>inspect");
+
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Equal($"{runId:N}:encode:g1", remote.Key);
+        Assert.Equal(("transform", "mkv", "h264", true), (remote.Recipe.Goal, remote.Recipe.Container, remote.Recipe.Video!.Codec, remote.Recipe.Video.CopyWhenSame));
+        Assert.Equal(new MediaTrimRecipe(null, 10, "fast"), remote.Recipe.Trim);
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("converted");
+        await ResumeAsync();
+
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        Assert.Equal("clip.mkv", (await OutputsAsync(runId)).GetProperty("content").GetProperty("name").GetString());
+        Assert.Equal("converted", Assert.Single(InspectNode.Records).Text);
+        Assert.Single(FakeEncoderConnectionType.Submitted);
+    }
+
+    [Fact]
+    public void Convert_video_always_makes_the_format_and_copies_h264_unless_told_to_encode()
+    {
+        var plain = Avenvail.Plugins.Media.ConvertVideoExecutor.Recipe(new Avenvail.Plugins.Media.ConvertVideoNode.Settings(), MediaEdits.None);
+        Assert.Equal(("transform", "mp4", new MediaVideoRecipe("h264", CopyWhenSame: true), new MediaAudioRecipe()), (plain.Goal, plain.Container, plain.Video, plain.Audio));
+
+        var settings = new Avenvail.Plugins.Media.ConvertVideoNode.Settings(Avenvail.Plugins.Media.VideoContainer.Mov, Avenvail.Plugins.Media.VideoQuality.Higher,
+            EncodeAlways: true, Crf: 20, KeepAllSoundTracks: true, KeepAllMetadata: true);
+        var edits = new MediaEdits(new MediaTrimEdit(5, 15), MaxWidth: 1280, Audio: new MediaAudioEdit(false, 96), Metadata: MediaMetadataEdit.Location);
+        var recipe = Avenvail.Plugins.Media.ConvertVideoExecutor.Recipe(settings, edits);
+        Assert.Equal(new MediaVideoRecipe("h264", "higher", 20, "medium", 1280), recipe.Video);
+        Assert.Equal(new MediaAudioRecipe("encode", Kilobits: 96, AllTracks: true), recipe.Audio);
+        Assert.Equal(new MediaTrimRecipe(5, 15), recipe.Trim);
+        Assert.Equal(("mov", true, false), (recipe.Container, recipe.StripLocation, recipe.KeepMetadata));
+    }
+
+    [Fact]
+    public async Task Extract_audio_sends_the_sound_alone_in_the_formats_codec_and_names_the_file_after_it()
+    {
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT2S" } },
+            { "id": "encode", "type": "avenvail.media.extract-audio@1", "settings": { "content": { "ref": "steps.trim.content" } } },
+            """ + InspectOf("encode"), "trigger>trim", "trim>encode", "encode>inspect");
+
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Equal(("transform", "mp4", null, new MediaAudioRecipe("encode", "aac")), (remote.Recipe.Goal, remote.Recipe.Container, remote.Recipe.Video, remote.Recipe.Audio));
+        Assert.Equal(new MediaTrimRecipe(2, null), remote.Recipe.Trim);
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("sound");
+        await ResumeAsync();
+
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        Assert.Equal("clip.m4a", (await OutputsAsync(runId)).GetProperty("content").GetProperty("name").GetString());
+        Assert.Equal("sound", Assert.Single(InspectNode.Records).Text);
+    }
+
+    [Theory]
+    [InlineData(Avenvail.Plugins.Media.AudioFormat.M4a, "mp4", "aac", 128, "song.m4a")]
+    [InlineData(Avenvail.Plugins.Media.AudioFormat.Mp3, "mp3", "mp3", 128, "song.mp3")]
+    [InlineData(Avenvail.Plugins.Media.AudioFormat.Opus, "ogg", "opus", 128, "song.opus")]
+    [InlineData(Avenvail.Plugins.Media.AudioFormat.Wav, "wav", "pcm", null, "song.wav")]
+    [InlineData(Avenvail.Plugins.Media.AudioFormat.Flac, "flac", "flac", null, "song.flac")]
+    public void Extract_audio_picks_the_formats_container_and_codec(Avenvail.Plugins.Media.AudioFormat format, string container, string codec, int? kilobits, string name)
+    {
+        var recipe = Avenvail.Plugins.Media.ExtractAudioExecutor.Recipe(new Avenvail.Plugins.Media.ExtractAudioNode.Settings(format, 128), new MediaEdits(Metadata: MediaMetadataEdit.All));
+
+        Assert.Equal((container, null, new MediaAudioRecipe("encode", codec, kilobits)), (recipe.Container, recipe.Video, recipe.Audio));
+        Assert.Equal((true, true), (recipe.StripLocation, recipe.RemoveAllMetadata));
+        Assert.Equal(name, Avenvail.Plugins.Media.ExtractAudioExecutor.Name("song.flac", format));
+        int? Inherited(int kilobits) => Avenvail.Plugins.Media.ExtractAudioExecutor.Recipe(new Avenvail.Plugins.Media.ExtractAudioNode.Settings(Avenvail.Plugins.Media.AudioFormat.Mp3),
+            new MediaEdits(Audio: new MediaAudioEdit(false, kilobits))).Audio!.Kilobits;
+        Assert.Equal((96, 320), (Inherited(96), Inherited(384)));
+    }
+
+    [Fact]
+    public async Task Extract_audio_fails_when_an_earlier_step_removed_the_sound()
+    {
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "mute", "type": "avenvail.media.modify-audio@1", "settings": { "change": "remove" } },
+            { "id": "encode", "type": "avenvail.media.extract-audio@1", "settings": { "content": { "ref": "steps.mute.content" } } }
+            """, "trigger>mute", "mute>encode");
+
+        Assert.Equal("failed", await RunStateAsync(runId));
+        Assert.Equal("media_no_audio", (await StepAsync(runId)).GetProperty("errorCode").GetString());
+        Assert.Empty(FakeEncoderConnectionType.Submitted);
+    }
+
+    [Fact]
+    public async Task Extract_video_frame_takes_a_picture_on_the_trimmed_timeline()
+    {
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT4S" } },
+            { "id": "encode", "type": "avenvail.media.extract-video-frame@1", "settings": { "content": { "ref": "steps.trim.content" }, "position": "time", "at": "PT1.5S", "format": "png", "maxSide": 640 } },
+            """ + InspectOf("encode"), "trigger>trim", "trim>encode", "encode>inspect");
+
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Equal(("transform", "png", null, null), (remote.Recipe.Goal, remote.Recipe.Container, remote.Recipe.Video, remote.Recipe.Audio));
+        Assert.Equal(new MediaTrimRecipe(4, null), remote.Recipe.Trim);
+        Assert.Equal(new MediaFrameRecipe("time", 1.5, MaxWidth: 640, MaxHeight: 640), remote.Recipe.Frame);
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("picture");
+        await ResumeAsync();
+
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        Assert.Equal("clip.png", (await OutputsAsync(runId)).GetProperty("content").GetProperty("name").GetString());
+        Assert.Equal("picture", Assert.Single(InspectNode.Records).Text);
+    }
+
+    [Fact]
+    public void Extract_video_frame_places_the_frame_and_limits_its_size_with_a_resize_waiting_on_the_video()
+    {
+        Avenvail.Plugins.Media.ExtractVideoFrameNode.Settings Settings(Avenvail.Plugins.Media.FramePosition position, int? maxSide = null) => new(position, MaxSide: maxSide);
+        var resized = new MediaEdits(MaxWidth: 1280, MaxFrameRate: 24, Audio: new MediaAudioEdit(true), Metadata: MediaMetadataEdit.All);
+
+        Assert.Equal(new MediaFrameRecipe(), Avenvail.Plugins.Media.ExtractVideoFrameExecutor.Recipe(Settings(Avenvail.Plugins.Media.FramePosition.Best), MediaEdits.None).Frame);
+        Assert.Equal(new MediaFrameRecipe("time", 0), Avenvail.Plugins.Media.ExtractVideoFrameExecutor.Recipe(Settings(Avenvail.Plugins.Media.FramePosition.Time), MediaEdits.None).Frame);
+        Assert.Equal(new MediaFrameRecipe("percent", Percent: 50), Avenvail.Plugins.Media.ExtractVideoFrameExecutor.Recipe(Settings(Avenvail.Plugins.Media.FramePosition.Percentage), MediaEdits.None).Frame);
+        var recipe = Avenvail.Plugins.Media.ExtractVideoFrameExecutor.Recipe(Settings(Avenvail.Plugins.Media.FramePosition.Best, 640), resized);
+        Assert.Equal(new MediaFrameRecipe(MaxWidth: 640, MaxHeight: 640), recipe.Frame);
+        Assert.Equal(new MediaFrameRecipe(MaxWidth: 1280), Avenvail.Plugins.Media.ExtractVideoFrameExecutor.Recipe(Settings(Avenvail.Plugins.Media.FramePosition.Best), resized).Frame);
+        Assert.Equal(("jpeg", null, null, false, false), (recipe.Container, recipe.Video, recipe.Audio, recipe.StripLocation, recipe.RemoveAllMetadata));
+        Assert.Equal("clip.webp", Avenvail.Plugins.Media.ExtractVideoFrameExecutor.Name("clip.mov", Avenvail.Plugins.Media.FrameFormat.Webp));
+    }
+
+    [Fact]
+    public async Task Validation_reads_the_formats_convert_and_extract_steps_make()
+    {
+        var definition = JsonNode.Parse("""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": {} }, "steps": [
+              { "id": "load", "type": "avenvail.core.load-content@1", "settings": {} },
+              { "id": "audio", "type": "avenvail.media.extract-audio@1", "settings": { "content": { "ref": "steps.load.content" } } },
+              { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "content": { "ref": "steps.audio.content" }, "start": "PT1S" } },
+              { "id": "wrong", "type": "avenvail.media.convert-video@1", "settings": { "content": { "ref": "steps.audio.content" } } },
+              { "id": "frame", "type": "avenvail.media.extract-video-frame@1", "settings": { "content": { "ref": "steps.load.content" } } },
+              { "id": "image", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "steps.frame.content" }, "maxWidth": 100 } }
+            ], "edges": [
+              { "from": "trigger", "to": "load" }, { "from": "load", "to": "audio" }, { "from": "audio", "to": "trim" }, { "from": "trim", "to": "wrong" },
+              { "from": "wrong", "to": "frame" }, { "from": "frame", "to": "image" }
+            ] }
+            """);
+        var created = await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Formats", definition }, HttpStatusCode.Created);
+        var issues = (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate")).GetProperty("issues").EnumerateArray()
+            .Where(i => i.GetProperty("code").GetString()!.StartsWith("reference_format_", StringComparison.Ordinal))
+            .Select(i => (i.GetProperty("stepId").GetString(), i.GetProperty("code").GetString()))
+            .ToList();
+
+        Assert.Equal([("wrong", "reference_format_mismatch")], issues);
+    }
+
+    [Fact]
     public async Task Edit_steps_skip_what_changes_nothing_nest_trims_and_refuse_files_that_arent_video()
     {
         var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """

@@ -361,6 +361,26 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 			const size = Math.max(1, Math.round((file?.detail.size ?? 1_000_000) * 0.35))
 			return { port: 'next', outputs: { content: { type: 'content', name, mimeType: 'video/mp4', size }, skipped: false, skipReason: null } }
 		}
+		case 'avenvail.media.convert-video': {
+			const input = (settings.content ?? null) as { name?: string, size?: number } | null
+			const format = (settings.format as string | undefined) ?? 'mp4'
+			const name = `${(input?.name ?? file?.detail.name ?? 'video').replace(/\.[^.]+$/, '')}.${format}`
+			const mimeType = format === 'mov' ? 'video/quicktime' : format === 'mkv' ? 'video/x-matroska' : 'video/mp4'
+			return { port: 'next', outputs: { content: { type: 'content', name, mimeType, size: input?.size || file?.detail.size || 1_000_000 } } }
+		}
+		case 'avenvail.media.extract-audio': {
+			const input = (settings.content ?? null) as { name?: string } | null
+			const [extension, mimeType] = audioFormats[(settings.format as string | undefined) ?? 'm4a'] ?? audioFormats.m4a!
+			const seconds = file?.detail.media?.durationMs != null ? file.detail.media.durationMs / 1000 : 60
+			const name = `${(input?.name ?? file?.detail.name ?? 'audio').replace(/\.[^.]+$/, '')}.${extension}`
+			return { port: 'next', outputs: { content: { type: 'content', name, mimeType, size: Math.round(seconds * 20_000) } } }
+		}
+		case 'avenvail.media.extract-video-frame': {
+			const input = (settings.content ?? null) as { name?: string } | null
+			const format = (settings.format as string | undefined) ?? 'jpeg'
+			const name = `${(input?.name ?? file?.detail.name ?? 'frame').replace(/\.[^.]+$/, '')}.${format === 'jpeg' ? 'jpg' : format}`
+			return { port: 'next', outputs: { content: { type: 'content', name, mimeType: `image/${format}`, size: 180_000 } } }
+		}
 		case 'avenvail.media.trim-video':
 		case 'avenvail.media.resize-video':
 		case 'avenvail.media.change-frame-rate':
@@ -384,6 +404,15 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 			return { port: node.ports[0] ?? 'next', outputs }
 		}
 	}
+}
+
+/** Extract audio's formats: the extension and type of what it makes. */
+const audioFormats: Record<string, [string, string]> = {
+	m4a: ['m4a', 'audio/mp4'],
+	mp3: ['mp3', 'audio/mpeg'],
+	opus: ['opus', 'audio/ogg'],
+	wav: ['wav', 'audio/wav'],
+	flac: ['flac', 'audio/flac'],
 }
 
 /** Seconds in a duration setting, which arrives as h:mm:ss. */
@@ -578,7 +607,7 @@ function clock(store: DemoStore, options: RunOptions) {
 }
 
 /** Steps that wait on the media worker in a real run. The demo shows their progress bar filling while it simulates them. */
-const encodingSteps: ReadonlySet<string> = new Set(['avenvail.media.compress-video'])
+const encodingSteps: ReadonlySet<string> = new Set(['avenvail.media.compress-video', 'avenvail.media.convert-video', 'avenvail.media.extract-audio', 'avenvail.media.extract-video-frame'])
 
 /** Shows a waiting step's progress as an encode would, sending runs.progress as the server does. False when the demo was reset. */
 async function simulateEncode(store: DemoStore, run: Api.WorkflowRunDetail, step: Api.WorkflowRunDetail['steps'][number], delay: number, generation: number) {

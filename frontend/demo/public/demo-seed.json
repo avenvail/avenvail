@@ -14733,6 +14733,751 @@
 				"runsOnFiles": null
 			},
 			{
+				"type": "avenvail.media.convert-video@1",
+				"id": "avenvail.media.convert-video",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Convert video",
+				"description": "Changes a video to MP4, MOV or MKV with an H.264 picture.",
+				"details": "The video is converted on the media worker, and always comes out in the format chosen. An H.264 picture that no edit changes is copied as it is; any other picture is encoded as H.264 at the quality chosen. Sound is copied where the format holds it, otherwise it's AAC, or lossless where it was lossless. Edits from earlier steps, such as Trim video or Resize video, are applied in the same pass.",
+				"icon": "i-lucide-arrow-right-left",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The converted video.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "video"
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"format": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"mp4",
+								"mov",
+								"mkv"
+							],
+							"default": "mp4",
+							"title": "Format",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "mp4",
+									"label": "MP4",
+									"help": "Plays almost everywhere.",
+									"workflowKind": null
+								},
+								{
+									"value": "mov",
+									"label": "MOV",
+									"help": "QuickTime, as Apple devices record.",
+									"workflowKind": null
+								},
+								{
+									"value": "mkv",
+									"label": "MKV",
+									"help": "Matroska, which holds any sound track and subtitles.",
+									"workflowKind": null
+								}
+							]
+						},
+						"quality": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"smaller",
+								"balanced",
+								"higher"
+							],
+							"default": "balanced",
+							"title": "Quality",
+							"description": "Used when the picture is encoded again.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-choices": [
+								{
+									"value": "smaller",
+									"label": "Smaller file",
+									"help": "The smallest file that still looks good on a phone.",
+									"workflowKind": null
+								},
+								{
+									"value": "balanced",
+									"label": "Balanced",
+									"help": "Hard to tell from the original at a much smaller size.",
+									"workflowKind": null
+								},
+								{
+									"value": "higher",
+									"label": "Higher quality",
+									"help": "Closest to the original, with less saving.",
+									"workflowKind": null
+								}
+							]
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Convert content from an earlier step instead of a library file, such as a trimmed video.",
+							"x-accepts": [
+								"video"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						},
+						"encodeAlways": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Always encode the picture",
+							"description": "Otherwise an H.264 picture that no edit changes is copied as it is, which is quicker and loses nothing.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"crf": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 0,
+							"maximum": 51,
+							"title": "Quality level (CRF)",
+							"description": "Lower is better and larger: about 18 looks like the original, 28 is small. Overrides Quality.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "From the quality"
+						},
+						"speed": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"faster",
+								"fast",
+								"medium",
+								"slow",
+								"slower"
+							],
+							"default": "medium",
+							"title": "Encoding speed",
+							"description": "Slower encodes make smaller files at the same quality.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"keepAllSoundTracks": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Keep every sound track",
+							"description": "Otherwise only the main sound track is kept, as most players play only that one.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"keepAllMetadata": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Keep all metadata",
+							"description": "Keeps the tags the format can hold, such as a phone's make, model and location. Otherwise the new file keeps only its creation time and title. A Remove media metadata step before this one wins.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "media",
+							"x-capability-version": 1,
+							"x-features": [
+								"encode"
+							],
+							"title": "Connection",
+							"description": "The media worker that converts. Leave empty to use the first one that can.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "The first media worker"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 21600,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Change video format",
+					"Remux video",
+					"MOV to MP4",
+					"MKV to MP4"
+				],
+				"keywords": [
+					"video",
+					"convert",
+					"format",
+					"mp4",
+					"mov",
+					"mkv",
+					"h264",
+					"ffmpeg",
+					"remux"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.extract-audio@1",
+				"id": "avenvail.media.extract-audio",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Extract audio",
+				"description": "Takes the sound of a video or audio file as M4A, MP3, Opus, WAV or FLAC.",
+				"details": "The sound is extracted on the media worker, from the main sound track. Sound already in the format chosen is copied as it is, unless it's over the bitrate. Trims from earlier steps are applied in the same pass. A file with no sound fails.",
+				"icon": "i-lucide-music",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The sound, as an audio file.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "audio"
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"format": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"m4a",
+								"mp3",
+								"opus",
+								"wav",
+								"flac"
+							],
+							"default": "m4a",
+							"title": "Format",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "m4a",
+									"label": "M4A (AAC)",
+									"help": "Small, and plays almost everywhere.",
+									"workflowKind": null
+								},
+								{
+									"value": "mp3",
+									"label": "MP3",
+									"help": "Plays on anything, even old players.",
+									"workflowKind": null
+								},
+								{
+									"value": "opus",
+									"label": "Opus",
+									"help": "The smallest at the same quality, for newer players.",
+									"workflowKind": null
+								},
+								{
+									"value": "wav",
+									"label": "WAV",
+									"help": "Uncompressed and lossless, so large.",
+									"workflowKind": null
+								},
+								{
+									"value": "flac",
+									"label": "FLAC",
+									"help": "Lossless at about half the size of WAV.",
+									"workflowKind": null
+								}
+							]
+						},
+						"kilobits": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 320,
+							"title": "Bitrate",
+							"description": "Kilobits per second, for M4A, MP3 and Opus. Empty keeps sound already in the format as it is, and encodes other sound at 160 (M4A), 192 (MP3) or 128 (Opus).",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "Keep the original's"
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "File",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Take the sound of content from an earlier step instead of a library file, such as a trimmed video.",
+							"x-accepts": [
+								"video",
+								"audio"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						},
+						"keepAllMetadata": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Keep all metadata",
+							"description": "Keeps the tags the format can hold, such as an artist and album, or a phone's location. Otherwise the sound keeps only its creation time and title. A song's cover is kept either way.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "media",
+							"x-capability-version": 1,
+							"x-features": [
+								"encode"
+							],
+							"title": "Connection",
+							"description": "The media worker that extracts. Leave empty to use the first one that can.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "The first media worker"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 21600,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Video to audio",
+					"Video to MP3",
+					"Convert audio",
+					"Rip audio"
+				],
+				"keywords": [
+					"audio",
+					"sound",
+					"music",
+					"extract",
+					"mp3",
+					"m4a",
+					"aac",
+					"opus",
+					"wav",
+					"flac",
+					"convert",
+					"ffmpeg"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file",
+						"avenvail.transcription.transcribe"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which file?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.extract-video-frame@1",
+				"id": "avenvail.media.extract-video-frame",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Extract video frame",
+				"description": "Takes one frame of a video as a picture.",
+				"details": "The frame is taken on the media worker, upright, and in standard range when the video is HDR. It keeps no metadata. Times are on the video as earlier steps left it, so after Trim video, 0 is the trim's start. A time past the end fails.",
+				"icon": "i-lucide-image-down",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The frame, as a picture.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "image"
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"position": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"best",
+								"time",
+								"percentage"
+							],
+							"default": "best",
+							"title": "Frame",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "best",
+									"label": "A good frame near the start",
+									"help": "A clear, typical frame a little way in, as for the video's thumbnail.",
+									"workflowKind": null
+								},
+								{
+									"value": "time",
+									"label": "At a time",
+									"help": null,
+									"workflowKind": null
+								},
+								{
+									"value": "percentage",
+									"label": "Part way through",
+									"help": null,
+									"workflowKind": null
+								}
+							]
+						},
+						"at": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Time",
+							"description": "From the start of the video, after any trim.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-visible-when": {
+								"setting": "position",
+								"equals": "time"
+							},
+							"x-placeholder": "The first frame",
+							"x-unit": "seconds"
+						},
+						"percent": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 0,
+							"maximum": 100,
+							"title": "Percentage",
+							"description": "How far through: 0 is the first frame and 100 the last.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-visible-when": {
+								"setting": "position",
+								"equals": "percentage"
+							},
+							"x-placeholder": "50"
+						},
+						"format": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"jpeg",
+								"png",
+								"webp"
+							],
+							"default": "jpeg",
+							"title": "Format",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "jpeg",
+									"label": "JPEG",
+									"help": "Small, and opens anywhere.",
+									"workflowKind": null
+								},
+								{
+									"value": "png",
+									"label": "PNG",
+									"help": "Lossless, so larger.",
+									"workflowKind": null
+								},
+								{
+									"value": "webp",
+									"label": "WebP",
+									"help": "Smaller than JPEG at the same quality.",
+									"workflowKind": null
+								}
+							]
+						},
+						"maxSide": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 16384,
+							"title": "Max side",
+							"description": "The longest side in pixels. Smaller frames keep their size.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "Full size"
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Take a frame of content from an earlier step instead of a library file, such as a trimmed video.",
+							"x-accepts": [
+								"video"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						},
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "media",
+							"x-capability-version": 1,
+							"x-features": [
+								"encode"
+							],
+							"title": "Connection",
+							"description": "The media worker that takes the frame. Leave empty to use the first one that can.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "The first media worker"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 3600,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Video screenshot",
+					"Video thumbnail",
+					"Video to image",
+					"Grab frame"
+				],
+				"keywords": [
+					"video",
+					"frame",
+					"still",
+					"screenshot",
+					"thumbnail",
+					"poster",
+					"image",
+					"jpeg",
+					"png",
+					"webp"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
 				"type": "avenvail.media.change-frame-rate@1",
 				"id": "avenvail.media.change-frame-rate",
 				"version": 1,
@@ -14740,7 +15485,7 @@
 				"category": "video-and-audio",
 				"name": "Change frame rate",
 				"description": "Lowers a video's frame rate to a maximum, such as 30 frames per second.",
-				"details": "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"details": "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video or Convert video after the edits to apply them in the same pass.",
 				"icon": "i-lucide-gauge",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0",
@@ -14893,7 +15638,7 @@
 				"category": "video-and-audio",
 				"name": "Edit audio",
 				"description": "Removes a video's sound, or re-encodes it at a lower bitrate.",
-				"details": "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"details": "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video or Convert video after the edits to apply them in the same pass.",
 				"icon": "i-lucide-volume-x",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0",
@@ -15078,7 +15823,7 @@
 				"category": "video-and-audio",
 				"name": "Remove media metadata",
 				"description": "Removes location and device tags, or all metadata, from a video or audio file.",
-				"details": "It always makes a new file. With no other edits the streams are copied, not encoded again, and the file keeps its format. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"details": "It always makes a new file. With no other edits the streams are copied, not encoded again, and the file keeps its format. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video or Convert video after the edits to apply them in the same pass.",
 				"icon": "i-lucide-map-pin-off",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0",
@@ -15248,7 +15993,7 @@
 				"category": "video-and-audio",
 				"name": "Resize video",
 				"description": "Makes a video's picture fit a maximum width and height, keeping its shape.",
-				"details": "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"details": "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video or Convert video after the edits to apply them in the same pass.",
 				"icon": "i-lucide-scaling",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0",
@@ -15424,7 +16169,7 @@
 				"category": "video-and-audio",
 				"name": "Trim video",
 				"description": "Keeps part of a video or audio file.",
-				"details": "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"details": "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video or Convert video after the edits to apply them in the same pass.",
 				"icon": "i-lucide-scissors",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0",

@@ -25,7 +25,7 @@ public enum MetadataRemoval
 
 /// <summary>
 /// A step that adds one media edit to a video and finishes at once. Nothing is encoded here: the edit waits on the content,
-/// and Compress video folds it into its encode, or it's applied before a step that needs the file.
+/// and Compress video, Convert video and the Extract steps fold it into their encode, or it's applied before a step that needs the file.
 /// </summary>
 public abstract class MediaEditNode<TSettings> : NodeDescriptor<TSettings> where TSettings : class
 {
@@ -41,7 +41,7 @@ public abstract class MediaEditNode<TSettings> : NodeDescriptor<TSettings> where
 
     public override string Details =>
         "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. " +
-        "Put Compress video after the edits to apply them while compressing.";
+        "Put Compress video or Convert video after the edits to apply them in the same pass.";
 
     public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.media.compress-video", "avenvail.core.save-file");
 
