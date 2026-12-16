@@ -121,7 +121,7 @@ export function useWorkflowEditing(o: WorkflowEditingOptions) {
 			if (!wanted || settings[key] !== undefined) continue
 			if (schema['x-type'] === 'list' && !scalarItem(schema)) settings[key] = [{}]
 			if (!schema['x-bindable']) continue
-			const path = suggestValue(choices, schema['x-type'])
+			const path = suggestValue(choices, schema['x-type'], schema['x-accepts'])
 			if (path) {
 				settings[key] = { ref: path }
 				paths.add(`/${key}`)
@@ -130,7 +130,10 @@ export function useWorkflowEditing(o: WorkflowEditingOptions) {
 		if (paths.size) suggested.value.set(stepId, paths)
 	}
 
-	/** An inserted content step takes over its successor's content reads, so the successor sees the changed content. */
+	/**
+	 * An inserted content step takes over its successor's content reads, so the successor sees the changed content.
+	 * A read whose setting doesn't accept the new content's format keeps its binding.
+	 */
 	function rewire(step: StepDefinition, node: NodeItem, nextId: string) {
 		const output = o.outputsOf(step.id).find(out => out.type === 'content')
 		const input = Object.entries(node.settings.properties ?? {}).find(([, s]) => s['x-type'] === 'content')?.[0]
@@ -140,7 +143,9 @@ export function useWorkflowEditing(o: WorkflowEditingOptions) {
 		if (!output || !isRefBinding(read) || !next || !nextNode) return
 		for (const [key, schema] of Object.entries(nextNode.settings.properties ?? {})) {
 			const value = next.settings[key]
-			if (schema['x-type'] === 'content' && isRefBinding(value) && value.ref === read.ref) next.settings[key] = { ref: `steps.${step.id}.${output.name}` }
+			if (schema['x-type'] === 'content' && isRefBinding(value) && value.ref === read.ref && choiceFits('content', schema['x-accepts'], output)) {
+				next.settings[key] = { ref: `steps.${step.id}.${output.name}` }
+			}
 		}
 	}
 

@@ -244,6 +244,90 @@ public sealed class TranscriptionWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task Validation_flags_inputs_bound_to_an_output_of_another_format()
+    {
+        var steps = $$"""
+            { "id": "load", "type": "avenvail.core.load-content@1", "settings": {} },
+            { "id": "resize", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "steps.load.content" }, "maxWidth": 100 } },
+            {{Transcribe(await ConnectAsync(), "\"content\": { \"ref\": \"steps.resize.content\" }")}},
+            { "id": "wrong", "type": "avenvail.transcription.save-subtitles@1", "settings": { "segments": { "ref": "steps.transcribe.text" } } },
+            { "id": "right", "type": "avenvail.transcription.save-subtitles@1", "settings": { "segments": { "ref": "steps.transcribe.segments" } } },
+            { "id": "json", "type": "avenvail.core.add-attachment@1", "settings": { "name": "Notes", "content": { "ref": "steps.transcribe.segments" } } },
+            { "id": "words", "type": "avenvail.core.add-attachment@1", "settings": { "name": "Notes", "content": { "ref": "steps.transcribe.text" } } },
+            { "id": "read", "type": "avenvail.documents.read-text@1", "settings": { "content": { "ref": "steps.load.content" } } }
+            """;
+        var edges = """
+            { "from": "trigger", "to": "load" }, { "from": "load", "to": "resize" }, { "from": "resize", "to": "transcribe" },
+            { "from": "transcribe", "to": "wrong" }, { "from": "wrong", "to": "right" }, { "from": "right", "to": "json" },
+            { "from": "json", "to": "words" }, { "from": "words", "to": "read" }
+            """;
+        var issues = await FormatIssuesAsync(steps, edges);
+
+        Assert.Equal(3, issues.Count);
+        var subtitles = Assert.Single(issues, i => i.Step == "wrong");
+        Assert.Equal(("/segments", "reference_format_mismatch", "error"), (subtitles.Path, subtitles.Code, subtitles.Severity));
+        Assert.Contains("is plain text, but this setting reads a transcript with timestamps. Choose a Transcribe step's Segments.", subtitles.Message);
+        var image = Assert.Single(issues, i => i.Step == "transcribe");
+        Assert.Equal(("/content", "reference_format_mismatch", "error"), (image.Path, image.Code, image.Severity));
+        Assert.Contains("is an image, but this setting reads audio or a video.", image.Message);
+        var json = Assert.Single(issues, i => i.Step == "json");
+        Assert.Equal(("/content", "reference_format_structured", "warning"), (json.Path, json.Code, json.Severity));
+    }
+
+    [Fact]
+    public async Task Format_rules_apply_to_direct_references_but_not_to_template_placeholders()
+    {
+        var steps = $$$"""
+            { "id": "load", "type": "avenvail.core.load-content@1", "settings": {} },
+            { "id": "resize", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "steps.load.content" }, "maxWidth": 100 } },
+            {{{Transcribe(await ConnectAsync())}}},
+            { "id": "direct", "type": "example.test.read-words@1", "settings": { "words": { "ref": "steps.transcribe.segments" } } },
+            { "id": "templated", "type": "example.test.read-words@1", "settings": { "words": { "template": "{{ steps.resize.content }} {{ steps.transcribe.segments }}" } } },
+            { "id": "accepted", "type": "example.test.read-words@1", "settings": { "words": { "ref": "steps.transcribe.text" } } }
+            """;
+        var edges = """
+            { "from": "trigger", "to": "load" }, { "from": "load", "to": "resize" }, { "from": "resize", "to": "transcribe" },
+            { "from": "transcribe", "to": "direct" }, { "from": "direct", "to": "templated" }, { "from": "templated", "to": "accepted" }
+            """;
+        var issues = await FormatIssuesAsync(steps, edges);
+
+        var direct = Assert.Single(issues);
+        Assert.Equal(("direct", "/words", "reference_format_mismatch"), (direct.Step, direct.Path, direct.Code));
+    }
+
+    [Fact]
+    public async Task Node_catalog_and_step_shapes_carry_formats()
+    {
+        var nodes = (await ApiAsync(HttpMethod.Get, "/api/v1/workflow-nodes")).GetProperty("items").EnumerateArray().ToList();
+        var transcribe = nodes.Single(n => n.GetProperty("id").GetString() == "avenvail.transcription.transcribe");
+        Assert.Equal("transcript-segments", transcribe.GetProperty("outputs").EnumerateArray().Single(o => o.GetProperty("name").GetString() == "segments").GetProperty("format").GetString());
+        var subtitles = nodes.Single(n => n.GetProperty("id").GetString() == "avenvail.transcription.save-subtitles");
+        Assert.Equal(["transcript-segments"], subtitles.GetProperty("settings").GetProperty("properties").GetProperty("segments").GetProperty("x-accepts").EnumerateArray().Select(a => a.GetString()));
+
+        var definition = $$"""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": {} }, "steps": [{{Transcribe(await ConnectAsync())}}], "edges": [{ "from": "trigger", "to": "transcribe" }] }
+            """;
+        var created = await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Shapes", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
+        var shape = (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate")).GetProperty("steps").EnumerateArray()
+            .Single(s => s.GetProperty("stepId").GetString() == "transcribe");
+        var outputs = shape.GetProperty("outputs").EnumerateArray().ToDictionary(o => o.GetProperty("name").GetString()!, o => o.GetProperty("format"));
+        Assert.Equal("text", outputs["text"].GetString());
+        Assert.Equal("transcript-segments", outputs["segments"].GetString());
+        Assert.Equal(JsonValueKind.Null, outputs["language"].ValueKind);
+    }
+
+    private async Task<List<(string? Step, string? Path, string? Code, string? Severity, string Message)>> FormatIssuesAsync(string steps, string edges)
+    {
+        var definition = $$"""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": {} }, "steps": [{{steps}}], "edges": [{{edges}}] }
+            """;
+        var created = await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Formats", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
+        return [.. (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate")).GetProperty("issues").EnumerateArray()
+            .Where(i => i.GetProperty("code").GetString()!.StartsWith("reference_format_", StringComparison.Ordinal))
+            .Select(i => (i.GetProperty("stepId").GetString(), i.GetProperty("path").GetString(), i.GetProperty("code").GetString(), i.GetProperty("severity").GetString(), i.GetProperty("message").GetString()!))];
+    }
+
+    [Fact]
     public async Task A_multi_megabyte_transcript_reaches_save_subtitles_intact()
     {
         var lines = Enumerable.Range(0, 40_000).Select(i => $"Line {i} of a very long meeting about quarterly numbers.").ToArray();

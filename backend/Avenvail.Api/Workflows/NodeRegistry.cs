@@ -33,7 +33,8 @@ public sealed record SettingSpec(
     bool Secret = false,
     Avenvail.Plugins.Connections.ConnectionAttribute? Connection = null,
     SettingPresentation? Presentation = null,
-    IReadOnlyList<ConnectionWhen>? ConnectionsWhen = null)
+    IReadOnlyList<ConnectionWhen>? ConnectionsWhen = null,
+    IReadOnlyList<string>? Accepts = null)
 {
     public bool HasDefault => Default is not null || !Required;
 
@@ -262,9 +263,23 @@ public static class SettingsSchema
                     [.. property.GetCustomAttributes<PlaceholderWhenAttribute>(), .. parameter?.GetCustomAttributes<PlaceholderWhenAttribute>() ?? []],
                     Attr<SummaryAttribute>() is not null,
                     Attr<TextFormatAttribute>()),
-                ConnectionsWhen(kind, [.. property.GetCustomAttributes<Avenvail.Plugins.Connections.ConnectionWhenAttribute>(), .. parameter?.GetCustomAttributes<Avenvail.Plugins.Connections.ConnectionWhenAttribute>() ?? []])));
+                ConnectionsWhen(kind, [.. property.GetCustomAttributes<Avenvail.Plugins.Connections.ConnectionWhenAttribute>(), .. parameter?.GetCustomAttributes<Avenvail.Plugins.Connections.ConnectionWhenAttribute>() ?? []]),
+                Accepts(kind, Attr<AcceptsAttribute>())));
         }
         return specs;
+    }
+
+    private static IReadOnlyList<string>? Accepts(WorkflowType kind, AcceptsAttribute? accepts)
+    {
+        if (accepts is null)
+        {
+            return null;
+        }
+        if (kind is not (WorkflowType.Content or WorkflowType.WorkingAttachment or WorkflowType.Text) || accepts.Formats.Count == 0)
+        {
+            throw new InvalidOperationException("[Accepts] names at least one format, on a content, working attachment or text setting.");
+        }
+        return accepts.Formats;
     }
 
     private static IReadOnlyList<ConnectionWhen>? ConnectionsWhen(WorkflowType kind, IReadOnlyList<Avenvail.Plugins.Connections.ConnectionWhenAttribute> attributes)
@@ -476,6 +491,10 @@ public static class SettingsSchema
         if (s.Help is { } help)
         {
             p["description"] = help;
+        }
+        if (s.Accepts is { } accepts)
+        {
+            p["x-accepts"] = new JsonArray([.. accepts.Select(a => (JsonNode)a)]);
         }
         p["x-nullable"] = s.Nullable;
         p["x-bindable"] = s.Bindable;

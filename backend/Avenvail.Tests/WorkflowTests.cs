@@ -27,6 +27,7 @@ public sealed class TestNodesPlugin : IAvenvailPlugin
         plugin.AddNode<GateNode, GateExecutor>();
         plugin.AddNode<FlakyShareNode, FlakyShareExecutor>();
         plugin.AddNode<EchoNode, EchoExecutor>();
+        plugin.AddNode<ReadWordsNode, ReadWordsExecutor>();
     }
 }
 
@@ -111,6 +112,22 @@ public sealed class EchoExecutor : INodeExecutor<EchoNode.Settings>
 {
     public Task<NodeResult> ExecuteAsync(NodeContext<EchoNode.Settings> step, CancellationToken ct) =>
         Task.FromResult(NodeResult.Next(new { text = step.Settings.Text, optional = step.Settings.Optional }));
+}
+
+/// <summary>A text setting that reads only plain text, to check format rules for direct references and templates.</summary>
+public sealed class ReadWordsNode : NodeDescriptor<ReadWordsNode.Settings>
+{
+    public sealed record Settings([property: Bindable, Required, Accepts(ValueFormats.Text)] TextInput Words);
+
+    public override string Id => "example.test.read-words";
+    public override int Version => 1;
+    public override NodeKind Kind => NodeKind.Transform;
+    public override string Name => "Read words";
+}
+
+public sealed class ReadWordsExecutor : INodeExecutor<ReadWordsNode.Settings>
+{
+    public Task<NodeResult> ExecuteAsync(NodeContext<ReadWordsNode.Settings> step, CancellationToken ct) => Task.FromResult(NodeResult.Next());
 }
 
 public sealed class WorkflowTests : IDisposable
