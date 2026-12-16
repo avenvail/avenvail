@@ -37,7 +37,8 @@ internal static class EncodePlanner
     private static readonly Dictionary<string, HashSet<string>> CopyableAudio = new()
     {
         ["mp4"] = ["aac", "mp3", "ac3", "eac3", "alac", "opus", "flac"],
-        ["mov"] = ["aac", "mp3", "ac3", "eac3", "alac", "pcm_s16le", "pcm_s24le"],
+        ["mov"] = ["aac", "mp3", "ac3", "eac3", "alac", "pcm_u8", "pcm_s16le", "pcm_s16be", "pcm_s24le", "pcm_s24be", "pcm_s32le", "pcm_s32be",
+            "pcm_f32le", "pcm_f32be", "pcm_f64le", "pcm_f64be"],
         ["mp3"] = ["mp3"],
         ["flac"] = ["flac"],
         ["wav"] = ["pcm_u8", "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_f64le", "pcm_alaw", "pcm_mulaw"],
@@ -287,7 +288,10 @@ internal static class EncodePlanner
         };
     }
 
-    /// <summary>A lossless codec the video container holds for a lossless track, or null for a lossy one.</summary>
+    /// <summary>
+    /// A lossless codec the video container holds for a lossless track, or null for a lossy one. ALAC holds at most 24 bits,
+    /// so deeper or floating-point PCM stays PCM.
+    /// </summary>
     private static string? Lossless(string container, string codec)
     {
         var pcm = codec.StartsWith("pcm_", StringComparison.Ordinal);
@@ -299,7 +303,8 @@ internal static class EncodePlanner
         {
             "mkv" => codec,
             "mov" => pcm && CopyableAudio["mov"].Contains(codec) ? codec : "alac",
-            _ => codec == "flac" ? "flac" : "alac",
+            _ => codec == "flac" ? "flac" : pcm && !codec.StartsWith("pcm_s16", StringComparison.Ordinal) && !codec.StartsWith("pcm_s24", StringComparison.Ordinal)
+                && codec != "pcm_u8" ? codec : "alac",
         };
     }
 

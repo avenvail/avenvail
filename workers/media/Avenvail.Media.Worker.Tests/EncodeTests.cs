@@ -279,6 +279,17 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
     }
 
     [FfmpegFact]
+    public async Task An_exact_trim_of_32_bit_sound_in_a_mov_keeps_every_bit()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("deep.mov", Key(),
+            new { goal = "transform", maxOutputBytes = 100_000_000, container = "mov", video = new { codec = "h264", speed = "faster" }, audio = new { allTracks = true }, trim = new { start = 1 } }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var sound = EncodeWorkerFactory.Streams(EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id)), "audio").Single();
+        Assert.Equal("pcm_s32le", sound["codec_name"]!.GetValue<string>());
+    }
+
+    [FfmpegFact]
     public async Task Mp4_subtitles_become_subrip_in_matroska()
     {
         var status = await factory.FinishedAsync(await factory.SubmitAsync("subtitled.mp4", Key(), H264(container: "mkv")));
@@ -604,9 +615,13 @@ public sealed class EncodePlanTests
         Assert.Equal("copy", After(mkv, "-c:s:1"));
         Assert.Equal("alac", After(mov, "-c:a:0"));
 
-        var lossless = Video(audio: [new AudioStream(1, "alac", true, null), new AudioStream(2, "flac", false, null), new AudioStream(3, "pcm_s24le", false, null)]);
+        var lossless = Video(audio: [new AudioStream(1, "alac", true, null), new AudioStream(2, "flac", false, null), new AudioStream(3, "pcm_s24le", false, null),
+            new AudioStream(4, "pcm_s32le", false, null), new AudioStream(5, "pcm_f32le", false, null)]);
         var trimmed = EncodePlanner.Plan(Recipe(audio: new AudioRecipe(AllTracks: true), trim: new TrimRecipe(2)), lossless, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
-        Assert.Equal(("alac", "flac", "alac"), (After(trimmed, "-c:a:0"), After(trimmed, "-c:a:1"), After(trimmed, "-c:a:2")));
+        Assert.Equal(("alac", "flac", "alac", "pcm_s32le", "pcm_f32le"),
+            (After(trimmed, "-c:a:0"), After(trimmed, "-c:a:1"), After(trimmed, "-c:a:2"), After(trimmed, "-c:a:3"), After(trimmed, "-c:a:4")));
+        var deepMov = EncodePlanner.Plan(Recipe(container: "mov", audio: new AudioRecipe(AllTracks: true), trim: new TrimRecipe(2)), lossless, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Equal(("pcm_s24le", "pcm_s32le", "pcm_f32le"), (After(deepMov, "-c:a:2"), After(deepMov, "-c:a:3"), After(deepMov, "-c:a:4")));
         var smaller = EncodePlanner.Plan(Recipe(audio: new AudioRecipe("encode", Kilobits: 128)), lossless, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
         Assert.Equal("aac", After(smaller, "-c:a:0"));
         Assert.Equal(("copy", "copy"), (After(mkv, "-c:a:0"), After(mkv, "-c:a:1")));
