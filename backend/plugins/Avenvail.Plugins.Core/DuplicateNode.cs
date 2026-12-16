@@ -17,10 +17,11 @@ public sealed class AlreadyInLibraryNode : NodeDescriptor<AlreadyInLibraryNode.S
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Condition;
     public override NodeCategory Category => NodeCategory.Logic;
-    public override string Name => "Already in library";
+    public override string Name => "Check if file exists";
     public override string Description => "Continues on Yes when an exact copy of the file is already in your library.";
+    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.trash", "avenvail.core.add-tags", "avenvail.core.stop"];
     public override string Icon => "i-lucide-copy";
-    public override IReadOnlyList<string> Aliases => ["Is duplicate", "Find duplicates", "Skip duplicates"];
+    public override IReadOnlyList<string> Aliases => ["Already in library", "Is duplicate", "Find duplicates", "Skip duplicates"];
     public override IReadOnlyList<string> Keywords => ["duplicate", "copy", "same", "identical", "checksum", "sha256", "dedupe"];
 
     public override IReadOnlyList<SettingGroup> Groups =>

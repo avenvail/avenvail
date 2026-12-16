@@ -79,6 +79,22 @@ public sealed class DocsStepCatalogTests : IDisposable
         Assert.True(missing.Count == 0, $"Add these step icons to icon.clientBundle.icons in frontend/nuxt.config.ts: {string.Join(", ", missing)}");
     }
 
+    [Fact]
+    public async Task Every_suggested_next_step_is_a_registered_step()
+    {
+        using var client = _factory.AnonymousClient();
+        var cookie = await _factory.LoginAsync();
+        var response = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Get, "/api/v1/workflow-nodes", null, cookie));
+        response.EnsureSuccessStatusCode();
+        var nodes = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["items"]!.AsArray();
+        var steps = nodes.Where(n => (string)n!["kind"]! != "trigger").Select(n => (string)n!["id"]!).ToHashSet();
+        var unknown = nodes
+            .SelectMany(n => n!["suggestedNext"]!.AsArray().Select(s => $"{(string)n["id"]!} -> {(string)s!}"))
+            .Where(pair => !steps.Contains(pair[(pair.IndexOf("-> ", StringComparison.Ordinal) + 3)..]))
+            .ToList();
+        Assert.True(unknown.Count == 0, $"Suggested next steps that aren't registered steps: {string.Join(", ", unknown)}");
+    }
+
     internal static string RepositoryRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

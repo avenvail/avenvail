@@ -228,7 +228,7 @@ public sealed class WaitNode : NodeDescriptor<WaitNode.Settings>
     public override string Id => "avenvail.core.wait";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Control;
-    public override NodeCategory Category => NodeCategory.Flow;
+    public override NodeCategory Category => NodeCategory.Logic;
     public override string Name => "Wait";
     public override string Description => "Pauses the run for a while or until a time, without holding a worker.";
     public override string Icon => "i-lucide-hourglass";
@@ -256,7 +256,7 @@ public sealed class StopNode : NodeDescriptor<StopNode.Settings>
     public override string Id => "avenvail.core.stop";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Control;
-    public override NodeCategory Category => NodeCategory.Flow;
+    public override NodeCategory Category => NodeCategory.Logic;
     public override string Name => "Stop";
     public override string Description => "Ends the run as succeeded; remaining steps are skipped.";
     public override string Icon => "i-lucide-octagon-x";

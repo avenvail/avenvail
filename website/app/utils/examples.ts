@@ -45,7 +45,7 @@ export const examples: Example[] = [
 			{ name: 'File uploaded', detail: 'JPEG images in Photos', icon: 'i-lucide-upload' },
 			{ name: 'Load content', detail: 'The uploaded file', icon: 'i-lucide-file-down' },
 			{ name: 'Compress image', detail: 'Quality 82', icon: 'i-lucide-file-archive' },
-			{ name: 'Strip metadata', detail: 'Removes EXIF, including location', icon: 'i-lucide-eraser' },
+			{ name: 'Remove image metadata', detail: 'Removes EXIF, including location', icon: 'i-lucide-eraser' },
 			{ name: 'Copy to WebDAV', detail: 'Home NAS, Photos/2026', icon: 'i-lucide-hard-drive-upload' },
 		],
 		result: [

@@ -1220,9 +1220,10 @@ export type NodeItem = {
     id: string;
     version: number;
     kind: 'trigger' | 'condition' | 'transform' | 'content' | 'action' | 'control';
-    category: string;
+    category: 'triggers' | 'files' | 'images' | 'video-and-audio' | 'ai-and-text' | 'data' | 'logic' | 'share-and-notify' | 'storage';
     name: string;
     description: string;
+    details: string;
     icon: string;
     pluginId: string;
     pluginRelease: string;
@@ -1245,6 +1246,7 @@ export type NodeItem = {
     workflowKinds: null | Array<string>;
     aliases: Array<string>;
     keywords: Array<string>;
+    suggestedNext: Array<string>;
     groups: Array<SettingGroup>;
     surface: 'inline' | 'expanded' | 'both';
     initialSettings: null | JsonObject;

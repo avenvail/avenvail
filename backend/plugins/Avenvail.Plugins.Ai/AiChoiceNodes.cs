@@ -45,6 +45,7 @@ public sealed class DetectNode : AiNodeDescriptor<DetectNode.Settings>
     public override int Version => 1;
     public override string Name => "AI detect";
     public override string Description => "Answers a yes-or-no question about an image or text, and continues on Yes, No or Unsure.";
+    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.add-tags", "avenvail.core.move-to-folder", "avenvail.core.notify"];
     public override string Icon => "i-lucide-scan-search";
     public override IReadOnlyList<string> Aliases => ["Ask yes or no", "Check with AI"];
     public override IReadOnlyList<string> Keywords => ["ai", "llm", "decision model", "yes", "no", "question", "condition", "branch", "is this"];
@@ -206,6 +207,7 @@ public sealed class SuggestTagsNode : AiNodeDescriptor<SuggestTagsNode.Settings>
     public override int Version => 1;
     public override string Name => "AI suggest tags";
     public override string Description => "Picks fitting tags from yours for an image or text, and can suggest new ones when none fit.";
+    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.add-tags"];
     public override string Icon => "i-lucide-tags";
     public override IReadOnlyList<string> Aliases => ["Auto-tag", "Tag with AI"];
     public override IReadOnlyList<string> Keywords => ["ai", "llm", "decision model", "tags", "labels", "keywords", "organize"];

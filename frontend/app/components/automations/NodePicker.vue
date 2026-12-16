@@ -4,7 +4,7 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ kind: 'step' | 'trigger', workflowKind: string, anchor?: { x: number, y: number } | null, sourceOutputs?: NodeOutput[] }>()
+const props = defineProps<{ kind: 'step' | 'trigger', workflowKind: string, anchor?: { x: number, y: number } | null, sourceOutputs?: NodeOutput[], sourceNode?: NodeItem }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ pick: [node: NodeItem] }>()
 
@@ -15,6 +15,7 @@ const context = computed<PickerContext>(() => ({
 	workflowKind: props.workflowKind,
 	isAdmin: me.value?.role === 'admin',
 	sourceOutputs: props.sourceOutputs ?? [],
+	sourceNode: props.sourceNode?.id,
 }))
 
 const mode = ref<'quick' | 'browse'>('browse')

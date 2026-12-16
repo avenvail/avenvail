@@ -30,18 +30,17 @@ public enum MetadataRemoval
 public abstract class MediaEditNode<TSettings> : NodeDescriptor<TSettings> where TSettings : class
 {
     public override NodeKind Kind => NodeKind.Content;
-    public override NodeCategory Category => NodeCategory.Content;
+    public override NodeCategory Category => NodeCategory.VideoAndAudio;
     public override bool ExternalProcessing => true;
     public override DataTransmitted DataTransmitted => DataTransmitted.FileContent;
     public override RetrySafety RetrySafety => RetrySafety.Safe;
     public override bool AcceptsPendingEdits => true;
 
-    /// <summary>What the step does, for its description; the rest says how edits wait.</summary>
-    protected abstract string Does { get; }
-
-    public override string Description =>
-        $"{Does} The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. " +
+    public override string Details =>
+        "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. " +
         "Put Compress video after the edits to apply them while compressing.";
+
+    public override IReadOnlyList<string> SuggestedNext => ["avenvail.media.compress-video", "avenvail.core.save-file"];
 
     public override IReadOnlyList<SettingGroup> Groups =>
     [
@@ -109,7 +108,7 @@ public sealed class TrimVideoNode : MediaEditNode<TrimVideoNode.Settings>
     public override string Id => "avenvail.media.trim-video";
     public override int Version => 1;
     public override string Name => "Trim video";
-    protected override string Does => "Keeps part of a video or audio file.";
+    public override string Description => "Keeps part of a video or audio file.";
     public override string Icon => "i-lucide-scissors";
     public override IReadOnlyList<string> Aliases => ["Cut video", "Shorten video", "Trim audio", "Clip video"];
     public override IReadOnlyList<string> Keywords => ["video", "audio", "trim", "cut", "clip", "start", "end", "length", "shorten"];
@@ -163,7 +162,7 @@ public sealed class ResizeVideoNode : MediaEditNode<ResizeVideoNode.Settings>
     public override string Id => "avenvail.media.resize-video";
     public override int Version => 1;
     public override string Name => "Resize video";
-    protected override string Does => "Makes a video's picture fit a maximum width and height, keeping its shape.";
+    public override string Description => "Makes a video's picture fit a maximum width and height, keeping its shape.";
     public override string Icon => "i-lucide-scaling";
     public override IReadOnlyList<string> Aliases => ["Scale video", "Shrink video resolution", "Downscale video"];
     public override IReadOnlyList<string> Keywords => ["video", "resize", "scale", "resolution", "width", "height", "1080p", "720p", "4k"];
@@ -202,7 +201,7 @@ public sealed class ChangeFrameRateNode : MediaEditNode<ChangeFrameRateNode.Sett
     public override string Id => "avenvail.media.change-frame-rate";
     public override int Version => 1;
     public override string Name => "Change frame rate";
-    protected override string Does => "Lowers a video's frame rate to a maximum, such as 30 frames per second for a 60 fps phone video.";
+    public override string Description => "Lowers a video's frame rate to a maximum, such as 30 frames per second.";
     public override string Icon => "i-lucide-gauge";
     public override IReadOnlyList<string> Aliases => ["Lower frame rate", "Set fps", "Cap frame rate"];
     public override IReadOnlyList<string> Keywords => ["video", "frame rate", "fps", "60fps", "30fps", "smooth"];
@@ -235,10 +234,10 @@ public sealed class ModifyAudioNode : MediaEditNode<ModifyAudioNode.Settings>
 
     public override string Id => "avenvail.media.modify-audio";
     public override int Version => 1;
-    public override string Name => "Modify audio";
-    protected override string Does => "Removes a video's sound, or re-encodes it at a lower bitrate.";
+    public override string Name => "Edit audio";
+    public override string Description => "Removes a video's sound, or re-encodes it at a lower bitrate.";
     public override string Icon => "i-lucide-volume-x";
-    public override IReadOnlyList<string> Aliases => ["Remove audio", "Mute video", "Remove sound", "Change audio bitrate"];
+    public override IReadOnlyList<string> Aliases => ["Modify audio", "Remove audio", "Mute video", "Remove sound", "Change audio bitrate"];
     public override IReadOnlyList<string> Keywords => ["video", "audio", "sound", "mute", "silent", "bitrate", "aac"];
 }
 
@@ -267,10 +266,11 @@ public sealed class RemoveMetadataNode : MediaEditNode<RemoveMetadataNode.Settin
 
     public override string Id => "avenvail.media.remove-metadata";
     public override int Version => 1;
-    public override string Name => "Remove metadata";
-    protected override string Does => "Removes location and device tags, or all metadata, from a video or audio file. It always makes a new file. With no other edits the streams are copied, not encoded again, and the file keeps its format.";
+    public override string Name => "Remove media metadata";
+    public override string Description => "Removes location and device tags, or all metadata, from a video or audio file.";
+    public override string Details => "It always makes a new file. With no other edits the streams are copied, not encoded again, and the file keeps its format. " + base.Details;
     public override string Icon => "i-lucide-map-pin-off";
-    public override IReadOnlyList<string> Aliases => ["Strip metadata", "Remove location", "Remove GPS"];
+    public override IReadOnlyList<string> Aliases => ["Remove metadata", "Strip metadata", "Remove location", "Remove GPS"];
     public override IReadOnlyList<string> Keywords => ["video", "audio", "metadata", "location", "gps", "privacy", "tags", "exif"];
 
     public override IReadOnlyList<SettingGroup> Groups =>

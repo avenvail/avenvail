@@ -1188,7 +1188,7 @@ public sealed class WorkflowTests : IDisposable
         var nodes = await ApiJsonAsync(HttpMethod.Get, "/api/v1/workflow-nodes");
         var items = nodes.GetProperty("items").EnumerateArray().ToDictionary(n => n.GetProperty("type").GetString()!);
         var rename = items["avenvail.core.rename@1"];
-        Assert.Equal("organize", rename.GetProperty("category").GetString());
+        Assert.Equal("files", rename.GetProperty("category").GetString());
         Assert.Equal("avenvail.core", rename.GetProperty("pluginId").GetString());
         var settings = rename.GetProperty("settings");
         Assert.Equal("name", settings.GetProperty("required")[0].GetString());

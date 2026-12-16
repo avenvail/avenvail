@@ -70,11 +70,12 @@ public static class WorkflowEndpoints
     public sealed record RunFilesResponse(IReadOnlyList<StartedRun> Runs, IReadOnlyList<Guid> Skipped);
 
     public sealed record NodeItem(
-        string Type, string Id, int Version, [property: ApiValues(typeof(NodeKind))] string Kind, string Category, string Name, string Description, string Icon,
+        string Type, string Id, int Version, [property: ApiValues(typeof(NodeKind))] string Kind,
+        [property: ApiValues(typeof(NodeCategory), KebabCase = true)] string Category, string Name, string Description, string Details, string Icon,
         string PluginId, string PluginRelease, IReadOnlyList<NodeOutput> Outputs, IReadOnlyList<string> Ports, JsonObject Settings,
         bool InternalMutation, bool ExternalProcessing, [property: ApiValues(typeof(DataTransmitted), KebabCase = true)] string DataTransmitted, bool ExternalMutation, bool MayCost, [property: ApiValues(typeof(RetrySafety))] string RetrySafety,
         [property: ApiValues(typeof(ResourceClass))] string ResourceClass, bool AdminOnly, int TimeoutSeconds, int MaxAttempts, string? WorkflowKind, string? EventType, bool Latest,
-        IReadOnlyList<string>? WorkflowKinds, IReadOnlyList<string> Aliases, IReadOnlyList<string> Keywords, IReadOnlyList<SettingGroup> Groups,
+        IReadOnlyList<string>? WorkflowKinds, IReadOnlyList<string> Aliases, IReadOnlyList<string> Keywords, IReadOnlyList<string> SuggestedNext, IReadOnlyList<SettingGroup> Groups,
         [property: ApiValues(typeof(ConfigurationSurface))] string Surface, JsonObject? InitialSettings, bool? RunsOnFiles);
 
     public static void MapWorkflowEndpoints(this IEndpointRouteBuilder app)
@@ -537,11 +538,11 @@ public static class WorkflowEndpoints
             var d = n.Descriptor;
             var trigger = d as IWorkflowTrigger;
             return new NodeItem(
-                n.TypeKey, d.Id, d.Version, Kebab(d.Kind), Kebab(d.Category), d.Name, d.Description, d.Icon, n.PluginId, n.PluginRelease,
+                n.TypeKey, d.Id, d.Version, Kebab(d.Kind), Kebab(d.Category), d.Name, d.Description, d.Details, d.Icon, n.PluginId, n.PluginRelease,
                 d.Outputs, d.PortsFor([]), SettingsSchema.ToJsonSchema(registry.Settings(n)), d.InternalMutation, d.ExternalProcessing,
                 Kebab(d.DataTransmitted), d.ExternalMutation, d.MayCost, Kebab(d.RetrySafety), Kebab(d.ResourceClass), d.AdminOnly,
                 (int)d.Timeout.TotalSeconds, d.Retry.MaxAttempts, trigger?.WorkflowKind, trigger?.EventType, registry.LatestVersion(d.Id) == d.Version,
-                trigger is not null ? [trigger.WorkflowKind] : d.WorkflowKinds, d.Aliases, d.Keywords, d.Groups,
+                trigger is not null ? [trigger.WorkflowKind] : d.WorkflowKinds, d.Aliases, d.Keywords, d.SuggestedNext, d.Groups,
                 Kebab(d.Surface), d.InitialSettings?.DeepClone().AsObject(), trigger?.RunsOnFiles);
         }).ToList();
         return Results.Json(new { items }, WorkflowJson.Options);

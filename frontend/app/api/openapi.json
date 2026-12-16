@@ -20277,6 +20277,7 @@
           "category",
           "name",
           "description",
+          "details",
           "icon",
           "pluginId",
           "pluginRelease",
@@ -20299,6 +20300,7 @@
           "workflowKinds",
           "aliases",
           "keywords",
+          "suggestedNext",
           "groups",
           "surface",
           "initialSettings",
@@ -20328,12 +20330,26 @@
             "type": "string"
           },
           "category": {
+            "enum": [
+              "triggers",
+              "files",
+              "images",
+              "video-and-audio",
+              "ai-and-text",
+              "data",
+              "logic",
+              "share-and-notify",
+              "storage"
+            ],
             "type": "string"
           },
           "name": {
             "type": "string"
           },
           "description": {
+            "type": "string"
+          },
+          "details": {
             "type": "string"
           },
           "icon": {
@@ -20441,6 +20457,12 @@
             }
           },
           "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggestedNext": {
             "type": "array",
             "items": {
               "type": "string"

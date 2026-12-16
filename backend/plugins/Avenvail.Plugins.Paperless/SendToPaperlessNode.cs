@@ -27,7 +27,7 @@ public sealed class SendToPaperlessNode : NodeDescriptor<SendToPaperlessNode.Set
     public override string Id => "avenvail.paperless.send";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.ShareAndNotify;
+    public override NodeCategory Category => NodeCategory.Storage;
     public override bool ExternalMutation => true;
     public override DataTransmitted DataTransmitted => DataTransmitted.FileContent;
     public override RetrySafety RetrySafety => RetrySafety.Unsafe;

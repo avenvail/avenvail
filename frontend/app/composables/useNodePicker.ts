@@ -50,7 +50,7 @@ export function useNodePicker(context: MaybeRefOrGetter<PickerContext>) {
 		const used = new Set(entries.value.map(e => e.category))
 		const known = (nodeCategories as readonly string[]).filter(c => used.has(c))
 		return [...known, ...[...used].filter(c => !known.includes(c)).sort()]
-			.map(id => ({ id, label: categoryLabel(id), count: entries.value.filter(e => e.category === id).length }))
+			.map(id => ({ id, label: categoryLabel(id), icon: nodeCategoryIcons[id] ?? 'i-lucide-puzzle', count: entries.value.filter(e => e.category === id).length }))
 	})
 
 	function byCategory(category: string) {
@@ -64,7 +64,15 @@ export function useNodePicker(context: MaybeRefOrGetter<PickerContext>) {
 
 	const fits = (entry: PickerEntry) => consumes(entry.node, toValue(context).sourceOutputs)
 
-	const suggested = computed(() => entries.value.filter(e => !e.unavailable && fits(e)).sort((a, b) => a.name.localeCompare(b.name)))
+	/** Steps the previous step names as usual next steps, in its order, then steps that take one of its outputs. */
+	const suggested = computed(() => {
+		const ctx = toValue(context)
+		const named = catalogue.nodes.value.find(n => n.id === ctx.sourceNode && n.latest)?.suggestedNext ?? []
+		const usable = entries.value.filter(e => !e.unavailable)
+		const first = named.map(id => usable.find(e => e.node.id === id)).filter((e): e is PickerEntry => !!e)
+		const rest = usable.filter(e => !named.includes(e.node.id) && fits(e)).sort((a, b) => a.name.localeCompare(b.name))
+		return [...first, ...rest]
+	})
 
 	function search(query: string, category: string | null = null) {
 		return searchEntries(category ? entries.value.filter(e => e.category === category) : entries.value, query, fits)

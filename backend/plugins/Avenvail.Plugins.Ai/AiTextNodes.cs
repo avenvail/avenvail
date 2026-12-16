@@ -44,6 +44,7 @@ public sealed class DescribeImageNode : AiNodeDescriptor<DescribeImageNode.Setti
     public override int Version => 1;
     public override string Name => "AI describe image";
     public override string Description => "Writes a description or alt text for an image.";
+    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.set-field", "avenvail.core.add-attachment"];
     public override string Icon => "i-lucide-image";
     public override IReadOnlyList<string> Aliases => ["Caption image", "Alt text"];
     public override IReadOnlyList<string> Keywords => ["ai", "llm", "vision", "caption", "alt text", "accessibility", "describe"];
@@ -137,6 +138,7 @@ public sealed class SummarizeNode : AiNodeDescriptor<SummarizeNode.Settings>
     public override int Version => 1;
     public override string Name => "AI summarize";
     public override string Description => "Summarizes text or an image in a sentence, a paragraph or bullet points.";
+    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.add-attachment", "avenvail.core.notify"];
     public override string Icon => "i-lucide-text-quote";
     public override IReadOnlyList<string> Aliases => ["Summary", "TL;DR"];
     public override IReadOnlyList<string> Keywords => ["ai", "llm", "summary", "digest", "notification", "ocr"];
@@ -200,6 +202,7 @@ public sealed class GenerateTextNode : AiNodeDescriptor<GenerateTextNode.Setting
     public override int Version => 1;
     public override string Name => "AI generate text";
     public override string Description => "Writes text from your instructions, such as a file name or a message, optionally about text or an image.";
+    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.rename", "avenvail.core.notify"];
     public override string Icon => "i-lucide-pen-line";
     public override IReadOnlyList<string> Aliases => ["Write with AI", "Prompt"];
     public override IReadOnlyList<string> Keywords => ["ai", "llm", "prompt", "write", "name", "message", "chat"];

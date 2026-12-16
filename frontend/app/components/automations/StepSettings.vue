@@ -31,6 +31,9 @@
 						<p class="text-default">
 							{{ description }}
 						</p>
+						<p v-if="details" class="text-muted" data-testid="step-details">
+							{{ details }}
+						</p>
 						<p v-if="node && !isFirstParty(node.pluginId)" class="text-meta text-dimmed">
 							{{ t('automations.providedBy', { plugin: node.pluginId }) }}
 						</p>
@@ -53,6 +56,9 @@
 				<div class="px-4 pt-3 pb-4 space-y-3 border-b border-default">
 					<p v-if="description" class="text-sm text-muted" data-testid="step-description">
 						{{ description }}
+					</p>
+					<p v-if="details" class="text-meta text-muted" data-testid="step-details">
+						{{ details }}
 					</p>
 					<UButton
 						icon="i-lucide-sliders-horizontal"
@@ -284,6 +290,7 @@ const advancedErrors = computed(() => props.issues.filter(i => i.severity === 'e
 const title = computed(() => props.trigger ? catalogue.nodeName(props.node, props.step.type) : props.step.name || catalogue.nodeName(props.node, props.step.type))
 const subtitle = computed(() => props.trigger ? t('automations.trigger') : props.step.name ? catalogue.nodeName(props.node, props.step.type) : '')
 const description = computed(() => catalogue.nodeDescription(props.node))
+const details = computed(() => catalogue.nodeDetails(props.node))
 const docsLink = computed(() => props.node && isFirstParty(props.node.pluginId) ? docs(`/reference/steps#${slug(catalogue.nodeName(props.node))}`) : undefined)
 
 function slug(text: string) {

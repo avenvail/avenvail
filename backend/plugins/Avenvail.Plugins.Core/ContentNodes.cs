@@ -24,7 +24,7 @@ public sealed class SaveFileNode : NodeDescriptor<SaveFileNode.Settings>
     public override string Id => "avenvail.core.save-file";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.Content;
+    public override NodeCategory Category => NodeCategory.Files;
     public override bool InternalMutation => true;
     public override ResourceClass ResourceClass => ResourceClass.Io;
     public override string Name => "Save file";
@@ -81,7 +81,7 @@ public sealed class LoadContentNode : NodeDescriptor<LoadContentNode.Settings>
     public override string Id => "avenvail.core.load-content";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Content;
-    public override NodeCategory Category => NodeCategory.Content;
+    public override NodeCategory Category => NodeCategory.Files;
     public override ResourceClass ResourceClass => ResourceClass.Io;
     public override string Name => "Load content";
     public override string Description => "Reads a saved file's content so content steps can change it. The file itself never changes.";

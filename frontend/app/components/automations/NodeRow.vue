@@ -21,7 +21,7 @@
 				<span class="text-sm font-medium truncate" :class="entry.unavailable ? 'text-muted' : 'text-highlighted'">{{ entry.name }}</span>
 				<span v-if="showCategory" class="text-xs text-dimmed truncate">{{ entry.categoryLabel }}</span>
 			</div>
-			<p v-if="entry.description" class="text-[13px] leading-snug text-muted" :class="{ 'line-clamp-1': compact }">
+			<p v-if="entry.description" class="text-[13px] leading-snug text-muted" :class="compact ? 'line-clamp-1' : 'line-clamp-2'">
 				{{ entry.description }}
 			</p>
 			<p v-if="entry.unavailable" class="mt-0.5 flex items-center gap-1 text-[13px] leading-snug text-muted">
@@ -29,9 +29,17 @@
 				{{ entry.reason }}
 			</p>
 			<template v-else-if="!compact">
-				<p v-for="(need, i) in entry.needs" :key="i" class="mt-0.5 flex items-center gap-1 text-xs text-muted" :data-testid="need.missing ? 'node-connection-missing' : 'node-connection'">
-					<UIcon name="i-lucide-plug" class="size-3.5 shrink-0" />
-					{{ need.missing ? t('automations.picker.needsConnectionSetup', { capability: need.name }) : t('automations.picker.needsConnection', { capability: need.name }) }}
+				<p
+					v-for="(need, i) in entry.needs"
+					:key="i"
+					class="mt-1 flex items-center gap-1.5 text-xs text-muted min-w-0"
+					:title="t(need.missing ? 'automations.picker.connectionMissing' : 'automations.picker.connectionReady', { capability: need.name })"
+					:data-testid="need.missing ? 'node-connection-missing' : 'node-connection'"
+				>
+					<span class="size-1.5 rounded-full shrink-0" :class="need.missing ? 'bg-warning' : 'bg-success'" aria-hidden="true" />
+					<span class="truncate" aria-hidden="true">{{ need.name }}</span>
+					<span v-if="need.missing" class="shrink-0 text-warning" aria-hidden="true">· {{ t('automations.picker.setupRequired') }}</span>
+					<span class="sr-only">{{ t(need.missing ? 'automations.picker.connectionMissing' : 'automations.picker.connectionReady', { capability: need.name }) }}</span>
 				</p>
 				<p v-if="!entry.firstParty" class="mt-0.5 text-xs text-dimmed">
 					{{ t('automations.providedBy', { plugin: entry.node.pluginId }) }}

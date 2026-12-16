@@ -6,6 +6,8 @@ export interface PickerContext {
 	workflowKind: string
 	isAdmin: boolean
 	sourceOutputs: NodeOutput[]
+	/** The id of the step the new one is added after, such as `avenvail.transcription.transcribe`. */
+	sourceNode?: string
 }
 
 export type Unavailable = { reason: 'workflow-kind', kinds: string[] } | { reason: 'admin-only' }

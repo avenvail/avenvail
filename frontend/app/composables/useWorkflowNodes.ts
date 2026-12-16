@@ -23,6 +23,10 @@ export function useWorkflowNodes() {
 		return text(node, 'description', node?.description ?? '')
 	}
 
+	function nodeDetails(node: NodeItem | undefined) {
+		return text(node, 'details', node?.details ?? '')
+	}
+
 	function nodeKeywords(node: NodeItem | undefined) {
 		return text(node, 'keywords', '')
 	}
@@ -83,5 +87,5 @@ export function useWorkflowNodes() {
 		return step.name || nodeName(node ?? find(step.type), step.id)
 	}
 
-	return { nodes, loaded, load, find, byType, nodeName, nodeDescription, nodeKeywords, settingTitle, settingDescription, settingPlaceholder, enumLabel, choiceLabel, choiceHelp, groupLabel, groupHelp, groupEmpty, outputLabel, outputDescription, settingText, stepLabel }
+	return { nodes, loaded, load, find, byType, nodeName, nodeDescription, nodeDetails, nodeKeywords, settingTitle, settingDescription, settingPlaceholder, enumLabel, choiceLabel, choiceHelp, groupLabel, groupHelp, groupEmpty, outputLabel, outputDescription, settingText, stepLabel }
 }

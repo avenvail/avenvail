@@ -13,7 +13,7 @@ public sealed class RenameNode : NodeDescriptor<RenameNode.Settings>
     public override string Id => "avenvail.core.rename";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.Organize;
+    public override NodeCategory Category => NodeCategory.Files;
     public override bool InternalMutation => true;
     public override string Name => "Rename";
     public override string Description => "Gives the file a new name. Links don't change.";
@@ -40,7 +40,7 @@ public sealed class AddTagsNode : NodeDescriptor<AddTagsNode.Settings>
     public override string Id => "avenvail.core.add-tags";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.Organize;
+    public override NodeCategory Category => NodeCategory.Files;
     public override bool InternalMutation => true;
     public override string Name => "Add tags";
     public override string Description => "Tags the file. Tags it already has are left as they are.";
@@ -71,7 +71,7 @@ public sealed class RemoveTagsNode : NodeDescriptor<RemoveTagsNode.Settings>
     public override string Id => "avenvail.core.remove-tags";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.Organize;
+    public override NodeCategory Category => NodeCategory.Files;
     public override bool InternalMutation => true;
     public override string Name => "Remove tags";
     public override string Description => "Takes tags off the file.";
@@ -98,7 +98,7 @@ public sealed class MoveToFolderNode : NodeDescriptor<MoveToFolderNode.Settings>
     public override string Id => "avenvail.core.move-to-folder";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.Organize;
+    public override NodeCategory Category => NodeCategory.Files;
     public override bool InternalMutation => true;
     public override string Name => "Move to folder";
     public override string Description => "Moves the file into a folder, creating subfolders when asked. Links don't change.";
@@ -129,6 +129,7 @@ public sealed class CreateShareNode : NodeDescriptor<CreateShareNode.Settings>
     public override bool InternalMutation => true;
     public override string Name => "Create share link";
     public override string Description => "Creates an unlisted link to the file.";
+    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.notify", "avenvail.email.send"];
     public override string Icon => "i-lucide-link";
     public override IReadOnlyList<NodeOutput> Outputs => [new("url", WorkflowType.String, Sensitive: true), new("expiresAt", WorkflowType.DateTime)];
 }
@@ -150,7 +151,7 @@ public sealed class TrashNode : NodeDescriptor<TrashNode.Settings>
     public override string Id => "avenvail.core.trash";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.Organize;
+    public override NodeCategory Category => NodeCategory.Files;
     public override bool InternalMutation => true;
     public override string Name => "Move to trash";
     public override string Description => "Moves the file to Trash and turns off its links.";

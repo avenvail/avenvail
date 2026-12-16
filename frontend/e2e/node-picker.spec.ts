@@ -17,7 +17,7 @@ test('node picker: browse, search, keyboard add, recents and quick insert', asyn
 	const search = page.getByPlaceholder('Search steps…')
 	await expect(picker).toHaveAttribute('data-mode', 'browse')
 	await expect(search).toBeFocused()
-	await expect(page.getByTestId('node-results').getByText('Organize', { exact: true })).toBeVisible()
+	await expect(page.getByTestId('node-results').getByText('Files & folders', { exact: true })).toBeVisible()
 	const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
 	expect(violations.map(v => v.id)).toEqual([])
 
@@ -27,7 +27,7 @@ test('node picker: browse, search, keyboard add, recents and quick insert', asyn
 	await expect(page.getByTestId('picker-node-avenvail.core.send-webhook').getByTestId(/node-connection/)).toBeVisible()
 
 	await search.fill('rename')
-	await page.getByTestId('node-categories').getByRole('button', { name: /Flow/ }).click()
+	await page.getByTestId('node-categories').getByRole('button', { name: /Logic/ }).click()
 	await expect(page.getByTestId('node-empty')).toContainText('1 match in other categories')
 	await page.getByTestId('node-search-all').click()
 	await expect(picker.getByRole('option').first()).toContainText('Rename')
