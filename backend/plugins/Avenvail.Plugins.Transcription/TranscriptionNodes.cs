@@ -15,7 +15,7 @@ public sealed class TranscribeNode : NodeDescriptor<TranscribeNode.Settings>
         [property: Setting("Connection", Placeholder = "Instance default", Help = "Leave empty to use the connection set for the instance in Processing settings."),
             Connection(SpeechTranscription.CapabilityId, SpeechTranscription.CapabilityVersion), Group("engine")] ConnectionRef? Connection = null,
         [property: Setting("Recording", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
-        [property: Setting("Workflow content", Help = "Transcribe content from an earlier step instead of a library file. It isn't saved as a transcript."), Bindable, Advanced, Group("inputs")] ContentRef? Content = null,
+        [property: Setting("Workflow content", Help = "Transcribe content from an earlier step instead of a library file. It isn't saved as a transcript."), Bindable, Advanced, Accepts(ValueFormats.Audio, ValueFormats.Video), Group("inputs")] ContentRef? Content = null,
         [property: Setting("Language", Placeholder = "Detect it", Help = "The spoken language as a code such as en or de, when detection gets it wrong."), MaxLength(35), RegularExpression(LanguagePattern), Group("engine")] string? Language = null,
         [property: Setting("Translate to English"), Group("engine")] bool Translate = false,
         [property: Setting("Use the existing transcript", Help = "When the file already has a transcript made the same way, use it instead of transcribing again. Corrections made to it are kept.")] bool ReuseCurrent = true,
@@ -49,9 +49,9 @@ public sealed class TranscribeNode : NodeDescriptor<TranscribeNode.Settings>
 
     public override IReadOnlyList<NodeOutput> Outputs =>
     [
-        new("text", WorkflowType.WorkingAttachment, Sensitive: true, Label: "Text", Description: "The whole transcript as plain paragraphs, for an AI step or Add attachment. Up to 16 MiB.", MayBeEmpty: true),
+        new("text", WorkflowType.WorkingAttachment, Sensitive: true, Label: "Text", Description: "The whole transcript as plain paragraphs, for an AI step or Add attachment. Up to 16 MiB.", MayBeEmpty: true, Format: ValueFormats.Text),
         new("segments", WorkflowType.WorkingAttachment, Sensitive: true, Label: "Segments", Description: "The transcript with its timestamps, for Save subtitles.", MayBeEmpty: true,
-            Placeholder: new(PlaceholderSegments, AttachmentKind.Json)),
+            Placeholder: new(PlaceholderSegments, AttachmentKind.Json), Format: ValueFormats.TranscriptSegments),
         new("language", WorkflowType.String, Description: "The spoken language, such as en.", MayBeEmpty: true, Example: "en"),
         new("outputLanguage", WorkflowType.String, Label: "Output language", Description: "The transcript's language: the spoken one, or en when translated.", MayBeEmpty: true, Example: "en"),
         new("duration", WorkflowType.Number, Label: "Duration", Description: "The recording's length in seconds.", MayBeEmpty: true, Example: "1832.5"),
@@ -102,7 +102,7 @@ public sealed class SaveSubtitlesNode : NodeDescriptor<SaveSubtitlesNode.Setting
         [property: Setting("Format"), Summary,
             Choice(SubtitleFormat.Srt, "SRT", Help = "Works with most players and video editors."),
             Choice(SubtitleFormat.WebVtt, "WebVTT", Help = "For web players.")] SubtitleFormat Format = SubtitleFormat.Srt,
-        [property: Setting("Transcript", Help = "A Transcribe step's Segments. Leave empty to use the file's saved transcript."), Bindable, Group("inputs")] WorkingAttachmentRef? Segments = null,
+        [property: Setting("Transcript", Help = "A Transcribe step's Segments. Leave empty to use the file's saved transcript."), Bindable, Accepts(ValueFormats.TranscriptSegments), Group("inputs")] WorkingAttachmentRef? Segments = null,
         [property: Setting("File", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
         [property: Setting("Name", Placeholder = "The recording's name"), Bindable, MaxLength(255), Group("destination")] string? Name = null,
         [property: Setting("Folder", Placeholder = "The recording's folder"), Group("destination")] FolderRef? Folder = null);

@@ -1,5 +1,5 @@
 import type { CapabilityNeed, NodeItem, NodeOutput, SettingSchema, ValueType } from './workflow'
-import { capabilityOptions } from './workflow'
+import { capabilityOptions, choiceFits } from './workflow'
 
 export interface PickerContext {
 	kind: 'step' | 'trigger'
@@ -52,19 +52,14 @@ export function connectionNeeds(node: NodeItem): ConnectionNeed[] {
 		.map(s => ({ options: capabilityOptions(s) }))
 }
 
-/** Mirrors WorkflowValidator.Compatible on the server. */
-export function valueFits(setting: ValueType, value: ValueType) {
-	return setting === 'any' || value === 'any' || setting === value
-		|| (setting === 'text' && ['string', 'attachment', 'working-attachment', 'file'].includes(value))
-}
-
 const genericTypes: ValueType[] = ['any', 'string', 'number', 'boolean', 'object', 'list', 'file']
 
 /** Whether the node has a setting that takes a specific value the source step produces, such as content or text. */
 export function consumes(node: NodeItem, outputs: NodeOutput[]) {
 	const specific = outputs.filter(o => !genericTypes.includes(o.type))
 	if (!specific.length) return false
-	return Object.values(node.settings.properties ?? {}).some(s => s['x-bindable'] && !genericTypes.includes(s['x-type']) && specific.some(o => valueFits(s['x-type'], o.type)))
+	return Object.values(node.settings.properties ?? {}).some(s => s['x-bindable'] && !genericTypes.includes(s['x-type'])
+		&& specific.some(o => choiceFits(s['x-type'], s['x-accepts'], o)))
 }
 
 function phraseScore(text: string, query: string, exact: number) {

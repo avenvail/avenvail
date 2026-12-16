@@ -19,6 +19,7 @@ export interface SettingSchema {
 	'x-capability'?: string
 	'x-capability-version'?: number
 	'x-features'?: string[]
+	'x-accepts'?: string[]
 	'x-capability-when'?: { setting: string, equals: unknown, capability: string, version: number, features: string[] }[]
 	'x-editor'?: string
 	'x-editor-with'?: string[]
@@ -180,9 +181,23 @@ export function isTemplate(value: unknown): value is { template: string } {
 	return !!value && typeof value === 'object' && !Array.isArray(value) && typeof (value as { template?: unknown }).template === 'string' && Object.keys(value).length === 1
 }
 
+/** Mirrors WorkflowValidator.Compatible on the server. */
 export function compatible(want: ValueType, have: ValueType) {
 	if (want === 'text') return have === 'string' || have === 'attachment' || have === 'working-attachment' || have === 'file' || have === 'text' || have === 'any'
 	return want === 'any' || have === 'any' || want === have
+}
+
+/** Formats that hold structured data rather than words, so a text setting would read their markup. Same as the server's. */
+const structuredFormats = new Set(['transcript-segments'])
+
+/** Whether a value fits a setting: its type, and its declared format when the setting reads only some formats. */
+export function choiceFits(want: ValueType, accepts: string[] | undefined, choice: Pick<ValueChoice, 'type' | 'format'>) {
+	return compatible(want, choice.type) && formatFits(accepts, choice.format)
+}
+
+/** Whether a value's declared format is one the setting reads. Settings without x-accepts and values without a format always fit. */
+export function formatFits(accepts: string[] | undefined, format: string | null | undefined) {
+	return !accepts?.length || !format || accepts.includes(format)
 }
 
 /** A list setting whose items are a single value rather than an object of fields. */
@@ -339,6 +354,8 @@ export interface ValueChoice {
 	source: string
 	label: string
 	mayBeMissing: boolean
+	/** What the value holds, such as transcript-segments, when its step declares it. */
+	format?: string | null
 	title?: string | null
 	description?: string | null
 	children?: ValueChoice[]
@@ -381,6 +398,7 @@ export function valuesFor(graph: WorkflowGraph, stepId: string, outputsOf: (id: 
 			...(source === triggerId
 				? expand(`trigger.${o.name}`, o.type, source, o.name, false)
 				: expand(`steps.${source}.${o.name}`, o.type, source, o.name, conditional || viaError)),
+			format: o.format,
 			title: o.label,
 			description: o.description,
 		}))
@@ -395,12 +413,11 @@ export function valuesFor(graph: WorkflowGraph, stepId: string, outputsOf: (id: 
 	return result
 }
 
-export function filterChoices(choices: ValueChoice[], want: ValueType): ValueChoice[] {
+export function filterChoices(choices: ValueChoice[], want: ValueType, accepts?: string[]): ValueChoice[] {
 	const result: ValueChoice[] = []
 	for (const choice of choices) {
-		const children = choice.children ? filterChoices(choice.children, want) : undefined
-		const fits = compatible(want, choice.type)
-		if (fits || children?.length) result.push({ ...choice, children: children?.length ? children : undefined })
+		const children = choice.children ? filterChoices(choice.children, want, accepts) : undefined
+		if (choiceFits(want, accepts, choice) || children?.length) result.push({ ...choice, children: children?.length ? children : undefined })
 	}
 	return result
 }
@@ -414,14 +431,15 @@ export function findChoice(choices: ValueChoice[], path: string): ValueChoice | 
 }
 
 /** The nearest compatible value for a required input: a target gets the subject, others the closest exact-type output. */
-export function suggestValue(choices: ValueChoice[], want: ValueType): string | null {
+export function suggestValue(choices: ValueChoice[], want: ValueType, accepts?: string[]): string | null {
 	if (want === 'any') return null
 	if (want === 'file') return 'subject'
 	if (want === 'text') {
-		const text = choices.find(c => (c.type === 'attachment' || c.type === 'working-attachment') && c.source !== 'subject' && !c.mayBeMissing)
+		const text = choices.find(c => (c.type === 'attachment' || c.type === 'working-attachment') && c.source !== 'subject' && !c.mayBeMissing
+			&& choiceFits(want, accepts, c) && (!!accepts?.length || !c.format || !structuredFormats.has(c.format)))
 		return text?.path ?? null
 	}
-	const exact = choices.find(c => c.source !== 'subject' && c.source !== 'run' && c.source !== 'owner' && c.type === want && !c.mayBeMissing)
+	const exact = choices.find(c => c.source !== 'subject' && c.source !== 'run' && c.source !== 'owner' && c.type === want && !c.mayBeMissing && choiceFits(want, accepts, c))
 	return exact?.path ?? null
 }
 

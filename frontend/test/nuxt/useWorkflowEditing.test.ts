@@ -123,6 +123,40 @@ describe('useWorkflowEditing', () => {
 		expect(library.definition.value!.steps.at(-1)!.settings).toEqual({})
 	})
 
+	it('lets an inserted content step take over only the reads that accept its format', async () => {
+		const content = (accepts?: string[]) => ({ 'x-type': 'content', 'x-bindable': true, ...(accepts ? { 'x-accepts': accepts } : {}) })
+		const reader = (id: string, accepts?: string[]) => node(id, { settings: { type: 'object', properties: { content: content(accepts) } } } as Partial<NodeItem>)
+		const inserted = (id: string, format: string | null) => node(id, {
+			outputs: [{ name: 'content', type: 'content', format }],
+			settings: { type: 'object', properties: { content: content(format ? [format] : undefined) }, required: ['content'] },
+		} as unknown as Partial<NodeItem>)
+		const strip = inserted('avenvail.images.strip-metadata', 'image')
+		const zip = inserted('example.zip', null)
+		const catalog = new Map([reader('avenvail.core.load-content'), reader('avenvail.documents.read-text', ['document']), reader('avenvail.images.resize', ['image']), strip, zip].map(n => [n.type, n]))
+
+		async function insert(readerType: string, step: NodeItem) {
+			const ctx = await setup({
+				findNode: type => type ? catalog.get(type) : undefined,
+				outputsOf: id => (id === 'a' ? [{ name: 'content', type: 'content', format: null }] : catalog.get(ctx.definition.value!.steps.find(s => s.id === id)?.type ?? '')?.outputs ?? []) as NodeOutput[],
+			})
+			const d = ctx.definition.value!
+			d.steps = [{ id: 'a', type: 'avenvail.core.load-content@1', settings: {} }, { id: 'b', type: `${readerType}@1`, settings: { content: { ref: 'steps.a.content' } } }]
+			ctx.editing.openInsert(1)
+			ctx.editing.pick(step)
+			return { added: d.steps.at(-1)!, read: d.steps.find(s => s.id === 'b')!.settings.content }
+		}
+
+		const image = await insert('avenvail.documents.read-text', strip)
+		expect(image.added.settings.content).toEqual({ ref: 'steps.a.content' })
+		expect(image.read).toEqual({ ref: 'steps.a.content' })
+
+		const fits = await insert('avenvail.images.resize', strip)
+		expect(fits.read).toEqual({ ref: `steps.${fits.added.id}.content` })
+
+		const unknown = await insert('avenvail.documents.read-text', zip)
+		expect(unknown.read).toEqual({ ref: `steps.${unknown.added.id}.content` })
+	})
+
 	it('duplicates a step with its incoming connections below the original', async () => {
 		const { editing, definition, layout, selected } = await setup()
 		editing.duplicateStep('b')

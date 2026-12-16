@@ -2791,7 +2791,8 @@
 							{
 								"name": "file",
 								"type": "file",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -2804,7 +2805,8 @@
 							{
 								"name": "content",
 								"type": "content",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -2817,7 +2819,8 @@
 							{
 								"name": "content",
 								"type": "content",
-								"sensitive": false
+								"sensitive": false,
+								"format": "image"
 							}
 						]
 					},
@@ -2830,7 +2833,8 @@
 							{
 								"name": "content",
 								"type": "content",
-								"sensitive": false
+								"sensitive": false,
+								"format": "image"
 							}
 						]
 					},
@@ -2843,17 +2847,20 @@
 							{
 								"name": "path",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "url",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "written",
 								"type": "boolean",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					}
@@ -3178,7 +3185,8 @@
 							{
 								"name": "file",
 								"type": "file",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -3191,7 +3199,8 @@
 							{
 								"name": "content",
 								"type": "content",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -3206,27 +3215,32 @@
 							{
 								"name": "answer",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "confidence",
 								"type": "number",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "probability",
 								"type": "number",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "reason",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "ai",
 								"type": "object",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -3239,32 +3253,38 @@
 							{
 								"name": "merchant",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "date",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "total",
 								"type": "number",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "missing",
 								"type": "string-list",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "confidence",
 								"type": "object",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "ai",
 								"type": "object",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -3277,12 +3297,14 @@
 							{
 								"name": "value",
 								"type": "any",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "written",
 								"type": "boolean",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -3295,12 +3317,14 @@
 							{
 								"name": "value",
 								"type": "any",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "written",
 								"type": "boolean",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -3313,12 +3337,14 @@
 							{
 								"name": "value",
 								"type": "any",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "written",
 								"type": "boolean",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -3331,7 +3357,8 @@
 							{
 								"name": "folder",
 								"type": "folder",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					}
@@ -3490,7 +3517,8 @@
 							{
 								"name": "file",
 								"type": "file",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -3503,7 +3531,8 @@
 							{
 								"name": "content",
 								"type": "content",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -3517,32 +3546,38 @@
 							{
 								"name": "text",
 								"type": "working-attachment",
-								"sensitive": true
+								"sensitive": true,
+								"format": "text"
 							},
 							{
 								"name": "preview",
 								"type": "string",
-								"sensitive": true
+								"sensitive": true,
+								"format": null
 							},
 							{
 								"name": "hasText",
 								"type": "boolean",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "confidence",
 								"type": "number",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "words",
 								"type": "list",
-								"sensitive": true
+								"sensitive": true,
+								"format": null
 							},
 							{
 								"name": "ocr",
 								"type": "object",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -3555,7 +3590,8 @@
 							{
 								"name": "attachment",
 								"type": "attachment",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					}
@@ -3934,7 +3970,8 @@
 							{
 								"name": "file",
 								"type": "file",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -3948,42 +3985,50 @@
 							{
 								"name": "text",
 								"type": "working-attachment",
-								"sensitive": true
+								"sensitive": true,
+								"format": "text"
 							},
 							{
 								"name": "segments",
 								"type": "working-attachment",
-								"sensitive": true
+								"sensitive": true,
+								"format": "transcript-segments"
 							},
 							{
 								"name": "language",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "outputLanguage",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "duration",
 								"type": "number",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "segmentCount",
 								"type": "number",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "characters",
 								"type": "number",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "reused",
 								"type": "boolean",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -3996,7 +4041,8 @@
 							{
 								"name": "tags",
 								"type": "list",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -4010,12 +4056,14 @@
 							{
 								"name": "result",
 								"type": "boolean",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "conditions",
 								"type": "list",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -4028,7 +4076,8 @@
 							{
 								"name": "tags",
 								"type": "list",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -4041,12 +4090,14 @@
 							{
 								"name": "text",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "ai",
 								"type": "object",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -4059,7 +4110,8 @@
 							{
 								"name": "attachment",
 								"type": "attachment",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -4072,37 +4124,44 @@
 							{
 								"name": "category",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "label",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "matched",
 								"type": "boolean",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "confidence",
 								"type": "number",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "probabilities",
 								"type": "object",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "reason",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "ai",
 								"type": "object",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -4115,7 +4174,8 @@
 							{
 								"name": "folder",
 								"type": "folder",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					}
@@ -4318,7 +4378,8 @@
 							{
 								"name": "file",
 								"type": "file",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -4332,12 +4393,14 @@
 							{
 								"name": "result",
 								"type": "boolean",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "conditions",
 								"type": "list",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -4350,7 +4413,8 @@
 							{
 								"name": "name",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -4363,7 +4427,8 @@
 							{
 								"name": "folder",
 								"type": "folder",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -4376,7 +4441,8 @@
 							{
 								"name": "tags",
 								"type": "list",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					}
@@ -5851,7 +5917,8 @@
 							{
 								"name": "file",
 								"type": "file",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -5864,7 +5931,8 @@
 							{
 								"name": "content",
 								"type": "content",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -5877,12 +5945,14 @@
 							{
 								"name": "summary",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "ai",
 								"type": "object",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -5895,7 +5965,8 @@
 							{
 								"name": "messageId",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					}
@@ -6016,12 +6087,14 @@
 							{
 								"name": "file",
 								"type": "file",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							},
 							{
 								"name": "language",
 								"type": "string",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -6034,7 +6107,8 @@
 							{
 								"name": "tags",
 								"type": "list",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					},
@@ -6047,7 +6121,8 @@
 							{
 								"name": "folder",
 								"type": "folder",
-								"sensitive": false
+								"sensitive": false,
+								"format": null
 							}
 						]
 					}
@@ -6731,7 +6806,8 @@
 						"label": "Category",
 						"description": "The stable identifier of the selected category. It stays the same when you rename the category, so compare against it in later steps.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "label",
@@ -6740,7 +6816,8 @@
 						"label": "Category name",
 						"description": "The selected category's display name at the time of the run.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "matched",
@@ -6749,7 +6826,8 @@
 						"label": "Matched",
 						"description": "Whether a category was selected.",
 						"mayBeEmpty": false,
-						"example": "true"
+						"example": "true",
+						"format": null
 					},
 					{
 						"name": "confidence",
@@ -6758,7 +6836,8 @@
 						"label": "Confidence",
 						"description": "From 0 to 1. For a decision model, the selected category's probability. For a language model, its own estimate, which isn't calibrated.",
 						"mayBeEmpty": false,
-						"example": "0.85"
+						"example": "0.85",
+						"format": null
 					},
 					{
 						"name": "probabilities",
@@ -6767,7 +6846,8 @@
 						"label": "Probabilities",
 						"description": "Each category's probability by id, from a decision model. Empty for language models.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "reason",
@@ -6776,7 +6856,8 @@
 						"label": "Reason",
 						"description": "One short sentence from a language model. Empty for decision models.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "ai",
@@ -6785,7 +6866,8 @@
 						"label": "AI details",
 						"description": "The model that answered, its settings and token usage.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -7169,7 +7251,8 @@
 						"label": "Description",
 						"description": "The model's description of the image, as plain text.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "ai",
@@ -7178,7 +7261,8 @@
 						"label": "AI details",
 						"description": "The model that answered, its settings and token usage.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -7467,7 +7551,8 @@
 						"label": "Answer",
 						"description": "yes, no or unsure, matching the exit the run took.",
 						"mayBeEmpty": false,
-						"example": "yes"
+						"example": "yes",
+						"format": null
 					},
 					{
 						"name": "confidence",
@@ -7476,7 +7561,8 @@
 						"label": "Confidence",
 						"description": "How sure the answer is, from 0.5 to 1. For a decision model, the probability of the more likely answer. For a language model, its own estimate, which isn't calibrated.",
 						"mayBeEmpty": false,
-						"example": "0.92"
+						"example": "0.92",
+						"format": null
 					},
 					{
 						"name": "probability",
@@ -7485,7 +7571,8 @@
 						"label": "Probability of yes",
 						"description": "From 0 to 1, from a decision model. Empty for language models.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "reason",
@@ -7494,7 +7581,8 @@
 						"label": "Reason",
 						"description": "One short sentence from a language model. Empty for decision models.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "ai",
@@ -7503,7 +7591,8 @@
 						"label": "AI details",
 						"description": "The model that answered, its settings and token usage.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -7833,7 +7922,8 @@
 						"label": "Missing values",
 						"description": "The keys of values the model couldn't find.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "confidence",
@@ -7842,7 +7932,8 @@
 						"label": "Confidence",
 						"description": "Each value's confidence by key, from 0 to 1, from an extraction model. Empty for language models.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "ai",
@@ -7851,7 +7942,8 @@
 						"label": "AI details",
 						"description": "The model that answered, its settings and token usage.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -8231,7 +8323,8 @@
 						"label": "Text",
 						"description": "What the model wrote.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "ai",
@@ -8240,7 +8333,8 @@
 						"label": "AI details",
 						"description": "The model that answered, its settings and token usage.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -8498,7 +8592,8 @@
 						"label": "Tags",
 						"description": "Existing tags that fit, most fitting first. Give them to Add tags' Tags.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "tagNames",
@@ -8507,7 +8602,8 @@
 						"label": "Tag names",
 						"description": "The names of those tags, for messages and templates.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "newTags",
@@ -8516,7 +8612,8 @@
 						"label": "New tags",
 						"description": "Suggested names for tags that don't exist yet, only when none of yours fit and the step may suggest them. Give them to Add tags' Tag names to create them.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "matched",
@@ -8525,7 +8622,8 @@
 						"label": "Matched",
 						"description": "Whether any of your existing tags fit.",
 						"mayBeEmpty": false,
-						"example": "true"
+						"example": "true",
+						"format": null
 					},
 					{
 						"name": "probabilities",
@@ -8534,7 +8632,8 @@
 						"label": "Probabilities",
 						"description": "Each offered tag's probability by name, from a decision model. Empty for language models.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "ai",
@@ -8543,7 +8642,8 @@
 						"label": "AI details",
 						"description": "The model that answered, its settings and token usage.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -8955,7 +9055,8 @@
 						"label": "Summary",
 						"description": "The summary. Bullet points come as a Markdown list; other lengths as plain text.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "ai",
@@ -8964,7 +9065,8 @@
 						"label": "AI details",
 						"description": "The model that answered, its settings and token usage.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -9249,7 +9351,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -9369,7 +9472,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -9481,7 +9585,8 @@
 						"label": "Already in library",
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "count",
@@ -9490,7 +9595,8 @@
 						"label": "Copies",
 						"description": "How many other files have the same bytes.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "original",
@@ -9499,7 +9605,8 @@
 						"label": "Original",
 						"description": "The oldest copy, such as the one to link to instead.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -9618,7 +9725,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "conditions",
@@ -9627,7 +9735,8 @@
 						"label": "Condition results",
 						"description": "Whether each condition was met, in order, and why one couldn't be compared.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -9764,7 +9873,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "expiresAt",
@@ -9773,7 +9883,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -9850,7 +9961,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "fieldId",
@@ -9859,7 +9971,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "value",
@@ -9868,7 +9981,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "previous",
@@ -9877,7 +9991,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -9974,7 +10089,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "failed",
@@ -9983,7 +10099,8 @@
 						"label": "Something failed",
 						"description": "A processor couldn't process the file, such as a damaged video.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "waiting",
@@ -9992,7 +10109,8 @@
 						"label": "Waiting for a connection",
 						"description": "A processor needs a connection nobody has added, such as Avenvail Media for videos.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "hasTranscript",
@@ -10001,7 +10119,8 @@
 						"label": "Has transcript",
 						"description": "The file has a current transcript, such as from automatic transcription.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -10109,7 +10228,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "source",
@@ -10118,7 +10238,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -10211,7 +10332,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -10295,7 +10417,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -10519,7 +10642,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -10587,7 +10711,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -10641,7 +10766,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -10734,7 +10860,8 @@
 						"label": "Message ID",
 						"description": "The service's id for the message, when it returns one.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -10884,7 +11011,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "language",
@@ -10893,7 +11021,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -10997,7 +11126,8 @@
 						"label": "Message ID",
 						"description": "The service's id for the message or file, when it returns one.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -11146,7 +11276,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -11247,7 +11378,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -11335,7 +11467,8 @@
 						"label": "Saved file",
 						"description": "The file in your library, with its folder, tags and fields.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "shareUrl",
@@ -11344,7 +11477,8 @@
 						"label": "Share link",
 						"description": "Only when a share link was created.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -11741,7 +11875,8 @@
 						"label": null,
 						"description": "The time this run was scheduled for.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -11963,7 +12098,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "response",
@@ -11972,7 +12108,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "deliveryId",
@@ -11981,7 +12118,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -12143,7 +12281,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "written",
@@ -12152,7 +12291,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -12390,7 +12530,8 @@
 						"label": "Branch",
 						"description": "The branch that ran, or default when no case matched.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "caseNumber",
@@ -12399,7 +12540,8 @@
 						"label": "Matched case",
 						"description": "The number of the case that matched, starting at 1.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -12505,7 +12647,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "tag",
@@ -12514,7 +12657,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -12659,7 +12803,8 @@
 						"label": null,
 						"description": "The upload's file name.",
 						"mayBeEmpty": false,
-						"example": "IMG_2231.heic"
+						"example": "IMG_2231.heic",
+						"format": null
 					},
 					{
 						"name": "mimeType",
@@ -12668,7 +12813,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": "image/heic"
+						"example": "image/heic",
+						"format": null
 					},
 					{
 						"name": "size",
@@ -12677,7 +12823,8 @@
 						"label": null,
 						"description": "Size in bytes.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "workflow",
@@ -12686,7 +12833,8 @@
 						"label": null,
 						"description": "The name of the intake workflow that didn't save it.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "error",
@@ -12695,7 +12843,8 @@
 						"label": null,
 						"description": "Why the run failed.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "quarantinedAt",
@@ -12704,7 +12853,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "expiresAt",
@@ -12713,7 +12863,8 @@
 						"label": null,
 						"description": "When the upload is deleted unless it's released.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "url",
@@ -12722,7 +12873,8 @@
 						"label": null,
 						"description": "The Quarantine page, where the upload can be released, retried or deleted.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -12857,7 +13009,8 @@
 						"label": null,
 						"description": "The request body: parsed JSON, form fields, or text.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "query",
@@ -12866,7 +13019,8 @@
 						"label": null,
 						"description": "The URL's query parameters.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "headers",
@@ -12875,7 +13029,8 @@
 						"label": null,
 						"description": "The request headers, names in lower case. Credentials and cookies are left out.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "method",
@@ -12884,7 +13039,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": "POST"
+						"example": "POST",
+						"format": null
 					},
 					{
 						"name": "receivedAt",
@@ -12893,7 +13049,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -13034,7 +13191,8 @@
 						"label": "Text",
 						"description": "The document's text, for Add attachment or an AI step. Empty when the document has no text, such as a scanned PDF.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": "text"
 					},
 					{
 						"name": "preview",
@@ -13043,7 +13201,8 @@
 						"label": "Preview",
 						"description": "The first 500 characters of the text, for conditions and templates.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "hasText",
@@ -13052,7 +13211,8 @@
 						"label": "Has text",
 						"description": "Whether the document has any text.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "document",
@@ -13061,7 +13221,8 @@
 						"label": "Document details",
 						"description": "The format, the number of pages, slides, sheets or chapters where known, whether the text was cut short, and how many PDF pages could not be read.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -13082,6 +13243,9 @@
 								}
 							},
 							"title": "Document",
+							"x-accepts": [
+								"document"
+							],
 							"x-nullable": false,
 							"x-bindable": true,
 							"x-advanced": false
@@ -13150,7 +13314,8 @@
 						"label": "Message ID",
 						"description": "The service's id for the email, when it returns one.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -13335,7 +13500,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": "image"
 					}
 				],
 				"ports": [
@@ -13355,6 +13521,9 @@
 								}
 							},
 							"title": "Content",
+							"x-accepts": [
+								"image"
+							],
 							"x-nullable": false,
 							"x-bindable": true,
 							"x-advanced": false
@@ -13416,7 +13585,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": "image"
 					}
 				],
 				"ports": [
@@ -13436,6 +13606,9 @@
 								}
 							},
 							"title": "Content",
+							"x-accepts": [
+								"image"
+							],
 							"x-nullable": false,
 							"x-bindable": true,
 							"x-advanced": false
@@ -13497,7 +13670,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": "image"
 					}
 				],
 				"ports": [
@@ -13517,6 +13691,9 @@
 								}
 							},
 							"title": "Content",
+							"x-accepts": [
+								"image"
+							],
 							"x-nullable": false,
 							"x-bindable": true,
 							"x-advanced": false
@@ -13592,7 +13769,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": "image"
 					}
 				],
 				"ports": [
@@ -13612,6 +13790,9 @@
 								}
 							},
 							"title": "Content",
+							"x-accepts": [
+								"image"
+							],
 							"x-nullable": false,
 							"x-bindable": true,
 							"x-advanced": false
@@ -13690,7 +13871,8 @@
 						"label": null,
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": "image"
 					}
 				],
 				"ports": [
@@ -13710,6 +13892,9 @@
 								}
 							},
 							"title": "Content",
+							"x-accepts": [
+								"image"
+							],
 							"x-nullable": false,
 							"x-bindable": true,
 							"x-advanced": false
@@ -13759,7 +13944,8 @@
 						"label": "Album ID",
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "created",
@@ -13768,7 +13954,8 @@
 						"label": "Album created",
 						"description": "The album didn't exist and the step created it.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -13878,7 +14065,8 @@
 						"label": "Asset ID",
 						"description": "Immich's id for the photo or video. Use it in Add to Immich album.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "duplicate",
@@ -13887,7 +14075,8 @@
 						"label": "Already in Immich",
 						"description": "Immich already had this file, and the step used the existing one.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "url",
@@ -13896,7 +14085,8 @@
 						"label": "Link",
 						"description": "The photo's page in Immich.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "albumId",
@@ -13905,7 +14095,8 @@
 						"label": "Album ID",
 						"description": null,
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -14129,7 +14320,8 @@
 						"label": "Has details",
 						"description": "Whether processing read details from the file. False for files that aren't video or audio, or when there's no media connection.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "duration",
@@ -14138,7 +14330,8 @@
 						"label": null,
 						"description": "How long it plays.",
 						"mayBeEmpty": true,
-						"example": "PT1M32.5S"
+						"example": "PT1M32.5S",
+						"format": null
 					},
 					{
 						"name": "seconds",
@@ -14147,7 +14340,8 @@
 						"label": "Duration in seconds",
 						"description": null,
 						"mayBeEmpty": true,
-						"example": "92.5"
+						"example": "92.5",
+						"format": null
 					},
 					{
 						"name": "width",
@@ -14156,7 +14350,8 @@
 						"label": null,
 						"description": "Displayed width in pixels, after rotation.",
 						"mayBeEmpty": true,
-						"example": "1920"
+						"example": "1920",
+						"format": null
 					},
 					{
 						"name": "height",
@@ -14165,7 +14360,8 @@
 						"label": null,
 						"description": "Displayed height in pixels, after rotation.",
 						"mayBeEmpty": true,
-						"example": "1080"
+						"example": "1080",
+						"format": null
 					},
 					{
 						"name": "orientation",
@@ -14174,7 +14370,8 @@
 						"label": null,
 						"description": "landscape, portrait or square.",
 						"mayBeEmpty": true,
-						"example": "portrait"
+						"example": "portrait",
+						"format": null
 					},
 					{
 						"name": "hasVideo",
@@ -14183,7 +14380,8 @@
 						"label": "Has video",
 						"description": "False for audio, including songs with cover art.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "hasAudio",
@@ -14192,7 +14390,8 @@
 						"label": "Has audio",
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "format",
@@ -14201,7 +14400,8 @@
 						"label": "Container",
 						"description": null,
 						"mayBeEmpty": true,
-						"example": "mov"
+						"example": "mov",
+						"format": null
 					},
 					{
 						"name": "videoCodec",
@@ -14210,7 +14410,8 @@
 						"label": "Video codec",
 						"description": null,
 						"mayBeEmpty": true,
-						"example": "h264"
+						"example": "h264",
+						"format": null
 					},
 					{
 						"name": "audioCodec",
@@ -14219,7 +14420,8 @@
 						"label": "Audio codec",
 						"description": null,
 						"mayBeEmpty": true,
-						"example": "aac"
+						"example": "aac",
+						"format": null
 					},
 					{
 						"name": "frameRate",
@@ -14228,7 +14430,8 @@
 						"label": "Frame rate",
 						"description": "Frames per second.",
 						"mayBeEmpty": true,
-						"example": "29.97"
+						"example": "29.97",
+						"format": null
 					},
 					{
 						"name": "bitrate",
@@ -14237,7 +14440,8 @@
 						"label": null,
 						"description": "Bits per second over the whole file.",
 						"mayBeEmpty": true,
-						"example": "8000000"
+						"example": "8000000",
+						"format": null
 					},
 					{
 						"name": "rotation",
@@ -14246,7 +14450,8 @@
 						"label": null,
 						"description": "Clockwise degrees a player turns the picture: 0, 90, 180 or 270.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "audioChannels",
@@ -14255,7 +14460,8 @@
 						"label": "Audio channels",
 						"description": null,
 						"mayBeEmpty": true,
-						"example": "2"
+						"example": "2",
+						"format": null
 					},
 					{
 						"name": "sampleRate",
@@ -14264,7 +14470,8 @@
 						"label": "Sample rate",
 						"description": "Audio samples per second.",
 						"mayBeEmpty": true,
-						"example": "48000"
+						"example": "48000",
+						"format": null
 					}
 				],
 				"ports": [
@@ -14358,7 +14565,8 @@
 						"label": "Text",
 						"description": "The recognized text, line by line, for Add attachment or an AI step, cut at 1 MiB. Empty when the file has no text.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": "text"
 					},
 					{
 						"name": "preview",
@@ -14367,7 +14575,8 @@
 						"label": "Preview",
 						"description": "The first 500 characters of the text, for conditions and templates.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "hasText",
@@ -14376,7 +14585,8 @@
 						"label": "Has text",
 						"description": "Whether any text was found.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "confidence",
@@ -14385,7 +14595,8 @@
 						"label": "Confidence",
 						"description": "How sure the engine is of the text, from 0 to 1, weighted by word length.",
 						"mayBeEmpty": true,
-						"example": "0.92"
+						"example": "0.92",
+						"format": null
 					},
 					{
 						"name": "words",
@@ -14394,7 +14605,8 @@
 						"label": "Words",
 						"description": "Each word with its confidence and position in the image, up to 2000. Empty for documents, and for engines that return text without word positions, such as Mistral OCR, LlamaParse and AI vision models.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "ocr",
@@ -14403,7 +14615,8 @@
 						"label": "OCR details",
 						"description": "The languages, preset, image size or page count, and how long it took.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -14443,6 +14656,10 @@
 								}
 							},
 							"title": "File",
+							"x-accepts": [
+								"image",
+								"document"
+							],
 							"x-nullable": false,
 							"x-bindable": true,
 							"x-advanced": false,
@@ -14668,7 +14885,8 @@
 						"label": "Status",
 						"description": "added, duplicate (Paperless already had it), or queued (still being processed when the step stopped waiting).",
 						"mayBeEmpty": false,
-						"example": "added"
+						"example": "added",
+						"format": null
 					},
 					{
 						"name": "documentId",
@@ -14677,7 +14895,8 @@
 						"label": "Document ID",
 						"description": "The new document, or the one it duplicates.",
 						"mayBeEmpty": true,
-						"example": "128"
+						"example": "128",
+						"format": null
 					},
 					{
 						"name": "url",
@@ -14686,7 +14905,8 @@
 						"label": "Link",
 						"description": "The document's page in Paperless.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "taskId",
@@ -14695,7 +14915,8 @@
 						"label": "Task ID",
 						"description": "Paperless's id for processing the upload.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -14954,7 +15175,8 @@
 						"label": "Key",
 						"description": "The object's key in the bucket.",
 						"mayBeEmpty": false,
-						"example": "avenvail/Screenshots/2026/12/shot.png"
+						"example": "avenvail/Screenshots/2026/12/shot.png",
+						"format": null
 					},
 					{
 						"name": "bucket",
@@ -14963,7 +15185,8 @@
 						"label": "Bucket",
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "url",
@@ -14972,7 +15195,8 @@
 						"label": "Address",
 						"description": "The object's link under the connection's public address, or its S3 address when there isn't one.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "written",
@@ -14981,7 +15205,8 @@
 						"label": "Written",
 						"description": "False when an object with that key was already there and the step left it.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -15193,7 +15418,8 @@
 						"label": "Key",
 						"description": "The object's key in the bucket.",
 						"mayBeEmpty": false,
-						"example": "avenvail/Screenshots/2026/12/shot.png"
+						"example": "avenvail/Screenshots/2026/12/shot.png",
+						"format": null
 					},
 					{
 						"name": "bucket",
@@ -15202,7 +15428,8 @@
 						"label": "Bucket",
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "url",
@@ -15211,7 +15438,8 @@
 						"label": "Address",
 						"description": "The object's link under the connection's public address, or its S3 address when there isn't one.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "written",
@@ -15220,7 +15448,8 @@
 						"label": "Written",
 						"description": "False when an object with that key was already there and the step left it.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -15417,7 +15646,8 @@
 						"label": "Subtitle file",
 						"description": null,
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -15466,6 +15696,9 @@
 							},
 							"title": "Transcript",
 							"description": "A Transcribe step's Segments. Leave empty to use the file's saved transcript.",
+							"x-accepts": [
+								"transcript-segments"
+							],
 							"x-nullable": true,
 							"x-bindable": true,
 							"x-advanced": false,
@@ -15588,7 +15821,8 @@
 						"label": "Text",
 						"description": "The whole transcript as plain paragraphs, for an AI step or Add attachment. Up to 16 MiB.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": "text"
 					},
 					{
 						"name": "segments",
@@ -15597,7 +15831,8 @@
 						"label": "Segments",
 						"description": "The transcript with its timestamps, for Save subtitles.",
 						"mayBeEmpty": true,
-						"example": null
+						"example": null,
+						"format": "transcript-segments"
 					},
 					{
 						"name": "language",
@@ -15606,7 +15841,8 @@
 						"label": null,
 						"description": "The spoken language, such as en.",
 						"mayBeEmpty": true,
-						"example": "en"
+						"example": "en",
+						"format": null
 					},
 					{
 						"name": "outputLanguage",
@@ -15615,7 +15851,8 @@
 						"label": "Output language",
 						"description": "The transcript's language: the spoken one, or en when translated.",
 						"mayBeEmpty": true,
-						"example": "en"
+						"example": "en",
+						"format": null
 					},
 					{
 						"name": "duration",
@@ -15624,7 +15861,8 @@
 						"label": "Duration",
 						"description": "The recording's length in seconds.",
 						"mayBeEmpty": true,
-						"example": "1832.5"
+						"example": "1832.5",
+						"format": null
 					},
 					{
 						"name": "segmentCount",
@@ -15633,7 +15871,8 @@
 						"label": "Segment count",
 						"description": "How many timed parts the transcript has. 0 when the engine gives no timestamps.",
 						"mayBeEmpty": false,
-						"example": "412"
+						"example": "412",
+						"format": null
 					},
 					{
 						"name": "characters",
@@ -15642,7 +15881,8 @@
 						"label": "Length",
 						"description": "How many characters the text has, to compare with an AI step's input limit.",
 						"mayBeEmpty": false,
-						"example": "24310"
+						"example": "24310",
+						"format": null
 					},
 					{
 						"name": "reused",
@@ -15651,7 +15891,8 @@
 						"label": "Reused existing transcript",
 						"description": "The file's transcript was used instead of transcribing again.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -15709,6 +15950,10 @@
 							},
 							"title": "Workflow content",
 							"description": "Transcribe content from an earlier step instead of a library file. It isn't saved as a transcript.",
+							"x-accepts": [
+								"audio",
+								"video"
+							],
 							"x-nullable": true,
 							"x-bindable": true,
 							"x-advanced": true,
@@ -15837,7 +16082,8 @@
 						"label": "Path",
 						"description": "Where the file was stored, under the connection's folder.",
 						"mayBeEmpty": false,
-						"example": "/Screenshots/2026/12/shot.png"
+						"example": "/Screenshots/2026/12/shot.png",
+						"format": null
 					},
 					{
 						"name": "url",
@@ -15846,7 +16092,8 @@
 						"label": "Address",
 						"description": "The file's WebDAV address.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "written",
@@ -15855,7 +16102,8 @@
 						"label": "Written",
 						"description": "False when a file with that name was already there and the step left it.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -16061,7 +16309,8 @@
 						"label": "Path",
 						"description": "Where the file was stored, under the connection's folder.",
 						"mayBeEmpty": false,
-						"example": "/Screenshots/2026/12/shot.png"
+						"example": "/Screenshots/2026/12/shot.png",
+						"format": null
 					},
 					{
 						"name": "url",
@@ -16070,7 +16319,8 @@
 						"label": "Address",
 						"description": "The file's WebDAV address.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					},
 					{
 						"name": "written",
@@ -16079,7 +16329,8 @@
 						"label": "Written",
 						"description": "False when a file with that name was already there and the step left it.",
 						"mayBeEmpty": false,
-						"example": null
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
