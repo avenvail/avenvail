@@ -14347,7 +14347,7 @@
 								{
 									"value": "keep",
 									"label": "Keep it",
-									"help": "Copied as it is when the format allows.",
+									"help": "The default sound track, copied as it is when the format allows. Other tracks, such as other languages or commentary, are left out.",
 									"workflowKind": null
 								},
 								{
@@ -14381,15 +14381,40 @@
 							},
 							"x-placeholder": "160 kbit/s"
 						},
-						"removeLocation": {
-							"x-type": "boolean",
-							"type": "boolean",
-							"default": false,
-							"title": "Remove location and device metadata",
-							"description": "Always make a new file without them, even when compressing doesn't make it smaller.",
+						"metadata": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"basic",
+								"remove",
+								"keep"
+							],
+							"default": "basic",
+							"title": "Metadata",
 							"x-nullable": false,
 							"x-bindable": false,
-							"x-advanced": false
+							"x-advanced": false,
+							"x-group": "metadata",
+							"x-choices": [
+								{
+									"value": "basic",
+									"label": "Creation time and title",
+									"help": "A new file keeps only these. When the original is kept, it stays as it is, location included.",
+									"workflowKind": null
+								},
+								{
+									"value": "remove",
+									"label": "Always remove location and device tags",
+									"help": "Always makes a new file without them, even when compressing doesn't make it smaller.",
+									"workflowKind": null
+								},
+								{
+									"value": "keep",
+									"label": "Keep all tags",
+									"help": "Keeps the tags MP4 can hold, such as a phone's make, model and location.",
+									"workflowKind": null
+								}
+							]
 						},
 						"crf": {
 							"x-type": "number",
@@ -14420,16 +14445,6 @@
 							"x-bindable": false,
 							"x-advanced": true
 						},
-						"keepMetadata": {
-							"x-type": "boolean",
-							"type": "boolean",
-							"default": false,
-							"title": "Keep all metadata",
-							"description": "Keep every tag, location included, instead of only the creation time and title.",
-							"x-nullable": false,
-							"x-bindable": false,
-							"x-advanced": true
-						},
 						"connection": {
 							"x-type": "connection",
 							"type": "object",
@@ -14441,7 +14456,9 @@
 							},
 							"x-capability": "media",
 							"x-capability-version": 1,
-							"x-features": [],
+							"x-features": [
+								"encode"
+							],
 							"title": "Connection",
 							"description": "The media worker that encodes. Leave empty to use the first one that can.",
 							"x-nullable": true,
@@ -14523,6 +14540,16 @@
 						"collapsible": true,
 						"help": null,
 						"emptySummary": "Kept",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					},
+					{
+						"id": "metadata",
+						"label": "Metadata",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "Creation time and title",
 						"advanced": false,
 						"columns": 1,
 						"addOptional": false

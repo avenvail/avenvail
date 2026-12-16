@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Connections;
 using Avenvail.Plugins.Workflows;
@@ -28,6 +29,13 @@ public enum VideoAudio
     Remove,
 }
 
+public enum VideoMetadata
+{
+    Basic,
+    Remove,
+    Keep,
+}
+
 public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Settings>
 {
     public sealed record Settings(
@@ -44,16 +52,18 @@ public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Setting
         [property: Setting("Max height", Placeholder = "Keep the height"), Bindable, Range(16, 16384), Group("size")] int? MaxHeight = null,
         [property: Setting("Max frame rate", Placeholder = "Keep the frame rate", Help = "Frames per second, such as 30. Videos at a lower rate keep theirs."), Bindable, Range(1, 240), Group("size")] double? MaxFrameRate = null,
         [property: Setting("Sound"), Group("audio"),
-            Choice(VideoAudio.Keep, "Keep it", Help = "Copied as it is when the format allows."),
+            Choice(VideoAudio.Keep, "Keep it", Help = "The default sound track, copied as it is when the format allows. Other tracks, such as other languages or commentary, are left out."),
             Choice(VideoAudio.Encode, "Re-encode", Help = "AAC at the bitrate below."),
             Choice(VideoAudio.Remove, "Remove it")] VideoAudio Audio = VideoAudio.Keep,
         [property: Setting("Audio bitrate", Placeholder = "160 kbit/s", Help = "Kilobits per second."), Range(16, 512), Group("audio"), VisibleWhen("audio", VideoAudio.Encode)] int? AudioKilobits = null,
-        [property: Setting("Remove location and device metadata", Help = "Always make a new file without them, even when compressing doesn't make it smaller.")] bool RemoveLocation = false,
+        [property: Setting("Metadata"), Group("metadata"),
+            Choice(VideoMetadata.Basic, "Creation time and title", Help = "A new file keeps only these. When the original is kept, it stays as it is, location included."),
+            Choice(VideoMetadata.Remove, "Always remove location and device tags", Help = "Always makes a new file without them, even when compressing doesn't make it smaller."),
+            Choice(VideoMetadata.Keep, "Keep all tags", Help = "Keeps the tags MP4 can hold, such as a phone's make, model and location.")] VideoMetadata Metadata = VideoMetadata.Basic,
         [property: Setting("Quality level (CRF)", Placeholder = "From the quality", Help = "Lower is better and larger: about 18 looks like the original, 28 is small. Overrides Quality."), Range(0, 51), Advanced] int? Crf = null,
         [property: Setting("Encoding speed", Help = "Slower encodes make smaller files at the same quality."), Advanced] EncodeSpeed Speed = EncodeSpeed.Medium,
-        [property: Setting("Keep all metadata", Help = "Keep every tag, location included, instead of only the creation time and title."), Advanced] bool KeepMetadata = false,
         [property: Setting("Connection", Placeholder = "The first media worker", Help = "The media worker that encodes. Leave empty to use the first one that can."),
-            Connection(MediaProcessing.CapabilityId, MediaProcessing.CapabilityVersion), Advanced] ConnectionRef? Connection = null);
+            Connection(MediaProcessing.CapabilityId, MediaProcessing.CapabilityVersion, Features = [MediaProcessing.Encode]), Advanced] ConnectionRef? Connection = null);
 
     public override string Id => "avenvail.media.compress-video";
     public override int Version => 1;
@@ -79,6 +89,7 @@ public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Setting
         new("trim", "Trim", EmptySummary: "The whole video", Columns: 2),
         new("size", "Size and frame rate", EmptySummary: "As it is", Columns: 2),
         new("audio", "Sound", EmptySummary: "Kept"),
+        new("metadata", "Metadata", EmptySummary: "Creation time and title"),
     ];
 
     public override IReadOnlyList<NodeOutput> Outputs =>
@@ -106,9 +117,7 @@ public sealed class CompressVideoExecutor(IWorkflowMediaEncoding encoding) : INo
             return NodeResult.Next(new { content = original, skipped = true, skipReason = reason });
         }
         var content = await step.Content.GetAsync(result.Content!, ct);
-        step.Log(result.InputBytes > 0 && result.OutputBytes is { } output
-            ? $"Compressed {Size(result.InputBytes)} to {Size(output)} ({(1 - (double)output / result.InputBytes):P0} smaller){Edits(result.RequiredEdits)}."
-            : "Compressed the video.");
+        step.Log(Summary(result.InputBytes, result.OutputBytes, result.RequiredEdits));
         return NodeResult.Next(new { content, skipped = false, skipReason = (string?)null });
     }
 
@@ -133,7 +142,20 @@ public sealed class CompressVideoExecutor(IWorkflowMediaEncoding encoding) : INo
             _ => null,
         };
         var video = new MediaVideoRecipe("h264", Lower(s.Quality), s.Crf, Lower(s.Speed), s.MaxWidth, s.MaxHeight, MaxFrameRate: s.MaxFrameRate);
-        return new MediaEncodeRecipe("smaller", long.MaxValue, "mp4", video, audio, trim, s.RemoveLocation && !s.KeepMetadata, s.KeepMetadata);
+        return new MediaEncodeRecipe("smaller", long.MaxValue, "mp4", video, audio, trim, s.Metadata == VideoMetadata.Remove, s.Metadata == VideoMetadata.Keep);
+    }
+
+    /// <summary>What the encode did to the size, in the right direction: a required edit can make the file larger.</summary>
+    public static string Summary(long inputBytes, long? outputBytes, IReadOnlyList<string> edits)
+    {
+        if (inputBytes <= 0 || outputBytes is not { } output)
+        {
+            return "Compressed the video.";
+        }
+        var change = (double)output / inputBytes - 1;
+        var percent = Math.Round(Math.Abs(change) * 100);
+        var direction = percent == 0 ? "about the same size" : string.Create(CultureInfo.InvariantCulture, $"{percent}% {(change < 0 ? "smaller" : "larger")}");
+        return $"Encoded {Size(inputBytes)} to {Size(output)} ({direction}){Edits(edits)}.";
     }
 
     public static string SkipReason(string? code) => code switch
@@ -148,8 +170,8 @@ public sealed class CompressVideoExecutor(IWorkflowMediaEncoding encoding) : INo
 
     private static string Size(long bytes) => bytes switch
     {
-        >= 1L << 30 => $"{bytes / (double)(1L << 30):0.##} GiB",
-        >= 1L << 20 => $"{bytes / (double)(1L << 20):0.#} MiB",
-        _ => $"{bytes / 1024.0:0.#} KiB",
+        >= 1L << 30 => string.Create(CultureInfo.InvariantCulture, $"{bytes / (double)(1L << 30):0.##} GiB"),
+        >= 1L << 20 => string.Create(CultureInfo.InvariantCulture, $"{bytes / (double)(1L << 20):0.#} MiB"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"{bytes / 1024.0:0.#} KiB"),
     };
 }

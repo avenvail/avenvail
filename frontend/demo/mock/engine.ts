@@ -541,10 +541,11 @@ async function simulateEncode(store: DemoStore, run: Api.WorkflowRunDetail, step
 		}
 		if (run.run.cancelRequested) break
 	}
-	step.state = 'running'
+	step.state = run.run.cancelRequested ? 'canceled' : 'running'
 	step.errorCode = null
 	step.errorMessage = null
 	step.progress = null
+	if (run.run.cancelRequested) step.completedAt = store.now()
 	return true
 }
 

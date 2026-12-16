@@ -249,7 +249,7 @@ public sealed class MediaEncodeTests : IDisposable
         _factory = new AvenvailFactory
         {
             Settings = new Dictionary<string, string> { ["Avenvail:Jobs:RetryDelay"] = "00:00:00", ["Avenvail:Workflows:MinRetryDelay"] = "00:00:00" },
-            ExtraServices = s => s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(FakeEncoderPlugin), typeof(ContentTestNodesPlugin)),
+            ExtraServices = s => s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(FakeEncoderPlugin), typeof(FakeMediaPlugin), typeof(ContentTestNodesPlugin)),
             MaxUploadBytes = 100L * 1024 * 1024,
         };
         lock (InspectNode.Records)
@@ -688,7 +688,7 @@ public sealed class MediaEncodeTests : IDisposable
     }
 
     private const string Compress = """
-        { "id": "encode", "type": "avenvail.media.compress-video@1", "settings": { "quality": "smaller", "maxWidth": 1280, "removeLocation": true } }
+        { "id": "encode", "type": "avenvail.media.compress-video@1", "settings": { "quality": "smaller", "maxWidth": 1280, "metadata": "remove" } }
         """;
 
     [Fact]
@@ -765,7 +765,38 @@ public sealed class MediaEncodeTests : IDisposable
             new Avenvail.Plugins.Media.CompressVideoNode.Settings(End: TimeSpan.FromSeconds(4), Length: TimeSpan.FromSeconds(3)))).Code);
         Assert.Equal("settings_invalid", Assert.Throws<NodeException>(() => Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(
             new Avenvail.Plugins.Media.CompressVideoNode.Settings(Start: TimeSpan.FromSeconds(9), End: TimeSpan.FromSeconds(4)))).Code);
-        Assert.False(Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(RemoveLocation: true, KeepMetadata: true)).StripLocation);
+        var remove = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(Metadata: Avenvail.Plugins.Media.VideoMetadata.Remove));
+        Assert.Equal((true, false), (remove.StripLocation, remove.KeepMetadata));
+        var keep = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(Metadata: Avenvail.Plugins.Media.VideoMetadata.Keep));
+        Assert.Equal((false, true), (keep.StripLocation, keep.KeepMetadata));
+    }
+
+    [Fact]
+    public async Task Compress_video_refuses_a_media_worker_that_cant_encode()
+    {
+        async Task<List<string>> IssuesWith(string typeId)
+        {
+            var connection = (await ApiAsync(HttpMethod.Post, "/api/v1/connections", new { typeId, name = typeId, settings = new { } }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+            var definition = JsonNode.Parse($$"""
+                { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" },
+                  "steps": [{ "id": "compress", "type": "avenvail.media.compress-video@1", "settings": { "connection": { "id": "{{connection}}" } } }],
+                  "edges": [{ "from": "trigger", "to": "compress" }] }
+                """);
+            var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = typeId, definition }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+            var validation = await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/validate");
+            return [.. validation.GetProperty("issues").EnumerateArray().Select(i => i.GetProperty("code").GetString()!)];
+        }
+
+        Assert.Contains("connection_missing_feature", await IssuesWith("example.media.fake"));
+        Assert.DoesNotContain("connection_missing_feature", await IssuesWith("example.encoder.fake"));
+    }
+
+    [Fact]
+    public void Compress_video_says_whether_the_result_got_smaller_or_larger()
+    {
+        Assert.Equal("Encoded 10 MiB to 2.5 MiB (75% smaller).", Avenvail.Plugins.Media.CompressVideoExecutor.Summary(10L << 20, 10L << 18, []));
+        Assert.Equal("Encoded 8 MiB to 10 MiB (25% larger), applying trim.", Avenvail.Plugins.Media.CompressVideoExecutor.Summary(8L << 20, 10L << 20, ["trim"]));
+        Assert.Equal("Compressed the video.", Avenvail.Plugins.Media.CompressVideoExecutor.Summary(0, null, []));
     }
 
     [Fact]

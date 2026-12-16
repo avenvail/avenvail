@@ -185,6 +185,29 @@ describe('demo runs', () => {
 		expect(started.run.history.find(h => h.stepId === 'compress')?.outputs).toMatchObject({ skipped: false, content: { name: 'Tea with lemon.mp4', mimeType: 'video/mp4' } })
 	})
 
+	it('settles a Compress video step that was encoding when the run was canceled', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const compress: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.manual@1', settings: {} },
+			steps: [{ id: 'compress', type: 'avenvail.media.compress-video@1', settings: {} }],
+			edges: [{ from: 'trigger', to: 'compress' }],
+		}
+		const changed = store.changed.bind(store)
+		const watched: { run?: ReturnType<typeof startRunAsync>['run'] } = {}
+		store.changed = (event, change) => {
+			if (event === 'runs.progress' && watched.run) watched.run.run.cancelRequested = true
+			changed(event, change)
+		}
+		const started = startRunAsync(store, store.state.workflows[0]!, compress, file, { test: false, delayMs: 1 })
+		watched.run = started.run
+		await started.done
+		expect(started.run.run.state).toBe('canceled')
+		expect(started.run.steps.find(s => s.stepId === 'compress')).toMatchObject({ state: 'canceled', progress: null, errorMessage: null })
+	})
+
 	it('validates drafts with the catalog', () => {
 		const store = demoStore()
 		const broken = parseDefinition({ ...definition, steps: [...definition.steps, { id: 'odd', type: 'avenvail.core.nope@1' }] })
