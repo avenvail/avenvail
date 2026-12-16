@@ -261,14 +261,7 @@ public sealed class TranscriptionWorkflowTests : IDisposable
             { "from": "transcribe", "to": "wrong" }, { "from": "wrong", "to": "right" }, { "from": "right", "to": "json" },
             { "from": "json", "to": "words" }, { "from": "words", "to": "read" }
             """;
-        var definition = $$"""
-            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": {} }, "steps": [{{steps}}], "edges": [{{edges}}] }
-            """;
-        var created = await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Subtitles", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
-        var issues = (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate")).GetProperty("issues").EnumerateArray()
-            .Where(i => i.GetProperty("code").GetString()!.StartsWith("reference_format_", StringComparison.Ordinal))
-            .Select(i => (Step: i.GetProperty("stepId").GetString(), Path: i.GetProperty("path").GetString(), Code: i.GetProperty("code").GetString(), Severity: i.GetProperty("severity").GetString(), Message: i.GetProperty("message").GetString()!))
-            .ToList();
+        var issues = await FormatIssuesAsync(steps, edges);
 
         Assert.Equal(3, issues.Count);
         var subtitles = Assert.Single(issues, i => i.Step == "wrong");
@@ -279,6 +272,59 @@ public sealed class TranscriptionWorkflowTests : IDisposable
         Assert.Contains("is an image, but this setting reads audio or a video.", image.Message);
         var json = Assert.Single(issues, i => i.Step == "json");
         Assert.Equal(("/content", "reference_format_structured", "warning"), (json.Path, json.Code, json.Severity));
+    }
+
+    [Fact]
+    public async Task Format_rules_apply_to_direct_references_but_not_to_template_placeholders()
+    {
+        var steps = $$$"""
+            { "id": "load", "type": "avenvail.core.load-content@1", "settings": {} },
+            { "id": "resize", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "steps.load.content" }, "maxWidth": 100 } },
+            {{{Transcribe(await ConnectAsync())}}},
+            { "id": "direct", "type": "example.test.read-words@1", "settings": { "words": { "ref": "steps.transcribe.segments" } } },
+            { "id": "templated", "type": "example.test.read-words@1", "settings": { "words": { "template": "{{ steps.resize.content }} {{ steps.transcribe.segments }}" } } },
+            { "id": "accepted", "type": "example.test.read-words@1", "settings": { "words": { "ref": "steps.transcribe.text" } } }
+            """;
+        var edges = """
+            { "from": "trigger", "to": "load" }, { "from": "load", "to": "resize" }, { "from": "resize", "to": "transcribe" },
+            { "from": "transcribe", "to": "direct" }, { "from": "direct", "to": "templated" }, { "from": "templated", "to": "accepted" }
+            """;
+        var issues = await FormatIssuesAsync(steps, edges);
+
+        var direct = Assert.Single(issues);
+        Assert.Equal(("direct", "/words", "reference_format_mismatch"), (direct.Step, direct.Path, direct.Code));
+    }
+
+    [Fact]
+    public async Task Node_catalog_and_step_shapes_carry_formats()
+    {
+        var nodes = (await ApiAsync(HttpMethod.Get, "/api/v1/workflow-nodes")).GetProperty("items").EnumerateArray().ToList();
+        var transcribe = nodes.Single(n => n.GetProperty("id").GetString() == "avenvail.transcription.transcribe");
+        Assert.Equal("transcript-segments", transcribe.GetProperty("outputs").EnumerateArray().Single(o => o.GetProperty("name").GetString() == "segments").GetProperty("format").GetString());
+        var subtitles = nodes.Single(n => n.GetProperty("id").GetString() == "avenvail.transcription.save-subtitles");
+        Assert.Equal(["transcript-segments"], subtitles.GetProperty("settings").GetProperty("properties").GetProperty("segments").GetProperty("x-accepts").EnumerateArray().Select(a => a.GetString()));
+
+        var definition = $$"""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": {} }, "steps": [{{Transcribe(await ConnectAsync())}}], "edges": [{ "from": "trigger", "to": "transcribe" }] }
+            """;
+        var created = await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Shapes", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
+        var shape = (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate")).GetProperty("steps").EnumerateArray()
+            .Single(s => s.GetProperty("stepId").GetString() == "transcribe");
+        var outputs = shape.GetProperty("outputs").EnumerateArray().ToDictionary(o => o.GetProperty("name").GetString()!, o => o.GetProperty("format"));
+        Assert.Equal("text", outputs["text"].GetString());
+        Assert.Equal("transcript-segments", outputs["segments"].GetString());
+        Assert.Equal(JsonValueKind.Null, outputs["language"].ValueKind);
+    }
+
+    private async Task<List<(string? Step, string? Path, string? Code, string? Severity, string Message)>> FormatIssuesAsync(string steps, string edges)
+    {
+        var definition = $$"""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": {} }, "steps": [{{steps}}], "edges": [{{edges}}] }
+            """;
+        var created = await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Formats", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
+        return [.. (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate")).GetProperty("issues").EnumerateArray()
+            .Where(i => i.GetProperty("code").GetString()!.StartsWith("reference_format_", StringComparison.Ordinal))
+            .Select(i => (i.GetProperty("stepId").GetString(), i.GetProperty("path").GetString(), i.GetProperty("code").GetString(), i.GetProperty("severity").GetString(), i.GetProperty("message").GetString()!))];
     }
 
     [Fact]

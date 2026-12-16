@@ -181,6 +181,7 @@ export function isTemplate(value: unknown): value is { template: string } {
 	return !!value && typeof value === 'object' && !Array.isArray(value) && typeof (value as { template?: unknown }).template === 'string' && Object.keys(value).length === 1
 }
 
+/** Mirrors WorkflowValidator.Compatible on the server. */
 export function compatible(want: ValueType, have: ValueType) {
 	if (want === 'text') return have === 'string' || have === 'attachment' || have === 'working-attachment' || have === 'file' || have === 'text' || have === 'any'
 	return want === 'any' || have === 'any' || want === have
@@ -191,8 +192,12 @@ const structuredFormats = new Set(['transcript-segments'])
 
 /** Whether a value fits a setting: its type, and its declared format when the setting reads only some formats. */
 export function choiceFits(want: ValueType, accepts: string[] | undefined, choice: Pick<ValueChoice, 'type' | 'format'>) {
-	if (!compatible(want, choice.type)) return false
-	return !accepts?.length || !choice.format || accepts.includes(choice.format)
+	return compatible(want, choice.type) && formatFits(accepts, choice.format)
+}
+
+/** Whether a value's declared format is one the setting reads. Settings without x-accepts and values without a format always fit. */
+export function formatFits(accepts: string[] | undefined, format: string | null | undefined) {
+	return !accepts?.length || !format || accepts.includes(format)
 }
 
 /** A list setting whose items are a single value rather than an object of fields. */
@@ -431,7 +436,7 @@ export function suggestValue(choices: ValueChoice[], want: ValueType, accepts?: 
 	if (want === 'file') return 'subject'
 	if (want === 'text') {
 		const text = choices.find(c => (c.type === 'attachment' || c.type === 'working-attachment') && c.source !== 'subject' && !c.mayBeMissing
-			&& choiceFits(want, accepts, c) && !(c.format && structuredFormats.has(c.format)))
+			&& choiceFits(want, accepts, c) && (!!accepts?.length || !c.format || !structuredFormats.has(c.format)))
 		return text?.path ?? null
 	}
 	const exact = choices.find(c => c.source !== 'subject' && c.source !== 'run' && c.source !== 'owner' && c.type === want && !c.mayBeMissing && choiceFits(want, accepts, c))

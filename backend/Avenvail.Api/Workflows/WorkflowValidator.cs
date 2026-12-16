@@ -200,7 +200,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
         foreach (var p in placeholders)
         {
             var lenient = p.Filters.Any(f => f.Name is "default" or "optional");
-            CheckReference(definition, graph, nodes, step, spec with { Type = WorkflowType.Any }, path, p.Path, lenient, issues);
+            CheckReference(definition, graph, nodes, step, spec with { Type = WorkflowType.Any, Accepts = null }, path, p.Path, lenient, issues);
         }
     }
 
