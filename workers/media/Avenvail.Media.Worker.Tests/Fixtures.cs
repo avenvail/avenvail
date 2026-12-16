@@ -90,6 +90,7 @@ public static class Fixtures
         Run("-i", "clip.mp4", "-f", "lavfi", "-i", "sine=frequency=600:duration=2", "-map", "0:v", "-map", "0:a", "-map", "1:a", "-map_metadata", "-1", "-c:v", "copy", "-c:a", "aac",
             "-metadata", "artist=" + Private, "-metadata", "comment=" + Private, "-disposition:a:1", "0", "tagged.mov");
         Run("-f", "lavfi", "-i", "sine=duration=2", "-c:a", "pcm_s16le", "-metadata", "artist=" + Private, "-metadata", "comment=" + Private, "tagged.wav");
+        Run("-f", "lavfi", "-i", "sine=duration=4", "-c:a", "alac", "lossless.m4a");
 
         Run("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=2", "-f", "lavfi", "-i", "sine=duration=2",
             "-vf", "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709",

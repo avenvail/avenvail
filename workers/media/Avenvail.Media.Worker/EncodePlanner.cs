@@ -262,8 +262,9 @@ internal static class EncodePlanner
     }
 
     /// <summary>
-    /// How one sound track is encoded when it can't be copied: AAC in the video containers, and in a sound-only container
-    /// the track's own kind of codec, losslessly where it was lossless, at its own bitrate where it wasn't.
+    /// How one sound track is encoded when it can't be copied. Sound that's kept stays lossless where it was lossless, such as
+    /// ALAC, FLAC or PCM; a sound-only container keeps the track's own kind of codec, at its own bitrate where it was lossy.
+    /// Otherwise it's AAC.
     /// </summary>
     private static string[] AudioEncoder(string container, AudioStream track, AudioRecipe audio, int output)
     {
@@ -281,7 +282,24 @@ internal static class EncodePlanner
                 "opus" => [codec, "libopus", bitrate, $"{Text(kilobits)}k"],
                 _ => [codec, "libvorbis", bitrate, $"{Text(kilobits)}k"],
             },
+            _ when audio.Mode == "keep" && Lossless(container, track.Codec) is { } lossless => [codec, lossless],
             _ => [codec, "aac", bitrate, $"{Text(audio.Kilobits ?? AudioRecipe.DefaultKilobits)}k"],
+        };
+    }
+
+    /// <summary>A lossless codec the video container holds for a lossless track, or null for a lossy one.</summary>
+    private static string? Lossless(string container, string codec)
+    {
+        var pcm = codec.StartsWith("pcm_", StringComparison.Ordinal);
+        if (!pcm && codec is not ("alac" or "flac"))
+        {
+            return null;
+        }
+        return container switch
+        {
+            "mkv" => codec,
+            "mov" => pcm && CopyableAudio["mov"].Contains(codec) ? codec : "alac",
+            _ => codec == "flac" ? "flac" : "alac",
         };
     }
 

@@ -267,6 +267,18 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
     }
 
     [FfmpegFact]
+    public async Task An_exact_trim_of_lossless_sound_in_an_m4a_stays_lossless()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("lossless.m4a", Key(),
+            new { goal = "transform", maxOutputBytes = 100_000_000, container = "mp4", video = (object?)null, audio = new { allTracks = true }, trim = new { start = 1 } }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var probe = EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id));
+        Assert.Equal("alac", EncodeWorkerFactory.Streams(probe, "audio").Single()["codec_name"]!.GetValue<string>());
+        Assert.InRange(double.Parse(probe["format"]!["duration"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture), 2.9, 3.1);
+    }
+
+    [FfmpegFact]
     public async Task Mp4_subtitles_become_subrip_in_matroska()
     {
         var status = await factory.FinishedAsync(await factory.SubmitAsync("subtitled.mp4", Key(), H264(container: "mkv")));
@@ -590,11 +602,17 @@ public sealed class EncodePlanTests
         Assert.Contains("0:4", mkv);
         Assert.Equal("copy", After(mkv, "-c:s:0"));
         Assert.Equal("copy", After(mkv, "-c:s:1"));
-        Assert.Equal("aac", After(mov, "-c:a:0"));
+        Assert.Equal("alac", After(mov, "-c:a:0"));
+
+        var lossless = Video(audio: [new AudioStream(1, "alac", true, null), new AudioStream(2, "flac", false, null), new AudioStream(3, "pcm_s24le", false, null)]);
+        var trimmed = EncodePlanner.Plan(Recipe(audio: new AudioRecipe(AllTracks: true), trim: new TrimRecipe(2)), lossless, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Equal(("alac", "flac", "alac"), (After(trimmed, "-c:a:0"), After(trimmed, "-c:a:1"), After(trimmed, "-c:a:2")));
+        var smaller = EncodePlanner.Plan(Recipe(audio: new AudioRecipe("encode", Kilobits: 128)), lossless, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Equal("aac", After(smaller, "-c:a:0"));
         Assert.Equal(("copy", "copy"), (After(mkv, "-c:a:0"), After(mkv, "-c:a:1")));
 
         var every = EncodePlanner.Plan(Recipe(container: "mov", audio: new AudioRecipe(AllTracks: true)), probe, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
-        Assert.Equal(("copy", "aac"), (After(every, "-c:a:0"), After(every, "-c:a:1")));
+        Assert.Equal(("copy", "alac"), (After(every, "-c:a:0"), After(every, "-c:a:1")));
     }
 
     [Fact]
