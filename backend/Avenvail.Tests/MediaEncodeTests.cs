@@ -696,7 +696,7 @@ public sealed class MediaEncodeTests : IDisposable
     {
         var runId = await StartAsync(await UploadAsync("original video"), encode: Compress);
         var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
-        Assert.Equal(("smaller", "mp4", "h264", "smaller", 1280, true), (remote.Recipe.Goal, remote.Recipe.Container, remote.Recipe.Video!.Codec,
+        Assert.Equal(("transform", "mp4", "h264", "smaller", 1280, true), (remote.Recipe.Goal, remote.Recipe.Container, remote.Recipe.Video!.Codec,
             remote.Recipe.Video.Quality, remote.Recipe.Video.MaxWidth, remote.Recipe.StripLocation));
         Assert.Equal("waiting", (await StepAsync(runId)).GetProperty("state").GetString());
 
@@ -766,9 +766,9 @@ public sealed class MediaEncodeTests : IDisposable
         Assert.Equal("settings_invalid", Assert.Throws<NodeException>(() => Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(
             new Avenvail.Plugins.Media.CompressVideoNode.Settings(Start: TimeSpan.FromSeconds(9), End: TimeSpan.FromSeconds(4)))).Code);
         var remove = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(Metadata: Avenvail.Plugins.Media.VideoMetadata.Remove));
-        Assert.Equal((true, false), (remove.StripLocation, remove.KeepMetadata));
+        Assert.Equal(("transform", true, false), (remove.Goal, remove.StripLocation, remove.KeepMetadata));
         var keep = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(Metadata: Avenvail.Plugins.Media.VideoMetadata.Keep));
-        Assert.Equal((false, true), (keep.StripLocation, keep.KeepMetadata));
+        Assert.Equal(("smaller", false, true), (keep.Goal, keep.StripLocation, keep.KeepMetadata));
     }
 
     [Fact]

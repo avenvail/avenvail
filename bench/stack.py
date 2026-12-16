@@ -97,6 +97,18 @@ class Client:
             self.workflow = self.api("workflows", dict(name="bench", definition=definition))["id"]
             self.publish(self.workflow)
 
+    def encode_job(self, run_id):
+        """The media worker's own status of a run's Compress encode, found by its idempotency key."""
+        port, token = self.media
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        try:
+            conn.request("GET", f"/v1/jobs?key={run_id.replace('-', '')}:compress:g1", headers={"Authorization": "Bearer " + token})
+            response = conn.getresponse()
+            body = response.read()
+            return json.loads(body) if response.status == 200 else None
+        finally:
+            conn.close()
+
     def publish(self, workflow):
         for action in ["publish", "enable"]:
             self.api(f"workflows/{workflow}/{action}", {})
@@ -157,6 +169,8 @@ def stack(image, worker, memory, diagnostics, cpus=4, media=None, case=None):
                          "-e", "Avenvail__Outbound__AllowedHosts__1=avenvail-media"]
             else:
                 args += ["--network-alias", "avenvail-" + name, "-e", name.upper() + "_TOKEN"]
+                if name == "media":
+                    args += ["-p", "127.0.0.1::8080"]
             if diagnostics:
                 args += ["-e", "DOTNET_STARTUP_HOOKS=/tmp/BenchHook.dll"]
             cid = docker("create", *args, ref, env=dict(os.environ, Avenvail__BootstrapSecret=secret,
@@ -168,5 +182,7 @@ def stack(image, worker, memory, diagnostics, cpus=4, media=None, case=None):
             ids[name] = cid
         port = int(docker("port", ids["app"], "8080/tcp").split(":")[-1])
         client = Client(port)
+        if media:
+            client.media = (int(docker("port", ids["media"], "8080/tcp").split(":")[-1]), media_key)
         client.setup(secret, ocr_key if worker else None, media_key if media else None, case)
         yield client, ids

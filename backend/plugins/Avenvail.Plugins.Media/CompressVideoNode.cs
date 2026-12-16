@@ -142,7 +142,8 @@ public sealed class CompressVideoExecutor(IWorkflowMediaEncoding encoding) : INo
             _ => null,
         };
         var video = new MediaVideoRecipe("h264", Lower(s.Quality), s.Crf, Lower(s.Speed), s.MaxWidth, s.MaxHeight, MaxFrameRate: s.MaxFrameRate);
-        return new MediaEncodeRecipe("smaller", long.MaxValue, "mp4", video, audio, trim, s.Metadata == VideoMetadata.Remove, s.Metadata == VideoMetadata.Keep);
+        var goal = s.Metadata == VideoMetadata.Remove ? "transform" : "smaller";
+        return new MediaEncodeRecipe(goal, long.MaxValue, "mp4", video, audio, trim, s.Metadata == VideoMetadata.Remove, s.Metadata == VideoMetadata.Keep);
     }
 
     /// <summary>What the encode did to the size, in the right direction: a required edit can make the file larger.</summary>

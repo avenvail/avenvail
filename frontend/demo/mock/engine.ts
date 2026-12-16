@@ -541,11 +541,10 @@ async function simulateEncode(store: DemoStore, run: Api.WorkflowRunDetail, step
 		}
 		if (run.run.cancelRequested) break
 	}
-	step.state = run.run.cancelRequested ? 'canceled' : 'running'
+	step.state = 'running'
 	step.errorCode = null
 	step.errorMessage = null
 	step.progress = null
-	if (run.run.cancelRequested) step.completedAt = store.now()
 	return true
 }
 
@@ -748,6 +747,11 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 	for (const step of run.steps) {
 		if (step.state === 'pending') {
 			step.state = 'skipped'
+			step.completedAt = tick()
+		}
+		else if (run.run.cancelRequested && (step.state === 'running' || step.state === 'waiting')) {
+			step.state = 'canceled'
+			step.progress = null
 			step.completedAt = tick()
 		}
 	}

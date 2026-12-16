@@ -153,9 +153,9 @@ def scratch(ids):
     return int(docker("exec", ids["media"], "du", "-sb", "/scratch").split()[0])
 
 
-def encoding(step):
-    """Whether a Compress step is encoding on the worker, not waiting for its turn or for a busy worker."""
-    return step["state"] == "waiting" and step.get("errorMessage") == "Encoding." and (step.get("progress") or 0) > 0
+def encoding(job):
+    """Whether the worker's own status shows the job encoding, not queued, finished or gone."""
+    return bool(job) and job.get("state") == "encoding" and (job.get("progress") or 0) > 0
 
 
 def isolation_failures(summary):
@@ -167,9 +167,9 @@ def isolation_failures(summary):
     if not summary.get("scratch_mb"):
         failures.append("the encode held no scratch space")
     for kind in ("video", "photo"):
-        ratio = summary.get(f"{kind}_ratio")
-        if ratio is not None and ratio > RATIO_GATE:
-            failures.append(f"{kind} ratio {ratio} over {RATIO_GATE}")
+        idle_ms, busy_ms = summary.get(f"idle_{kind}_ms"), summary.get(f"busy_{kind}_ms")
+        if idle_ms and busy_ms and busy_ms > RATIO_GATE * idle_ms:
+            failures.append(f"{kind} ratio {busy_ms / idle_ms:.3f} over {RATIO_GATE}")
     reclaim = summary.get("reclaim_s")
     if reclaim is None or reclaim > RECLAIM_GATE_S:
         failures.append(f"scratch not reclaimed within {RECLAIM_GATE_S} s")
@@ -203,17 +203,15 @@ def isolation(client, ids, paths, args):
         ready(client, row["id"], True, time.monotonic())
         run = client.api(f"workflows/{client.workflow}/runs", dict(fileIds=[row["id"]]))["runs"][0]["runId"]
 
-        def step():
-            return next(s for s in client.api(f"workflow-runs/{run}")["steps"] if s["stepId"] == "compress")
         deadline = time.monotonic() + args.timeout
-        first = step()
+        first = client.encode_job(run)
         while not (encoding(first) and first["progress"] >= .02):
             if time.monotonic() > deadline:
-                raise RuntimeError(f"The encode didn't start within {args.timeout} s: {first['state']}, {first.get('errorMessage')}")
+                raise RuntimeError(f"The encode didn't start within {args.timeout} s: {first and first.get('state')}")
             time.sleep(.5)
-            first = step()
+            first = client.encode_job(run)
         checks = []
-        during = latencies(busy, lambda: checks.append(step()))
+        during = latencies(busy, lambda: checks.append(client.encode_job(run)))
         used = scratch(ids)
         cancel = time.monotonic()
         client.api(f"workflow-runs/{run}/cancel", {})
@@ -226,10 +224,10 @@ def isolation(client, ids, paths, args):
         end = time.monotonic()
         state = client.api(f"workflow-runs/{run}")["run"]["state"]
     series = [window(samples[name], start - origin, end - origin) for name in sorted(ids)]
-    progress = [first["progress"]] + [c.get("progress") or 0 for c in checks]
+    progress = [first["progress"]] + [(c or {}).get("progress") or 0 for c in checks]
     summary = dict(idle_video_ms=median(before["video"]), busy_video_ms=median(during["video"]),
                    idle_photo_ms=median(before["photo"]), busy_photo_ms=median(during["photo"]),
-                   encoding=all(map(encoding, checks)) and progress == sorted(progress),
+                   encoding=all(map(encoding, checks)) and progress == sorted(progress) and progress[-1] > progress[0],
                    progress=progress[-1], scratch_mb=round(max(0, used - baseline - (1 << 20)) / 1e6, 2),
                    reclaim_s=reclaimed, run_state=state, **resources(series))
     for kind in ("video", "photo"):

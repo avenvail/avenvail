@@ -35,17 +35,24 @@ class BenchmarkTests(unittest.TestCase):
                     photo_ratio=1.1, encoding=True, scratch_mb=50, reclaim_s=0.2)
         self.assertEqual(isolation_failures(good), [])
         self.assertTrue(isolation_failures(dict(good, busy_video_ms=300, video_ratio=3.0)))
+        self.assertTrue(isolation_failures(dict(good, busy_photo_ms=80)))
         self.assertTrue(isolation_failures(dict(good, idle_photo_ms=None, photo_ratio=None)))
         self.assertTrue(isolation_failures(dict(good, reclaim_s=100)))
         self.assertTrue(isolation_failures(dict(good, reclaim_s=None)))
         self.assertTrue(isolation_failures(dict(good, encoding=False)))
         self.assertTrue(isolation_failures(dict(good, scratch_mb=0)))
 
-    def test_a_busy_worker_is_not_an_encode(self):
-        self.assertTrue(encoding(dict(state="waiting", errorMessage="Encoding.", progress=.1)))
-        self.assertFalse(encoding(dict(state="waiting", errorMessage="The media worker is busy.", progress=None)))
-        self.assertFalse(encoding(dict(state="waiting", errorMessage="Waiting for its turn on the media worker.", progress=0)))
-        self.assertFalse(encoding(dict(state="succeeded", errorMessage=None, progress=None)))
+    def test_only_the_workers_own_encoding_status_counts(self):
+        self.assertTrue(encoding(dict(state="encoding", progress=.1)))
+        self.assertFalse(encoding(dict(state="queued", progress=None)))
+        self.assertFalse(encoding(dict(state="completed", progress=1)))
+        self.assertFalse(encoding(None))
+
+    def test_the_gate_compares_the_unrounded_ratio(self):
+        good = dict(idle_video_ms=800, busy_video_ms=1200, video_ratio=1.5, idle_photo_ms=50, busy_photo_ms=55,
+                    photo_ratio=1.1, encoding=True, scratch_mb=50, reclaim_s=0.2)
+        self.assertEqual(isolation_failures(good), [])
+        self.assertTrue(isolation_failures(dict(good, busy_video_ms=1203, video_ratio=1.5)))
 
     def test_clip_generation_runs_without_a_user_where_the_host_has_none(self):
         with tempfile.TemporaryDirectory() as tmp, patch("dataset.subprocess.run") as run, patch("dataset.os") as fake_os:
