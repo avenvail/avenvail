@@ -961,6 +961,35 @@ public sealed class MediaEncodeTests : IDisposable
     }
 
     [Fact]
+    public async Task Validation_flags_video_steps_bound_to_an_image_and_lets_edits_chain()
+    {
+        var definition = JsonNode.Parse("""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": {} }, "steps": [
+              { "id": "load", "type": "avenvail.core.load-content@1", "settings": {} },
+              { "id": "image", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "steps.load.content" }, "maxWidth": 100 } },
+              { "id": "wrong", "type": "avenvail.media.resize-video@1", "settings": { "content": { "ref": "steps.image.content" }, "maxHeight": 720 } },
+              { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "content": { "ref": "steps.load.content" }, "start": "PT1S" } },
+              { "id": "rate", "type": "avenvail.media.change-frame-rate@1", "settings": { "content": { "ref": "steps.trim.content" }, "maxFrameRate": 30 } },
+              { "id": "compress", "type": "avenvail.media.compress-video@1", "settings": { "content": { "ref": "steps.rate.content" } } },
+              { "id": "clean", "type": "avenvail.media.remove-metadata@1", "settings": { "content": { "ref": "steps.compress.content" } } }
+            ], "edges": [
+              { "from": "trigger", "to": "load" }, { "from": "load", "to": "image" }, { "from": "image", "to": "wrong" }, { "from": "wrong", "to": "trim" },
+              { "from": "trim", "to": "rate" }, { "from": "rate", "to": "compress" }, { "from": "compress", "to": "clean" }
+            ] }
+            """);
+        var created = await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Formats", definition }, HttpStatusCode.Created);
+        var issues = (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate")).GetProperty("issues").EnumerateArray()
+            .Where(i => i.GetProperty("code").GetString()!.StartsWith("reference_format_", StringComparison.Ordinal))
+            .Select(i => (i.GetProperty("stepId").GetString(), i.GetProperty("path").GetString(), i.GetProperty("code").GetString()))
+            .ToList();
+
+        Assert.Equal([("wrong", "/content", "reference_format_mismatch")], issues);
+        var catalog = (await ApiAsync(HttpMethod.Get, "/api/v1/workflow-nodes")).GetProperty("items").EnumerateArray().ToDictionary(n => n.GetProperty("type").GetString()!);
+        string? Produces(string type) => catalog[type].GetProperty("outputs")[0].GetProperty("format").GetString();
+        Assert.Equal(("video", null, "video"), (Produces("avenvail.media.compress-video@1"), Produces("avenvail.media.trim-video@1"), Produces("avenvail.media.resize-video@1")));
+    }
+
+    [Fact]
     public async Task Edit_steps_skip_what_changes_nothing_nest_trims_and_refuse_files_that_arent_video()
     {
         var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """

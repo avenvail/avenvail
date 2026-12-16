@@ -36,6 +36,9 @@ public abstract class MediaEditNode<TSettings> : NodeDescriptor<TSettings> where
     public override RetrySafety RetrySafety => RetrySafety.Safe;
     public override bool AcceptsPendingEdits => true;
 
+    /// <summary>The format the content comes out in: video, or null for steps that also take sound only, which stays sound.</summary>
+    protected virtual string? OutputFormat => ValueFormats.Video;
+
     public override string Details =>
         "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. " +
         "Put Compress video after the edits to apply them while compressing.";
@@ -49,7 +52,7 @@ public abstract class MediaEditNode<TSettings> : NodeDescriptor<TSettings> where
 
     public override IReadOnlyList<NodeOutput> Outputs =>
     [
-        new("content", WorkflowType.Content, Description: "The video with the edit waiting on it, or the input when the edit would change nothing."),
+        new("content", WorkflowType.Content, Description: "The video with the edit waiting on it, or the input when the edit would change nothing.", Format: OutputFormat),
         new("skipped", WorkflowType.Boolean, Label: "Changed nothing", Description: "True when what's known of the video shows the edit would change nothing."),
         new("skipReason", WorkflowType.String, Label: "Why nothing changed", Description: "Empty when the edit was added.", MayBeEmpty: true),
     ];
@@ -103,10 +106,11 @@ public sealed class TrimVideoNode : MediaEditNode<TrimVideoNode.Settings>
             Choice(TrimMode.Exact, "At the exact frame", Help = "The picture is encoded again from the cut."),
             Choice(TrimMode.Fast, "At the nearest keyframe", Help = "Starts up to a few seconds early, but with no other edits the picture is copied, not encoded again.")] TrimMode Mode = TrimMode.Exact,
         [property: Setting("Video", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
-        [property: Setting("Workflow content", Help = "Trim content from an earlier step instead of a library file."), Bindable, Group("inputs")] ContentRef? Content = null);
+        [property: Setting("Workflow content", Help = "Trim content from an earlier step instead of a library file."), Bindable, Accepts(ValueFormats.Video, ValueFormats.Audio), Group("inputs")] ContentRef? Content = null);
 
     public override string Id => "avenvail.media.trim-video";
     public override int Version => 1;
+    protected override string? OutputFormat => null;
     public override string Name => "Trim video";
     public override string Description => "Keeps part of a video or audio file.";
     public override string Icon => "i-lucide-scissors";
@@ -157,7 +161,7 @@ public sealed class ResizeVideoNode : MediaEditNode<ResizeVideoNode.Settings>
         [property: Setting("Max height", Placeholder = "Any height"), Bindable, Range(16, 16384), Summary] int? MaxHeight = null,
         [property: Setting("Enlarge smaller videos", Help = "Scales videos smaller than the maximum up to it too."), Advanced] bool Enlarge = false,
         [property: Setting("Video", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
-        [property: Setting("Workflow content", Help = "Resize content from an earlier step instead of a library file."), Bindable, Group("inputs")] ContentRef? Content = null);
+        [property: Setting("Workflow content", Help = "Resize content from an earlier step instead of a library file."), Bindable, Accepts(ValueFormats.Video), Group("inputs")] ContentRef? Content = null);
 
     public override string Id => "avenvail.media.resize-video";
     public override int Version => 1;
@@ -196,7 +200,7 @@ public sealed class ChangeFrameRateNode : MediaEditNode<ChangeFrameRateNode.Sett
     public sealed record Settings(
         [property: Setting("Max frame rate", Placeholder = "30", Help = "Frames per second. Videos at a lower rate keep theirs."), Bindable, Required, Range(1, 240), Summary] double? MaxFrameRate = null,
         [property: Setting("Video", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
-        [property: Setting("Workflow content", Help = "Change content from an earlier step instead of a library file."), Bindable, Group("inputs")] ContentRef? Content = null);
+        [property: Setting("Workflow content", Help = "Change content from an earlier step instead of a library file."), Bindable, Accepts(ValueFormats.Video), Group("inputs")] ContentRef? Content = null);
 
     public override string Id => "avenvail.media.change-frame-rate";
     public override int Version => 1;
@@ -230,7 +234,7 @@ public sealed class ModifyAudioNode : MediaEditNode<ModifyAudioNode.Settings>
             Choice(AudioChange.Reencode, "Re-encode it", Help = "AAC at the bitrate below, keeping the default sound track.")] AudioChange Change = AudioChange.Remove,
         [property: Setting("Audio bitrate", Placeholder = "160 kbit/s", Help = "Kilobits per second."), Range(16, 512), VisibleWhen("change", AudioChange.Reencode)] int? Kilobits = null,
         [property: Setting("Video", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
-        [property: Setting("Workflow content", Help = "Change content from an earlier step instead of a library file."), Bindable, Group("inputs")] ContentRef? Content = null);
+        [property: Setting("Workflow content", Help = "Change content from an earlier step instead of a library file."), Bindable, Accepts(ValueFormats.Video), Group("inputs")] ContentRef? Content = null);
 
     public override string Id => "avenvail.media.modify-audio";
     public override int Version => 1;
@@ -262,10 +266,11 @@ public sealed class RemoveMetadataNode : MediaEditNode<RemoveMetadataNode.Settin
             Choice(MetadataRemoval.Location, "Location and device tags", Help = "Where it was recorded and the phone or camera's make and model. The creation time and title stay."),
             Choice(MetadataRemoval.All, "All metadata", Help = "Every tag, the creation time and title included.")] MetadataRemoval Remove = MetadataRemoval.Location,
         [property: Setting("Video", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
-        [property: Setting("Workflow content", Help = "Clean content from an earlier step instead of a library file."), Bindable, Group("inputs")] ContentRef? Content = null);
+        [property: Setting("Workflow content", Help = "Clean content from an earlier step instead of a library file."), Bindable, Accepts(ValueFormats.Video, ValueFormats.Audio), Group("inputs")] ContentRef? Content = null);
 
     public override string Id => "avenvail.media.remove-metadata";
     public override int Version => 1;
+    protected override string? OutputFormat => null;
     public override string Name => "Remove media metadata";
     public override string Description => "Removes location and device tags, or all metadata, from a video or audio file.";
     public override string Details => "It always makes a new file. With no other edits the streams are copied, not encoded again, and the file keeps its format. " + base.Details;

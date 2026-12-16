@@ -30,7 +30,7 @@ public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Setting
             Choice(VideoQuality.Balanced, "Balanced", Help = "Hard to tell from the original at a much smaller size."),
             Choice(VideoQuality.Higher, "Higher quality", Help = "Closest to the original, with less saving.")] VideoQuality Quality = VideoQuality.Balanced,
         [property: Setting("Video", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
-        [property: Setting("Workflow content", Help = "Compress content from an earlier step instead of a library file, such as a trimmed video."), Bindable, Group("inputs")] ContentRef? Content = null,
+        [property: Setting("Workflow content", Help = "Compress content from an earlier step instead of a library file, such as a trimmed video."), Bindable, Accepts(ValueFormats.Video), Group("inputs")] ContentRef? Content = null,
         [property: Setting("Quality level (CRF)", Placeholder = "From the quality", Help = "Lower is better and larger: about 18 looks like the original, 28 is small. Overrides Quality."), Range(0, 51), Advanced] int? Crf = null,
         [property: Setting("Encoding speed", Help = "Slower encodes make smaller files at the same quality."), Advanced] EncodeSpeed Speed = EncodeSpeed.Medium,
         [property: Setting("Keep all metadata", Help = "Keeps the tags MP4 can hold, such as a phone's make, model and location. Otherwise a new file keeps only its creation time and title. A Remove media metadata step before this one wins."), Advanced] bool KeepAllMetadata = false,
@@ -66,7 +66,7 @@ public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Setting
 
     public override IReadOnlyList<NodeOutput> Outputs =>
     [
-        new("content", WorkflowType.Content, Description: "The compressed video, or the original when it was kept."),
+        new("content", WorkflowType.Content, Description: "The compressed video, or the original when it was kept.", Format: ValueFormats.Video),
         new("skipped", WorkflowType.Boolean, Label: "Kept the original", Description: "True when the original was kept because compressing didn't make it smaller and no edit changed anything."),
         new("skipReason", WorkflowType.String, Label: "Why it was kept", Description: "Why the original was kept. Empty when the video was compressed.", MayBeEmpty: true,
             Example: "Compressing didn't make it smaller."),
