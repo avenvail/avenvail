@@ -12,26 +12,23 @@ internal static class FramePlanner
     /// <summary>The most frames compared for the best one, as for posters.</summary>
     public const int SearchFrames = 24;
 
-    /// <summary>How far back from the end the last frame is looked for: past any gap a variable frame rate leaves.</summary>
-    public const double TailSeconds = 10;
-
     /// <summary>The part of the timeline a frame may come from, in seconds from the beginning; the end is null when the length isn't known.</summary>
     public static (double From, double? To) Range(Recipe recipe, Probed probe)
     {
-        var length = probe.Detail.VideoDuration ?? probe.Duration;
+        var length = probe.Detail.VideoEnd ?? probe.Duration;
         var from = recipe.Trim?.Start ?? 0;
         var to = recipe.Trim?.End is { } end && (length is null || end < length) ? end : length;
         return (from, to);
     }
 
-    /// <summary>Where to look for the last frame of a time or percentage, or null when the position can't be near the end or the end isn't known.</summary>
+    /// <summary>Where the last frame of a time or percentage is looked for, or null when the position isn't one or the end isn't known.</summary>
     public static (double From, double To)? Tail(Recipe recipe, Probed probe)
     {
         if (recipe.Frame is not { Position: "time" or "percent" } || probe.VideoStream is null || Range(recipe, probe) is not (var from, { } to) || from >= to)
         {
             return null;
         }
-        return (Math.Max(from, to - TailSeconds), to);
+        return (from, to);
     }
 
     /// <param name="lastFrame">

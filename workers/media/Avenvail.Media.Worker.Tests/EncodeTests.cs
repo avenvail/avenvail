@@ -438,11 +438,14 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
     }
 
     [FfmpegTheory]
-    [InlineData("""{"position":"percent","percent":100}""")]
-    [InlineData("""{"position":"time","seconds":1.99}""")]
-    public async Task The_end_of_a_variable_frame_rate_video_gives_its_last_frame(string frame)
+    [InlineData("red-last-vfr.mp4", """{"position":"percent","percent":100}""")]
+    [InlineData("red-last-vfr.mp4", """{"position":"time","seconds":1.99}""")]
+    [InlineData("red-last-late-picture.mp4", """{"position":"percent","percent":100}""")]
+    [InlineData("red-last-slides.mp4", """{"position":"percent","percent":100}""")]
+    [InlineData("red-last-slides.mp4", """{"position":"time","seconds":44}""")]
+    public async Task The_end_of_a_video_gives_its_last_frame_however_its_frames_are_spaced(string file, string frame)
     {
-        var status = await factory.FinishedAsync(await factory.SubmitAsync("red-last-vfr.mp4", Key(),
+        var status = await factory.FinishedAsync(await factory.SubmitAsync(file, Key(),
             $$"""{"goal":"transform","maxOutputBytes":100000000,"container":"png","video":null,"frame":{{frame}}}"""));
 
         Assert.True(status.State == JobStates.Completed, status.Error?.Message);
@@ -793,6 +796,12 @@ public sealed class EncodePlanTests
         Assert.Equal(new[] { "-read_intervals", "8%11" }, Ffmpeg.TailArguments(Video(), "/s/in", 8, 10).SkipWhile(a => a != "-read_intervals").Take(2));
         Assert.Equal((0.0, 10.0), FramePlanner.Tail(new Recipe("transform", 1, "png", null, Frame: new FrameRecipe("percent", Percent: 100)), Video()));
         Assert.Null(FramePlanner.Tail(new Recipe("transform", 1, "png", null, Frame: new FrameRecipe()), Video()));
+        var late = Ffmpeg.Parse("""
+            {"format":{"format_name":"mov,mp4,m4a,3gp,3g2,mj2","start_time":"0.000000","duration":"3.000000"},
+             "streams":[{"index":0,"codec_type":"audio","codec_name":"aac","start_time":"0.000000","duration":"3.000000"},
+                        {"index":1,"codec_type":"video","codec_name":"h264","width":64,"height":48,"start_time":"1.000000","duration":"2.000000"}]}
+            """);
+        Assert.Equal(3.0, late.Detail.VideoEnd);
     }
 
     [Fact]

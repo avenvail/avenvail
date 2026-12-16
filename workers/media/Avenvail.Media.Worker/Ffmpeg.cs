@@ -17,11 +17,14 @@ internal sealed record Probed(ProbeResponse Facts, string Demuxer, double? Durat
 
 /// <summary>What encoding needs to know beyond the facts Avenvail is told.</summary>
 /// <param name="DeviceTags">The file names where it was made or what made it, such as a location or a phone model.</param>
-/// <param name="VideoDuration">Seconds the moving picture lasts, when its stream says: sound can run on after it.</param>
+/// <param name="VideoEnd">
+/// Seconds from the beginning the moving picture ends at, when its stream says: its own start plus its length, since sound can
+/// start before it or run on after it.
+/// </param>
 /// <param name="CoverCodec">The attached picture's codec, such as mjpeg or png.</param>
 /// <param name="StartTime">Seconds the file's timestamps start at, which seeking counts from.</param>
 internal sealed record StreamDetail(VideoColor? Color, IReadOnlyList<AudioStream> Audio, IReadOnlyList<SubtitleStream> Subtitles, bool DeviceTags, string? Title,
-    double? VideoDuration = null, string? CoverCodec = null, double StartTime = 0)
+    double? VideoEnd = null, string? CoverCodec = null, double StartTime = 0)
 {
     public static readonly StreamDetail Empty = new(null, [], [], false, null);
 }
@@ -336,9 +339,15 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
             ? new VideoColor(Text(moving, "pix_fmt"), Known(Text(moving, "color_transfer")), Known(Text(moving, "color_primaries")), Known(Text(moving, "color_space")))
             : null;
         var detail = new StreamDetail(color, audioStreams, subtitles, HasDeviceTags(format) || streams.Any(HasDeviceTags), Tag(format, "title"),
-            video is { } timed ? Seconds(timed, "duration") : null, cover is { } art ? Text(art, "codec_name") : null, Offset(format, "start_time") ?? 0);
+            VideoEnd(video, Offset(format, "start_time") ?? 0), cover is { } art ? Text(art, "codec_name") : null, Offset(format, "start_time") ?? 0);
         return new Probed(facts, demuxer, duration, video is { } v ? Int(v, "index") : null, cover is { } c ? Int(c, "index") : null) { Detail = detail };
     }
+
+    private static double? VideoEnd(JsonElement? video, double fileStart) =>
+        video is { } stream && Seconds(stream, "duration") is { } length ? (Offset(stream, "start_time") ?? fileStart) - fileStart + length : null;
+
+    /// <summary>How far back from the end the last frame is looked for, widening when a window holds none, such as in a slideshow.</summary>
+    internal static readonly double[] TailWindows = [10, 60, 600, double.PositiveInfinity];
 
     private static double? Offset(JsonElement element, string name) =>
         Text(element, name) is { } text && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && double.IsFinite(s) ? s : null;
@@ -354,12 +363,26 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
     ];
 
     /// <summary>
-    /// When the last frame before <paramref name="to"/> shows, in seconds from the beginning, read from the packets near the end
-    /// without decoding them; null when none is there. Frame spacing varies in phone and screen recordings, so the length alone
-    /// doesn't say.
+    /// When the last frame from <paramref name="from"/> to before <paramref name="to"/> shows, in seconds from the beginning, read
+    /// from the packets near the end without decoding them; null when there's none. Frame spacing varies in phone and screen
+    /// recordings, so the length alone doesn't say. The search widens back towards <paramref name="from"/> until it finds one.
     /// </summary>
-    internal async Task<double?> LastFrameAsync(Probed probe, string input, double from, double to, CancellationToken ct) =>
-        LastFrame(await RunAsync(settings.Ffprobe, TailArguments(probe, input, from, to), input, ct), probe.Detail.StartTime, from, to);
+    internal async Task<double?> LastFrameAsync(Probed probe, string input, double from, double to, CancellationToken ct)
+    {
+        foreach (var width in TailWindows)
+        {
+            var start = Math.Max(from, to - width);
+            if (LastFrame(await RunAsync(settings.Ffprobe, TailArguments(probe, input, start, to), input, ct), probe.Detail.StartTime, from, to) is { } last)
+            {
+                return last;
+            }
+            if (start <= from)
+            {
+                break;
+            }
+        }
+        return null;
+    }
 
     internal static double? LastFrame(string packets, double startTime, double from, double to)
     {
