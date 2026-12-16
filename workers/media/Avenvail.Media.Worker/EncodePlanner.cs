@@ -203,7 +203,8 @@ internal static class EncodePlanner
             for (var i = 0; i < tracks.Count; i++)
             {
                 var track = tracks[i];
-                var copy = audio.Mode == "keep" && !exactStart && (recipe.Container == "mkv" || CopyableAudio[recipe.Container].Contains(track.Codec));
+                var copy = audio.Mode == "keep" && !exactStart
+                    && (recipe.Container == "mkv" ? !MatroskaBigEndianFloat.ContainsKey(track.Codec) : CopyableAudio[recipe.Container].Contains(track.Codec));
                 arguments.AddRange(copy ? [$"-c:a:{Text(i)}", "copy"] : AudioEncoder(recipe.Container, track, audio, i));
             }
         }
@@ -301,12 +302,21 @@ internal static class EncodePlanner
         }
         return container switch
         {
-            "mkv" => codec,
+            "mkv" => MatroskaBigEndianFloat.GetValueOrDefault(codec, codec),
             "mov" => pcm && CopyableAudio["mov"].Contains(codec) ? codec : "alac",
-            _ => codec == "flac" ? "flac" : pcm && !codec.StartsWith("pcm_s16", StringComparison.Ordinal) && !codec.StartsWith("pcm_s24", StringComparison.Ordinal)
-                && codec != "pcm_u8" ? codec : "alac",
+            _ => codec == "flac" ? "flac" : Mp4DeepPcm.Contains(codec) ? codec : "alac",
         };
     }
+
+    /// <summary>PCM deeper than ALAC's 24 bits that MP4 holds as it is.</summary>
+    private static readonly HashSet<string> Mp4DeepPcm = ["pcm_s32le", "pcm_s32be", "pcm_f32le", "pcm_f32be", "pcm_f64le", "pcm_f64be"];
+
+    /// <summary>Floating-point PCM Matroska only holds little-endian: the same samples in the other byte order.</summary>
+    private static readonly Dictionary<string, string> MatroskaBigEndianFloat = new()
+    {
+        ["pcm_f32be"] = "pcm_f32le",
+        ["pcm_f64be"] = "pcm_f64le",
+    };
 
     private static void Language(List<string> tags, int outputStream, string? language)
     {
