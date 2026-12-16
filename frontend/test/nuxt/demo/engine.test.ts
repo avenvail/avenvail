@@ -229,6 +229,28 @@ describe('demo runs', () => {
 		expect(run.history.find(h => h.stepId === 'frame')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.webp', mimeType: 'image/webp' } })
 	})
 
+	it('names Convert video results in WebM and Make GIF results by the format chosen', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const steps: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.manual@1', settings: {} },
+			steps: [
+				{ id: 'convert', type: 'avenvail.media.convert-video@1', settings: { format: 'webm', codec: 'vp9' } },
+				{ id: 'gif', type: 'avenvail.media.make-gif@1', settings: {} },
+				{ id: 'webp', type: 'avenvail.media.make-gif@1', settings: { format: 'animated-webp' } },
+			],
+			edges: [{ from: 'trigger', to: 'convert' }, { from: 'convert', to: 'gif' }, { from: 'gif', to: 'webp' }],
+		}
+		const { run, done } = startRunAsync(store, store.state.workflows[0]!, steps, file, { test: false, delayMs: 0 })
+		await done
+		expect(run.run.state).toBe('succeeded')
+		expect(run.history.find(h => h.stepId === 'convert')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.webm', mimeType: 'video/webm' } })
+		expect(run.history.find(h => h.stepId === 'gif')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.gif', mimeType: 'image/gif' } })
+		expect(run.history.find(h => h.stepId === 'webp')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.webp', mimeType: 'image/webp' } })
+	})
+
 	it('settles a step that was starting when the run was canceled', async () => {
 		const store = demoStore()
 		const file = fileNamed(store, 'Tea with lemon.jpg')

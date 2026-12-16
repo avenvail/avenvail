@@ -250,9 +250,9 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
             using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_base, "v1/jobs/" + Uri.EscapeDataString(id) + "/result"));
             using var response = await SendAsync(request, ct);
             var type = response.Content.Headers.ContentType?.MediaType;
-            if (type is null || !(type.StartsWith("video/", StringComparison.Ordinal) || type.StartsWith("audio/", StringComparison.Ordinal)))
+            if (type is null || !(type.StartsWith("video/", StringComparison.Ordinal) || type.StartsWith("audio/", StringComparison.Ordinal) || type.StartsWith("image/", StringComparison.Ordinal)))
             {
-                throw Outbound.Classified("provider_invalid_response", "The worker's result isn't video or audio.", ExternalOutcome.Rejected);
+                throw Outbound.Classified("provider_invalid_response", "The worker's result isn't video, audio or a picture.", ExternalOutcome.Rejected);
             }
             var max = Math.Min(maxBytes, MaxEncodeBytes);
             if (response.Content.Headers.ContentLength > max)

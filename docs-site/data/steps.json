@@ -1366,6 +1366,27 @@
       }
     ]
   },
+  "avenvail.media.make-gif@1": {
+    "name": "Make GIF",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": "media",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 7200,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.media.modify-audio@1": {
     "name": "Edit audio",
     "kind": "content",

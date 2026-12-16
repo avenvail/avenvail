@@ -130,6 +130,23 @@ public sealed class MediaEncodeClientTests
         Assert.False(e.Retryable);
     }
 
+    [Theory]
+    [InlineData("image/jpeg")]
+    [InlineData("image/gif")]
+    [InlineData("image/webp")]
+    public async Task A_picture_result_is_read_like_video(string type)
+    {
+        var service = new FakeService((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(new byte[300]) { Headers = { ContentType = new(type) } },
+            Headers = { { "Avenvail-Width", "480" }, { "Avenvail-Height", "270" } },
+        });
+        var sink = new MemoryStream();
+        var output = await Client(service).EncodeResultAsync("a", sink, 4000, CancellationToken.None);
+        Assert.Equal((type, 300L, 480, 270), (output.ContentType, output.Bytes, output.Width!.Value, output.Height!.Value));
+        Assert.Equal(300, sink.Length);
+    }
+
     [Fact]
     public async Task The_encoder_reads_its_instance_and_limits_from_the_manifest()
     {
