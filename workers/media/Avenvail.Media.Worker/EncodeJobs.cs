@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading.Channels;
 
 namespace Avenvail.Media.Worker;
@@ -394,7 +395,8 @@ public sealed class EncodeJobs : IHostedService, IDisposable
             }
             CheckCodecs(job.Recipe);
             var lastFrame = FramePlanner.Tail(job.Recipe, probe) is { } tail ? await _ffmpeg.LastFrameAsync(probe, job.Input, tail.From, tail.To, ct) : null;
-            var plan = EncodePlanner.Plan(job.Recipe, probe, job.Input, job.Output, job.InputBytes, job.MaxOutputBytes, _settings.EncodeThreads, lastFrame);
+            var plan = EncodePlanner.Plan(job.Recipe, probe, job.Input, job.Output, job.InputBytes, job.MaxOutputBytes, _settings.EncodeThreads, lastFrame, _ffmpeg.Encode);
+            CheckMemory(plan);
             job.Planned(plan);
             job.MoveTo(JobStates.Encoding, from: JobStates.Probing);
             await _ffmpeg.EncodeAsync(plan, job.Input, job.Report, ct);
@@ -461,12 +463,30 @@ public sealed class EncodeJobs : IHostedService, IDisposable
                 await stream.ReadExactlyAsync(header, ct);
             }
             var size = ImageSize.Read(header) ?? throw new WorkerException(500, "engine_failed", "ffmpeg didn't make the picture asked for.");
-            return new EncodeOutput(plan.ContentType, length, size.Width, size.Height, null);
+            var animation = job.Recipe.IsAnimation && plan.Duration is { } seconds ? (long)Math.Round(seconds * 1000) : (long?)null;
+            return new EncodeOutput(plan.ContentType, length, size.Width, size.Height, animation);
         }
         var made = await _ffmpeg.ProbeAsync(job.Output, ct);
         var video = job.Recipe.Video is null ? null : made.Facts.Video;
         return new EncodeOutput(plan.ContentType, length, video?.Width, video?.Height, made.Facts.DurationMs);
     }
+
+    /// <summary>
+    /// Refuses an encode that would need more memory than the worker has at once, instead of letting the system stop ffmpeg
+    /// part way through.
+    /// </summary>
+    private void CheckMemory(EncodePlan plan)
+    {
+        var available = _settings.MemoryBytes - WorkerSettings.MemoryHeadroom;
+        if (plan.Memory is { } needed && needed > available)
+        {
+            throw new WorkerException(422, "encode_needs_memory",
+                $"This encode needs about {Gigabytes(needed)} of memory, but the media worker has {Gigabytes(_settings.MemoryBytes)}. " +
+                "Give the worker more memory, make the video smaller first, or choose H.264.");
+        }
+    }
+
+    private static string Gigabytes(long bytes) => string.Create(CultureInfo.InvariantCulture, $"{bytes / (double)(1L << 30):0.#} GB");
 
     private void CheckCodecs(Recipe recipe)
     {

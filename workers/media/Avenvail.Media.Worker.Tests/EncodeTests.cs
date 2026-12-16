@@ -109,6 +109,16 @@ public class EncodeWorkerFactory : WorkerFactory
         return int.Parse(text.Trim().TrimEnd(','), System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    /// <summary>The picture's packet sizes, which a copy keeps exactly.</summary>
+    public static string Packets(string path)
+    {
+        var info = new ProcessStartInfo("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=size", "-of", "csv=p=0", path]) { RedirectStandardOutput = true };
+        using var process = Process.Start(info)!;
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return output;
+    }
+
     public static IEnumerable<JsonNode> Streams(JsonObject probe, string type) =>
         probe["streams"]!.AsArray().Where(s => s!["codec_type"]!.GetValue<string>() == type)!;
 
@@ -175,6 +185,81 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
 
         var video = EncodeWorkerFactory.Streams(EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id)), "video").Single();
         Assert.Equal(("yuv420p", "bt709", "bt709"), (video["pix_fmt"]!.GetValue<string>(), video["color_transfer"]!.GetValue<string>(), video["color_primaries"]!.GetValue<string>()));
+    }
+
+    [FfmpegTheory]
+    [InlineData("h265", "mp4", "hevc", "hvc1", "aac")]
+    [InlineData("av1", "mkv", "av1", null, "aac")]
+    [InlineData("vp9", "webm", "vp9", null, "opus")]
+    [InlineData("av1", "webm", "av1", null, "opus")]
+    public async Task Each_codec_comes_out_in_its_container(string codec, string container, string name, string? tag, string sound)
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("subtitled.mp4", Key(), H264(container: container, video: new { codec, speed = "faster" })));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var probe = EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id));
+        var video = EncodeWorkerFactory.Streams(probe, "video").Single();
+        Assert.Equal((name, 320, "yuv420p"), (video["codec_name"]!.GetValue<string>(), video["width"]!.GetValue<int>(), video["pix_fmt"]!.GetValue<string>()));
+        if (tag is not null)
+        {
+            Assert.Equal(tag, video["codec_tag_string"]!.GetValue<string>());
+        }
+        Assert.Equal(sound, EncodeWorkerFactory.Streams(probe, "audio").Single()["codec_name"]!.GetValue<string>());
+        Assert.Equal(container switch { "webm" => "webvtt", "mkv" => "subrip", _ => "mov_text" },
+            EncodeWorkerFactory.Streams(probe, "subtitle").Single()["codec_name"]!.GetValue<string>());
+    }
+
+    [FfmpegTheory]
+    [InlineData("h265", "mp4")]
+    [InlineData("av1", "mp4")]
+    [InlineData("vp9", "webm")]
+    public async Task Hdr_stays_hdr_in_ten_bits(string codec, string container)
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("hlg.mp4", Key(), H264(container: container, video: new { codec, speed = "faster", maxWidth = 160 })));
+
+        var video = EncodeWorkerFactory.Streams(EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id)), "video").Single();
+        Assert.Equal(("yuv420p10le", "arib-std-b67", "bt2020", 160),
+            (video["pix_fmt"]!.GetValue<string>(), video["color_transfer"]!.GetValue<string>(), video["color_primaries"]!.GetValue<string>(), video["width"]!.GetValue<int>()));
+    }
+
+    [FfmpegFact]
+    public async Task An_hdr_hevc_video_converted_to_h265_is_copied_as_it_is()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("hlg.mp4", Key(), H264(video: new { codec = "h265", copyWhenSame = true })));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var result = await factory.ResultAsync(status.Id);
+        Assert.Equal(EncodeWorkerFactory.Packets(Fixtures.PathOf("hlg.mp4")), EncodeWorkerFactory.Packets(result));
+    }
+
+    [FfmpegTheory]
+    [InlineData("gif", "image/gif")]
+    [InlineData("webp", "image/webp")]
+    public async Task A_short_clip_becomes_a_looping_animation_at_the_size_and_rate_asked(string codec, string type)
+    {
+        var recipe = new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = codec,
+            video = new { codec, maxWidth = 160, maxHeight = 160, maxFrameRate = 10 },
+            audio = new { mode = "remove" },
+            trim = new { start = 0.5, end = 1.5 },
+        };
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("clip.mp4", Key(), recipe));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        Assert.Equal((type, 160, 120, 1000L), (status.Output!.ContentType, status.Output.Width, status.Output.Height, status.Output.DurationMs));
+        var path = await factory.ResultAsync(status.Id);
+        if (codec == "gif")
+        {
+            Assert.Equal(10, EncodeWorkerFactory.Frames(path));
+        }
+        else
+        {
+            var header = File.ReadAllBytes(path).AsSpan(0, 64);
+            Assert.True(header[12..16].SequenceEqual("VP8X"u8) && header.IndexOf("ANIM"u8) > 0, "An animated WebP starts with VP8X and an ANIM chunk.");
+        }
     }
 
     [FfmpegFact]
@@ -543,7 +628,7 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
         var manifest = await factory.Authorized().GetFromJsonAsync<Manifest>(new Uri("/v1/manifest", UriKind.Relative), EncodeWorkerFactory.Json);
 
         Assert.Contains("encode", manifest!.Operations);
-        Assert.Equal(["h264", "copy"], manifest.Encode.VideoCodecs);
+        Assert.Equal(["h264", "h265", "av1", "vp9", "gif", "webp", "copy"], manifest.Encode.VideoCodecs);
         Assert.Equal(["aac", "mp3", "opus", "flac", "pcm"], manifest.Encode.AudioCodecs);
         Assert.Equal(32, manifest.InstanceId.Length);
         Assert.True(manifest.ScratchFreeBytes > 0);
@@ -761,6 +846,160 @@ public sealed class EncodePlanTests
         Assert.Equal("libx264", Codec(Video(), same));
     }
 
+    private static readonly VideoColor Pq = new("yuv420p10le", "smpte2084", "bt2020", "bt2020nc");
+
+    private static readonly Recipe Gif = new("transform", 1_000_000, "gif", new VideoRecipe("gif", MaxWidth: 480, MaxHeight: 480, MaxFrameRate: 12),
+        new AudioRecipe("remove"), new TrimRecipe(End: 5));
+
+    [Theory]
+    [InlineData("h264", "mp4", "libx264", "23")]
+    [InlineData("h265", "mp4", "libx265", "26")]
+    [InlineData("av1", "mkv", "libsvtav1", "34")]
+    [InlineData("vp9", "webm", "libvpx-vp9", "33")]
+    public void Each_codec_gets_its_encoder_and_its_own_quality_scale(string codec, string container, string encoder, string crf)
+    {
+        var arguments = EncodePlanner.Plan(Recipe(video: new VideoRecipe(codec), container: container), Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+
+        Assert.Equal(encoder, After(arguments, "-c:v"));
+        Assert.Equal(crf, After(arguments, "-crf"));
+        Assert.Equal("format=yuv420p", After(arguments, "-vf"));
+        Assert.Equal(codec == "h265", arguments.Contains("hvc1"));
+    }
+
+    [Fact]
+    public void Each_encoder_keeps_to_the_worker_threads()
+    {
+        string[] Arguments(string codec, string container = "mp4") =>
+            [.. EncodePlanner.Plan(Recipe(video: new VideoRecipe(codec), container: container), Video(), "/s/in", "/s/out", 5000, 1_000_000, 3).Arguments];
+
+        Assert.Equal("pools=3:log-level=error", After(Arguments("h265"), "-x265-params"));
+        Assert.Equal("lp=3", After(Arguments("av1"), "-svtav1-params"));
+        Assert.Equal("1", After(Arguments("vp9", "webm"), "-row-mt"));
+        Assert.Equal("3", After(Arguments("vp9", "webm"), "-threads"));
+    }
+
+    [Fact]
+    public void Pictures_larger_than_1080p_look_fewer_frames_ahead()
+    {
+        string[] Arguments(string codec, int width, string container = "mp4") =>
+            [.. EncodePlanner.Plan(Recipe(video: new VideoRecipe(codec), container: container), Video(width, width * 9 / 16), "/s/in", "/s/out", 5000, 1_000_000, 1).Arguments];
+
+        Assert.Equal("20", After(Arguments("h264", 3840), "-rc-lookahead"));
+        Assert.EndsWith(":rc-lookahead=10", After(Arguments("h265", 3840), "-x265-params"));
+        Assert.EndsWith(":lookahead=16", After(Arguments("av1", 3840), "-svtav1-params"));
+        Assert.Equal("10", After(Arguments("vp9", 3840, "webm"), "-lag-in-frames"));
+        Assert.DoesNotContain("-rc-lookahead", Arguments("h264", 1920));
+        Assert.DoesNotContain("-lag-in-frames", Arguments("vp9", 1920, "webm"));
+        Assert.DoesNotContain("-rc-lookahead", EncodePlanner.Plan(Recipe(video: new VideoRecipe("h264", MaxWidth: 1920)), Video(3840, 2160), "/s/in", "/s/out", 5000, 1_000_000, 1).Arguments);
+    }
+
+    [Theory]
+    [InlineData("h265", "mp4")]
+    [InlineData("av1", "mp4")]
+    [InlineData("vp9", "webm")]
+    public void Hdr_stays_hdr_in_ten_bits_where_the_codec_holds_it(string codec, string container)
+    {
+        var arguments = EncodePlanner.Plan(Recipe(video: new VideoRecipe(codec), container: container), Video(color: Pq), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+
+        Assert.Equal("format=yuv420p10le", After(arguments, "-vf"));
+        Assert.Equal(("bt2020", "smpte2084", "bt2020nc"), (After(arguments, "-color_primaries"), After(arguments, "-color_trc"), After(arguments, "-colorspace")));
+        var h264 = EncodePlanner.Plan(Recipe(), Video(color: Pq), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.StartsWith(EncodePlanner.ToneMap, After(h264, "-vf"));
+        Assert.Equal("bt709", After(h264, "-color_trc"));
+    }
+
+    [Fact]
+    public void A_dolby_vision_layer_is_left_out_where_this_ffmpeg_would_carry_it_over()
+    {
+        var capabilities = new EncodeCapabilities(["h265", "av1"], [], ["libx265"]);
+        string[] Arguments(string codec, EncodeCapabilities? found) =>
+            [.. EncodePlanner.Plan(Recipe(video: new VideoRecipe(codec)), Video(color: Pq), "/s/in", "/s/out", 5000, 1_000_000, 2, capabilities: found).Arguments];
+
+        Assert.Equal("0", After(Arguments("h265", capabilities), "-dolbyvision"));
+        Assert.DoesNotContain("-dolbyvision", Arguments("av1", capabilities));
+        Assert.DoesNotContain("-dolbyvision", Arguments("h265", null));
+    }
+
+    [Fact]
+    public void Hevc_is_copied_into_mp4_as_hvc1_and_webm_takes_only_its_own_pictures()
+    {
+        var hdr = Video(color: new VideoColor("yuv420p10le", "arib-std-b67", "bt2020", "bt2020nc"));
+        var copied = EncodePlanner.Plan(Recipe(video: new VideoRecipe("h265", CopyWhenSame: true)), hdr, "/s/in", "/s/out", 5000, 1_000_000, 2);
+
+        Assert.True(copied.CopiesVideo);
+        Assert.Equal("hvc1", After(copied.Arguments, "-tag:v"));
+        Assert.False(EncodePlanner.Plan(Recipe(video: new VideoRecipe("h264", CopyWhenSame: true)), hdr, "/s/in", "/s/out", 5000, 1_000_000, 2).CopiesVideo);
+        Assert.Equal("hvc1", After(EncodePlanner.Plan(Recipe(video: new VideoRecipe("copy")), Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments, "-tag:v"));
+        Assert.DoesNotContain("-tag:v", EncodePlanner.Plan(Recipe(video: new VideoRecipe("copy"), container: "mkv"), Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments);
+        var e = Assert.Throws<WorkerException>(() => EncodePlanner.Plan(Recipe(video: new VideoRecipe("copy"), container: "webm"), Video(), "/s/in", "/s/out", 5000, 1_000_000, 2));
+        Assert.Equal("copy_unsupported", e.Code);
+    }
+
+    [Fact]
+    public void Webm_takes_opus_sound_and_webvtt_subtitles()
+    {
+        var arguments = EncodePlanner.Plan(Recipe(video: new VideoRecipe("vp9"), container: "webm"), Video(subtitles: [new SubtitleStream(2, "subrip")]), "/s/in", "/s/out", 5000, 1_000_000, 2);
+
+        Assert.Equal("libopus", After(arguments.Arguments, "-c:a:0"));
+        Assert.Equal("webvtt", After(arguments.Arguments, "-c:s:0"));
+        Assert.Equal(("webm", "video/webm"), (arguments.Arguments[^3], arguments.ContentType));
+        var opus = EncodePlanner.Plan(Recipe(video: new VideoRecipe("vp9"), container: "webm"), Video(audio: [new AudioStream(1, "opus", true, 96_000)]), "/s/in", "/s/out", 5000, 1_000_000, 2);
+        Assert.Equal("copy", After(opus.Arguments, "-c:a:0"));
+    }
+
+    [Fact]
+    public void A_gif_makes_a_palette_for_each_frame_loops_and_has_no_sound()
+    {
+        var plan = EncodePlanner.Plan(Gif, Video(color: Pq), "/s/in", "/s/out", 5000, 1_000_000, 2);
+        var filters = After(plan.Arguments, "-vf");
+
+        Assert.Equal(EncodePlanner.ToneMap + ",fps=12,scale=480:270:flags=lanczos,split[a][b];[a]palettegen=stats_mode=single:max_colors=256[p];[b][p]paletteuse=new=1:dither=bayer:bayer_scale=3", filters);
+        Assert.Equal(("gif", "0", "5"), (plan.Arguments[^3], After(plan.Arguments, "-loop"), After(plan.Arguments, "-t")));
+        Assert.DoesNotContain("-c:a:0", plan.Arguments);
+        Assert.DoesNotContain("-map_chapters", plan.Arguments);
+        Assert.Equal(("image/gif", 60L), (plan.ContentType, plan.Frames));
+        Assert.True(plan.IsImage);
+    }
+
+    [Fact]
+    public void An_animated_webp_is_held_to_what_its_encoder_can_keep_in_memory()
+    {
+        var recipe = Gif with { Container = "webp", Video = Gif.Video! with { Codec = "webp" } };
+        var plan = EncodePlanner.Plan(recipe, Video(), "/s/in", "/s/out", 5000, long.MaxValue / 2, 2);
+
+        Assert.Equal(Worker.Recipe.MaxAnimatedWebpBytes, plan.Limit);
+        Assert.Equal(("libwebp_anim", "75", "image/webp"), (After(plan.Arguments, "-c:v"), After(plan.Arguments, "-quality"), plan.ContentType));
+        Assert.Equal("format=yuv420p", After(plan.Arguments, "-vf").Split(',')[^1]);
+    }
+
+    [Fact]
+    public void Progress_counts_frames_when_an_animation_writes_at_the_end()
+    {
+        var plan = EncodePlanner.Plan(Gif with { Container = "webp", Video = Gif.Video! with { Codec = "webp" } }, Video(), "/s/in", "/s/out", 5000, 1_000_000, 2);
+
+        Assert.Equal(0.5, Ffmpeg.Fraction(plan, 0, 30));
+        Assert.Equal(0.2, Ffmpeg.Fraction(plan, 1, 0));
+        Assert.Equal(0.5, Ffmpeg.Fraction(EncodePlanner.Plan(Recipe(), Video(), "/s/in", "/s/out", 5000, 1_000_000, 2), 5, 999));
+    }
+
+    [Fact]
+    public void Memory_grows_with_the_picture_the_threads_and_hdr()
+    {
+        const long MiB = 1024 * 1024;
+        long Memory(string codec, long pixels, int threads = 1, EncodePlanner.Depth depth = EncodePlanner.Depth.Standard) =>
+            EncodePlanner.Memory(new VideoRecipe(codec), pixels, pixels, threads, depth) / MiB;
+        const long Uhd = 3840L * 2160;
+        const long Hd = 1920L * 1080;
+
+        Assert.InRange(Memory("h264", Hd), 450, 550);
+        Assert.InRange(Memory("av1", Uhd), 1500, 1750);
+        Assert.InRange(Memory("h265", Uhd, depth: EncodePlanner.Depth.HdrKept), 2200, 2450);
+        Assert.True(Memory("av1", Hd, threads: 3) > Memory("av1", Hd) * 1.4);
+        Assert.True(EncodePlanner.Memory(new VideoRecipe("h264"), Uhd, Hd, 1, EncodePlanner.Depth.Standard) > Memory("h264", Hd) * MiB);
+        Assert.Null(EncodePlanner.Plan(Recipe(video: new VideoRecipe("copy")), Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Memory);
+        Assert.NotNull(EncodePlanner.Plan(Recipe(), Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Memory);
+    }
+
     [Fact]
     public void A_frame_is_found_on_the_trimmed_timeline()
     {
@@ -811,8 +1050,11 @@ public sealed class EncodePlanTests
         new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0, 0, 1, 0x40, 0, 0, 0, 0xF0 }.CopyTo(png, 0);
         byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xC0, 0, 17, 8, 0, 0xF0, 1, 0x40, 3, 0, 0, 0];
 
+        byte[] gif = [.. "GIF89a"u8, 0x40, 1, 0xF0, 0];
+
         Assert.Equal((320, 240), ImageSize.Read(png));
         Assert.Equal((320, 240), ImageSize.Read(jpeg));
+        Assert.Equal((320, 240), ImageSize.Read(gif));
         Assert.Null(ImageSize.Read("not a picture"u8));
     }
 
@@ -870,7 +1112,7 @@ public sealed class EncodePlanTests
         Assert.StartsWith("zscale=t=linear", filters, StringComparison.Ordinal);
         Assert.Contains("tonemap=tonemap=hable", filters, StringComparison.Ordinal);
         Assert.Contains("scale=1280:720", filters, StringComparison.Ordinal);
-        Assert.EndsWith("fps=24,format=yuv420p", filters, StringComparison.Ordinal);
+        Assert.EndsWith("fps=24,scale=1280:720,format=yuv420p", filters, StringComparison.Ordinal);
         Assert.Equal("cfr", After(plan.Arguments, "-fps_mode"));
         Assert.Equal("bt709", After(plan.Arguments, "-color_trc"));
     }
@@ -964,7 +1206,22 @@ public sealed class EncodePlanTests
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":null,"audio":{"mode":"remove"}}""")]
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":{"codec":"copy"},"trim":{"start":1}}""")]
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":{"codec":"copy","maxWidth":100}}""")]
-    [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":{"codec":"h265"}}""")]
+    [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":{"codec":"h266"}}""")]
+    [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"webm","video":{"codec":"h264"}}""")]
+    [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mov","video":{"codec":"av1"}}""")]
+    [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":{"codec":"h265","crf":52}}""")]
+    [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":{"codec":"av1","crf":64}}""")]
+    [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"webm","video":{"codec":"vp9"},"audio":{"mode":"encode","codec":"aac"}}""")]
+    [InlineData("""{"goal":"transform","maxOutputBytes":1,"container":"gif","video":{"codec":"gif","maxWidth":480,"maxHeight":480,"maxFrameRate":12},"trim":{"end":5}}""")]
+    [InlineData("""{"goal":"transform","maxOutputBytes":1,"container":"gif","video":{"codec":"gif","maxWidth":480,"maxHeight":480,"maxFrameRate":12},"audio":{"mode":"remove"}}""")]
+    [InlineData("""{"goal":"transform","maxOutputBytes":1,"container":"gif","video":{"codec":"gif","maxWidth":480,"maxHeight":480,"maxFrameRate":12},"audio":{"mode":"remove"},"trim":{"end":301}}""")]
+    [InlineData("""{"goal":"transform","maxOutputBytes":1,"container":"gif","video":{"codec":"gif","maxWidth":480,"maxHeight":480,"maxFrameRate":60},"audio":{"mode":"remove"},"trim":{"end":5}}""")]
+    [InlineData("""{"goal":"transform","maxOutputBytes":1,"container":"gif","video":{"codec":"gif","maxWidth":4000,"maxHeight":480,"maxFrameRate":12},"audio":{"mode":"remove"},"trim":{"end":5}}""")]
+    [InlineData("""{"goal":"transform","maxOutputBytes":1,"container":"gif","video":{"codec":"gif","maxWidth":480,"maxHeight":480,"maxFrameRate":12,"crf":20},"audio":{"mode":"remove"},"trim":{"end":5}}""")]
+    [InlineData("""{"goal":"transform","maxOutputBytes":1,"container":"gif","video":{"codec":"gif","maxWidth":480,"maxHeight":480,"maxFrameRate":12},"audio":{"mode":"remove"},"trim":{"end":5,"mode":"fast"}}""")]
+    [InlineData("""{"goal":"transform","maxOutputBytes":1,"container":"webp","video":{"codec":"gif","maxWidth":480,"maxHeight":480,"maxFrameRate":12},"audio":{"mode":"remove"},"trim":{"end":5}}""")]
+    [InlineData("""{"goal":"transform","maxOutputBytes":1,"container":"gif","video":null,"frame":{}}""")]
+    [InlineData("""{"goal":"transform","maxOutputBytes":1,"container":"mp4","video":{"codec":"webp","maxWidth":480,"maxHeight":480,"maxFrameRate":12},"audio":{"mode":"remove"},"trim":{"end":5}}""")]
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":{"codec":"h264","crf":52}}""")]
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":null,"trim":{"start":5,"end":2}}""")]
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":null,"stripLocation":true,"keepMetadata":true}""")]
@@ -1051,5 +1308,30 @@ public sealed class UnreadableResultTests(UnreadableResultWorkerFactory factory)
         Assert.Equal((JobStates.Failed, "media_unreadable"), (status.State, status.Error!.Code));
         Assert.Equal(0, factory.EncodeScratchUsed);
         Assert.Empty(factory.WorkFiles());
+    }
+}
+
+public sealed class SmallMemoryWorkerFactory : EncodeWorkerFactory
+{
+    protected override Dictionary<string, string> Settings => new(base.Settings) { ["MEDIA_MEMORY_BYTES"] = (200L * 1024 * 1024).ToString(System.Globalization.CultureInfo.InvariantCulture) };
+}
+
+public sealed class SmallMemoryTests(SmallMemoryWorkerFactory factory) : IClassFixture<SmallMemoryWorkerFactory>
+{
+    [FfmpegFact]
+    public async Task An_encode_that_needs_more_memory_than_the_worker_has_is_refused_before_it_starts()
+    {
+        var used = factory.EncodeScratchUsed;
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("clip.mp4", Guid.NewGuid().ToString("N"),
+            new { goal = "transform", maxOutputBytes = 10_000_000, container = "mp4", video = new { codec = "av1" } }));
+
+        Assert.Equal(JobStates.Failed, status.State);
+        Assert.Equal("encode_needs_memory", status.Error!.Code);
+        Assert.Contains("0.2 GB", status.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(used, factory.EncodeScratchUsed);
+
+        var copied = await factory.FinishedAsync(await factory.SubmitAsync("clip.mp4", Guid.NewGuid().ToString("N"),
+            new { goal = "transform", maxOutputBytes = 10_000_000, container = "mkv", video = new { codec = "copy" } }));
+        Assert.Equal(JobStates.Completed, copied.State);
     }
 }

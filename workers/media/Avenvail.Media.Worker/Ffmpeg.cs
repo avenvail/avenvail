@@ -62,8 +62,27 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         var first = version.Split('\n', 2)[0].Split(' ');
         Engine = first is ["ffmpeg", "version", var v, ..] ? $"ffmpeg {v}" : "ffmpeg";
         await RunAsync(settings.Ffprobe, ["-hide_banner", "-version"], "", ct);
-        Encode = EncodeCapabilities.From(await RunAsync(settings.Ffmpeg, ["-hide_banner", "-encoders"], "", ct));
+        var encode = EncodeCapabilities.From(await RunAsync(settings.Ffmpeg, ["-hide_banner", "-encoders"], "", ct));
+        List<string> dolbyVision = [];
+        foreach (var encoder in EncodeCapabilities.DolbyVisionCandidates.Where(encode.Has))
+        {
+            if ((await RunAsync(settings.Ffmpeg, ["-hide_banner", "-h", "encoder=" + encoder], "", ct)).Contains("-dolbyvision", StringComparison.Ordinal))
+            {
+                dolbyVision.Add(encoder);
+            }
+        }
+        Encode = encode with { DolbyVisionEncoders = dolbyVision };
         logger.LogInformation("{Engine}; encodes {Video} video and {Audio} audio", Engine, string.Join(", ", Encode.VideoCodecs), string.Join(", ", Encode.AudioCodecs));
+    }
+
+    /// <summary>
+    /// How far an encode has got: by the time written, or for an animation, whose encoder may write only at the end, by the
+    /// frames made, whichever is further.
+    /// </summary>
+    internal static double? Fraction(EncodePlan plan, double position, long frames)
+    {
+        double? byTime = plan.Duration is > 0 and var d ? Math.Clamp(position / d, 0, 1) : null;
+        return plan.Frames is > 0 and var total ? Math.Max(byTime ?? 0, Math.Clamp((double)frames / total, 0, 1)) : byTime;
     }
 
     internal static IReadOnlyList<string> ProbeArguments(string input) =>
@@ -178,6 +197,7 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         long? peak = null;
         long written = 0;
         var position = 0.0;
+        long frames = 0;
         var report = input + ".report";
         var command = new ToolCommand("nice", ["-n", "10", settings.Ffmpeg, "-benchmark", .. plan.Arguments])
         {
@@ -199,9 +219,12 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
                     case "total_size" when long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytes) && bytes >= 0:
                         written = bytes;
                         break;
+                    case "frame" when long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var frame) && frame >= 0:
+                        frames = frame;
+                        break;
                     case "progress":
                         peak = PeakMemory(pid) ?? peak;
-                        progress(new EncodeProgress(plan.Duration is > 0 and var d ? Math.Clamp(position / d, 0, 1) : null, written, peak));
+                        progress(new EncodeProgress(Fraction(plan, position, frames), written, peak));
                         break;
                 }
             },
@@ -219,7 +242,7 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         {
             if (ReportedPeak(report) is { } reported)
             {
-                progress(new EncodeProgress(plan.Duration is > 0 and var d ? Math.Clamp(position / d, 0, 1) : null, written, Math.Max(reported, peak ?? 0)));
+                progress(new EncodeProgress(Fraction(plan, position, frames), written, Math.Max(reported, peak ?? 0)));
             }
             ScratchSpace.Delete(report);
         }
@@ -542,9 +565,29 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
 internal sealed record EncodeProgress(double? Progress, long OutputBytes, long? PeakMemory);
 
 /// <summary>Which of the recipe's codecs this ffmpeg build has encoders for. A copied picture needs none, so copy is always listed.</summary>
-public sealed record EncodeCapabilities(IReadOnlyList<string> VideoCodecs, IReadOnlyList<string> AudioCodecs)
+/// <param name="DolbyVisionEncoders">
+/// Encoders that would carry a Dolby Vision layer over from the source unless told not to, which this ffmpeg lets the worker do.
+/// </param>
+public sealed record EncodeCapabilities(IReadOnlyList<string> VideoCodecs, IReadOnlyList<string> AudioCodecs, IReadOnlyList<string>? DolbyVisionEncoders = null)
 {
-    private static readonly Dictionary<string, string> VideoEncoders = new() { ["h264"] = "libx264" };
+    /// <summary>The ffmpeg encoder that makes each recipe picture codec.</summary>
+    public static readonly IReadOnlyDictionary<string, string> VideoEncoders = new Dictionary<string, string>
+    {
+        ["h264"] = "libx264",
+        ["h265"] = "libx265",
+        ["av1"] = "libsvtav1",
+        ["vp9"] = "libvpx-vp9",
+        ["gif"] = "gif",
+        ["webp"] = "libwebp_anim",
+    };
+
+    /// <summary>Encoders newer ffmpeg builds give a Dolby Vision option.</summary>
+    public static readonly IReadOnlyList<string> DolbyVisionCandidates = ["libx265", "libsvtav1"];
+
+    private IReadOnlySet<string> _encoders = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>Whether this ffmpeg build has the encoder.</summary>
+    public bool Has(string encoder) => _encoders.Contains(encoder);
     private static readonly Dictionary<string, string> AudioEncoders = new()
     {
         ["aac"] = "aac",
@@ -562,7 +605,7 @@ public sealed record EncodeCapabilities(IReadOnlyList<string> VideoCodecs, IRead
             .Select(parts => parts[1])
             .ToHashSet(StringComparer.Ordinal);
         return new([.. VideoEncoders.Where(e => names.Contains(e.Value)).Select(e => e.Key), "copy"],
-            [.. AudioEncoders.Where(e => names.Contains(e.Value)).Select(e => e.Key)]);
+            [.. AudioEncoders.Where(e => names.Contains(e.Value)).Select(e => e.Key)]) { _encoders = names };
     }
 }
 
