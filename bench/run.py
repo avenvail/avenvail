@@ -135,9 +135,12 @@ def measure(client, ids, paths, case, concurrency, args):
                 start_s=start-origin, end_s=end-origin, expected=expected)
 
 
-def ready(client, file_id, video, timeout=300):
-    """Milliseconds until a file has its thumbnail, and for a video its media details too."""
-    start = time.monotonic()
+RATIO_GATE = 1.5
+RECLAIM_GATE_S = 10
+
+
+def ready(client, file_id, video, start, timeout=300):
+    """Milliseconds from start until a file has its thumbnail, and for a video its media details too."""
     while time.monotonic() - start < timeout:
         file = client.api(f"files/{file_id}")
         if file.get("thumbnailUrl") and (not video or file.get("media")):
@@ -150,20 +153,46 @@ def scratch(ids):
     return int(docker("exec", ids["media"], "du", "-sb", "/scratch").split()[0])
 
 
+def encoding(step):
+    """Whether a Compress step is encoding on the worker, not waiting for its turn or for a busy worker."""
+    return step["state"] == "waiting" and step.get("errorMessage") == "Encoding." and (step.get("progress") or 0) > 0
+
+
+def isolation_failures(summary):
+    """Why a video isolation run misses its gate: every measurement present, posters within 1.5 times idle, scratch back within seconds."""
+    failures = [f"{key} missing" for key in ("idle_video_ms", "busy_video_ms", "idle_photo_ms", "busy_photo_ms")
+                if summary.get(key) is None]
+    if not summary.get("encoding"):
+        failures.append("the encode wasn't running throughout the busy uploads")
+    if not summary.get("scratch_mb"):
+        failures.append("the encode held no scratch space")
+    for kind in ("video", "photo"):
+        ratio = summary.get(f"{kind}_ratio")
+        if ratio is not None and ratio > RATIO_GATE:
+            failures.append(f"{kind} ratio {ratio} over {RATIO_GATE}")
+    reclaim = summary.get("reclaim_s")
+    if reclaim is None or reclaim > RECLAIM_GATE_S:
+        failures.append(f"scratch not reclaimed within {RECLAIM_GATE_S} s")
+    return failures
+
+
 def isolation(client, ids, paths, args):
     """Ordinary uploads with an idle media worker, then during a long encode, then cancel the encode."""
     large, idle, busy = paths[0], paths[1:13], paths[13:]
 
-    def latencies(files):
+    def latencies(files, check=None):
         rows = {"video": [], "photo": []}
         for i, path in enumerate(files):
+            start = time.monotonic()
             row = client.upload((i, path))
             video = path.suffix == ".mov"
-            rows["video" if video else "photo"].append(row["id"] and ready(client, row["id"], video))
+            rows["video" if video else "photo"].append(row["id"] and ready(client, row["id"], video, start))
+            if check:
+                check()
         return rows
 
     def median(values):
-        return None if None in values or not values else statistics.median(values)
+        return None if not values or None in values else statistics.median(values)
 
     check_limits(ids, args.memory)
     with observe(ids) as (origin, samples):
@@ -171,16 +200,20 @@ def isolation(client, ids, paths, args):
         before = latencies(idle)
         baseline = scratch(ids)
         row = client.upload((len(paths), large))
-        ready(client, row["id"], True)
+        ready(client, row["id"], True, time.monotonic())
         run = client.api(f"workflows/{client.workflow}/runs", dict(fileIds=[row["id"]]))["runs"][0]["runId"]
 
         def step():
             return next(s for s in client.api(f"workflow-runs/{run}")["steps"] if s["stepId"] == "compress")
         deadline = time.monotonic() + args.timeout
-        while (step().get("progress") or 0) < .02 and time.monotonic() < deadline:
+        first = step()
+        while not (encoding(first) and first["progress"] >= .02):
+            if time.monotonic() > deadline:
+                raise RuntimeError(f"The encode didn't start within {args.timeout} s: {first['state']}, {first.get('errorMessage')}")
             time.sleep(.5)
-        during = latencies(busy)
-        encoding = step()
+            first = step()
+        checks = []
+        during = latencies(busy, lambda: checks.append(step()))
         used = scratch(ids)
         cancel = time.monotonic()
         client.api(f"workflow-runs/{run}/cancel", {})
@@ -193,14 +226,16 @@ def isolation(client, ids, paths, args):
         end = time.monotonic()
         state = client.api(f"workflow-runs/{run}")["run"]["state"]
     series = [window(samples[name], start - origin, end - origin) for name in sorted(ids)]
+    progress = [first["progress"]] + [c.get("progress") or 0 for c in checks]
     summary = dict(idle_video_ms=median(before["video"]), busy_video_ms=median(during["video"]),
                    idle_photo_ms=median(before["photo"]), busy_photo_ms=median(during["photo"]),
-                   encoding=encoding["state"] == "waiting", progress=encoding.get("progress"),
-                   scratch_mb=round((used - baseline) / 1e6, 2), reclaim_s=reclaimed, run_state=state,
-                   **resources(series))
+                   encoding=all(map(encoding, checks)) and progress == sorted(progress),
+                   progress=progress[-1], scratch_mb=round(max(0, used - baseline - (1 << 20)) / 1e6, 2),
+                   reclaim_s=reclaimed, run_state=state, **resources(series))
     for kind in ("video", "photo"):
         idle_ms, busy_ms = summary[f"idle_{kind}_ms"], summary[f"busy_{kind}_ms"]
         summary[f"{kind}_ratio"] = round(busy_ms / idle_ms, 2) if idle_ms and busy_ms else None
+    summary["failures"] = isolation_failures(summary)
     return dict(summary=summary, latencies=dict(idle=before, busy=during), samples=samples,
                 start_s=start - origin, end_s=end - origin)
 
@@ -229,7 +264,7 @@ def report(folder):
         if result["case"] == "video-isolation":
             isolated.append("| " + " | ".join("—" if s.get(k) is None else str(s[k]) for k in (
                 "idle_video_ms", "busy_video_ms", "video_ratio", "idle_photo_ms", "busy_photo_ms",
-                "photo_ratio", "scratch_mb", "reclaim_s", "run_state")) + f" | {path.stem} |")
+                "photo_ratio", "scratch_mb", "reclaim_s", "run_state")) + f" | {'; '.join(s.get('failures') or []) or 'pass'} | {path.stem} |")
             continue
         groups[(result["app"]["image"], result["case"], result["clients"])].append(s)
         cells = [path.stem, result["app"]["image"], result["case"], result["clients"]]
@@ -252,9 +287,9 @@ def report(folder):
         lines.append("| " + " | ".join(map(str, cells)) + " |")
     if isolated:
         lines.extend(["", "## Video isolation", "",
-                      "Medians in ms until a thumbnail (and for videos, media details) is ready, with the media worker idle and during a long encode.", "",
-                      "| Idle video | Busy video | Ratio | Idle photo | Busy photo | Ratio | Scratch MB | Reclaimed s | Run | File |",
-                      "|---:|---:|---:|---:|---:|---:|---:|---:|---|---|", *isolated])
+                      "Medians in ms from the start of each upload until its thumbnail (and for videos, media details) is ready, with the media worker idle and during a long encode. The gate: every file ready, busy at most 1.5 times idle, and scratch space back within 10 s of cancelling.", "",
+                      "| Idle video | Busy video | Ratio | Idle photo | Busy photo | Ratio | Scratch MB | Reclaimed s | Run | Gate | File |",
+                      "|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|", *isolated])
     if detail:
         lines.extend(["", "## Diagnostics", "", "Each table is the app's last sample: totals since it started. Durations overlap, so don't add them together.", *detail])
     (folder / "report.md").write_text("\n".join(lines) + "\n", encoding="utf8")
@@ -313,7 +348,7 @@ def main():
                         s = result["summary"]
                         print(s, flush=True)
                         if case == "video-isolation":
-                            failed |= not s["encoding"] or None in (s["busy_video_ms"], s["busy_photo_ms"], s["reclaim_s"])
+                            failed |= bool(s["failures"])
                         else:
                             failed |= bool(s["failed"] or s["missing_links"] or s["failed_jobs"]
                                            or (paths and (s["search_s"] is None or s["drain_s"] is None))

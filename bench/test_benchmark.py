@@ -4,9 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from dataset import dataset, manifest
+from dataset import clips, dataset, manifest
 from observe import check_limits, limit_bytes
-from run import diagnostics, latency, report, resources, settle, window
+from run import diagnostics, encoding, isolation_failures, latency, report, resources, settle, window
 from stack import Client
 
 
@@ -29,6 +29,30 @@ class BenchmarkTests(unittest.TestCase):
         worker = [[1, 10, 0, 0, 0], [2, 10, 0, 0, 2_000_000]]
         self.assertEqual(resources([app, worker])["written_mb"], 6)
         self.assertNotIn("written_mb", resources([[r[:4] for r in app]]))
+
+    def test_video_isolation_gate(self):
+        good = dict(idle_video_ms=100, busy_video_ms=140, video_ratio=1.4, idle_photo_ms=50, busy_photo_ms=55,
+                    photo_ratio=1.1, encoding=True, scratch_mb=50, reclaim_s=0.2)
+        self.assertEqual(isolation_failures(good), [])
+        self.assertTrue(isolation_failures(dict(good, busy_video_ms=300, video_ratio=3.0)))
+        self.assertTrue(isolation_failures(dict(good, idle_photo_ms=None, photo_ratio=None)))
+        self.assertTrue(isolation_failures(dict(good, reclaim_s=100)))
+        self.assertTrue(isolation_failures(dict(good, reclaim_s=None)))
+        self.assertTrue(isolation_failures(dict(good, encoding=False)))
+        self.assertTrue(isolation_failures(dict(good, scratch_mb=0)))
+
+    def test_a_busy_worker_is_not_an_encode(self):
+        self.assertTrue(encoding(dict(state="waiting", errorMessage="Encoding.", progress=.1)))
+        self.assertFalse(encoding(dict(state="waiting", errorMessage="The media worker is busy.", progress=None)))
+        self.assertFalse(encoding(dict(state="waiting", errorMessage="Waiting for its turn on the media worker.", progress=0)))
+        self.assertFalse(encoding(dict(state="succeeded", errorMessage=None, progress=None)))
+
+    def test_clip_generation_runs_without_a_user_where_the_host_has_none(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("dataset.subprocess.run") as run, patch("dataset.os") as fake_os:
+            del fake_os.getuid
+            run.return_value.returncode = 0
+            clips(Path(tmp), "media", [3])
+            self.assertNotIn("-u", run.call_args.args[0])
 
     def test_video_isolation_uploads_distinct_files_before_and_during_the_encode(self):
         with tempfile.TemporaryDirectory() as tmp, patch("dataset.clips") as clips:

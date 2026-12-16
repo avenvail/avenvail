@@ -65,8 +65,9 @@ def clips(folder: Path, image, lengths):
     """Portrait HDR HEVC phone-style clips (10-bit HLG, rotation 90, AAC), made with the media worker's ffmpeg."""
     script = " && ".join(CLIP.format(seed=i + 1, tone=220 + 40 * i, seconds=s, name=f"clip{i}")
                          for i, s in enumerate(lengths))
-    p = subprocess.run(["docker", "run", "--rm", "--network=none", "--entrypoint", "sh",
-                        "-u", f"{os.getuid()}:{os.getgid()}", "-v", f"{folder}:/out", image, "-ec", script],
+    user = ["-u", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
+    p = subprocess.run(["docker", "run", "--rm", "--network=none", "--entrypoint", "sh", *user,
+                        "-v", f"{folder}:/out", image, "-ec", script],
                        capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError(f"Clip generation failed: {p.stderr.strip()}")
