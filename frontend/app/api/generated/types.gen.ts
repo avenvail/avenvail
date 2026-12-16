@@ -1259,6 +1259,7 @@ export type NodeOutput = {
     description: null | string;
     mayBeEmpty: boolean;
     example: null | string;
+    format: null | string;
 };
 
 export type OcrLanguage = {
@@ -1270,6 +1271,7 @@ export type OutputItem = {
     name: string;
     type: 'any' | 'string' | 'number' | 'boolean' | 'date-time' | 'duration' | 'string-list' | 'object' | 'list' | 'file' | 'folder' | 'tag' | 'content' | 'field' | 'text' | 'attachment' | 'working-attachment' | 'connection';
     sensitive: boolean;
+    format: null | string;
 };
 
 export type Overview = {

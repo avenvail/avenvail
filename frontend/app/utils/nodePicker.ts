@@ -64,7 +64,8 @@ const genericTypes: ValueType[] = ['any', 'string', 'number', 'boolean', 'object
 export function consumes(node: NodeItem, outputs: NodeOutput[]) {
 	const specific = outputs.filter(o => !genericTypes.includes(o.type))
 	if (!specific.length) return false
-	return Object.values(node.settings.properties ?? {}).some(s => s['x-bindable'] && !genericTypes.includes(s['x-type']) && specific.some(o => valueFits(s['x-type'], o.type)))
+	return Object.values(node.settings.properties ?? {}).some(s => s['x-bindable'] && !genericTypes.includes(s['x-type'])
+		&& specific.some(o => valueFits(s['x-type'], o.type) && (!s['x-accepts']?.length || !o.format || s['x-accepts'].includes(o.format))))
 }
 
 function phraseScore(text: string, query: string, exact: number) {

@@ -18,12 +18,12 @@ public abstract class ImageNode<TSettings> : NodeDescriptor<TSettings>
     public override NodeKind Kind => NodeKind.Content;
     public override NodeCategory Category => NodeCategory.Content;
     public override ResourceClass ResourceClass => ResourceClass.Cpu;
-    public override IReadOnlyList<NodeOutput> Outputs => [new("content", WorkflowType.Content)];
+    public override IReadOnlyList<NodeOutput> Outputs => [new("content", WorkflowType.Content, Format: ValueFormats.Image)];
 }
 
 public sealed class StripMetadataNode : ImageNode<StripMetadataNode.Settings>
 {
-    public sealed record Settings([property: Setting("Content"), Bindable, Required] ContentRef Content);
+    public sealed record Settings([property: Setting("Content"), Bindable, Required, Accepts(ValueFormats.Image)] ContentRef Content);
 
     public override string Id => "avenvail.images.strip-metadata";
     public override string Name => "Strip metadata";
@@ -34,7 +34,7 @@ public sealed class StripMetadataNode : ImageNode<StripMetadataNode.Settings>
 public sealed class AutoCropNode : ImageNode<AutoCropNode.Settings>
 {
     public sealed record Settings(
-        [property: Setting("Content"), Bindable, Required] ContentRef Content,
+        [property: Setting("Content"), Bindable, Required, Accepts(ValueFormats.Image)] ContentRef Content,
         [property: Setting("Tolerance", Help = "How far a pixel may differ from the border color and still be trimmed."), Range(0, 255), Advanced] int Tolerance = 8);
 
     public override string Id => "avenvail.images.auto-crop";
@@ -46,7 +46,7 @@ public sealed class AutoCropNode : ImageNode<AutoCropNode.Settings>
 public sealed class ResizeNode : ImageNode<ResizeNode.Settings>
 {
     public sealed record Settings(
-        [property: Setting("Content"), Bindable, Required] ContentRef Content,
+        [property: Setting("Content"), Bindable, Required, Accepts(ValueFormats.Image)] ContentRef Content,
         [property: Setting("Max width"), Bindable, Range(1, 20000)] int? MaxWidth = null,
         [property: Setting("Max height"), Bindable, Range(1, 20000)] int? MaxHeight = null,
         [property: Setting("Enlarge smaller images"), Advanced] bool Enlarge = false);
@@ -60,7 +60,7 @@ public sealed class ResizeNode : ImageNode<ResizeNode.Settings>
 public sealed class ConvertNode : ImageNode<ConvertNode.Settings>
 {
     public sealed record Settings(
-        [property: Setting("Content"), Bindable, Required] ContentRef Content,
+        [property: Setting("Content"), Bindable, Required, Accepts(ValueFormats.Image)] ContentRef Content,
         [property: Setting("Format")] ImageFormat Format = ImageFormat.Webp,
         [property: Setting("Quality", Help = "For JPEG and WebP."), Range(1, 100)] int Quality = 90);
 
@@ -73,7 +73,7 @@ public sealed class ConvertNode : ImageNode<ConvertNode.Settings>
 public sealed class CompressNode : ImageNode<CompressNode.Settings>
 {
     public sealed record Settings(
-        [property: Setting("Content"), Bindable, Required] ContentRef Content,
+        [property: Setting("Content"), Bindable, Required, Accepts(ValueFormats.Image)] ContentRef Content,
         [property: Setting("Quality", Help = "For JPEG and WebP. PNG is compressed without loss."), Range(1, 100)] int Quality = 80);
 
     public override string Id => "avenvail.images.compress";

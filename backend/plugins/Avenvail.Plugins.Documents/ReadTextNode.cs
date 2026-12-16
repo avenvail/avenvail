@@ -10,7 +10,7 @@ public sealed class ReadTextNode : NodeDescriptor<ReadTextNode.Settings>
     public const string NoTextPort = "no-text";
     public const int PreviewCharacters = 500;
 
-    public sealed record Settings([property: Setting("Document"), Bindable, Required] ContentRef Content);
+    public sealed record Settings([property: Setting("Document"), Bindable, Required, Accepts(ValueFormats.Document)] ContentRef Content);
 
     public override string Id => "avenvail.documents.read-text";
     public override int Version => 1;
@@ -27,7 +27,7 @@ public sealed class ReadTextNode : NodeDescriptor<ReadTextNode.Settings>
 
     public override IReadOnlyList<NodeOutput> Outputs =>
     [
-        new("text", WorkflowType.WorkingAttachment, Sensitive: true, Label: "Text", Description: "The document's text, for Add attachment or an AI step. Empty when the document has no text, such as a scanned PDF.", MayBeEmpty: true),
+        new("text", WorkflowType.WorkingAttachment, Sensitive: true, Label: "Text", Description: "The document's text, for Add attachment or an AI step. Empty when the document has no text, such as a scanned PDF.", MayBeEmpty: true, Format: ValueFormats.Text),
         new("preview", WorkflowType.String, Sensitive: true, Label: "Preview", Description: $"The first {PreviewCharacters} characters of the text, for conditions and templates."),
         new("hasText", WorkflowType.Boolean, Label: "Has text", Description: "Whether the document has any text."),
         new("document", WorkflowType.Object, Label: "Document details", Description: "The format, the number of pages, slides, sheets or chapters where known, whether the text was cut short, and how many PDF pages could not be read."),

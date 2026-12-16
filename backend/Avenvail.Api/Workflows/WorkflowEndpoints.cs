@@ -46,7 +46,7 @@ public static class WorkflowEndpoints
 
     public sealed record WorkflowDetail(WorkflowItem Workflow, JsonNode? Draft, JsonNode? Published, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps, JsonNode? Layout);
 
-    public sealed record OutputItem(string Name, [property: ApiValues(typeof(WorkflowType), KebabCase = true)] string Type, bool Sensitive);
+    public sealed record OutputItem(string Name, [property: ApiValues(typeof(WorkflowType), KebabCase = true)] string Type, bool Sensitive, string? Format = null);
 
     public sealed record ShapeItem(string StepId, IReadOnlyList<string> Ports, IReadOnlyList<OutputItem> Outputs);
 
@@ -694,7 +694,7 @@ public static class WorkflowEndpoints
         Enum.TryParse(name.Replace("_", ""), ignoreCase: true, out state);
 
     private static List<ShapeItem> Shapes(ValidationResult result) =>
-        [.. (result.Shapes ?? []).Select(s => new ShapeItem(s.StepId, s.Ports, [.. s.Outputs.Select(o => new OutputItem(o.Name, Kebab(o.Type), o.Sensitive))]))];
+        [.. (result.Shapes ?? []).Select(s => new ShapeItem(s.StepId, s.Ports, [.. s.Outputs.Select(o => new OutputItem(o.Name, Kebab(o.Type), o.Sensitive, o.Format))]))];
 
     private static string Kebab<T>(T value) where T : struct, Enum => JsonNamingPolicy.KebabCaseLower.ConvertName(value.ToString());
 

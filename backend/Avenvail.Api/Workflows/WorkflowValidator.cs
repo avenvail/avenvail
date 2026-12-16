@@ -301,7 +301,32 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
         {
             issues.Add(ValidationIssue.Error("reference_type_mismatch", $"'{reference}' is a {output.Type.ToString().ToLowerInvariant()}, but this setting needs a {spec.Type.ToString().ToLowerInvariant()}.", step.Id, path));
         }
+        else if (exact && output?.Format is { } format)
+        {
+            CheckFormat(spec, path, reference, format, step.Id, issues);
+        }
     }
+
+    private static void CheckFormat(SettingSpec spec, string path, string reference, string format, string stepId, List<ValidationIssue> issues)
+    {
+        if (spec.Accepts is { } accepts)
+        {
+            if (!accepts.Contains(format))
+            {
+                var wanted = string.Join(" or ", accepts.Select(ValueFormats.Describe));
+                issues.Add(ValidationIssue.Error("reference_format_mismatch",
+                    $"'{reference}' is {ValueFormats.Describe(format)}, but this setting reads {wanted}.{FormatHint(accepts)}", stepId, path));
+            }
+        }
+        else if (spec.Type == WorkflowType.Text && ValueFormats.IsStructured(format))
+        {
+            issues.Add(ValidationIssue.Warning("reference_format_structured",
+                $"'{reference}' is {ValueFormats.Describe(format)} as JSON, so this setting gets the JSON rather than just the words.{(format == ValueFormats.TranscriptSegments ? " For the words, choose the Transcribe step's Text." : "")}", stepId, path));
+        }
+    }
+
+    private static string FormatHint(IReadOnlyList<string> accepts) =>
+        accepts.Contains(ValueFormats.TranscriptSegments) ? " Choose a Transcribe step's Segments." : "";
 
     /// <summary>Whether a value of type <paramref name="value"/> can be given to a setting of type <paramref name="setting"/>.</summary>
     public static bool Compatible(WorkflowType setting, WorkflowType value) =>

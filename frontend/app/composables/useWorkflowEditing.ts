@@ -121,7 +121,7 @@ export function useWorkflowEditing(o: WorkflowEditingOptions) {
 			if (!wanted || settings[key] !== undefined) continue
 			if (schema['x-type'] === 'list' && !scalarItem(schema)) settings[key] = [{}]
 			if (!schema['x-bindable']) continue
-			const path = suggestValue(choices, schema['x-type'])
+			const path = suggestValue(choices, schema['x-type'], schema['x-accepts'])
 			if (path) {
 				settings[key] = { ref: path }
 				paths.add(`/${key}`)

@@ -244,6 +244,44 @@ public sealed class TranscriptionWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task Validation_flags_inputs_bound_to_an_output_of_another_format()
+    {
+        var steps = $$"""
+            { "id": "load", "type": "avenvail.core.load-content@1", "settings": {} },
+            { "id": "resize", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "steps.load.content" }, "maxWidth": 100 } },
+            {{Transcribe(await ConnectAsync(), "\"content\": { \"ref\": \"steps.resize.content\" }")}},
+            { "id": "wrong", "type": "avenvail.transcription.save-subtitles@1", "settings": { "segments": { "ref": "steps.transcribe.text" } } },
+            { "id": "right", "type": "avenvail.transcription.save-subtitles@1", "settings": { "segments": { "ref": "steps.transcribe.segments" } } },
+            { "id": "json", "type": "avenvail.core.add-attachment@1", "settings": { "name": "Notes", "content": { "ref": "steps.transcribe.segments" } } },
+            { "id": "words", "type": "avenvail.core.add-attachment@1", "settings": { "name": "Notes", "content": { "ref": "steps.transcribe.text" } } },
+            { "id": "read", "type": "avenvail.documents.read-text@1", "settings": { "content": { "ref": "steps.load.content" } } }
+            """;
+        var edges = """
+            { "from": "trigger", "to": "load" }, { "from": "load", "to": "resize" }, { "from": "resize", "to": "transcribe" },
+            { "from": "transcribe", "to": "wrong" }, { "from": "wrong", "to": "right" }, { "from": "right", "to": "json" },
+            { "from": "json", "to": "words" }, { "from": "words", "to": "read" }
+            """;
+        var definition = $$"""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": {} }, "steps": [{{steps}}], "edges": [{{edges}}] }
+            """;
+        var created = await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Subtitles", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
+        var issues = (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate")).GetProperty("issues").EnumerateArray()
+            .Where(i => i.GetProperty("code").GetString()!.StartsWith("reference_format_", StringComparison.Ordinal))
+            .Select(i => (Step: i.GetProperty("stepId").GetString(), Path: i.GetProperty("path").GetString(), Code: i.GetProperty("code").GetString(), Severity: i.GetProperty("severity").GetString(), Message: i.GetProperty("message").GetString()!))
+            .ToList();
+
+        Assert.Equal(3, issues.Count);
+        var subtitles = Assert.Single(issues, i => i.Step == "wrong");
+        Assert.Equal(("/segments", "reference_format_mismatch", "error"), (subtitles.Path, subtitles.Code, subtitles.Severity));
+        Assert.Contains("is plain text, but this setting reads a transcript with timestamps. Choose a Transcribe step's Segments.", subtitles.Message);
+        var image = Assert.Single(issues, i => i.Step == "transcribe");
+        Assert.Equal(("/content", "reference_format_mismatch", "error"), (image.Path, image.Code, image.Severity));
+        Assert.Contains("is an image, but this setting reads audio or a video.", image.Message);
+        var json = Assert.Single(issues, i => i.Step == "json");
+        Assert.Equal(("/content", "reference_format_structured", "warning"), (json.Path, json.Code, json.Severity));
+    }
+
+    [Fact]
     public async Task A_multi_megabyte_transcript_reaches_save_subtitles_intact()
     {
         var lines = Enumerable.Range(0, 40_000).Select(i => $"Line {i} of a very long meeting about quarterly numbers.").ToArray();

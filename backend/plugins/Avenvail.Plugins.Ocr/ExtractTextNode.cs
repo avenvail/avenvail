@@ -33,7 +33,7 @@ public sealed class ExtractTextNode : NodeDescriptor<ExtractTextNode.Settings>
 
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose an OCR connection"), Required, Connection(TextRecognition.CapabilityId, TextRecognition.CapabilityVersion), Group("engine")] ConnectionRef Connection,
-        [property: Setting("File"), Required, Bindable, Editor(EditorAttribute.AiImage), Group("inputs")] ContentRef Image,
+        [property: Setting("File"), Required, Bindable, Editor(EditorAttribute.AiImage), Accepts(ValueFormats.Image, ValueFormats.Document), Group("inputs")] ContentRef Image,
         [property: Setting("Language", Placeholder = "Connection default"), MaxLength(100), RegularExpression(AvenvailOcrConnection.LanguagesPattern), Editor(LanguagesEditor), Group("engine")] string? Language = null,
         [property: Setting("Preset"), Group("recognition"), Summary,
             Choice(OcrPreset.Auto, "Automatic", Help = "Finds the layout by itself. A good start for most images."),
@@ -79,7 +79,7 @@ public sealed class ExtractTextNode : NodeDescriptor<ExtractTextNode.Settings>
 
     public override IReadOnlyList<NodeOutput> Outputs =>
     [
-        new("text", WorkflowType.WorkingAttachment, Sensitive: true, Label: "Text", Description: "The recognized text, line by line, for Add attachment or an AI step, cut at 1 MiB. Empty when the file has no text.", MayBeEmpty: true),
+        new("text", WorkflowType.WorkingAttachment, Sensitive: true, Label: "Text", Description: "The recognized text, line by line, for Add attachment or an AI step, cut at 1 MiB. Empty when the file has no text.", MayBeEmpty: true, Format: ValueFormats.Text),
         new("preview", WorkflowType.String, Sensitive: true, Label: "Preview", Description: $"The first {PreviewCharacters} characters of the text, for conditions and templates."),
         new("hasText", WorkflowType.Boolean, Label: "Has text", Description: "Whether any text was found."),
         new("confidence", WorkflowType.Number, Label: "Confidence", Description: "How sure the engine is of the text, from 0 to 1, weighted by word length.", MayBeEmpty: true, Example: "0.92"),
