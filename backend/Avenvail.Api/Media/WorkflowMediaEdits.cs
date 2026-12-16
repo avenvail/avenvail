@@ -114,7 +114,9 @@ public sealed class WorkflowMediaEdits(AvenvailDbContext db, WorkflowMediaEncodi
 
     /// <summary>
     /// The encode that applies edits on their own: the streams copied when every edit allows it, otherwise the picture
-    /// encoded again with H.264 at <see cref="ApplyCrf"/>. Copies keep the original's container.
+    /// encoded again with H.264 at <see cref="ApplyCrf"/>. Copies keep the original's container, and sound-only files
+    /// always keep their format, so a WAV stays lossless. Every sound track the edits don't change is kept. Removing
+    /// metadata always makes a new file, since the worker can't tell every tag a file might hold.
     /// </summary>
     public static MediaEncodeRecipe Recipe(MediaEdits edits, string mimeType, string name)
     {
@@ -123,26 +125,49 @@ public sealed class WorkflowMediaEdits(AvenvailDbContext db, WorkflowMediaEncodi
         MediaVideoRecipe? video = audioOnly ? null
             : copy ? new MediaVideoRecipe("copy")
             : new MediaVideoRecipe("h264", "higher", ApplyCrf, "medium", edits.MaxWidth, edits.MaxHeight, edits.Enlarge, edits.MaxFrameRate);
-        var container = copy && !audioOnly ? Path.GetExtension(name).ToLowerInvariant() switch
-        {
-            ".mov" => "mov",
-            ".mkv" => "mkv",
-            _ => "mp4",
-        } : "mp4";
-        return new MediaEncodeRecipe("smaller", long.MaxValue, container, video, edits.AudioRecipe(), edits.TrimRecipe(exact: false),
+        var extension = Path.GetExtension(name).ToLowerInvariant();
+        var container = audioOnly ? SoundContainer(extension)
+            : copy ? extension switch
+            {
+                ".mov" => "mov",
+                ".mkv" => "mkv",
+                _ => "mp4",
+            }
+            : "mp4";
+        var goal = edits.Metadata != MediaMetadataEdit.None ? "transform" : "smaller";
+        return new MediaEncodeRecipe(goal, long.MaxValue, container, video, edits.AudioRecipe() ?? new MediaAudioRecipe(AllTracks: true), edits.TrimRecipe(exact: false),
             StripLocation: edits.Metadata != MediaMetadataEdit.None, RemoveAllMetadata: edits.Metadata == MediaMetadataEdit.All);
     }
 
-    /// <summary>The applied content's name: the original's when its container was kept, otherwise with the new extension.</summary>
+    /// <summary>The container a sound-only file keeps: its own, or Matroska, which copies any sound, for formats the worker doesn't write.</summary>
+    private static string SoundContainer(string extension) => extension switch
+    {
+        ".mp3" => "mp3",
+        ".flac" => "flac",
+        ".wav" => "wav",
+        ".ogg" or ".oga" or ".opus" => "ogg",
+        ".m4a" or ".m4b" or ".mp4" or ".aac" => "mp4",
+        _ => "mkv",
+    };
+
+    /// <summary>The applied content's name: the original's when its format was kept, otherwise with the new extension.</summary>
     public static string Name(string original, string mimeType, MediaEncodeRecipe recipe)
     {
-        var extension = mimeType.StartsWith("audio/", StringComparison.Ordinal) ? "m4a" : recipe.Container;
-        if (Path.GetExtension(original).TrimStart('.').Equals(extension, StringComparison.OrdinalIgnoreCase))
+        var audioOnly = mimeType.StartsWith("audio/", StringComparison.Ordinal);
+        var extension = Path.GetExtension(original).ToLowerInvariant();
+        string[] kept = (audioOnly, recipe.Container) switch
+        {
+            (true, "mp4") => [".m4a", ".m4b", ".mp4"],
+            (true, "ogg") => [".ogg", ".oga", ".opus"],
+            (true, "mkv") => [".mka"],
+            _ => ["." + recipe.Container],
+        };
+        if (kept.Contains(extension))
         {
             return original;
         }
         var stem = Path.GetFileNameWithoutExtension(original);
-        return $"{(stem.Length > 0 ? stem : "video")}.{extension}";
+        return $"{(stem.Length > 0 ? stem : audioOnly ? "audio" : "video")}{kept[0]}";
     }
 
     private static List<Guid> ContentIds(object settings)

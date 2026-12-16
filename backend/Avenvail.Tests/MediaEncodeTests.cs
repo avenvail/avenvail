@@ -884,7 +884,8 @@ public sealed class MediaEncodeTests : IDisposable
         var item = (await OutputsAsync(runId, "clean")).GetProperty("content").GetProperty("id").GetGuid();
         var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
         Assert.Equal($"{runId:N}:edits:{item:N}:g1", remote.Key);
-        Assert.Equal(("smaller", "mov", "copy", true), (remote.Recipe.Goal, remote.Recipe.Container, remote.Recipe.Video!.Codec, remote.Recipe.StripLocation));
+        Assert.Equal(("transform", "mov", "copy", true), (remote.Recipe.Goal, remote.Recipe.Container, remote.Recipe.Video!.Codec, remote.Recipe.StripLocation));
+        Assert.True(remote.Recipe.Audio!.AllTracks);
         Assert.Equal(new MediaTrimRecipe(2, null, "fast"), remote.Recipe.Trim);
         var inspect = await StepAsync(runId, "inspect");
         Assert.Equal("waiting", inspect.GetProperty("state").GetString());
@@ -947,10 +948,11 @@ public sealed class MediaEncodeTests : IDisposable
     public async Task Edits_the_worker_finds_change_nothing_leave_the_original_bytes()
     {
         await RunStepsAsync(await UploadVideoAsync("original video"), """
-            { "id": "clean", "type": "avenvail.media.remove-metadata@1", "settings": {} },
-            """ + InspectOf("clean"), "trigger>clean", "clean>inspect");
+            { "id": "rate", "type": "avenvail.media.change-frame-rate@1", "settings": { "maxFrameRate": 30 } },
+            """ + InspectOf("rate"), "trigger>rate", "rate>inspect");
 
         var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Equal("smaller", remote.Recipe.Goal);
         remote.State = MediaEncodeStates.Completed;
         remote.Skipped = true;
         await ResumeAsync();

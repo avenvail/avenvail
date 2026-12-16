@@ -117,7 +117,9 @@ public sealed record MediaEncoder(string InstanceId, int MaxJobs, long MaxOutput
 /// recipe's edits is treated as <c>transform</c>.
 /// </param>
 /// <param name="MaxOutputBytes">The largest result the caller can take. Avenvail sets it from what the run can still hold.</param>
-/// <param name="Container"><c>mp4</c>, <c>mov</c> or <c>mkv</c>.</param>
+/// <param name="Container">
+/// <c>mp4</c>, <c>mov</c> or <c>mkv</c>; or, for sound only kept in its own codec, <c>mp3</c>, <c>flac</c>, <c>wav</c> or <c>ogg</c>.
+/// </param>
 /// <param name="Video">How to make the picture, or null for none. Always sent, null included: the service requires it.</param>
 /// <param name="StripLocation">Location and device tags must go: a required edit.</param>
 /// <param name="KeepMetadata">Keep every tag, location included, instead of only the creation time and title.</param>

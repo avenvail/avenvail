@@ -41,6 +41,9 @@ public static class Fixtures
 {
     public const string Title = "Private holiday title";
 
+    /// <summary>A tag only removing all metadata takes away, such as an artist or comment.</summary>
+    public const string Private = "Recorded at home by Someone Private";
+
     private static readonly Lazy<string> Folder = new(Make);
 
     public static string PathOf(string name) => Path.Combine(Folder.Value, name);
@@ -84,6 +87,9 @@ public static class Fixtures
         Run("-i", "plain.mp3", "-f", "lavfi", "-i", "testsrc2=size=300x300:duration=1", "-map", "0:a", "-map", "1:v", "-frames:v", "1",
             "-c:a", "copy", "-c:v", "mjpeg", "-disposition:v", "attached_pic", "-id3v2_version", "3", "song.mp3");
         Run("-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "1", "silence.wav");
+        Run("-i", "clip.mp4", "-f", "lavfi", "-i", "sine=frequency=600:duration=2", "-map", "0:v", "-map", "0:a", "-map", "1:a", "-map_metadata", "-1", "-c:v", "copy", "-c:a", "aac",
+            "-metadata", "artist=" + Private, "-metadata", "comment=" + Private, "-disposition:a:1", "0", "tagged.mov");
+        Run("-f", "lavfi", "-i", "sine=duration=2", "-c:a", "pcm_s16le", "-metadata", "artist=" + Private, "-metadata", "comment=" + Private, "tagged.wav");
 
         Run("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=2", "-f", "lavfi", "-i", "sine=duration=2",
             "-vf", "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709",

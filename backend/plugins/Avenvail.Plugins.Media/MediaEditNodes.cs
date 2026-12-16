@@ -268,7 +268,7 @@ public sealed class RemoveMetadataNode : MediaEditNode<RemoveMetadataNode.Settin
     public override string Id => "avenvail.media.remove-metadata";
     public override int Version => 1;
     public override string Name => "Remove metadata";
-    protected override string Does => "Removes location and device tags, or all metadata, from a video or audio file. With no other edits the streams are copied, not encoded again.";
+    protected override string Does => "Removes location and device tags, or all metadata, from a video or audio file. It always makes a new file. With no other edits the streams are copied, not encoded again, and the file keeps its format.";
     public override string Icon => "i-lucide-map-pin-off";
     public override IReadOnlyList<string> Aliases => ["Strip metadata", "Remove location", "Remove GPS"];
     public override IReadOnlyList<string> Keywords => ["video", "audio", "metadata", "location", "gps", "privacy", "tags", "exif"];

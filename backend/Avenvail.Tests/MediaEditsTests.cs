@@ -71,8 +71,9 @@ public sealed class MediaEditsTests
     public void Edits_on_their_own_copy_the_streams_when_they_can_and_otherwise_encode_close_to_the_original()
     {
         var copy = WorkflowMediaEdits.Recipe(new MediaEdits(new MediaTrimEdit(2, null, Fast: true), Metadata: MediaMetadataEdit.All), "video/quicktime", "IMG_0042.MOV");
-        Assert.Equal(("smaller", "mov", new MediaVideoRecipe("copy"), new MediaTrimRecipe(2, null, "fast"), true, true),
+        Assert.Equal(("transform", "mov", new MediaVideoRecipe("copy"), new MediaTrimRecipe(2, null, "fast"), true, true),
             (copy.Goal, copy.Container, copy.Video, copy.Trim, copy.StripLocation, copy.RemoveAllMetadata));
+        Assert.Equal(new MediaAudioRecipe(AllTracks: true), copy.Audio);
         Assert.Equal("IMG_0042.MOV", WorkflowMediaEdits.Name("IMG_0042.MOV", "video/quicktime", copy));
 
         var encode = WorkflowMediaEdits.Recipe(new MediaEdits(MaxWidth: 1280, Audio: new MediaAudioEdit(true)), "video/quicktime", "IMG_0042.MOV");
@@ -80,9 +81,23 @@ public sealed class MediaEditsTests
             (encode.Container, encode.Video, encode.Audio));
         Assert.Equal("IMG_0042.mp4", WorkflowMediaEdits.Name("IMG_0042.MOV", "video/quicktime", encode));
 
-        var audio = WorkflowMediaEdits.Recipe(new MediaEdits(new MediaTrimEdit(0, 30)), "audio/mpeg", "memo.mp3");
-        Assert.Equal(("mp4", null, new MediaTrimRecipe(null, 30)), (audio.Container, audio.Video, audio.Trim));
-        Assert.Equal("memo.m4a", WorkflowMediaEdits.Name("memo.mp3", "audio/mpeg", audio));
+        var trim = WorkflowMediaEdits.Recipe(new MediaEdits(new MediaTrimEdit(0, 30)), "video/mp4", "clip.mp4");
+        Assert.Equal(("smaller", "mp4", new MediaAudioRecipe(AllTracks: true)), (trim.Goal, trim.Container, trim.Audio));
+    }
+
+    [Theory]
+    [InlineData("memo.mp3", "audio/mpeg", "mp3", "memo.mp3")]
+    [InlineData("take.WAV", "audio/wav", "wav", "take.WAV")]
+    [InlineData("album.flac", "audio/flac", "flac", "album.flac")]
+    [InlineData("voice.opus", "audio/ogg", "ogg", "voice.opus")]
+    [InlineData("note.m4a", "audio/mp4", "mp4", "note.m4a")]
+    [InlineData("radio.aac", "audio/aac", "mp4", "radio.m4a")]
+    [InlineData("old.wma", "audio/x-ms-wma", "mkv", "old.mka")]
+    public void Sound_files_keep_their_own_format(string name, string mimeType, string container, string result)
+    {
+        var recipe = WorkflowMediaEdits.Recipe(new MediaEdits(new MediaTrimEdit(0, 30), Metadata: MediaMetadataEdit.All), mimeType, name);
+        Assert.Equal((container, null, "transform", new MediaAudioRecipe(AllTracks: true)), (recipe.Container, recipe.Video, recipe.Goal, recipe.Audio));
+        Assert.Equal(result, WorkflowMediaEdits.Name(name, mimeType, recipe));
     }
 
     [Fact]

@@ -38,6 +38,10 @@ internal static class EncodePlanner
     {
         ["mp4"] = ["aac", "mp3", "ac3", "eac3", "alac", "opus", "flac"],
         ["mov"] = ["aac", "mp3", "ac3", "eac3", "alac", "pcm_s16le", "pcm_s24le"],
+        ["mp3"] = ["mp3"],
+        ["flac"] = ["flac"],
+        ["wav"] = ["pcm_u8", "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_f64le", "pcm_alaw", "pcm_mulaw"],
+        ["ogg"] = ["vorbis", "opus", "flac"],
     };
 
     public static IReadOnlyList<string> RequiredEdits(Recipe recipe, Probed probe)
@@ -73,8 +77,7 @@ internal static class EncodePlanner
                 edits.Add("audio");
             }
         }
-        if ((recipe.StripLocation || recipe.RemoveAllMetadata) && probe.Detail.DeviceTags
-            || recipe.RemoveAllMetadata && (probe.Facts.CreatedAt is not null || probe.Detail.Title is { Length: > 0 }))
+        if (recipe.RemoveAllMetadata || recipe.StripLocation && probe.Detail.DeviceTags)
         {
             edits.Add("metadata");
         }
@@ -196,10 +199,12 @@ internal static class EncodePlanner
                 Language(streamTags, outputStreams++, track.Language);
             }
             var exactStart = start is not null && (video is null ? recipe.Trim!.Mode == "exact" : video.Codec != "copy");
-            var copy = audio.Mode == "keep" && !exactStart && tracks.All(t => recipe.Container == "mkv" || CopyableAudio[recipe.Container].Contains(t.Codec));
-            arguments.AddRange(copy
-                ? ["-c:a", "copy"]
-                : ["-c:a", "aac", "-b:a", $"{Text(audio.Kilobits ?? AudioRecipe.DefaultKilobits)}k"]);
+            for (var i = 0; i < tracks.Count; i++)
+            {
+                var track = tracks[i];
+                var copy = audio.Mode == "keep" && !exactStart && (recipe.Container == "mkv" || CopyableAudio[recipe.Container].Contains(track.Codec));
+                arguments.AddRange(copy ? [$"-c:a:{Text(i)}", "copy"] : AudioEncoder(recipe.Container, track, audio, i));
+            }
         }
 
         if (video is not null)
@@ -233,9 +238,18 @@ internal static class EncodePlanner
         }
         arguments.AddRange(["-map_chapters", "0"]);
 
+        if (recipe.RemoveAllMetadata)
+        {
+            arguments.AddRange(["-fflags", "+bitexact"]);
+        }
+
         var (format, type) = recipe.Container switch
         {
             "mov" => ("mov", "video/quicktime"),
+            "mp3" => ("mp3", "audio/mpeg"),
+            "flac" => ("flac", "audio/flac"),
+            "wav" => ("wav", "audio/wav"),
+            "ogg" => ("ogg", "audio/ogg"),
             "mkv" => ("matroska", video is null ? "audio/x-matroska" : "video/x-matroska"),
             _ => ("mp4", video is null ? "audio/mp4" : "video/mp4"),
         };
@@ -245,6 +259,30 @@ internal static class EncodePlanner
         }
         arguments.AddRange(["-fs", Text(limit + 1), "-f", format, "-y", "file:" + output]);
         return new EncodePlan(edits, transform, limit, duration, arguments, type);
+    }
+
+    /// <summary>
+    /// How one sound track is encoded when it can't be copied: AAC in the video containers, and in a sound-only container
+    /// the track's own kind of codec, losslessly where it was lossless, at its own bitrate where it wasn't.
+    /// </summary>
+    private static string[] AudioEncoder(string container, AudioStream track, AudioRecipe audio, int output)
+    {
+        var codec = $"-c:a:{Text(output)}";
+        var bitrate = $"-b:a:{Text(output)}";
+        var kilobits = audio.Kilobits ?? (track.Bitrate is { } b ? (int)Math.Clamp(b / 1000, 32, 320) : AudioRecipe.DefaultKilobits);
+        return container switch
+        {
+            "wav" => [codec, CopyableAudio["wav"].Contains(track.Codec) ? track.Codec : "pcm_s16le"],
+            "flac" => [codec, "flac"],
+            "mp3" => [codec, "libmp3lame", bitrate, $"{Text(kilobits)}k"],
+            "ogg" => track.Codec switch
+            {
+                "flac" => [codec, "flac"],
+                "opus" => [codec, "libopus", bitrate, $"{Text(kilobits)}k"],
+                _ => [codec, "libvorbis", bitrate, $"{Text(kilobits)}k"],
+            },
+            _ => [codec, "aac", bitrate, $"{Text(audio.Kilobits ?? AudioRecipe.DefaultKilobits)}k"],
+        };
     }
 
     private static void Language(List<string> tags, int outputStream, string? language)

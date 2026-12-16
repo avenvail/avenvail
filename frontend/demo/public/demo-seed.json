@@ -14681,7 +14681,7 @@
 				"kind": "content",
 				"category": "content",
 				"name": "Remove metadata",
-				"description": "Removes location and device tags, or all metadata, from a video or audio file. With no other edits the streams are copied, not encoded again. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"description": "Removes location and device tags, or all metadata, from a video or audio file. It always makes a new file. With no other edits the streams are copied, not encoded again, and the file keeps its format. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
 				"icon": "i-lucide-map-pin-off",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",

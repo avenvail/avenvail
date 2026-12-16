@@ -13,11 +13,13 @@ namespace Avenvail.Media.Worker;
 /// treated as <c>transform</c> when the input doesn't already meet one of the recipe's edits, so an edit is never thrown away.
 /// </param>
 /// <param name="MaxOutputBytes">The largest result the caller can use, such as what a workflow run can still hold.</param>
-/// <param name="Container">mp4, mov or mkv.</param>
+/// <param name="Container">
+/// mp4, mov or mkv; or, for sound only that keeps its own codec, mp3, flac, wav or ogg.
+/// </param>
 /// <param name="Video">How to make the picture, or null for none. Required, so a picture is never left out by omission.</param>
 /// <param name="StripLocation">Location and device tags must go: a required edit, unlike the cleanup every encode does anyway.</param>
 /// <param name="KeepMetadata">Keep every tag, location included, instead of only the creation time and title.</param>
-/// <param name="RemoveAllMetadata">No tags at all, not even the creation time and title: a required edit.</param>
+/// <param name="RemoveAllMetadata">No tags at all, not even the creation time and title: always a required edit, since a file can hold any tag.</param>
 public sealed record Recipe(
     string Goal,
     long MaxOutputBytes,
@@ -32,7 +34,10 @@ public sealed record Recipe(
     public const string HeaderName = "Avenvail-Recipe";
 
     public static readonly IReadOnlyList<string> Goals = ["smaller", "transform"];
-    public static readonly IReadOnlyList<string> Containers = ["mp4", "mov", "mkv"];
+    public static readonly IReadOnlyList<string> Containers = ["mp4", "mov", "mkv", "mp3", "flac", "wav", "ogg"];
+
+    /// <summary>Containers for sound only, kept in its own codec: encoded again in that codec only when an exact trim needs it.</summary>
+    public static readonly IReadOnlyList<string> AudioContainers = ["mp3", "flac", "wav", "ogg"];
 
     public AudioRecipe AudioOrDefault => Audio ?? new AudioRecipe();
 
@@ -79,6 +84,10 @@ public sealed record Recipe(
         }
         var audio = AudioOrDefault;
         OneOf(audio.Mode, AudioRecipe.Modes, "audio.mode");
+        if (AudioContainers.Contains(Container) && (Video is not null || audio.Mode != "keep"))
+        {
+            throw Invalid($"A {Container} result is sound only, kept as it is: video is null and audio.mode is keep.");
+        }
         if (Video is null && audio.Mode == "remove")
         {
             throw Invalid("A result needs a picture or sound: video is null and audio.mode is remove.");
