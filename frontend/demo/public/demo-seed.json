@@ -14148,10 +14148,10 @@
 				"kind": "content",
 				"category": "content",
 				"name": "Compress video",
-				"description": "Makes a video smaller as an MP4 on the media worker, and can trim, shrink, cap the frame rate and change the sound in the same encode. When compressing alone doesn't make it smaller, the original is kept as it is, metadata included.",
+				"description": "Makes a video smaller as an MP4 on the media worker. Edits from earlier steps, such as Trim video or Resize video, are applied in the same encode. When compressing doesn't make it smaller and no edit changes anything, the original is kept as it is, metadata included.",
 				"icon": "i-lucide-file-video",
 				"pluginId": "avenvail.media",
-				"pluginRelease": "1.0.0",
+				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",
 				"outputs": [
 					{
 						"name": "content",
@@ -14167,7 +14167,7 @@
 						"type": "boolean",
 						"sensitive": false,
 						"label": "Kept the original",
-						"description": "True when the original was kept because compressing didn't make it smaller.",
+						"description": "True when the original was kept because compressing didn't make it smaller and no edit changed anything.",
 						"mayBeEmpty": false,
 						"example": null
 					},
@@ -14249,172 +14249,11 @@
 								}
 							},
 							"title": "Workflow content",
-							"description": "Compress content from an earlier step instead of a library file.",
+							"description": "Compress content from an earlier step instead of a library file, such as a trimmed video.",
 							"x-nullable": true,
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "inputs"
-						},
-						"start": {
-							"x-type": "duration",
-							"type": "string",
-							"title": "Start",
-							"description": "Keep the video from this point.",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-group": "trim",
-							"x-placeholder": "The beginning",
-							"x-unit": "seconds"
-						},
-						"end": {
-							"x-type": "duration",
-							"type": "string",
-							"title": "End",
-							"description": "Keep the video up to this point.",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-group": "trim",
-							"x-placeholder": "The end",
-							"x-unit": "seconds"
-						},
-						"length": {
-							"x-type": "duration",
-							"type": "string",
-							"title": "Length",
-							"description": "Keep this much from the start, instead of an end.",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-group": "trim",
-							"x-placeholder": "To the end",
-							"x-unit": "seconds"
-						},
-						"maxWidth": {
-							"x-type": "number",
-							"type": "number",
-							"minimum": 16,
-							"maximum": 16384,
-							"title": "Max width",
-							"description": "Of the picture as it's shown, after turning it upright.",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-group": "size",
-							"x-placeholder": "Keep the width"
-						},
-						"maxHeight": {
-							"x-type": "number",
-							"type": "number",
-							"minimum": 16,
-							"maximum": 16384,
-							"title": "Max height",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-group": "size",
-							"x-placeholder": "Keep the height"
-						},
-						"maxFrameRate": {
-							"x-type": "number",
-							"type": "number",
-							"minimum": 1,
-							"maximum": 240,
-							"title": "Max frame rate",
-							"description": "Frames per second, such as 30. Videos at a lower rate keep theirs.",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-group": "size",
-							"x-placeholder": "Keep the frame rate"
-						},
-						"audio": {
-							"x-type": "string",
-							"type": "string",
-							"enum": [
-								"keep",
-								"encode",
-								"remove"
-							],
-							"default": "keep",
-							"title": "Sound",
-							"x-nullable": false,
-							"x-bindable": false,
-							"x-advanced": false,
-							"x-group": "audio",
-							"x-choices": [
-								{
-									"value": "keep",
-									"label": "Keep it",
-									"help": "The default sound track, copied as it is when the format allows. Other tracks, such as other languages or commentary, are left out.",
-									"workflowKind": null
-								},
-								{
-									"value": "encode",
-									"label": "Re-encode",
-									"help": "AAC at the bitrate below.",
-									"workflowKind": null
-								},
-								{
-									"value": "remove",
-									"label": "Remove it",
-									"help": null,
-									"workflowKind": null
-								}
-							]
-						},
-						"audioKilobits": {
-							"x-type": "number",
-							"type": "number",
-							"minimum": 16,
-							"maximum": 512,
-							"title": "Audio bitrate",
-							"description": "Kilobits per second.",
-							"x-nullable": true,
-							"x-bindable": false,
-							"x-advanced": false,
-							"x-group": "audio",
-							"x-visible-when": {
-								"setting": "audio",
-								"equals": "encode"
-							},
-							"x-placeholder": "160 kbit/s"
-						},
-						"metadata": {
-							"x-type": "string",
-							"type": "string",
-							"enum": [
-								"basic",
-								"remove",
-								"keep"
-							],
-							"default": "basic",
-							"title": "Metadata",
-							"x-nullable": false,
-							"x-bindable": false,
-							"x-advanced": false,
-							"x-group": "metadata",
-							"x-choices": [
-								{
-									"value": "basic",
-									"label": "Creation time and title",
-									"help": "A new file keeps only these. When the original is kept, it stays as it is, location included.",
-									"workflowKind": null
-								},
-								{
-									"value": "remove",
-									"label": "Always remove location and device tags",
-									"help": "Always makes a new file without them, even when compressing doesn't make it smaller.",
-									"workflowKind": null
-								},
-								{
-									"value": "keep",
-									"label": "Keep all tags",
-									"help": "Keeps the tags MP4 can hold, such as a phone's make, model and location.",
-									"workflowKind": null
-								}
-							]
 						},
 						"crf": {
 							"x-type": "number",
@@ -14441,6 +14280,16 @@
 							"default": "medium",
 							"title": "Encoding speed",
 							"description": "Slower encodes make smaller files at the same quality.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"keepAllMetadata": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Keep all metadata",
+							"description": "Keeps the tags MP4 can hold, such as a phone's make, model and location. Otherwise a new file keeps only its creation time and title. A Remove metadata step before this one wins.",
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": true
@@ -14496,11 +14345,6 @@
 					"mp4",
 					"h264",
 					"ffmpeg",
-					"trim",
-					"resize",
-					"1080p",
-					"720p",
-					"frame rate",
 					"phone"
 				],
 				"groups": [
@@ -14513,43 +14357,823 @@
 						"advanced": false,
 						"columns": 1,
 						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.change-frame-rate@1",
+				"id": "avenvail.media.change-frame-rate",
+				"version": 1,
+				"kind": "content",
+				"category": "content",
+				"name": "Change frame rate",
+				"description": "Lowers a video's frame rate to a maximum, such as 30 frames per second for a 60 fps phone video. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"icon": "i-lucide-gauge",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null
 					},
 					{
-						"id": "trim",
-						"label": "Trim",
-						"collapsible": true,
-						"help": null,
-						"emptySummary": "The whole video",
-						"advanced": false,
-						"columns": 2,
-						"addOptional": false
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null
 					},
 					{
-						"id": "size",
-						"label": "Size and frame rate",
-						"collapsible": true,
-						"help": null,
-						"emptySummary": "As it is",
-						"advanced": false,
-						"columns": 2,
-						"addOptional": false
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"maxFrameRate": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 1,
+							"maximum": 240,
+							"title": "Max frame rate",
+							"description": "Frames per second. Videos at a lower rate keep theirs.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "30",
+							"x-summary": true
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Change content from an earlier step instead of a library file.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						}
 					},
+					"required": [
+						"maxFrameRate"
+					]
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Lower frame rate",
+					"Set fps",
+					"Cap frame rate"
+				],
+				"keywords": [
+					"video",
+					"frame rate",
+					"fps",
+					"60fps",
+					"30fps",
+					"smooth"
+				],
+				"groups": [
 					{
-						"id": "audio",
-						"label": "Sound",
+						"id": "inputs",
+						"label": "Which video?",
 						"collapsible": true,
 						"help": null,
-						"emptySummary": "Kept",
+						"emptySummary": "The run's file",
 						"advanced": false,
 						"columns": 1,
 						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.modify-audio@1",
+				"id": "avenvail.media.modify-audio",
+				"version": 1,
+				"kind": "content",
+				"category": "content",
+				"name": "Modify audio",
+				"description": "Removes a video's sound, or re-encodes it at a lower bitrate. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"icon": "i-lucide-volume-x",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null
 					},
 					{
-						"id": "metadata",
-						"label": "Metadata",
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"change": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"remove",
+								"reencode"
+							],
+							"default": "remove",
+							"title": "Sound",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "remove",
+									"label": "Remove it",
+									"help": "A silent video. With no other edits the picture is copied, not encoded again.",
+									"workflowKind": null
+								},
+								{
+									"value": "reencode",
+									"label": "Re-encode it",
+									"help": "AAC at the bitrate below, keeping the default sound track.",
+									"workflowKind": null
+								}
+							]
+						},
+						"kilobits": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 512,
+							"title": "Audio bitrate",
+							"description": "Kilobits per second.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-visible-when": {
+								"setting": "change",
+								"equals": "reencode"
+							},
+							"x-placeholder": "160 kbit/s"
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Change content from an earlier step instead of a library file.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Remove audio",
+					"Mute video",
+					"Remove sound",
+					"Change audio bitrate"
+				],
+				"keywords": [
+					"video",
+					"audio",
+					"sound",
+					"mute",
+					"silent",
+					"bitrate",
+					"aac"
+				],
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
 						"collapsible": true,
 						"help": null,
-						"emptySummary": "Creation time and title",
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.remove-metadata@1",
+				"id": "avenvail.media.remove-metadata",
+				"version": 1,
+				"kind": "content",
+				"category": "content",
+				"name": "Remove metadata",
+				"description": "Removes location and device tags, or all metadata, from a video or audio file. It always makes a new file. With no other edits the streams are copied, not encoded again, and the file keeps its format. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"icon": "i-lucide-map-pin-off",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"remove": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"location",
+								"all"
+							],
+							"default": "location",
+							"title": "Remove",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "location",
+									"label": "Location and device tags",
+									"help": "Where it was recorded and the phone or camera's make and model. The creation time and title stay.",
+									"workflowKind": null
+								},
+								{
+									"value": "all",
+									"label": "All metadata",
+									"help": "Every tag, the creation time and title included.",
+									"workflowKind": null
+								}
+							]
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Clean content from an earlier step instead of a library file.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Strip metadata",
+					"Remove location",
+					"Remove GPS"
+				],
+				"keywords": [
+					"video",
+					"audio",
+					"metadata",
+					"location",
+					"gps",
+					"privacy",
+					"tags",
+					"exif"
+				],
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which file?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.resize-video@1",
+				"id": "avenvail.media.resize-video",
+				"version": 1,
+				"kind": "content",
+				"category": "content",
+				"name": "Resize video",
+				"description": "Makes a video's picture fit a maximum width and height, keeping its shape. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"icon": "i-lucide-scaling",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"maxWidth": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 16384,
+							"title": "Max width",
+							"description": "Of the picture as it's shown, after turning it upright. The shape is kept.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "Any width",
+							"x-summary": true
+						},
+						"maxHeight": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 16384,
+							"title": "Max height",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "Any height",
+							"x-summary": true
+						},
+						"enlarge": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Enlarge smaller videos",
+							"description": "Scales videos smaller than the maximum up to it too.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Resize content from an earlier step instead of a library file.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Scale video",
+					"Shrink video resolution",
+					"Downscale video"
+				],
+				"keywords": [
+					"video",
+					"resize",
+					"scale",
+					"resolution",
+					"width",
+					"height",
+					"1080p",
+					"720p",
+					"4k"
+				],
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.trim-video@1",
+				"id": "avenvail.media.trim-video",
+				"version": 1,
+				"kind": "content",
+				"category": "content",
+				"name": "Trim video",
+				"description": "Keeps part of a video or audio file. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"icon": "i-lucide-scissors",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"start": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Start",
+							"description": "Keep from this point.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "The beginning",
+							"x-unit": "seconds",
+							"x-summary": true
+						},
+						"end": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "End",
+							"description": "Keep up to this point.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "The end",
+							"x-unit": "seconds",
+							"x-summary": true
+						},
+						"length": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Length",
+							"description": "Keep this much from the start, instead of an end.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "To the end",
+							"x-unit": "seconds"
+						},
+						"mode": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"exact",
+								"fast"
+							],
+							"default": "exact",
+							"title": "Cut",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-choices": [
+								{
+									"value": "exact",
+									"label": "At the exact frame",
+									"help": "The picture is encoded again from the cut.",
+									"workflowKind": null
+								},
+								{
+									"value": "fast",
+									"label": "At the nearest keyframe",
+									"help": "Starts up to a few seconds early, but with no other edits the picture is copied, not encoded again.",
+									"workflowKind": null
+								}
+							]
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Trim content from an earlier step instead of a library file.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Cut video",
+					"Shorten video",
+					"Trim audio",
+					"Clip video"
+				],
+				"keywords": [
+					"video",
+					"audio",
+					"trim",
+					"cut",
+					"clip",
+					"start",
+					"end",
+					"length",
+					"shorten"
+				],
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
 						"advanced": false,
 						"columns": 1,
 						"addOptional": false

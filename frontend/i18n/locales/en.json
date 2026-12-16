@@ -2727,7 +2727,8 @@
       "copy": "Copy {ref}",
       "fromTest": "Values from the latest test run are shown with each output.",
       "mayBeEmpty": "May be empty",
-      "example": "Example: {value}"
+      "example": "Example: {value}",
+      "pending": "{name}: {edits}. Applied when a step reads it."
     },
     "configure": {
       "action": "Configure step",

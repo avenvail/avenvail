@@ -221,6 +221,91 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
     }
 
     [FfmpegFact]
+    public async Task Removing_all_metadata_from_a_copied_phone_video_leaves_no_tags_and_the_picture_untouched()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("iphone.mov", Key(),
+            new { goal = "smaller", maxOutputBytes = 100_000_000, container = "mov", video = new { codec = "copy" }, stripLocation = true, removeAllMetadata = true }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        Assert.Equal(["metadata"], status.RequiredEdits);
+        var probe = EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id));
+        var tags = probe["format"]!["tags"]?.AsObject();
+        Assert.False(tags?.ContainsKey("creation_time") ?? false);
+        Assert.DoesNotContain("com.apple.quicktime", tags?.ToJsonString() ?? "", StringComparison.Ordinal);
+        string Codec(JsonObject media) => EncodeWorkerFactory.Streams(media, "video").Single()["codec_name"]!.GetValue<string>();
+        Assert.Equal(Codec(EncodeWorkerFactory.Probe(Fixtures.PathOf("iphone.mov"))), Codec(probe));
+        Assert.Equal(Fixtures.Read("iphone.mov").Length, status.InputBytes);
+    }
+
+    [FfmpegFact]
+    public async Task Removing_all_metadata_takes_every_tag_and_keeps_every_sound_track()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("tagged.mov", Key(),
+            new { goal = "smaller", maxOutputBytes = 100_000_000, container = "mov", video = new { codec = "copy" }, audio = new { allTracks = true }, stripLocation = true, removeAllMetadata = true }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        Assert.False(status.Skipped);
+        Assert.Equal(["metadata"], status.RequiredEdits);
+        var probe = EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id));
+        Assert.DoesNotContain(Fixtures.Private, probe.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal(2, EncodeWorkerFactory.Streams(probe, "audio").Count());
+    }
+
+    [FfmpegFact]
+    public async Task Removing_metadata_from_a_wav_keeps_it_a_lossless_wav()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("tagged.wav", Key(),
+            new { goal = "transform", maxOutputBytes = 100_000_000, container = "wav", video = (object?)null, trim = new { start = 0.5 }, removeAllMetadata = true }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var result = await factory.ResultAsync(status.Id);
+        var probe = EncodeWorkerFactory.Probe(result);
+        Assert.Equal("wav", probe["format"]!["format_name"]!.GetValue<string>());
+        Assert.Equal("pcm_s16le", EncodeWorkerFactory.Streams(probe, "audio").Single()["codec_name"]!.GetValue<string>());
+        Assert.DoesNotContain(Fixtures.Private, probe.ToJsonString(), StringComparison.Ordinal);
+        Assert.InRange(double.Parse(probe["format"]!["duration"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture), 1.4, 1.6);
+    }
+
+    [FfmpegFact]
+    public async Task An_exact_trim_of_lossless_sound_in_an_m4a_stays_lossless()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("lossless.m4a", Key(),
+            new { goal = "transform", maxOutputBytes = 100_000_000, container = "mp4", video = (object?)null, audio = new { allTracks = true }, trim = new { start = 1 } }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var probe = EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id));
+        Assert.Equal("alac", EncodeWorkerFactory.Streams(probe, "audio").Single()["codec_name"]!.GetValue<string>());
+        Assert.InRange(double.Parse(probe["format"]!["duration"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture), 2.9, 3.1);
+    }
+
+    [FfmpegFact]
+    public async Task An_exact_trim_of_32_bit_sound_in_a_mov_keeps_every_bit()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("deep.mov", Key(),
+            new { goal = "transform", maxOutputBytes = 100_000_000, container = "mov", video = new { codec = "h264", speed = "faster" }, audio = new { allTracks = true }, trim = new { start = 1 } }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var sound = EncodeWorkerFactory.Streams(EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id)), "audio").Single();
+        Assert.Equal("pcm_s32le", sound["codec_name"]!.GetValue<string>());
+    }
+
+    [FfmpegFact]
+    public async Task Every_pcm_track_comes_out_of_an_exact_trim_in_mp4_and_of_a_copy_in_matroska()
+    {
+        var trimmed = await factory.FinishedAsync(await factory.SubmitAsync("pcm-tracks.mov", Key(),
+            new { goal = "transform", maxOutputBytes = 100_000_000, container = "mp4", video = new { codec = "h264", speed = "faster" }, audio = new { allTracks = true }, trim = new { start = 1 } }));
+        var copied = await factory.FinishedAsync(await factory.SubmitAsync("pcm-tracks.mov", Key(),
+            new { goal = "transform", maxOutputBytes = 100_000_000, container = "mkv", video = new { codec = "copy" }, audio = new { allTracks = true }, removeAllMetadata = true }));
+
+        async Task<string[]> Codecs(EncodeStatus status) => [.. EncodeWorkerFactory.Streams(EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id)), "audio")
+            .Select(a => a["codec_name"]!.GetValue<string>())];
+        Assert.Equal(JobStates.Completed, trimmed.State);
+        Assert.Equal(["alac", "alac", "pcm_f64be"], await Codecs(trimmed));
+        Assert.Equal(JobStates.Completed, copied.State);
+        Assert.Equal(["pcm_alaw", "pcm_mulaw", "pcm_f64le"], await Codecs(copied));
+    }
+
+    [FfmpegFact]
     public async Task Mp4_subtitles_become_subrip_in_matroska()
     {
         var status = await factory.FinishedAsync(await factory.SubmitAsync("subtitled.mp4", Key(), H264(container: "mkv")));
@@ -383,8 +468,8 @@ public sealed class EncodePlanTests
         };
 
     private static Recipe Recipe(string goal = "transform", VideoRecipe? video = null, AudioRecipe? audio = null, TrimRecipe? trim = null, string container = "mp4",
-        bool stripLocation = false, bool keepMetadata = false) =>
-        new(goal, 1_000_000, container, video ?? new VideoRecipe("h264"), audio, trim, stripLocation, keepMetadata);
+        bool stripLocation = false, bool keepMetadata = false, bool removeAll = false) =>
+        new(goal, 1_000_000, container, video ?? new VideoRecipe("h264"), audio, trim, stripLocation, keepMetadata, removeAll);
 
     private static string After(IReadOnlyList<string> arguments, string flag) => arguments[arguments.ToList().IndexOf(flag) + 1];
 
@@ -432,6 +517,49 @@ public sealed class EncodePlanTests
     }
 
     [Fact]
+    public void Removing_all_metadata_is_always_required_and_keeps_no_tag()
+    {
+        var created = new DateTime(2024, 5, 6, 7, 8, 9, DateTimeKind.Utc);
+        Assert.Equal(["metadata"], EncodePlanner.RequiredEdits(Recipe(removeAll: true), Video()));
+        Assert.Equal(["metadata"], EncodePlanner.RequiredEdits(Recipe(removeAll: true), Video(created: created)));
+        Assert.Empty(EncodePlanner.RequiredEdits(Recipe(stripLocation: true), Video(created: created)));
+
+        var plan = EncodePlanner.Plan(Recipe("smaller", removeAll: true), Video(created: created), "/s/in", "/s/out", 5000, 1_000_000, 2);
+        Assert.False(plan.SkipsWhenOver);
+        Assert.Equal("-1", After(plan.Arguments, "-map_metadata"));
+        Assert.Equal("+bitexact", After(plan.Arguments, "-fflags"));
+        Assert.DoesNotContain(plan.Arguments, a => a.StartsWith("creation_time=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Sound_only_containers_keep_the_sound_in_its_own_codec()
+    {
+        static Probed Sound(string codec, long? bitrate = null) =>
+            new(new ProbeResponse("wav", 10_000, null, null, null, new AudioFacts(codec, 2, 44100)), "wav", 10, null, null)
+            {
+                Detail = new StreamDetail(null, [new AudioStream(0, codec, true, bitrate)], [], false, null),
+            };
+        string[] Plan(string container, Probed probe, string mode = "fast") => [.. EncodePlanner.Plan(
+            new Recipe("transform", 1_000_000, container, null, Trim: new TrimRecipe(2, Mode: mode), RemoveAllMetadata: true), probe, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments];
+
+        Assert.Equal(("copy", "wav"), (After(Plan("wav", Sound("pcm_s24le")), "-c:a:0"), After(Plan("wav", Sound("pcm_s24le")), "-f")));
+        Assert.Equal("pcm_s24le", After(Plan("wav", Sound("pcm_s24le"), "exact"), "-c:a:0"));
+        Assert.Equal("flac", After(Plan("flac", Sound("flac"), "exact"), "-c:a:0"));
+        Assert.Equal(("libmp3lame", "128k"), (After(Plan("mp3", Sound("mp3", 128_000), "exact"), "-c:a:0"), After(Plan("mp3", Sound("mp3", 128_000), "exact"), "-b:a:0")));
+        Assert.Equal("libopus", After(Plan("ogg", Sound("opus"), "exact"), "-c:a:0"));
+        Assert.Equal("copy", After(Plan("ogg", Sound("vorbis")), "-c:a:0"));
+    }
+
+    [Fact]
+    public void A_fast_trim_of_only_the_sound_copies_it_and_an_exact_one_encodes_it()
+    {
+        var fast = EncodePlanner.Plan(Recipe(trim: new TrimRecipe(3, Mode: "fast")) with { Video = null }, Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        var exact = EncodePlanner.Plan(Recipe(trim: new TrimRecipe(3)) with { Video = null }, Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Equal("copy", After(fast, "-c:a:0"));
+        Assert.Equal("aac", After(exact, "-c:a:0"));
+    }
+
+    [Fact]
     public void Compressing_alone_stops_at_the_input_size_and_edits_get_the_whole_limit()
     {
         var alone = EncodePlanner.Plan(Recipe("smaller"), Video(), "/s/in", "/s/out", 5000, 1_000_000, 2);
@@ -461,7 +589,7 @@ public sealed class EncodePlanTests
         Assert.Equal("format=yuv420p", After(plan.Arguments, "-vf"));
         Assert.Equal("-1", After(plan.Arguments, "-map_metadata"));
         Assert.Contains("creation_time=2024-05-06T07:08:09.000000Z", plan.Arguments);
-        Assert.Equal("copy", After(plan.Arguments, "-c:a"));
+        Assert.Equal("copy", After(plan.Arguments, "-c:a:0"));
         Assert.Equal("file:/s/out", plan.Arguments[^1]);
         Assert.DoesNotContain(plan.Arguments, a => a.Contains("http", StringComparison.Ordinal));
     }
@@ -493,7 +621,7 @@ public sealed class EncodePlanTests
 
         Assert.Contains("0:2", mp4);
         Assert.DoesNotContain("0:1", mp4);
-        Assert.Equal("copy", After(mp4, "-c:a"));
+        Assert.Equal("copy", After(mp4, "-c:a:0"));
         Assert.Contains("0:3", mp4);
         Assert.DoesNotContain("0:4", mp4);
         Assert.Equal("mov_text", After(mp4, "-c:s:0"));
@@ -501,7 +629,27 @@ public sealed class EncodePlanTests
         Assert.Contains("0:4", mkv);
         Assert.Equal("copy", After(mkv, "-c:s:0"));
         Assert.Equal("copy", After(mkv, "-c:s:1"));
-        Assert.Equal("aac", After(mov, "-c:a"));
+        Assert.Equal("alac", After(mov, "-c:a:0"));
+
+        var lossless = Video(audio: [new AudioStream(1, "alac", true, null), new AudioStream(2, "flac", false, null), new AudioStream(3, "pcm_s24le", false, null),
+            new AudioStream(4, "pcm_s32le", false, null), new AudioStream(5, "pcm_f32le", false, null)]);
+        var trimmed = EncodePlanner.Plan(Recipe(audio: new AudioRecipe(AllTracks: true), trim: new TrimRecipe(2)), lossless, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Equal(("alac", "flac", "alac", "pcm_s32le", "pcm_f32le"),
+            (After(trimmed, "-c:a:0"), After(trimmed, "-c:a:1"), After(trimmed, "-c:a:2"), After(trimmed, "-c:a:3"), After(trimmed, "-c:a:4")));
+        var companded = Video(audio: [new AudioStream(1, "pcm_alaw", true, null), new AudioStream(2, "pcm_mulaw", false, null), new AudioStream(3, "pcm_u8", false, null),
+            new AudioStream(4, "pcm_f64be", false, null)]);
+        var inMp4 = EncodePlanner.Plan(Recipe(audio: new AudioRecipe(AllTracks: true), trim: new TrimRecipe(2)), companded, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Equal(("alac", "alac", "alac", "pcm_f64be"), (After(inMp4, "-c:a:0"), After(inMp4, "-c:a:1"), After(inMp4, "-c:a:2"), After(inMp4, "-c:a:3")));
+        var mkvCopy = EncodePlanner.Plan(Recipe(container: "mkv", audio: new AudioRecipe(AllTracks: true)), companded, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Equal(("copy", "pcm_f64le"), (After(mkvCopy, "-c:a:0"), After(mkvCopy, "-c:a:3")));
+        var deepMov = EncodePlanner.Plan(Recipe(container: "mov", audio: new AudioRecipe(AllTracks: true), trim: new TrimRecipe(2)), lossless, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Equal(("pcm_s24le", "pcm_s32le", "pcm_f32le"), (After(deepMov, "-c:a:2"), After(deepMov, "-c:a:3"), After(deepMov, "-c:a:4")));
+        var smaller = EncodePlanner.Plan(Recipe(audio: new AudioRecipe("encode", Kilobits: 128)), lossless, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Equal("aac", After(smaller, "-c:a:0"));
+        Assert.Equal(("copy", "copy"), (After(mkv, "-c:a:0"), After(mkv, "-c:a:1")));
+
+        var every = EncodePlanner.Plan(Recipe(container: "mov", audio: new AudioRecipe(AllTracks: true)), probe, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Equal(("copy", "alac"), (After(every, "-c:a:0"), After(every, "-c:a:1")));
     }
 
     [Fact]
@@ -512,8 +660,8 @@ public sealed class EncodePlanTests
         var trimmed = EncodePlanner.Plan(Recipe(trim: new TrimRecipe(3)), probe, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
         var mkv = EncodePlanner.Plan(Recipe(container: "mkv"), probe, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
 
-        Assert.Equal("aac", After(trimmed, "-c:a"));
-        Assert.Equal("copy", After(mkv, "-c:a"));
+        Assert.Equal("aac", After(trimmed, "-c:a:0"));
+        Assert.Equal("copy", After(mkv, "-c:a:0"));
         Assert.Equal("srt", After(mkv, "-c:s:0"));
         Assert.Equal("-1", After(mkv, "-map_metadata:s"));
         Assert.Equal("language=fra", After(mkv, "-metadata:s:1"));
@@ -554,7 +702,10 @@ public sealed class EncodePlanTests
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":{"codec":"h264","crf":52}}""")]
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":null,"trim":{"start":5,"end":2}}""")]
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":null,"stripLocation":true,"keepMetadata":true}""")]
+    [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":null,"removeAllMetadata":true,"keepMetadata":true}""")]
     [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp4","video":null,"args":"-i http://x"}""")]
+    [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"wav","video":{"codec":"copy"}}""")]
+    [InlineData("""{"goal":"smaller","maxOutputBytes":1,"container":"mp3","video":null,"audio":{"mode":"encode"}}""")]
     [InlineData("not json")]
     [InlineData("")]
     public void Recipes_outside_the_protocol_are_refused(string recipe) =>

@@ -142,7 +142,7 @@ export const valueFields: Partial<Record<ValueType, [string, ValueType][]>> = {
 	],
 	'content': [
 		['id', 'string'], ['name', 'string'], ['extension', 'string'], ['mimeType', 'string'], ['category', 'string'], ['size', 'number'],
-		['sha256', 'string'], ['width', 'number'], ['height', 'number'], ['takenAt', 'date-time'], ['receivedAt', 'date-time'],
+		['sha256', 'string'], ['width', 'number'], ['height', 'number'], ['takenAt', 'date-time'], ['receivedAt', 'date-time'], ['pending', 'string'],
 	],
 	'folder': [['id', 'string'], ['name', 'string'], ['path', 'string']],
 	'tag': [['id', 'string'], ['name', 'string']],

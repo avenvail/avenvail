@@ -1760,6 +1760,9 @@ namespace Avenvail.Api.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("WorkingItemId")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ReleasedAt");
@@ -2746,6 +2749,9 @@ namespace Avenvail.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("AppliedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Baseline")
                         .HasColumnType("INTEGER");
 
@@ -2753,6 +2759,9 @@ namespace Avenvail.Api.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Edits")
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("Height")
@@ -2792,6 +2801,9 @@ namespace Avenvail.Api.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Source")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("SourceId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("StepId")

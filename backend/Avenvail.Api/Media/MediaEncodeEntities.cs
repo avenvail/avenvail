@@ -12,7 +12,11 @@ public sealed class MediaEncodeJob
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid RunId { get; init; }
+    /// <summary>The step that encodes, or <c>edits:{item}</c> for applying a working item's edits.</summary>
     public required string StepId { get; init; }
+
+    /// <summary>The working item whose edits the job applies, for jobs no step owns.</summary>
+    public Guid? WorkingItemId { get; init; }
     public Guid OwnerId { get; init; }
     public Guid ConnectionId { get; init; }
     public int Generation { get; init; }

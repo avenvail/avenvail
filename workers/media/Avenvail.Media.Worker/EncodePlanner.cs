@@ -37,7 +37,12 @@ internal static class EncodePlanner
     private static readonly Dictionary<string, HashSet<string>> CopyableAudio = new()
     {
         ["mp4"] = ["aac", "mp3", "ac3", "eac3", "alac", "opus", "flac"],
-        ["mov"] = ["aac", "mp3", "ac3", "eac3", "alac", "pcm_s16le", "pcm_s24le"],
+        ["mov"] = ["aac", "mp3", "ac3", "eac3", "alac", "pcm_u8", "pcm_s16le", "pcm_s16be", "pcm_s24le", "pcm_s24be", "pcm_s32le", "pcm_s32be",
+            "pcm_f32le", "pcm_f32be", "pcm_f64le", "pcm_f64be"],
+        ["mp3"] = ["mp3"],
+        ["flac"] = ["flac"],
+        ["wav"] = ["pcm_u8", "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_f64le", "pcm_alaw", "pcm_mulaw"],
+        ["ogg"] = ["vorbis", "opus", "flac"],
     };
 
     public static IReadOnlyList<string> RequiredEdits(Recipe recipe, Probed probe)
@@ -73,7 +78,7 @@ internal static class EncodePlanner
                 edits.Add("audio");
             }
         }
-        if (recipe.StripLocation && probe.Detail.DeviceTags)
+        if (recipe.RemoveAllMetadata || recipe.StripLocation && probe.Detail.DeviceTags)
         {
             edits.Add("metadata");
         }
@@ -194,11 +199,14 @@ internal static class EncodePlanner
                 arguments.AddRange(["-map", $"0:{Text(track.Index)}"]);
                 Language(streamTags, outputStreams++, track.Language);
             }
-            var exactStart = start is not null && video?.Codec != "copy";
-            var copy = audio.Mode == "keep" && !exactStart && tracks.All(t => recipe.Container == "mkv" || CopyableAudio[recipe.Container].Contains(t.Codec));
-            arguments.AddRange(copy
-                ? ["-c:a", "copy"]
-                : ["-c:a", "aac", "-b:a", $"{Text(audio.Kilobits ?? AudioRecipe.DefaultKilobits)}k"]);
+            var exactStart = start is not null && (video is null ? recipe.Trim!.Mode == "exact" : video.Codec != "copy");
+            for (var i = 0; i < tracks.Count; i++)
+            {
+                var track = tracks[i];
+                var copy = audio.Mode == "keep" && !exactStart
+                    && (recipe.Container == "mkv" ? !MatroskaBigEndianFloat.ContainsKey(track.Codec) : CopyableAudio[recipe.Container].Contains(track.Codec));
+                arguments.AddRange(copy ? [$"-c:a:{Text(i)}", "copy"] : AudioEncoder(recipe.Container, track, audio, i));
+            }
         }
 
         if (video is not null)
@@ -221,20 +229,29 @@ internal static class EncodePlanner
         else
         {
             arguments.AddRange(["-map_metadata", "-1", "-map_metadata:s", "-1", .. streamTags]);
-            if (probe.Facts.CreatedAt is { } created)
+            if (!recipe.RemoveAllMetadata && probe.Facts.CreatedAt is { } created)
             {
                 arguments.AddRange(["-metadata", "creation_time=" + created.ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'", CultureInfo.InvariantCulture)]);
             }
-            if (probe.Detail.Title is { Length: > 0 } title)
+            if (!recipe.RemoveAllMetadata && probe.Detail.Title is { Length: > 0 } title)
             {
                 arguments.AddRange(["-metadata", "title=" + title]);
             }
         }
         arguments.AddRange(["-map_chapters", "0"]);
 
+        if (recipe.RemoveAllMetadata)
+        {
+            arguments.AddRange(["-fflags", "+bitexact"]);
+        }
+
         var (format, type) = recipe.Container switch
         {
             "mov" => ("mov", "video/quicktime"),
+            "mp3" => ("mp3", "audio/mpeg"),
+            "flac" => ("flac", "audio/flac"),
+            "wav" => ("wav", "audio/wav"),
+            "ogg" => ("ogg", "audio/ogg"),
             "mkv" => ("matroska", video is null ? "audio/x-matroska" : "video/x-matroska"),
             _ => ("mp4", video is null ? "audio/mp4" : "video/mp4"),
         };
@@ -245,6 +262,61 @@ internal static class EncodePlanner
         arguments.AddRange(["-fs", Text(limit + 1), "-f", format, "-y", "file:" + output]);
         return new EncodePlan(edits, transform, limit, duration, arguments, type);
     }
+
+    /// <summary>
+    /// How one sound track is encoded when it can't be copied. Sound that's kept stays lossless where it was lossless, such as
+    /// ALAC, FLAC or PCM; a sound-only container keeps the track's own kind of codec, at its own bitrate where it was lossy.
+    /// Otherwise it's AAC.
+    /// </summary>
+    private static string[] AudioEncoder(string container, AudioStream track, AudioRecipe audio, int output)
+    {
+        var codec = $"-c:a:{Text(output)}";
+        var bitrate = $"-b:a:{Text(output)}";
+        var kilobits = audio.Kilobits ?? (track.Bitrate is { } b ? (int)Math.Clamp(b / 1000, 32, 320) : AudioRecipe.DefaultKilobits);
+        return container switch
+        {
+            "wav" => [codec, CopyableAudio["wav"].Contains(track.Codec) ? track.Codec : "pcm_s16le"],
+            "flac" => [codec, "flac"],
+            "mp3" => [codec, "libmp3lame", bitrate, $"{Text(kilobits)}k"],
+            "ogg" => track.Codec switch
+            {
+                "flac" => [codec, "flac"],
+                "opus" => [codec, "libopus", bitrate, $"{Text(kilobits)}k"],
+                _ => [codec, "libvorbis", bitrate, $"{Text(kilobits)}k"],
+            },
+            _ when audio.Mode == "keep" && Lossless(container, track.Codec) is { } lossless => [codec, lossless],
+            _ => [codec, "aac", bitrate, $"{Text(audio.Kilobits ?? AudioRecipe.DefaultKilobits)}k"],
+        };
+    }
+
+    /// <summary>
+    /// A lossless codec the video container holds for a lossless track, or null for a lossy one. ALAC holds at most 24 bits,
+    /// so deeper or floating-point PCM stays PCM.
+    /// </summary>
+    private static string? Lossless(string container, string codec)
+    {
+        var pcm = codec.StartsWith("pcm_", StringComparison.Ordinal);
+        if (!pcm && codec is not ("alac" or "flac"))
+        {
+            return null;
+        }
+        return container switch
+        {
+            "mkv" => MatroskaBigEndianFloat.GetValueOrDefault(codec, codec),
+            "mov" => pcm && CopyableAudio["mov"].Contains(codec) ? codec : "alac",
+            _ => codec == "flac" ? "flac" : Mp4DeepPcm.Contains(codec) ? codec : "alac",
+        };
+    }
+
+    /// <summary>PCM deeper than ALAC's 24 bits that MP4 holds as it is.</summary>
+    private static readonly HashSet<string> Mp4DeepPcm = ["pcm_s32le", "pcm_s32be", "pcm_f32le", "pcm_f32be", "pcm_f64le", "pcm_f64be"];
+
+    /// <summary>Floating-point PCM Matroska only holds little-endian: the same samples in the other byte order.</summary>
+    private static readonly Dictionary<string, string> MatroskaBigEndianFloat = new()
+    {
+        ["pcm_f32be"] = "pcm_f32le",
+        ["pcm_f64be"] = "pcm_f64le",
+    };
 
     private static void Language(List<string> tags, int outputStream, string? language)
     {

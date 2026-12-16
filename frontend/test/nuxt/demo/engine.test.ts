@@ -185,6 +185,27 @@ describe('demo runs', () => {
 		expect(started.run.history.find(h => h.stepId === 'compress')?.outputs).toMatchObject({ skipped: false, content: { name: 'Tea with lemon.mp4', mimeType: 'video/mp4' } })
 	})
 
+	it('lets edit steps finish at once with their edits waiting on the content', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const edits: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.manual@1', settings: {} },
+			steps: [
+				{ id: 'trim', type: 'avenvail.media.trim-video@1', settings: { start: '00:00:05', length: '00:00:10' } },
+				{ id: 'resize', type: 'avenvail.media.resize-video@1', settings: { content: { ref: 'steps.trim.content' }, maxHeight: 720 } },
+				{ id: 'audio', type: 'avenvail.media.modify-audio@1', settings: { content: { ref: 'steps.resize.content' }, change: 'remove' } },
+			],
+			edges: [{ from: 'trigger', to: 'trim' }, { from: 'trim', to: 'resize' }, { from: 'resize', to: 'audio' }],
+		}
+		const { run, done } = startRunAsync(store, store.state.workflows[0]!, edits, file, { test: false, delayMs: 0 })
+		await done
+		expect(run.run.state).toBe('succeeded')
+		expect(run.history.find(h => h.stepId === 'trim')?.outputs).toMatchObject({ skipped: false, content: { name: 'Tea with lemon.jpg', pending: 'Trimmed 0:05 to 0:15' } })
+		expect(run.history.find(h => h.stepId === 'audio')?.outputs).toMatchObject({ content: { pending: 'Trimmed 0:05 to 0:15, resized to 720 high, audio removed' } })
+	})
+
 	it('settles a step that was starting when the run was canceled', async () => {
 		const store = demoStore()
 		const file = fileNamed(store, 'Tea with lemon.jpg')

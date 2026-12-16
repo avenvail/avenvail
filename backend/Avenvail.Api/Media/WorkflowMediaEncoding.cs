@@ -43,9 +43,15 @@ public sealed class WorkflowMediaEncoding(
 
     private static readonly JsonSerializerOptions HashJson = new(JsonSerializerDefaults.Web);
 
-    public async Task<StepEncode> EncodeAsync(StepEncodeRequest request, IWorkflowContent content, CancellationToken ct)
+    public Task<StepEncode> EncodeAsync(StepEncodeRequest request, IWorkflowContent content, CancellationToken ct) =>
+        EncodeAsync(request, content as WorkflowContentStore ?? throw new InvalidOperationException("Encoding needs the run's own content store."), null, ct);
+
+    /// <summary>
+    /// The encode, with its result written into <paramref name="fill"/>, an item whose pending edits the job applies, instead
+    /// of new content.
+    /// </summary>
+    internal async Task<StepEncode> EncodeAsync(StepEncodeRequest request, WorkflowContentStore working, Guid? fill, CancellationToken ct)
     {
-        var working = content as WorkflowContentStore ?? throw new InvalidOperationException("Encoding needs the run's own content store.");
         var input = await InputAsync(request, working, ct);
         var connection = await ConnectionAsync(request, ct);
         var hash = Hash(request.Recipe with { MaxOutputBytes = 0 }, input.Sha256, connection);
@@ -67,7 +73,7 @@ public sealed class WorkflowMediaEncoding(
             }
             if (job is null || job.RecipeHash != hash || job.ReleasedAt is not null || job.State is MediaEncodeJobState.Failed or MediaEncodeJobState.Lost or MediaEncodeJobState.Superseded)
             {
-                job = await StartAsync(request, working, input, connection, hash, client, (job?.Generation ?? 0) + 1, ct);
+                job = await StartAsync(request, working, input, connection, hash, client, (job?.Generation ?? 0) + 1, fill, ct);
             }
 
             MediaEncodeStatus? status;
@@ -89,7 +95,7 @@ public sealed class WorkflowMediaEncoding(
                 await LostAsync(job, client, ct);
                 continue;
             }
-            return await HandleAsync(request, working, input, job, status, client, ct);
+            return await HandleAsync(request, working, input, job, status, client, fill, ct);
         }
     }
 
@@ -147,7 +153,7 @@ public sealed class WorkflowMediaEncoding(
     /// adding this one share a write transaction, so two steps can't both take the last place; the service is asked first.
     /// </summary>
     private async Task<MediaEncodeJob> StartAsync(StepEncodeRequest request, WorkflowContentStore working, Input input, Connection connection, string hash,
-        IMediaClient client, int generation, CancellationToken ct)
+        IMediaClient client, int generation, Guid? fill, CancellationToken ct)
     {
         var encoder = await client.EncoderAsync(ct);
         var allowance = await working.AllowanceAsync(input.Library ? input.Size : 0, ct);
@@ -160,6 +166,7 @@ public sealed class WorkflowMediaEncoding(
         {
             RunId = request.RunId,
             StepId = request.StepId,
+            WorkingItemId = fill,
             OwnerId = request.OwnerId,
             ConnectionId = connection.Id,
             Generation = generation,
@@ -263,7 +270,7 @@ public sealed class WorkflowMediaEncoding(
     }
 
     private async Task<StepEncode> HandleAsync(StepEncodeRequest request, WorkflowContentStore working, Input input, MediaEncodeJob job, MediaEncodeStatus status,
-        IMediaClient client, CancellationToken ct)
+        IMediaClient client, Guid? fill, CancellationToken ct)
     {
         if (!status.IsFinished)
         {
@@ -315,7 +322,8 @@ public sealed class WorkflowMediaEncoding(
         var started = Stopwatch.GetTimestamp();
         MediaEncodeOutput? output = null;
         var described = status.Output!;
-        var result = await working.CreateAsync(request.Name ?? OutputName(input.File.Name, request.Recipe.Container), async (stream, token) =>
+        var name = request.Name ?? OutputName(input.File.Name, request.Recipe.Container);
+        async Task Write(Stream stream, CancellationToken token)
         {
             output = await client.EncodeResultAsync(job.RemoteId!, stream, job.MaxOutputBytes, token);
             if (stream.Position != described.Bytes)
@@ -323,7 +331,10 @@ public sealed class WorkflowMediaEncoding(
                 throw new NodeException("media_result_incomplete",
                     $"The media worker sent {stream.Position:N0} bytes of a {described.Bytes:N0}-byte result. Its result is kept, so the step takes it again.", retryable: true);
             }
-        }, input.Library ? input.Size : 0, ct);
+        }
+        var result = fill is { } item
+            ? await working.FillAsync(item, name, Write, input.Library ? input.Size : 0, ct)
+            : await working.CreateAsync(name, Write, input.Library ? input.Size : 0, ct);
         MediaMetrics.Result.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return new StepEncode(false, null, new ContentRef(result.Id), status.Goal, status.RequiredEdits, status.InputBytes, result.Size,
             output?.Width ?? described.Width, output?.Height ?? described.Height, output?.Duration ?? described.Duration);

@@ -179,6 +179,8 @@ A **file** value has `id`, `name`, `originalName`, `extension`, `mimeType`, `cat
 
 A **content** value has `id`, `name`, `extension`, `mimeType`, `category`, `size`, `sha256`, `width`, `height`, `takenAt`, `receivedAt` and `source`. Its bytes are reachable only by nodes, through the content API.
 
+**Pending media edits.** Video edit steps (Trim video, Resize video, Change frame rate, Modify audio, Remove metadata) don't encode. Each creates a working file with no bytes yet: its `SourceId` is the original working file and `Edits` the edits composed so far, always from that original, so chained edits never stack encodes. Such a content value carries `pending`, the edits described for people, with `size` 0 and an empty `sha256`. Before a step that doesn't declare `AcceptsPendingEdits` runs, the engine applies the pending edits on the content its settings reference: one encode job per pending working file (key `{runId}:edits:{itemId}:g{generation}`), shared by every step that reads it, filling the working file in place and setting `AppliedAt`. The step then starts again with its own time limit. Edits that leave the picture as it is copy the streams, every sound track included, in the original container; sound-only files keep their format (MP3, FLAC, WAV, Ogg, M4A, otherwise Matroska audio). Others make H.264 at CRF 18 in MP4. Removing metadata uses the `transform` goal, so the original is never returned with its tags. Compress video accepts pending edits and folds them into its own recipe. Opening a pending working file's bytes fails with the retryable `media_edits_pending`.
+
 ### Types
 
 `string`, `number`, `boolean`, `datetime` (UTC), `duration` (ISO 8601), `string[]`, `object` (bounded JSON), and resource types passed as ids:

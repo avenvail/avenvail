@@ -226,6 +226,10 @@ public sealed class WorkflowStepJob(
                 Log(reason);
                 result = NodeResult.ToPort(descriptor.PlaceholderPort(step.Settings), await PlaceholdersAsync(descriptor.OutputsFor(step.Settings), content, linked.Token));
             }
+            else if (!descriptor.AcceptsPendingEdits && await ApplyEditsAsync(settings, content, ct, canceled.Token))
+            {
+                error = new RetryLaterException("media_edits_applied", "Applied the media edits; the step starts now.", DateTime.UtcNow);
+            }
             else
             {
                 var executor = services.GetRequiredService(executorType);
@@ -441,6 +445,24 @@ public sealed class WorkflowStepJob(
             }
         }
         return required;
+    }
+
+    /// <summary>
+    /// Applies media edits waiting on the step's content, with time of their own rather than the step's: sending a large
+    /// video to the media service and taking the result back can outlast a quick step's timeout.
+    /// </summary>
+    private async Task<bool> ApplyEditsAsync(object settings, WorkflowContentStore content, CancellationToken ct, CancellationToken canceled)
+    {
+        using var applying = CancellationTokenSource.CreateLinkedTokenSource(ct, canceled);
+        applying.CancelAfter(NodeDescriptor.MaxTimeout);
+        try
+        {
+            return await services.GetRequiredService<Media.WorkflowMediaEdits>().ApplyPendingAsync(settings, content, applying.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested && !canceled.IsCancellationRequested)
+        {
+            throw new NodeException("timeout", $"Applying the media edits took longer than {NodeDescriptor.MaxTimeout}.", retryable: true);
+        }
     }
 
     /// <summary>Why a test step doesn't run, or null when it does.</summary>

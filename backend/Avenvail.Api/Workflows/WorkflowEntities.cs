@@ -263,6 +263,21 @@ public sealed class WorkingItem
     /// moved into storage. A blob a working item names isn't deleted while the item exists.
     /// </summary>
     public Guid? BlobId { get; set; }
+
+    /// <summary>
+    /// For content an edit step made: the item the <see cref="Edits"/> apply to, which never has edits of its own. Until the
+    /// edits are applied the item has no working file.
+    /// </summary>
+    public Guid? SourceId { get; init; }
+
+    /// <summary>The media edits waiting on <see cref="SourceId"/>, JSON.</summary>
+    public string? Edits { get; init; }
+
+    /// <summary>When the edits were applied and the item got its working file.</summary>
+    public DateTime? AppliedAt { get; set; }
+
+    public bool Pending => Edits is not null && AppliedAt is null;
+
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
 }
 
@@ -356,6 +371,7 @@ public static class WorkflowModel
             w.Property(x => x.MimeType).HasMaxLength(255);
             w.Property(x => x.StepId).HasMaxLength(40);
             w.Property(x => x.Path).HasMaxLength(200);
+            w.Ignore(x => x.Pending);
             w.HasIndex(x => x.RunId);
             w.HasIndex(x => x.OwnerId);
             w.HasIndex(x => x.BlobId);

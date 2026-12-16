@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using Avenvail.Plugins.Connections;
 
@@ -116,10 +117,13 @@ public sealed record MediaEncoder(string InstanceId, int MaxJobs, long MaxOutput
 /// recipe's edits is treated as <c>transform</c>.
 /// </param>
 /// <param name="MaxOutputBytes">The largest result the caller can take. Avenvail sets it from what the run can still hold.</param>
-/// <param name="Container"><c>mp4</c>, <c>mov</c> or <c>mkv</c>.</param>
+/// <param name="Container">
+/// <c>mp4</c>, <c>mov</c> or <c>mkv</c>; or, for sound only kept in its own codec, <c>mp3</c>, <c>flac</c>, <c>wav</c> or <c>ogg</c>.
+/// </param>
 /// <param name="Video">How to make the picture, or null for none. Always sent, null included: the service requires it.</param>
 /// <param name="StripLocation">Location and device tags must go: a required edit.</param>
 /// <param name="KeepMetadata">Keep every tag, location included, instead of only the creation time and title.</param>
+/// <param name="RemoveAllMetadata">No tags at all, not even the creation time and title: a required edit.</param>
 public sealed record MediaEncodeRecipe(
     string Goal,
     long MaxOutputBytes,
@@ -128,7 +132,8 @@ public sealed record MediaEncodeRecipe(
     MediaAudioRecipe? Audio = null,
     MediaTrimRecipe? Trim = null,
     bool StripLocation = false,
-    bool KeepMetadata = false);
+    bool KeepMetadata = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RemoveAllMetadata = false);
 
 /// <param name="Codec"><c>h264</c>, or <c>copy</c> to keep the picture as it is.</param>
 /// <param name="Quality"><c>smaller</c>, <c>balanced</c> or <c>higher</c>; <paramref name="Crf"/> overrides it.</param>
@@ -259,3 +264,211 @@ public sealed record StepEncode(
     int? Width,
     int? Height,
     TimeSpan? Duration);
+
+/// <summary>
+/// Media edits waiting on workflow content, composed into one: each kind appears once, so a single encode applies them all.
+/// Edit steps add them without touching the bytes; an encode step folds them into its own pass, and any other step gets them
+/// applied before it runs.
+/// </summary>
+/// <param name="MaxWidth">Of the picture as it's shown, after turning it upright.</param>
+/// <param name="Enlarge">Scale smaller pictures up to the maximum size too.</param>
+public sealed record MediaEdits(
+    MediaTrimEdit? Trim = null,
+    int? MaxWidth = null,
+    int? MaxHeight = null,
+    bool Enlarge = false,
+    double? MaxFrameRate = null,
+    MediaAudioEdit? Audio = null,
+    MediaMetadataEdit Metadata = MediaMetadataEdit.None)
+{
+    public static readonly MediaEdits None = new();
+
+    [JsonIgnore]
+    public bool IsEmpty => Equals(None);
+
+    [JsonIgnore]
+    public bool Resizes => MaxWidth is not null || MaxHeight is not null;
+
+    /// <summary>Whether the picture has to be encoded again; otherwise the edits are a copy of the streams.</summary>
+    [JsonIgnore]
+    public bool EncodesVideo => Resizes || MaxFrameRate is not null || Trim is { Fast: false };
+
+    /// <summary>
+    /// These edits followed by <paramref name="next"/>. A later trim is within the earlier one's timeline; the smaller size
+    /// and the lower frame rate win; removing the sound or tags is never undone.
+    /// </summary>
+    public MediaEdits Then(MediaEdits next)
+    {
+        var trim = (Trim, next.Trim) switch
+        {
+            (null, var b) => b,
+            (var a, null) => a,
+            var (a, b) => Nest(a!, b!),
+        };
+        var (width, height, enlarge) = next.Resizes
+            ? next.Enlarge ? (next.MaxWidth, next.MaxHeight, true) : (Min(MaxWidth, next.MaxWidth), Min(MaxHeight, next.MaxHeight), Enlarge)
+            : (MaxWidth, MaxHeight, Enlarge);
+        var audio = Audio is { Remove: true } || next.Audio is null ? Audio : next.Audio;
+        return new MediaEdits(trim, width, height, enlarge, Min(MaxFrameRate, next.MaxFrameRate), audio, (MediaMetadataEdit)Math.Max((int)Metadata, (int)next.Metadata));
+    }
+
+    private static MediaTrimEdit Nest(MediaTrimEdit first, MediaTrimEdit second)
+    {
+        var start = first.Start + second.Start;
+        var end = Min(first.End, second.End is { } e ? first.Start + e : null);
+        if (end is { } stop && stop <= start)
+        {
+            throw new Workflows.NodeException("trim_empty", "This trim starts after the earlier trim ends, so nothing would be left.");
+        }
+        return new MediaTrimEdit(start, end, first.Fast && second.Fast);
+    }
+
+    /// <summary>The sound as an encode recipe says it, or null to keep it.</summary>
+    public MediaAudioRecipe? AudioRecipe() => Audio switch
+    {
+        { Remove: true } => new MediaAudioRecipe("remove"),
+        { Kilobits: var kilobits } => new MediaAudioRecipe("encode", Kilobits: kilobits),
+        null => null,
+    };
+
+    /// <summary>The trim as an encode recipe says it; <paramref name="exact"/> cuts at the frame even when the edit allowed a keyframe cut.</summary>
+    public MediaTrimRecipe? TrimRecipe(bool exact) =>
+        Trim is { } t ? new MediaTrimRecipe(t.Start > 0 ? t.Start : null, t.End, exact || !t.Fast ? "exact" : "fast") : null;
+
+    /// <summary>What's known of the media after these edits, from what was known before them.</summary>
+    public Workflows.FileMedia Project(Workflows.FileMedia before)
+    {
+        var duration = before.Duration;
+        if (Trim is { } trim)
+        {
+            var end = trim.End is { } e ? TimeSpan.FromSeconds(e) : before.Duration;
+            if (before.Duration is { } length && end > length)
+            {
+                end = length;
+            }
+            duration = end is { } stop ? Max(stop - TimeSpan.FromSeconds(trim.Start), TimeSpan.Zero) : null;
+        }
+        var (width, height) = (before.Width, before.Height);
+        if (Resizes && width is > 0 && height is > 0)
+        {
+            var scale = Math.Min(MaxWidth is { } w ? (double)w / width.Value : double.PositiveInfinity, MaxHeight is { } h ? (double)h / height.Value : double.PositiveInfinity);
+            if (!Enlarge)
+            {
+                scale = Math.Min(scale, 1);
+            }
+            (width, height) = ((int)Math.Floor(width.Value * scale), (int)Math.Floor(height.Value * scale));
+        }
+        var details = before.Details;
+        if (details is not null)
+        {
+            details = details with
+            {
+                FrameRate = MaxFrameRate is { } cap && details.FrameRate is { } rate && rate > cap ? cap : details.FrameRate,
+                HasAudio = Audio is { Remove: true } ? false : details.HasAudio,
+            };
+        }
+        return before with { Duration = duration, Width = width, Height = height, Details = details };
+    }
+
+    /// <summary>The edits for people, such as <c>Trimmed 0:05 to 0:30, audio removed</c>.</summary>
+    public string Describe()
+    {
+        List<string> parts = [];
+        if (Trim is { } trim)
+        {
+            parts.Add(trim.End is { } end
+                ? trim.Start > 0 ? $"trimmed {Time(trim.Start)} to {Time(end)}" : $"trimmed to the first {Time(end)}"
+                : $"trimmed from {Time(trim.Start)}");
+        }
+        if (Resizes)
+        {
+            var size = (MaxWidth, MaxHeight) switch
+            {
+                ({ } w, { } h) => $"fit {Number(w)}\u00d7{Number(h)}",
+                ({ } w, null) => $"{Number(w)} wide",
+                (null, var h) => $"{Number(h!.Value)} high",
+            };
+            parts.Add($"resized to {size}");
+        }
+        if (MaxFrameRate is { } fps)
+        {
+            parts.Add($"frame rate capped at {fps.ToString("0.###", CultureInfo.InvariantCulture)}");
+        }
+        if (Audio is { } audio)
+        {
+            parts.Add(audio.Remove ? "audio removed" : $"audio re-encoded at {Number(audio.Kilobits ?? 160)} kbit/s");
+        }
+        if (Metadata != MediaMetadataEdit.None)
+        {
+            parts.Add(Metadata == MediaMetadataEdit.All ? "all metadata removed" : "location and device tags removed");
+        }
+        var text = string.Join(", ", parts);
+        return text.Length == 0 ? "" : char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
+    /// <summary>Seconds as <c>m:ss</c>, or <c>h:mm:ss</c>, with milliseconds when there are any.</summary>
+    public static string Time(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(seconds);
+        var text = t.TotalHours >= 1
+            ? string.Create(CultureInfo.InvariantCulture, $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}")
+            : string.Create(CultureInfo.InvariantCulture, $"{t.Minutes}:{t.Seconds:00}");
+        return t.Milliseconds > 0 ? string.Create(CultureInfo.InvariantCulture, $"{text}.{t.Milliseconds:000}").TrimEnd('0') : text;
+    }
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static int? Min(int? a, int? b) => a is null ? b : b is null ? a : Math.Min(a.Value, b.Value);
+
+    private static double? Min(double? a, double? b) => a is null ? b : b is null ? a : Math.Min(a.Value, b.Value);
+
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+}
+
+/// <param name="Start">Seconds from the beginning of the content the edit applies to.</param>
+/// <param name="End">Seconds from the beginning; null runs to the end.</param>
+/// <param name="Fast">Cut at the keyframe before the start, so the picture can be copied instead of encoded again.</param>
+public sealed record MediaTrimEdit(double Start, double? End, bool Fast = false);
+
+/// <param name="Remove">No sound at all.</param>
+/// <param name="Kilobits">Otherwise, AAC at this bitrate.</param>
+public sealed record MediaAudioEdit(bool Remove, int? Kilobits = null);
+
+public enum MediaMetadataEdit
+{
+    None,
+
+    /// <summary>Location and device tags, such as a phone's make and model.</summary>
+    Location,
+
+    /// <summary>Every tag, creation time and title included.</summary>
+    All,
+}
+
+/// <summary>
+/// The video or audio a step works on, with the media edits already waiting on it.
+/// </summary>
+/// <param name="Content">The content the edits start from, which never has edits of its own; null for a library file.</param>
+/// <param name="File">The library file the step was given instead of content.</param>
+/// <param name="Edits">The edits waiting on the content, <see cref="MediaEdits.None"/> when there are none.</param>
+/// <param name="Media">What's known of the media after <paramref name="Edits"/>, or null when nothing is stored about it yet.</param>
+public sealed record MediaEditSource(Workflows.ContentRef? Content, Workflows.FileRef? File, string Name, string MimeType, MediaEdits Edits, Workflows.FileMedia? Media)
+{
+    public bool IsAudio => MimeType.StartsWith("audio/", StringComparison.Ordinal);
+}
+
+/// <summary>
+/// Media edits as workflow steps make them. Adding one writes no bytes: the edit waits on new content until a step needs the
+/// bytes, and the edits are applied together in one encode on the media service.
+/// </summary>
+public interface IWorkflowMediaEdits
+{
+    /// <summary>
+    /// The content, or library file when <paramref name="content"/> is null, as edits see it. Fails with <c>input_invalid</c>
+    /// for anything that isn't video or audio.
+    /// </summary>
+    Task<MediaEditSource> SourceAsync(Workflows.ContentRef? content, Workflows.FileRef? file, Workflows.IWorkflowContent store, CancellationToken ct);
+
+    /// <summary>New content: the source with <paramref name="edit"/> after the edits already waiting on it.</summary>
+    Task<Workflows.WorkflowContent> AddAsync(MediaEditSource source, MediaEdits edit, Workflows.IWorkflowContent store, CancellationToken ct);
+}

@@ -171,6 +171,12 @@ public abstract class NodeDescriptor
     /// </summary>
     public virtual bool LongRunning => false;
 
+    /// <summary>
+    /// The node takes content with pending media edits as it is, such as an edit step adding another edit or an encode step
+    /// folding them into its own pass. For every other node, Avenvail applies the edits before the node runs.
+    /// </summary>
+    public virtual bool AcceptsPendingEdits => false;
+
     public virtual bool AdminOnly => false;
 
     /// <summary>The kinds of workflow (<see cref="WorkflowKinds"/>) the node may be used in, or null for any.</summary>
@@ -578,6 +584,10 @@ public sealed record ContentRef(Guid Id);
 public sealed record ContentSource(string Kind, Guid? TokenId, Guid? ProfileId);
 
 /// <summary>A working file as steps see it. Its bytes are only reachable through <see cref="IWorkflowContent"/>.</summary>
+/// <param name="Pending">
+/// Media edits waiting to be applied, described for people, such as <c>trimmed 0:05 to 0:30</c>. Until they are, the size is 0
+/// and the hash empty: a step that reads the bytes gets them applied first.
+/// </param>
 public sealed record WorkflowContent(
     Guid Id,
     string Name,
@@ -590,7 +600,8 @@ public sealed record WorkflowContent(
     int? Height,
     DateTime? TakenAt,
     DateTime ReceivedAt,
-    ContentSource? Source);
+    ContentSource? Source,
+    string? Pending = null);
 
 /// <param name="Name">The saved file's name; the content's name when null.</param>
 /// <param name="KeepExtension">Adds the content's extension when <paramref name="Name"/> lacks it.</param>
