@@ -12,21 +12,44 @@ internal static class FramePlanner
     /// <summary>The most frames compared for the best one, as for posters.</summary>
     public const int SearchFrames = 24;
 
-    public static EncodePlan Plan(Recipe recipe, FrameRecipe frame, Probed probe, string input, string output, long maxOutputBytes, int threads)
+    /// <summary>How far back from the end the last frame is looked for: past any gap a variable frame rate leaves.</summary>
+    public const double TailSeconds = 10;
+
+    /// <summary>The part of the timeline a frame may come from, in seconds from the beginning; the end is null when the length isn't known.</summary>
+    public static (double From, double? To) Range(Recipe recipe, Probed probe)
+    {
+        var length = probe.Detail.VideoDuration ?? probe.Duration;
+        var from = recipe.Trim?.Start ?? 0;
+        var to = recipe.Trim?.End is { } end && (length is null || end < length) ? end : length;
+        return (from, to);
+    }
+
+    /// <summary>Where to look for the last frame of a time or percentage, or null when the position can't be near the end or the end isn't known.</summary>
+    public static (double From, double To)? Tail(Recipe recipe, Probed probe)
+    {
+        if (recipe.Frame is not { Position: "time" or "percent" } || probe.VideoStream is null || Range(recipe, probe) is not (var from, { } to) || from >= to)
+        {
+            return null;
+        }
+        return (Math.Max(from, to - TailSeconds), to);
+    }
+
+    /// <param name="lastFrame">
+    /// When the last frame in <see cref="Tail"/> shows, in seconds from the beginning: a time or percentage past it takes it, since
+    /// it's still on screen. Null when it wasn't looked for.
+    /// </param>
+    public static EncodePlan Plan(Recipe recipe, FrameRecipe frame, Probed probe, string input, string output, long maxOutputBytes, int threads, double? lastFrame = null)
     {
         if (probe.Facts.Video is not { CoverArt: false } facts || probe.VideoStream is not { } stream)
         {
             throw new WorkerException(422, "no_video", "The file has no moving picture to take a frame from.");
         }
-        var length = probe.Detail.VideoDuration ?? probe.Duration;
-        var from = recipe.Trim?.Start ?? 0;
-        var to = recipe.Trim?.End is { } end && (length is null || end < length) ? end : length;
+        var (from, to) = Range(recipe, probe);
         if (to is { } stop && from >= stop)
         {
             throw new WorkerException(422, "trim_out_of_range", string.Create(CultureInfo.InvariantCulture, $"The trim starts at {from:0.###} seconds, but the video is {stop:0.###} seconds long."));
         }
         double? span = to is { } t ? t - from : null;
-        var last = span is { } whole ? Math.Max(0, whole - 1.0 / (facts.FrameRate is > 0 and var rate ? rate : 25)) : double.PositiveInfinity;
         var (width, height) = Size(frame, facts.Width, facts.Height);
         int? search = null;
         double offset;
@@ -38,14 +61,14 @@ internal static class FramePlanner
                 {
                     throw new WorkerException(422, "frame_out_of_range", string.Create(CultureInfo.InvariantCulture, $"The frame at {at:0.###} seconds is past the end: the video is {s:0.###} seconds long."));
                 }
-                offset = Math.Min(at, last);
+                offset = at;
                 break;
             case "percent":
                 if (span is not { } known)
                 {
                     throw new WorkerException(422, "duration_unknown", "The video doesn't say how long it is, so a percentage can't be placed. Choose a time instead.");
                 }
-                offset = Math.Min(known * frame.Percent!.Value / 100, last);
+                offset = known * frame.Percent!.Value / 100;
                 break;
             default:
                 offset = Ffmpeg.SeekFor(span);
@@ -54,8 +77,17 @@ internal static class FramePlanner
                 break;
         }
         var seek = from + offset;
+        if (search is null && lastFrame is { } shown && seek > shown)
+        {
+            seek = Math.Max(from, shown - 0.001);
+        }
 
         var filters = new List<string>();
+        if (to is { } until)
+        {
+            // Frames after the range's end never reach the search for the best one, or the output.
+            filters.Add($"trim=end={EncodePlanner.Seconds(until - seek)}");
+        }
         if ((width, height) != (facts.Width, facts.Height))
         {
             filters.Add($"scale={EncodePlanner.Text(width)}:{EncodePlanner.Text(height)}");

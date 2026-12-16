@@ -79,6 +79,36 @@ public class EncodeWorkerFactory : WorkerFactory
         return JsonNode.Parse(json)!.AsObject();
     }
 
+    /// <summary>The picture's average colour, from ffmpeg shrinking it to one pixel.</summary>
+    public static (int R, int G, int B) Colour(string path)
+    {
+        var start = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, UseShellExecute = false };
+        foreach (var a in (string[])["-v", "error", "-i", path, "-frames:v", "1", "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
+        {
+            start.ArgumentList.Add(a);
+        }
+        using var process = Process.Start(start)!;
+        using var pixel = new MemoryStream();
+        process.StandardOutput.BaseStream.CopyTo(pixel);
+        process.WaitForExit();
+        var rgb = pixel.ToArray();
+        return (rgb[0], rgb[1], rgb[2]);
+    }
+
+    /// <summary>How many frames a decoder reads from the file's picture.</summary>
+    public static int Frames(string path)
+    {
+        var start = new ProcessStartInfo("ffprobe") { RedirectStandardOutput = true, UseShellExecute = false };
+        foreach (var a in (string[])["-v", "error", "-select_streams", "v:0", "-count_frames", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", path])
+        {
+            start.ArgumentList.Add(a);
+        }
+        using var process = Process.Start(start)!;
+        var text = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return int.Parse(text.Trim().TrimEnd(','), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     public static IEnumerable<JsonNode> Streams(JsonObject probe, string type) =>
         probe["streams"]!.AsArray().Where(s => s!["codec_type"]!.GetValue<string>() == type)!;
 
@@ -340,13 +370,16 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
     }
 
     [FfmpegTheory]
-    [InlineData("mp4", "aac")]
-    [InlineData("flac", "flac")]
-    [InlineData("mp3", "mp3")]
-    public async Task A_songs_cover_comes_along_with_its_sound(string container, string codec)
+    [InlineData("mp4", "aac", false)]
+    [InlineData("mp4", "aac", true)]
+    [InlineData("flac", "flac", false)]
+    [InlineData("flac", "flac", true)]
+    [InlineData("mp3", "mp3", false)]
+    [InlineData("mp3", "mp3", true)]
+    public async Task A_songs_cover_comes_along_with_its_sound(string container, string codec, bool keepMetadata)
     {
         var status = await factory.FinishedAsync(await factory.SubmitAsync("song.mp3", Key(),
-            new { goal = "transform", maxOutputBytes = 100_000_000, container, video = (object?)null, audio = new { mode = "encode", codec }, trim = new { start = 0.5 } }));
+            new { goal = "transform", maxOutputBytes = 100_000_000, container, video = (object?)null, audio = new { mode = "encode", codec }, trim = new { start = 0.5 }, keepMetadata }));
 
         Assert.True(status.State == JobStates.Completed, status.Error?.Message);
         Assert.Null(status.Output!.Width);
@@ -381,6 +414,40 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
         Assert.Equal((type, width, height), (status.Output!.ContentType, status.Output.Width, status.Output.Height));
         var picture = EncodeWorkerFactory.Streams(EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id)), "video").Single();
         Assert.Equal((width, height), (picture["width"]!.GetValue<int>(), picture["height"]!.GetValue<int>()));
+    }
+
+    [FfmpegFact]
+    public async Task An_exact_trim_that_only_cuts_the_end_encodes_the_picture_so_no_frame_after_it_is_kept()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("clip.mp4", Key(),
+            H264(container: "mkv", video: new { codec = "h264", speed = "faster", copyWhenSame = true }, trim: new { end = 1 })));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        Assert.Equal(25, EncodeWorkerFactory.Frames(await factory.ResultAsync(status.Id)));
+    }
+
+    [FfmpegFact]
+    public async Task The_best_frame_never_comes_from_after_the_trim()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("red-then-blue.mp4", Key(),
+            """{"goal":"transform","maxOutputBytes":100000000,"container":"png","video":null,"trim":{"end":0.25},"frame":{"position":"best"}}"""));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var (r, g, b) = EncodeWorkerFactory.Colour(await factory.ResultAsync(status.Id));
+        Assert.True(r > 200 && g < 60 && b < 60, $"The frame isn't red: {r}, {g}, {b}.");
+    }
+
+    [FfmpegTheory]
+    [InlineData("""{"position":"percent","percent":100}""")]
+    [InlineData("""{"position":"time","seconds":1.99}""")]
+    public async Task The_end_of_a_variable_frame_rate_video_gives_its_last_frame(string frame)
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("red-last-vfr.mp4", Key(),
+            $$"""{"goal":"transform","maxOutputBytes":100000000,"container":"png","video":null,"frame":{{frame}}}"""));
+
+        Assert.True(status.State == JobStates.Completed, status.Error?.Message);
+        var (r, g, b) = EncodeWorkerFactory.Colour(await factory.ResultAsync(status.Id));
+        Assert.True(r > 200 && g < 60 && b < 60, $"The frame isn't the last, red one: {r}, {g}, {b}.");
     }
 
     [FfmpegFact]
@@ -683,6 +750,9 @@ public sealed class EncodePlanTests
         Assert.Equal("libx264", Codec(H264(), same with { MaxWidth = 1280 }));
         Assert.Equal("libx264", Codec(H264(), same with { MaxFrameRate = 24 }));
         Assert.Equal("libx264", Codec(H264(), same, new TrimRecipe(2)));
+        Assert.Equal("libx264", Codec(H264(), same, new TrimRecipe(End: 5)));
+        Assert.Equal("copy", Codec(H264(), same, new TrimRecipe(End: 5, Mode: "fast")));
+        Assert.Equal("copy", Codec(H264(), same, new TrimRecipe(End: 20)));
         Assert.Equal("libx264", Codec(H264("yuv420p10le"), same));
         Assert.Equal("libx264", Codec(H264(transfer: "smpte2084"), same));
         Assert.Equal("libx264", Codec(Video(), same));
@@ -691,23 +761,38 @@ public sealed class EncodePlanTests
     [Fact]
     public void A_frame_is_found_on_the_trimmed_timeline()
     {
-        string[] Plan(FrameRecipe frame, TrimRecipe? trim = null, Probed? probe = null) => [.. EncodePlanner.Plan(
-            new Recipe("transform", 1_000_000, "jpeg", null, Trim: trim, Frame: frame), probe ?? Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments];
+        string[] Plan(FrameRecipe frame, TrimRecipe? trim = null, Probed? probe = null, double? last = null) => [.. EncodePlanner.Plan(
+            new Recipe("transform", 1_000_000, "jpeg", null, Trim: trim, Frame: frame), probe ?? Video(), "/s/in", "/s/out", 5000, 1_000_000, 2, last).Arguments];
 
         Assert.Equal("4.5", After(Plan(new FrameRecipe("time", Seconds: 1.5), new TrimRecipe(3)), "-ss"));
         Assert.Equal("5", After(Plan(new FrameRecipe("percent", Percent: 50), new TrimRecipe(3, 7)), "-ss"));
-        Assert.Equal("9.966667", After(Plan(new FrameRecipe("percent", Percent: 100)), "-ss"));
+        Assert.StartsWith("trim=end=2,", After(Plan(new FrameRecipe("percent", Percent: 50), new TrimRecipe(3, 7)), "-vf"));
+        Assert.StartsWith("trim=end=6,", After(Plan(new FrameRecipe(), new TrimRecipe(End: 7)), "-vf"));
+        Assert.Equal("9.949", After(Plan(new FrameRecipe("percent", Percent: 100), last: 9.95), "-ss"));
+        Assert.Equal("9.5", After(Plan(new FrameRecipe("time", Seconds: 9.5), last: 9.95), "-ss"));
+        Assert.Equal("6.949", After(Plan(new FrameRecipe("time", Seconds: 3.99), new TrimRecipe(3, 7), last: 6.95), "-ss"));
         Assert.DoesNotContain("-ss", Plan(new FrameRecipe("time", Seconds: 0)));
         Assert.Equal("1", After(Plan(new FrameRecipe()), "-ss"));
         Assert.Contains("thumbnail=n=24", After(Plan(new FrameRecipe(MaxWidth: 640)), "-vf"));
         Assert.Contains("thumbnail=n=10", After(Plan(new FrameRecipe(), probe: Video(3840, 2160, color: new VideoColor("yuv420p10le", "smpte2084", "bt2020", "bt2020nc"))), "-vf"));
-        Assert.StartsWith("scale=640:360,", After(Plan(new FrameRecipe("time", Seconds: 1, MaxWidth: 640)), "-vf"));
+        Assert.Contains(",scale=640:360,", After(Plan(new FrameRecipe("time", Seconds: 1, MaxWidth: 640)), "-vf"));
         Assert.Contains("tonemap", After(Plan(new FrameRecipe("time", Seconds: 1), probe: Video(color: new VideoColor("yuv420p10le", "arib-std-b67", "bt2020", "bt2020nc"))), "-vf"));
         Assert.Equal("1", After(Plan(new FrameRecipe("time", Seconds: 1)), "-frames:v"));
 
         Assert.Equal("frame_out_of_range", Assert.Throws<WorkerException>(() => Plan(new FrameRecipe("time", Seconds: 4), new TrimRecipe(3, 7))).Code);
         Assert.Equal("duration_unknown", Assert.Throws<WorkerException>(() => Plan(new FrameRecipe("percent", Percent: 10), probe: Video(duration: null))).Code);
         Assert.Equal("no_video", Assert.Throws<WorkerException>(() => Plan(new FrameRecipe(), probe: Video() with { Facts = Video().Facts with { Video = null } })).Code);
+    }
+
+    [Fact]
+    public void The_last_frame_is_the_latest_packet_before_the_end_whatever_order_they_come_in()
+    {
+        Assert.Equal(1.966667, Ffmpeg.LastFrame("1.900000\n1.833333\n1.966667\n1.933333\nN/A\n", 0, 0, 2));
+        Assert.Equal(1.5, Ffmpeg.LastFrame("11.500000,\n12.000000,\n", 10, 0, 2));
+        Assert.Null(Ffmpeg.LastFrame("5.0\n", 0, 0, 2));
+        Assert.Equal(new[] { "-read_intervals", "8%11" }, Ffmpeg.TailArguments(Video(), "/s/in", 8, 10).SkipWhile(a => a != "-read_intervals").Take(2));
+        Assert.Equal((0.0, 10.0), FramePlanner.Tail(new Recipe("transform", 1, "png", null, Frame: new FrameRecipe("percent", Percent: 100)), Video()));
+        Assert.Null(FramePlanner.Tail(new Recipe("transform", 1, "png", null, Frame: new FrameRecipe()), Video()));
     }
 
     [Fact]
@@ -920,5 +1005,42 @@ public sealed class EncodePlanTests
         Assert.Throws<InvalidOperationException>(() => WorkerSettings.From(Config(("MEDIA_ENCODE_CONCURRENCY", "4"), ("MEDIA_MAX_JOBS", "2"))));
         Assert.Throws<InvalidOperationException>(() => WorkerSettings.From(Config(("MEDIA_RESULT_TTL", "1200h"))));
         Assert.Throws<InvalidOperationException>(() => WorkerSettings.From(Config(("MEDIA_MAX_ENCODE_SECONDS", "5"))));
+    }
+}
+
+/// <summary>An encode worker whose ffprobe can't read results, so checking an output fails after ffmpeg made it.</summary>
+public sealed class UnreadableResultWorkerFactory : EncodeWorkerFactory
+{
+    public string Script { get; } = Path.Combine(Path.GetTempPath(), $"unreadable-ffprobe-{Guid.NewGuid():N}.sh");
+
+    public UnreadableResultWorkerFactory()
+    {
+        File.WriteAllText(Script, """
+            #!/bin/sh
+            case "$*" in
+              *.out*) echo "Invalid data found when processing input" >&2; exit 1 ;;
+            esac
+            exec ffprobe "$@"
+            """);
+        if (OperatingSystem.IsLinux())
+        {
+            File.SetUnixFileMode(Script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    protected override Dictionary<string, string> Settings => new(base.Settings) { ["MEDIA_FFPROBE"] = Script };
+}
+
+public sealed class UnreadableResultTests(UnreadableResultWorkerFactory factory) : IClassFixture<UnreadableResultWorkerFactory>
+{
+    [FfmpegFact]
+    public async Task A_result_that_fails_its_check_frees_its_scratch_space_at_once()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("clip.mp4", Guid.NewGuid().ToString("N"),
+            new { goal = "transform", maxOutputBytes = 100_000_000, container = "mkv", video = new { codec = "copy" } }));
+
+        Assert.Equal((JobStates.Failed, "media_unreadable"), (status.State, status.Error!.Code));
+        Assert.Equal(0, factory.EncodeScratchUsed);
+        Assert.Empty(factory.WorkFiles());
     }
 }

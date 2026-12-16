@@ -24,7 +24,7 @@ public sealed class ExtractAudioNode : NodeDescriptor<ExtractAudioNode.Settings>
             Choice(AudioFormat.Wav, "WAV", Help = "Uncompressed and lossless, so large."),
             Choice(AudioFormat.Flac, "FLAC", Help = "Lossless at about half the size of WAV.")] AudioFormat Format = AudioFormat.M4a,
         [property: Setting("Bitrate", Placeholder = "Keep the original's", Help = "Kilobits per second, for M4A, MP3 and Opus. Empty keeps sound already in the format as it is, and encodes other sound at 160 (M4A), 192 (MP3) or 128 (Opus)."),
-            Range(16, 320)] int? Kilobits = null,
+            Range(ExtractAudioExecutor.MinKilobits, ExtractAudioExecutor.MaxKilobits)] int? Kilobits = null,
         [property: Setting("File", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
         [property: Setting("Workflow content", Help = "Take the sound of content from an earlier step instead of a library file, such as a trimmed video."), Bindable, Accepts(ValueFormats.Video, ValueFormats.Audio), Group("inputs")] ContentRef? Content = null,
         [property: Setting("Keep all metadata", Help = "Keeps the tags the format can hold, such as an artist and album, or a phone's location. Otherwise the sound keeps only its creation time and title. A song's cover is kept either way."), Advanced] bool KeepAllMetadata = false,
@@ -66,6 +66,9 @@ public sealed class ExtractAudioNode : NodeDescriptor<ExtractAudioNode.Settings>
 
 public sealed class ExtractAudioExecutor(IWorkflowMediaEncoding encoding, IWorkflowMediaEdits edits) : INodeExecutor<ExtractAudioNode.Settings>
 {
+    /// <summary>The bitrates every format takes, MP3's limit at the top.</summary>
+    public const int MinKilobits = 16, MaxKilobits = 320;
+
     public async Task<NodeResult> ExecuteAsync(NodeContext<ExtractAudioNode.Settings> step, CancellationToken ct)
     {
         var s = step.Settings;
@@ -87,20 +90,22 @@ public sealed class ExtractAudioExecutor(IWorkflowMediaEncoding encoding, IWorkf
             throw new NodeException("media_result_missing", "The media worker finished without the sound.", retryable: true);
         }
         var content = await step.Content.GetAsync(result.Content, ct);
-        step.Log(result.RequiredEdits.Contains("audio") ? $"Extracted the sound as {Label(s.Format)}." : $"Extracted the sound as {Label(s.Format)}, copied as it was.");
+        step.Log($"Extracted the sound as {Label(s.Format)}.");
         return NodeResult.Next(new { content });
     }
 
     /// <summary>
     /// The recipe for the sound alone, in the format's codec, with a trim waiting on the content folded in. Lossless formats
-    /// take no bitrate; a bitrate from Modify audio is used when the step doesn't set one.
+    /// take no bitrate; a bitrate from Modify audio is used when the step doesn't set one, within this step's own range,
+    /// which every format can take.
     /// </summary>
     public static MediaEncodeRecipe Recipe(ExtractAudioNode.Settings s, MediaEdits edits)
     {
         var (container, codec, _) = Target(s.Format);
         var lossless = s.Format is AudioFormat.Wav or AudioFormat.Flac;
         var strip = edits.Metadata != MediaMetadataEdit.None;
-        return new MediaEncodeRecipe("transform", long.MaxValue, container, null, new MediaAudioRecipe("encode", codec, lossless ? null : s.Kilobits ?? edits.Audio?.Kilobits),
+        var kilobits = s.Kilobits ?? (edits.Audio?.Kilobits is { } inherited ? Math.Clamp(inherited, MinKilobits, MaxKilobits) : null);
+        return new MediaEncodeRecipe("transform", long.MaxValue, container, null, new MediaAudioRecipe("encode", codec, lossless ? null : kilobits),
             edits.TrimRecipe(exact: false), StripLocation: strip, KeepMetadata: s.KeepAllMetadata && !strip, RemoveAllMetadata: edits.Metadata == MediaMetadataEdit.All);
     }
 

@@ -123,11 +123,12 @@ internal static class EncodePlanner
     private static int Even(double value) => Math.Max(2, (int)Math.Floor((value / 2) + 1e-6) * 2);
 
     /// <param name="maxOutputBytes">The caller's limit, already clamped to the worker's.</param>
-    public static EncodePlan Plan(Recipe recipe, Probed probe, string input, string output, long inputBytes, long maxOutputBytes, int threads)
+    /// <param name="lastFrame">For a frame recipe, when the last frame near the end shows: see <see cref="FramePlanner.Plan"/>.</param>
+    public static EncodePlan Plan(Recipe recipe, Probed probe, string input, string output, long inputBytes, long maxOutputBytes, int threads, double? lastFrame = null)
     {
         if (recipe.Frame is { } frame)
         {
-            return FramePlanner.Plan(recipe, frame, probe, input, output, maxOutputBytes, threads);
+            return FramePlanner.Plan(recipe, frame, probe, input, output, maxOutputBytes, threads, lastFrame);
         }
         var video = recipe.Video;
         var facts = probe.Facts.Video is { CoverArt: false } moving ? moving : null;
@@ -226,10 +227,11 @@ internal static class EncodePlanner
             }
         }
 
-        if (video is null && !recipe.RemoveAllMetadata && probe.CoverStream is { } cover && recipe.Container is "mp4" or "mp3" or "flac"
-            && probe.Detail.CoverCodec is "mjpeg" or "png")
+        var cover = video is null && !recipe.RemoveAllMetadata && probe.CoverStream is not null && recipe.Container is "mp4" or "mp3" or "flac"
+            && probe.Detail.CoverCodec is "mjpeg" or "png";
+        if (cover)
         {
-            arguments.AddRange(["-map", $"0:{Text(cover)}", "-c:v", "copy", "-disposition:v:0", "attached_pic"]);
+            arguments.AddRange(["-map", $"0:{Text(probe.CoverStream!.Value)}", "-c:v", "copy", "-disposition:v:0", "attached_pic"]);
             outputStreams++;
         }
 
@@ -281,7 +283,8 @@ internal static class EncodePlanner
         };
         if (format is "mp4" or "mov")
         {
-            arguments.AddRange(["-movflags", recipe.KeepMetadata ? "+faststart+use_metadata_tags" : "+faststart"]);
+            // QuickTime metadata tags can't hold an attached picture, so a song's cover keeps the usual tags, which hold an artist and album.
+            arguments.AddRange(["-movflags", recipe.KeepMetadata && !cover ? "+faststart+use_metadata_tags" : "+faststart"]);
         }
         arguments.AddRange(["-fs", Text(limit + 1), "-f", format, "-y", "file:" + output]);
         return new EncodePlan(edits, transform, limit, duration, arguments, type, copyVideo);
@@ -295,7 +298,7 @@ internal static class EncodePlanner
         recipe.Video is { } video && probe.Facts.Video is { CoverArt: false } facts && facts.Codec == video.Codec
         && probe.Detail.Color is { IsHdr: false, PixelFormat: "yuv420p" or "yuvj420p" }
         && !edits.Contains("resize") && !edits.Contains("frame_rate")
-        && !(recipe.Trim is { Mode: "exact", Start: > 0 })
+        && !(recipe.Trim is { Mode: "exact" } && edits.Contains("trim"))
         && !(video.Enlarge && TargetSize(video, facts.Width, facts.Height) is { } size && size != (facts.Width, facts.Height));
 
     /// <summary>How one sound track is encoded in the codec the recipe asks for.</summary>

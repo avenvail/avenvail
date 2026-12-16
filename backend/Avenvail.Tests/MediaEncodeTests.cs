@@ -1060,8 +1060,9 @@ public sealed class MediaEncodeTests : IDisposable
         Assert.Equal((container, null, new MediaAudioRecipe("encode", codec, kilobits)), (recipe.Container, recipe.Video, recipe.Audio));
         Assert.Equal((true, true), (recipe.StripLocation, recipe.RemoveAllMetadata));
         Assert.Equal(name, Avenvail.Plugins.Media.ExtractAudioExecutor.Name("song.flac", format));
-        Assert.Equal(96, Avenvail.Plugins.Media.ExtractAudioExecutor.Recipe(new Avenvail.Plugins.Media.ExtractAudioNode.Settings(Avenvail.Plugins.Media.AudioFormat.Mp3),
-            new MediaEdits(Audio: new MediaAudioEdit(false, 96))).Audio!.Kilobits);
+        int? Inherited(int kilobits) => Avenvail.Plugins.Media.ExtractAudioExecutor.Recipe(new Avenvail.Plugins.Media.ExtractAudioNode.Settings(Avenvail.Plugins.Media.AudioFormat.Mp3),
+            new MediaEdits(Audio: new MediaAudioEdit(false, kilobits))).Audio!.Kilobits;
+        Assert.Equal((96, 320), (Inherited(96), Inherited(384)));
     }
 
     [Fact]

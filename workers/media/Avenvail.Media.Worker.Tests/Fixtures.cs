@@ -114,6 +114,11 @@ public static class Fixtures
         Run("-i", "clip.mp4", "-i", "subtitles.srt", "-map", "0", "-map", "1", "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text", "subtitled.mp4");
         Run("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=20", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "35", "long.mp4");
 
+        Run("-f", "lavfi", "-i", "color=c=red:s=64x48:r=24:d=0.25[a];color=c=blue:s=64x48:r=24:d=1[b];[a][b]concat=n=2:v=1:a=0",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "red-then-blue.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=64x48:rate=30:duration=2,drawbox=c=red:t=fill:enable='eq(n\\,59)',select='lt(n\\,10)+gte(n\\,55)'",
+            "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "red-last-vfr.mp4");
+
         var clip = File.ReadAllBytes(Path.Combine(dir, "clip.mp4"));
         File.WriteAllBytes(Path.Combine(dir, "truncated.mp4"), clip[..(clip.Length / 3)]);
         File.WriteAllText(Path.Combine(dir, "playlist.m3u8"), "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nhttp://127.0.0.1:9/segment.ts\n#EXT-X-ENDLIST\n");

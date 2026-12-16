@@ -393,7 +393,8 @@ public sealed class EncodeJobs : IHostedService, IDisposable
                 throw new WorkerException(422, "too_long", $"The file is longer than this worker's limit of {_settings.MaxDuration.TotalHours:0.#} hours.");
             }
             CheckCodecs(job.Recipe);
-            var plan = EncodePlanner.Plan(job.Recipe, probe, job.Input, job.Output, job.InputBytes, job.MaxOutputBytes, _settings.EncodeThreads);
+            var lastFrame = FramePlanner.Tail(job.Recipe, probe) is { } tail ? await _ffmpeg.LastFrameAsync(probe, job.Input, tail.From, tail.To, ct) : null;
+            var plan = EncodePlanner.Plan(job.Recipe, probe, job.Input, job.Output, job.InputBytes, job.MaxOutputBytes, _settings.EncodeThreads, lastFrame);
             job.Planned(plan);
             job.MoveTo(JobStates.Encoding, from: JobStates.Probing);
             await _ffmpeg.EncodeAsync(plan, job.Input, job.Report, ct);
@@ -418,8 +419,9 @@ public sealed class EncodeJobs : IHostedService, IDisposable
                 _logger.LogInformation("Encode job {Job} skipped ({Reason}) after {Elapsed:0.#} s", job.Id, reason, stopwatch.Elapsed.TotalSeconds);
                 return;
             }
+            var output = await OutputAsync(job, plan, file.Length, ct);
             job.ReleaseInput(file.Length);
-            job.Complete(await OutputAsync(job, plan, file.Length, ct), null);
+            job.Complete(output, null);
             _logger.LogInformation("Encoded job {Job}: {Input} -> {Output} bytes in {Elapsed:0.#} s", job.Id, job.InputBytes, file.Length, stopwatch.Elapsed.TotalSeconds);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !job.Cancel.IsCancellationRequested)
