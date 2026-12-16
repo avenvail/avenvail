@@ -74,6 +74,7 @@ public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Setting
     public override RetrySafety RetrySafety => RetrySafety.Safe;
     public override ResourceClass ResourceClass => ResourceClass.Io;
     public override bool LongRunning => true;
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
     public override TimeSpan Timeout => TimeSpan.FromHours(6);
     public override string Name => "Compress video";
     public override string Description =>

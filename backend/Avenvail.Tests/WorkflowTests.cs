@@ -1209,6 +1209,7 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal("destination", props.GetProperty("name").GetProperty("x-group").GetString());
         Assert.Equal("Keep the content's name", props.GetProperty("name").GetProperty("x-placeholder").GetString());
         Assert.False(props.GetProperty("shareExpiresIn").TryGetProperty("x-unit", out _));
+        Assert.Equal("expanded", items["avenvail.media.compress-video@1"].GetProperty("surface").GetString());
         var trim = items["avenvail.media.compress-video@1"].GetProperty("settings").GetProperty("properties");
         Assert.Equal("seconds", trim.GetProperty("start").GetProperty("x-unit").GetString());
         Assert.Equal("seconds", trim.GetProperty("length").GetProperty("x-unit").GetString());
