@@ -17,7 +17,10 @@ internal sealed record Probed(ProbeResponse Facts, string Demuxer, double? Durat
 
 /// <summary>What encoding needs to know beyond the facts Avenvail is told.</summary>
 /// <param name="DeviceTags">The file names where it was made or what made it, such as a location or a phone model.</param>
-internal sealed record StreamDetail(VideoColor? Color, IReadOnlyList<AudioStream> Audio, IReadOnlyList<SubtitleStream> Subtitles, bool DeviceTags, string? Title)
+/// <param name="VideoDuration">Seconds the moving picture lasts, when its stream says: sound can run on after it.</param>
+/// <param name="CoverCodec">The attached picture's codec, such as mjpeg or png.</param>
+internal sealed record StreamDetail(VideoColor? Color, IReadOnlyList<AudioStream> Audio, IReadOnlyList<SubtitleStream> Subtitles, bool DeviceTags, string? Title,
+    double? VideoDuration = null, string? CoverCodec = null)
 {
     public static readonly StreamDetail Empty = new(null, [], [], false, null);
 }
@@ -30,7 +33,8 @@ internal sealed record VideoColor(string? PixelFormat, string? Transfer, string?
 
 /// <param name="Bitrate">Bits per second, when the file states it.</param>
 /// <param name="Language">The stream's language tag, kept when other tags are dropped.</param>
-internal sealed record AudioStream(int Index, string Codec, bool Default, long? Bitrate, string? Language = null);
+/// <param name="Bits">Bits per sample of lossless sound, when the file says.</param>
+internal sealed record AudioStream(int Index, string Codec, bool Default, long? Bitrate, string? Language = null, int? Bits = null);
 
 internal sealed record SubtitleStream(int Index, string Codec, string? Language = null);
 
@@ -304,7 +308,8 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
                     audio ??= stream;
                     if (Int(stream, "index") is { } audioIndex)
                     {
-                        audioStreams.Add(new AudioStream(audioIndex, Text(stream, "codec_name") ?? "unknown", Disposition(stream, "default"), Long(stream, "bit_rate"), Language(stream)));
+                        audioStreams.Add(new AudioStream(audioIndex, Text(stream, "codec_name") ?? "unknown", Disposition(stream, "default"), Long(stream, "bit_rate"), Language(stream),
+                            Int(stream, "bits_per_raw_sample") is > 0 and var raw ? raw : Int(stream, "bits_per_sample") is > 0 and var bits ? bits : null));
                     }
                     break;
                 case "subtitle" when Int(stream, "index") is { } subtitleIndex:
@@ -329,7 +334,8 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         var color = video is { } moving
             ? new VideoColor(Text(moving, "pix_fmt"), Known(Text(moving, "color_transfer")), Known(Text(moving, "color_primaries")), Known(Text(moving, "color_space")))
             : null;
-        var detail = new StreamDetail(color, audioStreams, subtitles, HasDeviceTags(format) || streams.Any(HasDeviceTags), Tag(format, "title"));
+        var detail = new StreamDetail(color, audioStreams, subtitles, HasDeviceTags(format) || streams.Any(HasDeviceTags), Tag(format, "title"),
+            video is { } timed ? Seconds(timed, "duration") : null, cover is { } art ? Text(art, "codec_name") : null);
         return new Probed(facts, demuxer, duration, video is { } v ? Int(v, "index") : null, cover is { } c ? Int(c, "index") : null) { Detail = detail };
     }
 
@@ -480,7 +486,14 @@ internal sealed record EncodeProgress(double? Progress, long OutputBytes, long? 
 public sealed record EncodeCapabilities(IReadOnlyList<string> VideoCodecs, IReadOnlyList<string> AudioCodecs)
 {
     private static readonly Dictionary<string, string> VideoEncoders = new() { ["h264"] = "libx264" };
-    private static readonly Dictionary<string, string> AudioEncoders = new() { ["aac"] = "aac" };
+    private static readonly Dictionary<string, string> AudioEncoders = new()
+    {
+        ["aac"] = "aac",
+        ["mp3"] = "libmp3lame",
+        ["opus"] = "libopus",
+        ["flac"] = "flac",
+        ["pcm"] = "pcm_s16le",
+    };
 
     public static EncodeCapabilities From(string encoders)
     {

@@ -84,8 +84,8 @@ public static class Fixtures
             "-c:v", "libtheora", "-c:a", "libvorbis", "-shortest", "-f", "ogg", "clip.ogg");
         Run("-i", "clip.mp4", "-c", "copy", "-brand", "M4A ", "-f", "mp4", "clip.m4a");
         Run("-f", "lavfi", "-i", "sine=duration=2", "-c:a", "libmp3lame", "plain.mp3");
-        Run("-i", "plain.mp3", "-f", "lavfi", "-i", "testsrc2=size=300x300:duration=1", "-map", "0:a", "-map", "1:v", "-frames:v", "1",
-            "-c:a", "copy", "-c:v", "mjpeg", "-disposition:v", "attached_pic", "-id3v2_version", "3", "song.mp3");
+        Run("-f", "lavfi", "-i", "testsrc2=size=300x300", "-frames:v", "1", "cover.jpg");
+        Run("-i", "plain.mp3", "-i", "cover.jpg", "-map", "0:a", "-map", "1:v", "-c", "copy", "-disposition:v", "attached_pic", "-id3v2_version", "3", "song.mp3");
         Run("-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "1", "silence.wav");
         Run("-i", "clip.mp4", "-f", "lavfi", "-i", "sine=frequency=600:duration=2", "-map", "0:v", "-map", "0:a", "-map", "1:a", "-map_metadata", "-1", "-c:v", "copy", "-c:a", "aac",
             "-metadata", "artist=" + Private, "-metadata", "comment=" + Private, "-disposition:a:1", "0", "tagged.mov");
