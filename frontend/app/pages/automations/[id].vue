@@ -242,6 +242,7 @@
 				:anchor="picker?.anchor"
 				:source-outputs="picker?.from ? outputsOf(picker.from) : []"
 				:source-node="picker?.from ? nodeOf(picker.from) : undefined"
+				:source-port="picker?.port"
 				@pick="pick"
 			/>
 

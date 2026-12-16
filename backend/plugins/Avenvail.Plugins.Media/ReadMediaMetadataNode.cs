@@ -17,7 +17,7 @@ public sealed class ReadMediaMetadataNode : NodeDescriptor<ReadMediaMetadataNode
     public override NodeCategory Category => NodeCategory.VideoAndAudio;
     public override string Name => "Read media metadata";
     public override string Description => "Reads a video or audio file's duration, resolution and codecs, so later steps can branch on them.";
-    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.condition", "avenvail.core.switch"];
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.condition", "avenvail.core.switch");
     public override string Icon => "i-lucide-clapperboard";
     public override IReadOnlyList<string> Aliases => ["Media details", "Video details", "Get duration"];
     public override IReadOnlyList<string> Keywords => ["video", "audio", "duration", "length", "resolution", "codec", "frame rate", "fps", "bitrate", "ffprobe", "metadata"];

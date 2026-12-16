@@ -19,7 +19,7 @@ public abstract class ImageNode<TSettings> : NodeDescriptor<TSettings>
     public override NodeCategory Category => NodeCategory.Images;
     public override ResourceClass ResourceClass => ResourceClass.Cpu;
     public override IReadOnlyList<NodeOutput> Outputs => [new("content", WorkflowType.Content)];
-    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.save-file"];
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.save-file");
 }
 
 public sealed class StripMetadataNode : ImageNode<StripMetadataNode.Settings>

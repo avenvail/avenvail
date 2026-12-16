@@ -129,7 +129,7 @@ public sealed class CreateShareNode : NodeDescriptor<CreateShareNode.Settings>
     public override bool InternalMutation => true;
     public override string Name => "Create share link";
     public override string Description => "Creates an unlisted link to the file.";
-    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.notify", "avenvail.email.send"];
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.notify", "avenvail.email.send");
     public override string Icon => "i-lucide-link";
     public override IReadOnlyList<NodeOutput> Outputs => [new("url", WorkflowType.String, Sensitive: true), new("expiresAt", WorkflowType.DateTime)];
 }

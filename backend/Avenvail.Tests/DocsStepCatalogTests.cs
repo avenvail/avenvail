@@ -80,7 +80,7 @@ public sealed class DocsStepCatalogTests : IDisposable
     }
 
     [Fact]
-    public async Task Every_suggested_next_step_is_a_registered_step()
+    public async Task Every_suggested_next_step_is_a_registered_step_after_a_real_port()
     {
         using var client = _factory.AnonymousClient();
         var cookie = await _factory.LoginAsync();
@@ -88,11 +88,20 @@ public sealed class DocsStepCatalogTests : IDisposable
         response.EnsureSuccessStatusCode();
         var nodes = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["items"]!.AsArray();
         var steps = nodes.Where(n => (string)n!["kind"]! != "trigger").Select(n => (string)n!["id"]!).ToHashSet();
-        var unknown = nodes
-            .SelectMany(n => n!["suggestedNext"]!.AsArray().Select(s => $"{(string)n["id"]!} -> {(string)s!}"))
-            .Where(pair => !steps.Contains(pair[(pair.IndexOf("-> ", StringComparison.Ordinal) + 3)..]))
-            .ToList();
-        Assert.True(unknown.Count == 0, $"Suggested next steps that aren't registered steps: {string.Join(", ", unknown)}");
+        var problems = new List<string>();
+        foreach (var node in nodes)
+        {
+            var ports = node!["ports"]!.AsArray().Select(p => (string)p!).ToHashSet();
+            foreach (var (port, ids) in node["suggestedNext"]!.AsObject())
+            {
+                if (!ports.Contains(port))
+                {
+                    problems.Add($"{(string)node["id"]!} has no port '{port}'");
+                }
+                problems.AddRange(ids!.AsArray().Select(id => (string)id!).Where(id => !steps.Contains(id)).Select(id => $"{(string)node["id"]!} suggests unknown step {id}"));
+            }
+        }
+        Assert.True(problems.Count == 0, string.Join(", ", problems));
     }
 
     internal static string RepositoryRoot()

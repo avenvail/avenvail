@@ -57,7 +57,7 @@ public sealed class ExtractTextNode : NodeDescriptor<ExtractTextNode.Settings>
     public override TimeSpan Timeout => TimeSpan.FromMinutes(5);
     public override string Name => "Extract text";
     public override string Description => "Reads the text in an image or a scanned document with OCR.";
-    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.add-attachment", "avenvail.ai.extract", "avenvail.ai.summarize"];
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.add-attachment", "avenvail.ai.extract", "avenvail.ai.summarize");
     public override string Icon => "i-lucide-scan-text";
     public override IReadOnlyList<string> Aliases => ["OCR", "Read text", "Recognize text"];
     public override IReadOnlyList<string> Keywords => ["ocr", "tesseract", "text recognition", "scan", "screenshot", "receipt", "pdf", "scanned pdf", "document"];

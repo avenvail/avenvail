@@ -21,7 +21,7 @@ public sealed class ReadTextNode : NodeDescriptor<ReadTextNode.Settings>
     public override TimeSpan Timeout => TimeSpan.FromMinutes(5);
     public override string Name => "Read document text";
     public override string Description => "Reads the text a PDF, Office file, e-book, email or web page already contains, without OCR.";
-    public override IReadOnlyList<string> SuggestedNext => ["avenvail.ai.extract", "avenvail.ai.summarize", "avenvail.ai.classify"];
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.ai.extract", "avenvail.ai.summarize", "avenvail.ai.classify");
     public override string Icon => "i-lucide-file-text";
     public override IReadOnlyList<string> Aliases => ["Extract document text", "PDF text", "Document to text"];
     public override IReadOnlyList<string> Keywords => ["pdf", "docx", "word", "excel", "xlsx", "powerpoint", "pptx", "odt", "rtf", "epub", "html", "email", "eml", "text"];

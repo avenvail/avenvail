@@ -1284,6 +1284,19 @@ public sealed class WorkflowTests : IDisposable
     {
         Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new BadGroupNode(), null)]));
         Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new BadVisibleNode(), null)]));
+        Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new ErrorSuggestionsNode(), null)]));
+    }
+
+    private sealed class ErrorSuggestionsNode : NodeDescriptor<ErrorSuggestionsNode.Settings>
+    {
+        public sealed record Settings(string? Name = null);
+
+        public override string Id => "tests.error-suggestions";
+        public override int Version => 1;
+        public override NodeKind Kind => NodeKind.Action;
+        public override string Name => "Error suggestions";
+        public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext =>
+            new Dictionary<string, IReadOnlyList<string>> { [ErrorPort] = ["avenvail.core.notify"] };
     }
 
     [Fact]

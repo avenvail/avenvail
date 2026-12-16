@@ -19,7 +19,10 @@ public sealed class AlreadyInLibraryNode : NodeDescriptor<AlreadyInLibraryNode.S
     public override NodeCategory Category => NodeCategory.Logic;
     public override string Name => "Check if file exists";
     public override string Description => "Continues on Yes when an exact copy of the file is already in your library.";
-    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.trash", "avenvail.core.add-tags", "avenvail.core.stop"];
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => new Dictionary<string, IReadOnlyList<string>>
+    {
+        [YesPort] = ["avenvail.core.add-tags", "avenvail.core.stop", "avenvail.core.trash"],
+    };
     public override string Icon => "i-lucide-copy";
     public override IReadOnlyList<string> Aliases => ["Already in library", "Is duplicate", "Find duplicates", "Skip duplicates"];
     public override IReadOnlyList<string> Keywords => ["duplicate", "copy", "same", "identical", "checksum", "sha256", "dedupe"];

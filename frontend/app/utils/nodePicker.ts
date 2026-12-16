@@ -8,6 +8,8 @@ export interface PickerContext {
 	sourceOutputs: NodeOutput[]
 	/** The id of the step the new one is added after, such as `avenvail.transcription.transcribe`. */
 	sourceNode?: string
+	/** The port of the source step the new one follows, such as `next` or `no-speech`. */
+	sourcePort?: string
 }
 
 export type Unavailable = { reason: 'workflow-kind', kinds: string[] } | { reason: 'admin-only' }
@@ -15,6 +17,30 @@ export type Unavailable = { reason: 'workflow-kind', kinds: string[] } | { reaso
 /** A connection setting, satisfied by a connection with any one of its options. */
 export interface ConnectionNeed {
 	options: CapabilityNeed[]
+	/** Left empty, the step uses an instance connection, such as the transcription default. */
+	optional: boolean
+}
+
+/** `unknown` until the connections have loaded, or for an optional connection whose instance default can't be checked. */
+export type ConnectionStatus = 'unknown' | 'missing' | 'ready'
+
+export interface InstanceConnection {
+	key: string
+	offers: string[][]
+}
+
+/**
+ * Whether the person can run a step needing a connection: one of theirs fits, or the connection is optional and an instance
+ * connection the server says their workflows may use offers what the step needs.
+ */
+export function connectionStatus(need: ConnectionNeed, own: ((o: CapabilityNeed) => boolean) | null, instance: InstanceConnection[] | null): ConnectionStatus {
+	if (!own) return 'unknown'
+	if (need.options.some(own)) return 'ready'
+	if (!need.optional) return 'missing'
+	if (!instance) return 'unknown'
+	const offers = need.options.map(o => instance.find(i => i.key === `${o.capability}@${o.version}`)?.offers)
+	if (offers.some(o => !o)) return 'unknown'
+	return need.options.some((o, i) => offers[i]!.some(features => o.features.every(f => features.includes(f)))) ? 'ready' : 'missing'
 }
 
 export interface PickerEntry {
@@ -27,7 +53,7 @@ export interface PickerEntry {
 	keywords: string[]
 	unavailable: Unavailable | null
 	connections: ConnectionNeed[]
-	needs: { name: string, missing: boolean }[]
+	needs: { name: string, status: ConnectionStatus }[]
 	reason: string
 	firstParty: boolean
 }
@@ -49,9 +75,10 @@ export function unavailability(node: NodeItem, ctx: Pick<PickerContext, 'workflo
 }
 
 export function connectionNeeds(node: NodeItem): ConnectionNeed[] {
-	return Object.values(node.settings.properties ?? {})
-		.filter((s: SettingSchema) => s['x-type'] === 'connection' && s['x-capability'])
-		.map(s => ({ options: capabilityOptions(s) }))
+	const required = node.settings.required ?? []
+	return Object.entries(node.settings.properties ?? {})
+		.filter(([, s]: [string, SettingSchema]) => s['x-type'] === 'connection' && s['x-capability'])
+		.map(([key, s]) => ({ options: capabilityOptions(s), optional: !required.includes(key) }))
 }
 
 /** Mirrors WorkflowValidator.Compatible on the server. */
@@ -81,7 +108,8 @@ function phraseScore(text: string, query: string, exact: number) {
 
 /**
  * Ranks entries for a query: exact name, then name prefix and word matches, then aliases, descriptions, categories
- * and keywords. Every word of the query has to match somewhere. Unavailable entries sort after available ones.
+ * and keywords. Every word of the query has to match somewhere, but words matched apart rank below an exact alias, so a
+ * step's old name finds that step first. Unavailable entries sort after available ones.
  */
 export function searchEntries(entries: PickerEntry[], rawQuery: string, boost?: (entry: PickerEntry) => boolean) {
 	const query = normalizeText(rawQuery)
@@ -100,7 +128,7 @@ export function searchEntries(entries: PickerEntry[], rawQuery: string, boost?: 
 		if (!score && tokens.length > 1) {
 			const all = fields.flatMap(f => textWords(f.text).map(w => ({ w, weight: f.weight })))
 			const hits = tokens.map(token => Math.max(0, ...all.filter(x => x.w.startsWith(token)).map(x => x.weight)))
-			if (hits.every(h => h > 0)) score = Math.min(...hits) - 350
+			if (hits.every(h => h > 0)) score = Math.min(...hits) - 420
 		}
 		if (score <= 0) continue
 		if (boost?.(entry)) score += 50

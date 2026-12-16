@@ -134,9 +134,7 @@ const groups = computed<Group[]>(() => {
 	if (searching.value) return [{ id: 'results', label: '', entries: results.value }]
 	if (category.value) return [{ id: category.value, label: '', entries: picker.byCategory(category.value) }]
 	const all: Group[] = []
-	const suggested = picker.suggested.value.slice(0, 4)
-	const taken = new Set(suggested.map(e => e.node.id))
-	const recent = picker.recent.value.filter(e => !taken.has(e.node.id)).slice(0, 4)
+	const { suggested, recent } = picker.featured(4)
 	if (suggested.length) all.push({ id: 'suggested', label: t('automations.picker.suggested'), entries: suggested })
 	if (recent.length) all.push({ id: 'recent', label: t('automations.picker.recent'), entries: recent })
 	for (const c of picker.categories.value) all.push({ id: c.id, label: c.label, entries: picker.byCategory(c.id) })

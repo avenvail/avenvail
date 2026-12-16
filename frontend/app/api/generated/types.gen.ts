@@ -1017,6 +1017,17 @@ export type InspectRequest = {
     template?: null | JsonNode;
 };
 
+export type InstanceConnectionItem = {
+    /**
+     * A capability, such as `media@1`.
+     */
+    key: string;
+    /**
+     * The features of each instance connection the user's steps use when their connection is left empty. Empty when there's none.
+     */
+    offers: Array<Array<string>>;
+};
+
 export type InstanceInfo = {
     version: string;
     baseUrl: string;
@@ -1042,6 +1053,10 @@ export type ItemListOfConnectionItem = {
 
 export type ItemListOfInheritingItem = {
     items: Array<InheritingItem>;
+};
+
+export type ItemListOfInstanceConnectionItem = {
+    items: Array<InstanceConnectionItem>;
 };
 
 export type ItemListOfJobItem = {
@@ -1246,7 +1261,9 @@ export type NodeItem = {
     workflowKinds: null | Array<string>;
     aliases: Array<string>;
     keywords: Array<string>;
-    suggestedNext: Array<string>;
+    suggestedNext: {
+        [key: string]: Array<string>;
+    };
     groups: Array<SettingGroup>;
     surface: 'inline' | 'expanded' | 'both';
     initialSettings: null | JsonObject;
@@ -3623,6 +3640,39 @@ export type ListWorkflowNodesResponses = {
 };
 
 export type ListWorkflowNodesResponse = ListWorkflowNodesResponses[keyof ListWorkflowNodesResponses];
+
+export type ListInstanceConnectionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/workflow-nodes/instance-connections';
+};
+
+export type ListInstanceConnectionsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListInstanceConnectionsError = ListInstanceConnectionsErrors[keyof ListInstanceConnectionsErrors];
+
+export type ListInstanceConnectionsResponses = {
+    /**
+     * OK
+     */
+    200: ItemListOfInstanceConnectionItem;
+};
+
+export type ListInstanceConnectionsResponse = ListInstanceConnectionsResponses[keyof ListInstanceConnectionsResponses];
 
 export type ListRecentWorkflowNodesData = {
     body?: never;

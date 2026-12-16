@@ -396,7 +396,7 @@ Every node also declares these, separately, because they answer different questi
 - **Resource class:** `light`, `cpu`, `io`, `external` or `ai`, for concurrency limits.
 - **Category** for the editor's node picker, from a fixed list by what the user wants to do: Triggers, Files and folders, Images, Video and audio, AI and text, Data and fields, Logic and flow, Share and notify, Storage and libraries.
 - **Details** (optional): more on how the node behaves, shown with its settings but not in the picker, so the description stays one or two lines.
-- **Suggested next** (optional): ids of nodes that often follow this one, suggested first when a step is added after it.
+- **Suggested next** (optional): by port, ids of nodes that often follow it, suggested first when a step is added after that port. Never for the error port.
 - **Aliases** and **keywords** (optional) that the node picker searches along with the name, description and category.
 - **Workflow kinds** it may be used in, whether it is for administrators only, timeout (default 2 minutes, at most 10), the fields it may write, and required capability features.
 

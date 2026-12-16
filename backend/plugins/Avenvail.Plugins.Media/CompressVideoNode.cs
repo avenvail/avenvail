@@ -52,7 +52,7 @@ public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Setting
     public override string Details =>
         "The video is encoded on the media worker. Edits from earlier steps, such as Trim video or Resize video, are applied in the same encode. " +
         "When compressing doesn't make it smaller and no edit changes anything, the original is kept as it is, metadata included.";
-    public override IReadOnlyList<string> SuggestedNext => ["avenvail.core.save-file"];
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.save-file");
     public override string Icon => "i-lucide-file-video";
     public override IReadOnlyList<string> Aliases => ["Shrink video", "Reduce video size", "Transcode video"];
     public override IReadOnlyList<string> Keywords => ["video", "compress", "smaller", "size", "mp4", "h264", "ffmpeg", "phone"];

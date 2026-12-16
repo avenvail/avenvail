@@ -37,7 +37,7 @@ public sealed class TranscribeNode : NodeDescriptor<TranscribeNode.Settings>
     public override ResourceClass ResourceClass => ResourceClass.Io;
     public override string Name => "Transcribe";
     public override string Description => "Turns speech in audio or video into timestamped text.";
-    public override IReadOnlyList<string> SuggestedNext => ["avenvail.transcription.save-subtitles", "avenvail.ai.summarize", "avenvail.core.add-attachment"];
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.transcription.save-subtitles", "avenvail.ai.summarize", "avenvail.core.add-attachment");
     public override string Icon => "i-lucide-audio-lines";
     public override IReadOnlyList<string> Aliases => ["Speech to text", "Transcription", "Whisper"];
     public override IReadOnlyList<string> Keywords => ["speech", "audio", "video", "voice", "meeting", "recording", "podcast", "whisper", "subtitles", "captions", "dictation"];

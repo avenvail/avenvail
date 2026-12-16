@@ -33,13 +33,13 @@
 					v-for="(need, i) in entry.needs"
 					:key="i"
 					class="mt-1 flex items-center gap-1.5 text-xs text-muted min-w-0"
-					:title="t(need.missing ? 'automations.picker.connectionMissing' : 'automations.picker.connectionReady', { capability: need.name })"
-					:data-testid="need.missing ? 'node-connection-missing' : 'node-connection'"
+					:title="t(connectionText[need.status], { capability: need.name })"
+					:data-testid="`node-connection-${need.status}`"
 				>
-					<span class="size-1.5 rounded-full shrink-0" :class="need.missing ? 'bg-warning' : 'bg-success'" aria-hidden="true" />
+					<span class="size-1.5 rounded-full shrink-0" :class="dot[need.status]" aria-hidden="true" />
 					<span class="truncate" aria-hidden="true">{{ need.name }}</span>
-					<span v-if="need.missing" class="shrink-0 text-warning" aria-hidden="true">· {{ t('automations.picker.setupRequired') }}</span>
-					<span class="sr-only">{{ t(need.missing ? 'automations.picker.connectionMissing' : 'automations.picker.connectionReady', { capability: need.name }) }}</span>
+					<span v-if="need.status === 'missing'" class="shrink-0 text-warning" aria-hidden="true">· {{ t('automations.picker.setupRequired') }}</span>
+					<span class="sr-only">{{ t(connectionText[need.status], { capability: need.name }) }}</span>
 				</p>
 				<p v-if="!entry.firstParty" class="mt-0.5 text-xs text-dimmed">
 					{{ t('automations.providedBy', { plugin: entry.node.pluginId }) }}
@@ -61,4 +61,11 @@ defineProps<{ entry: PickerEntry, rowId: string, active: boolean, compact?: bool
 const emit = defineEmits<{ pick: [], hover: [] }>()
 
 const { t } = useI18n()
+
+const dot: Record<ConnectionStatus, string> = { ready: 'bg-success', missing: 'bg-warning', unknown: 'bg-accented' }
+const connectionText: Record<ConnectionStatus, string> = {
+	ready: 'automations.picker.connectionReady',
+	missing: 'automations.picker.connectionMissing',
+	unknown: 'automations.picker.connectionUnknown',
+}
 </script>

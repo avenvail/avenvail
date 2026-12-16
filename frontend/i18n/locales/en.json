@@ -1974,6 +1974,7 @@
       "adminOnly": "Only administrators can use this step.",
       "connectionReady": "Uses {capability}. You have a connection for it.",
       "connectionMissing": "Uses {capability}. Setup required: you can add the step now and add a connection later.",
+      "connectionUnknown": "Uses {capability}.",
       "setupRequired": "Setup required"
     },
     "canvas": {

@@ -40,7 +40,7 @@ public abstract class MediaEditNode<TSettings> : NodeDescriptor<TSettings> where
         "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. " +
         "Put Compress video after the edits to apply them while compressing.";
 
-    public override IReadOnlyList<string> SuggestedNext => ["avenvail.media.compress-video", "avenvail.core.save-file"];
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.media.compress-video", "avenvail.core.save-file");
 
     public override IReadOnlyList<SettingGroup> Groups =>
     [

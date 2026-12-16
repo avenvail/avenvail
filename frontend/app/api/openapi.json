@@ -1721,6 +1721,63 @@
         ]
       }
     },
+    "/api/v1/workflow-nodes/instance-connections": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "List instance connections steps can fall back on",
+        "description": "The capabilities whose steps fall back on an instance connection when their own is left empty, and what this user's workflows can reach that way, so the step browser doesn't ask for setup that isn't needed.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "ListInstanceConnections",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemListOfInstanceConnectionItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/workflow-nodes/recent": {
       "get": {
         "tags": [
@@ -19503,6 +19560,29 @@
           }
         }
       },
+      "InstanceConnectionItem": {
+        "required": [
+          "key",
+          "offers"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "A capability, such as `media@1`."
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "The features of each instance connection the user's steps use when their connection is left empty. Empty when there's none."
+          }
+        }
+      },
       "InstanceInfo": {
         "required": [
           "version",
@@ -19604,6 +19684,20 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/InheritingItem"
+            }
+          }
+        }
+      },
+      "ItemListOfInstanceConnectionItem": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstanceConnectionItem"
             }
           }
         }
@@ -20463,9 +20557,12 @@
             }
           },
           "suggestedNext": {
-            "type": "array",
-            "items": {
-              "type": "string"
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "groups": {

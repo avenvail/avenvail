@@ -149,8 +149,18 @@ public abstract class NodeDescriptor
     /// <summary>More on how the step behaves, shown with its settings but not in the step browser.</summary>
     public virtual string Details => "";
 
-    /// <summary>Ids of steps that often come next, suggested first when adding a step after this one.</summary>
-    public virtual IReadOnlyList<string> SuggestedNext => [];
+    /// <summary>
+    /// Ids of steps that often come next, by the port they follow, suggested first when adding a step after that port. Name only
+    /// ports where the steps make sense: a branch where the work didn't happen, such as Transcribe's No speech, usually gets none.
+    /// The error port can't have suggestions.
+    /// </summary>
+    public virtual IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => NoSuggestions;
+
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> NoSuggestions = new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>Suggestions for the <see cref="NextPort"/> only.</summary>
+    protected static IReadOnlyDictionary<string, IReadOnlyList<string>> AfterNext(params string[] ids) =>
+        new Dictionary<string, IReadOnlyList<string>> { [NextPort] = ids };
 
     /// <summary>A Lucide icon name, such as <c>i-lucide-tag</c>.</summary>
     public virtual string Icon => "i-lucide-box";
