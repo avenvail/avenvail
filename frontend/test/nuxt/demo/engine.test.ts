@@ -206,6 +206,29 @@ describe('demo runs', () => {
 		expect(run.history.find(h => h.stepId === 'audio')?.outputs).toMatchObject({ content: { pending: 'Trimmed 0:05 to 0:15, resized to 720 high, audio removed' } })
 	})
 
+	it('names the results of Convert video, Extract audio and Extract video frame by the format chosen', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const steps: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.manual@1', settings: {} },
+			steps: [
+				{ id: 'trim', type: 'avenvail.media.trim-video@1', settings: { length: '00:00:10' } },
+				{ id: 'convert', type: 'avenvail.media.convert-video@1', settings: { content: { ref: 'steps.trim.content' }, format: 'mkv' } },
+				{ id: 'audio', type: 'avenvail.media.extract-audio@1', settings: { format: 'opus' } },
+				{ id: 'frame', type: 'avenvail.media.extract-video-frame@1', settings: { format: 'webp' } },
+			],
+			edges: [{ from: 'trigger', to: 'trim' }, { from: 'trim', to: 'convert' }, { from: 'convert', to: 'audio' }, { from: 'audio', to: 'frame' }],
+		}
+		const { run, done } = startRunAsync(store, store.state.workflows[0]!, steps, file, { test: false, delayMs: 0 })
+		await done
+		expect(run.run.state).toBe('succeeded')
+		expect(run.history.find(h => h.stepId === 'convert')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.mkv', mimeType: 'video/x-matroska' } })
+		expect(run.history.find(h => h.stepId === 'audio')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.opus', mimeType: 'audio/ogg' } })
+		expect(run.history.find(h => h.stepId === 'frame')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.webp', mimeType: 'image/webp' } })
+	})
+
 	it('settles a step that was starting when the run was canceled', async () => {
 		const store = demoStore()
 		const file = fileNamed(store, 'Tea with lemon.jpg')

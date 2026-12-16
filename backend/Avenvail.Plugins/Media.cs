@@ -118,9 +118,11 @@ public sealed record MediaEncoder(string InstanceId, int MaxJobs, long MaxOutput
 /// </param>
 /// <param name="MaxOutputBytes">The largest result the caller can take. Avenvail sets it from what the run can still hold.</param>
 /// <param name="Container">
-/// <c>mp4</c>, <c>mov</c> or <c>mkv</c>; or, for sound only kept in its own codec, <c>mp3</c>, <c>flac</c>, <c>wav</c> or <c>ogg</c>.
+/// <c>mp4</c>, <c>mov</c> or <c>mkv</c>; for sound only, <c>mp3</c>, <c>flac</c>, <c>wav</c> or <c>ogg</c>; for one still picture
+/// from <paramref name="Frame"/>, <c>jpeg</c>, <c>png</c> or <c>webp</c>.
 /// </param>
 /// <param name="Video">How to make the picture, or null for none. Always sent, null included: the service requires it.</param>
+/// <param name="Frame">One still picture from the video instead of a video, with <paramref name="Video"/> and <paramref name="Audio"/> null.</param>
 /// <param name="StripLocation">Location and device tags must go: a required edit.</param>
 /// <param name="KeepMetadata">Keep every tag, location included, instead of only the creation time and title.</param>
 /// <param name="RemoveAllMetadata">No tags at all, not even the creation time and title: a required edit.</param>
@@ -133,13 +135,17 @@ public sealed record MediaEncodeRecipe(
     MediaTrimRecipe? Trim = null,
     bool StripLocation = false,
     bool KeepMetadata = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RemoveAllMetadata = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RemoveAllMetadata = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MediaFrameRecipe? Frame = null);
 
 /// <param name="Codec"><c>h264</c>, or <c>copy</c> to keep the picture as it is.</param>
 /// <param name="Quality"><c>smaller</c>, <c>balanced</c> or <c>higher</c>; <paramref name="Crf"/> overrides it.</param>
 /// <param name="Speed"><c>faster</c>, <c>fast</c>, <c>medium</c>, <c>slow</c> or <c>slower</c>: time spent for a smaller file at the same quality.</param>
 /// <param name="MaxWidth">Of the picture as it's shown, after turning it upright.</param>
 /// <param name="Enlarge">Scale smaller pictures up to the maximum size too.</param>
+/// <param name="CopyWhenSame">
+/// Copy the picture as it is when it already is this codec in a form every player shows and nothing in the recipe changes it.
+/// </param>
 public sealed record MediaVideoRecipe(
     string Codec,
     string Quality = "balanced",
@@ -148,11 +154,23 @@ public sealed record MediaVideoRecipe(
     int? MaxWidth = null,
     int? MaxHeight = null,
     bool Enlarge = false,
-    double? MaxFrameRate = null);
+    double? MaxFrameRate = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CopyWhenSame = false);
 
 /// <param name="Mode"><c>keep</c> (copied when the container can hold it), <c>encode</c> or <c>remove</c>.</param>
+/// <param name="Codec">
+/// For <c>encode</c>: <c>aac</c>, <c>mp3</c>, <c>opus</c>, <c>flac</c> or <c>pcm</c>. A track already in the codec is copied unless
+/// it's over <paramref name="Kilobits"/> or a cut needs it encoded.
+/// </param>
+/// <param name="Kilobits">For lossy codecs. Null keeps a track already in the codec at its own bitrate, and encodes others at the codec's default.</param>
 /// <param name="AllTracks">Keep every sound track instead of only the default one.</param>
 public sealed record MediaAudioRecipe(string Mode = "keep", string Codec = "aac", int? Kilobits = null, bool AllTracks = false);
+
+/// <param name="Position"><c>time</c>, <c>percent</c>, or <c>best</c>: a clear, typical frame a little way in, like a poster.</param>
+/// <param name="Seconds">For <c>time</c>: from the beginning, after any trim.</param>
+/// <param name="Percent">For <c>percent</c>: from 0 to 100 of the length, after any trim.</param>
+/// <param name="MaxWidth">Of the picture as it's shown, after turning it upright. The shape is kept and it's never enlarged.</param>
+public sealed record MediaFrameRecipe(string Position = "best", double? Seconds = null, double? Percent = null, int? MaxWidth = null, int? MaxHeight = null);
 
 /// <param name="Start">Seconds from the beginning; null starts at the beginning.</param>
 /// <param name="End">Seconds from the beginning; null runs to the end.</param>
@@ -327,7 +345,7 @@ public sealed record MediaEdits(
     public MediaAudioRecipe? AudioRecipe() => Audio switch
     {
         { Remove: true } => new MediaAudioRecipe("remove"),
-        { Kilobits: var kilobits } => new MediaAudioRecipe("encode", Kilobits: kilobits),
+        { Kilobits: var kilobits } => new MediaAudioRecipe("encode", Kilobits: kilobits ?? 160),
         null => null,
     };
 
@@ -431,7 +449,7 @@ public sealed record MediaEdits(
 public sealed record MediaTrimEdit(double Start, double? End, bool Fast = false);
 
 /// <param name="Remove">No sound at all.</param>
-/// <param name="Kilobits">Otherwise, AAC at this bitrate.</param>
+/// <param name="Kilobits">Otherwise, AAC at this bitrate, or 160 kbit/s.</param>
 public sealed record MediaAudioEdit(bool Remove, int? Kilobits = null);
 
 public enum MediaMetadataEdit

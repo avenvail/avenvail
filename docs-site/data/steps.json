@@ -1303,6 +1303,69 @@
       }
     ]
   },
+  "avenvail.media.convert-video@1": {
+    "name": "Convert video",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": "media",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 21600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.media.extract-audio@1": {
+    "name": "Extract audio",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": "media",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 21600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.media.extract-video-frame@1": {
+    "name": "Extract video frame",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": "media",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 3600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.media.modify-audio@1": {
     "name": "Edit audio",
     "kind": "content",
