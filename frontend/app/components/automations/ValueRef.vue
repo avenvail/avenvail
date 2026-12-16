@@ -33,7 +33,7 @@
 				</template>
 			</UButton>
 			<template #content>
-				<AutomationsValueTree :choices="choices" :want="want" :source-label="sourceLabel" @pick="pick" />
+				<AutomationsValueTree :choices="choices" :want="want" :accepts="accepts" :source-label="sourceLabel" @pick="pick" />
 			</template>
 		</UPopover>
 		<AppIconButton v-if="detailed && model && !disabled" icon="i-lucide-x" :size="size ?? 'md'" :label="t('automations.values.clear')" class="shrink-0 text-muted" data-testid="value-ref-clear" @click="model = ''" />
@@ -46,6 +46,8 @@
 <script setup lang="ts">
 const props = defineProps<{
 	want: ValueType
+	/** Formats the setting reads, from its schema's x-accepts. Values of other declared formats aren't offered. */
+	accepts?: string[]
 	choices: ValueChoice[]
 	sourceLabel: (source: string) => string
 	sourceIcon?: (source: string) => string | undefined

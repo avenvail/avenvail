@@ -98,13 +98,49 @@ public static class WorkflowKinds
 }
 
 /// <param name="MayBeEmpty">The output can be null even when the step succeeds, such as a category when nothing matched.</param>
+/// <param name="Format">
+/// What the value holds, from <see cref="ValueFormats"/>, so the editor can warn when it goes to a setting that reads
+/// something else. Null when it depends on the run, such as an upload's content.
+/// </param>
 /// <param name="Example">An illustrative value shown with the output in the editor, such as <c>0.85</c>.</param>
 /// <param name="Placeholder">
 /// What a test gives this output when the step doesn't run, for steps after it that need a value they can read, such as a valid
 /// document. Null for the type's default.
 /// </param>
 public sealed record NodeOutput(string Name, WorkflowType Type, bool Sensitive = false, string? Label = null, string? Description = null, bool MayBeEmpty = false, string? Example = null,
-    [property: JsonIgnore] OutputPlaceholder? Placeholder = null);
+    [property: JsonIgnore] OutputPlaceholder? Placeholder = null, string? Format = null);
+
+/// <summary>What a content or attachment value holds, beyond its <see cref="WorkflowType"/>.</summary>
+public static class ValueFormats
+{
+    /// <summary>Plain text that reads as it is, such as a document's text.</summary>
+    public const string Text = "text";
+
+    /// <summary>A transcript with timestamps in the stored JSON format, such as a Transcribe step's Segments.</summary>
+    public const string TranscriptSegments = "transcript-segments";
+
+    public const string Image = "image";
+    public const string Audio = "audio";
+    public const string Video = "video";
+
+    /// <summary>A document to read text from, such as a PDF, Office file or text file.</summary>
+    public const string Document = "document";
+
+    /// <summary>Formats that hold structured data rather than words, so a text setting would read their markup.</summary>
+    public static bool IsStructured(string format) => format == TranscriptSegments;
+
+    /// <summary>How validation messages name a format.</summary>
+    public static string Describe(string format) => format switch
+    {
+        Text => "plain text",
+        TranscriptSegments => "a transcript with timestamps",
+        Image => "an image",
+        Audio => "audio",
+        Video => "a video",
+        Document => "a document",
+        _ => format,
+    };
+}
 
 /// <summary>A test's stand-in for an output: the text of a string, or a working attachment's content and kind.</summary>
 public sealed record OutputPlaceholder(string Content, AttachmentKind Kind = AttachmentKind.Text);
@@ -759,6 +795,16 @@ public sealed class SettingAttribute(string label) : Attribute
 /// <summary>The setting may be a literal, a reference to a run value, or (for strings) a template.</summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
 public sealed class BindableAttribute : Attribute;
+
+/// <summary>
+/// The formats from <see cref="ValueFormats"/> a content or attachment setting reads. A bound value whose step
+/// declares another format is an error before the workflow runs; values with no declared format are allowed.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
+public sealed class AcceptsAttribute(params string[] formats) : Attribute
+{
+    public IReadOnlyList<string> Formats { get; } = formats;
+}
 
 /// <summary>Shown under Advanced, collapsed by default.</summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]

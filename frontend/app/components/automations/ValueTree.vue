@@ -49,7 +49,7 @@
 <script setup lang="ts">
 import type { TreeItem } from '@nuxt/ui'
 
-const props = defineProps<{ choices: ValueChoice[], want: ValueType, sourceLabel: (source: string) => string, panel?: boolean }>()
+const props = defineProps<{ choices: ValueChoice[], want: ValueType, accepts?: string[], sourceLabel: (source: string) => string, panel?: boolean }>()
 const emit = defineEmits<{ pick: [path: string] }>()
 const { t } = useI18n()
 
@@ -88,7 +88,7 @@ function toItem(choice: ValueChoice): Item {
 		label: fieldLabel(choice),
 		value: choice.path,
 		type: choice.type,
-		fits: compatible(props.want, choice.type),
+		fits: choiceFits(props.want, props.accepts, choice),
 		missing: choice.mayBeMissing,
 		children: choice.children?.map(toItem),
 	}
@@ -99,7 +99,7 @@ function group(value: string, label: string, icon: string, children: Item[]): It
 }
 
 const items = computed<Item[]>(() => {
-	const filtered = filterChoices(props.choices, props.want)
+	const filtered = filterChoices(props.choices, props.want, props.accepts)
 	const subject = filtered.filter(c => c.source === 'subject')
 	const trigger = filtered.filter(c => c.source === triggerId)
 	const steps = [...new Set(filtered.map(c => c.source).filter(s => !['subject', triggerId, 'run', 'owner'].includes(s)))]

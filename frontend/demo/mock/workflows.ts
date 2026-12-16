@@ -32,18 +32,18 @@ export function shapes(store: DemoStore, definition: Definition): Api.ShapeItem[
 		if (!node) return []
 		const s = step.settings ?? {}
 		let ports = [...node.ports]
-		let outputs: Api.OutputItem[] = node.outputs.map(o => ({ name: o.name, type: o.type, sensitive: o.sensitive }))
+		let outputs: Api.OutputItem[] = node.outputs.map(o => ({ name: o.name, type: o.type, sensitive: o.sensitive, format: o.format ?? null }))
 		if (node.id === 'avenvail.core.switch') {
 			const cases = ((s.cases as { port?: string }[] | undefined) ?? []).map(c => c.port).filter((p): p is string => !!p && p !== 'default' && p !== 'error')
 			ports = [...new Set(cases), 'default']
 		}
 		if (node.id === 'avenvail.core.set-values') {
-			outputs = [...new Set(((s.values as { name?: string }[] | undefined) ?? []).map(v => v.name).filter((n): n is string => !!n))].map(name => ({ name, type: 'any', sensitive: false }))
+			outputs = [...new Set(((s.values as { name?: string }[] | undefined) ?? []).map(v => v.name).filter((n): n is string => !!n))].map(name => ({ name, type: 'any', sensitive: false, format: null }))
 		}
-		if (node.id === 'avenvail.core.generate-value') outputs = [{ name: 'value', type: s.kind === 'number' ? 'number' : 'string', sensitive: false }]
+		if (node.id === 'avenvail.core.generate-value') outputs = [{ name: 'value', type: s.kind === 'number' ? 'number' : 'string', sensitive: false, format: null }]
 		if (node.id === 'avenvail.ai.extract') {
 			const types: Record<string, Api.WorkflowType> = { 'number': 'number', 'integer': 'number', 'boolean': 'boolean', 'text-list': 'string-list' }
-			const fields = ((s.fields as { key?: string, type?: string }[] | undefined) ?? []).filter(f => f.key).map(f => ({ name: f.key!, type: types[f.type ?? ''] ?? 'string', sensitive: false }))
+			const fields = ((s.fields as { key?: string, type?: string }[] | undefined) ?? []).filter(f => f.key).map(f => ({ name: f.key!, type: types[f.type ?? ''] ?? 'string', sensitive: false, format: null }))
 			outputs = [...fields, ...outputs]
 		}
 		if (step.onError === 'route') ports = [...ports, 'error']

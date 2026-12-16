@@ -89,6 +89,7 @@
 					:size="size"
 					:describedby="describedby"
 					:field-id="fieldId"
+					:accepts="schema['x-accepts']"
 				/>
 				<AutomationsValueRef
 					v-else-if="mode === 'ref'"
@@ -96,6 +97,7 @@
 					ref="refPicker"
 					v-model="refPath"
 					:want="type"
+					:accepts="schema['x-accepts']"
 					:choices="ctx.choices"
 					:source-label="ctx.sourceLabel"
 					:source-icon="ctx.sourceIcon"

@@ -20605,7 +20605,8 @@
           "label",
           "description",
           "mayBeEmpty",
-          "example"
+          "example",
+          "format"
         ],
         "type": "object",
         "properties": {
@@ -20640,6 +20641,12 @@
               "null",
               "string"
             ]
+          },
+          "format": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -20662,7 +20669,8 @@
         "required": [
           "name",
           "type",
-          "sensitive"
+          "sensitive",
+          "format"
         ],
         "type": "object",
         "properties": {
@@ -20694,6 +20702,12 @@
           },
           "sensitive": {
             "type": "boolean"
+          },
+          "format": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
