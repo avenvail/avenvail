@@ -315,7 +315,7 @@ public sealed class WorkflowMediaEncoding(
         var started = Stopwatch.GetTimestamp();
         MediaEncodeOutput? output = null;
         var described = status.Output!;
-        var result = await working.CreateAsync(request.Name, async (stream, token) =>
+        var result = await working.CreateAsync(request.Name ?? OutputName(input.File.Name, request.Recipe.Container), async (stream, token) =>
         {
             output = await client.EncodeResultAsync(job.RemoteId!, stream, job.MaxOutputBytes, token);
             if (stream.Position != described.Bytes)
@@ -327,6 +327,13 @@ public sealed class WorkflowMediaEncoding(
         MediaMetrics.Result.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return new StepEncode(false, null, new ContentRef(result.Id), status.Goal, status.RequiredEdits, status.InputBytes, result.Size,
             output?.Width ?? described.Width, output?.Height ?? described.Height, output?.Duration ?? described.Duration);
+    }
+
+    /// <summary>The input's name with the container's extension, such as <c>IMG_0042.mp4</c> for <c>IMG_0042.MOV</c>.</summary>
+    public static string OutputName(string input, string container)
+    {
+        var stem = Path.GetFileNameWithoutExtension(input);
+        return $"{(stem.Length > 0 ? stem : "video")}.{container}";
     }
 
     /// <summary>A quarter of the time the encode still needs, judged from its progress so far, from 10 to 60 seconds.</summary>

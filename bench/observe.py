@@ -32,15 +32,17 @@ while true; do
     read mem < memory.current
     read key cpu rest < cpu.stat
     stat=memory.stat
+    written=$(awk '{for (i = 2; i <= NF; i++) if ($i ~ /^wbytes=/) s += substr($i, 8)} END {print s + 0}' io.stat 2>/dev/null || echo 0)
   else
     read mem < memory/memory.usage_in_bytes
     read ns < cpuacct/cpuacct.usage
     cpu=$((ns / 1000))
     stat=memory/memory.stat
+    written=$(awk '$2 == "Write" {s += $3} END {print s + 0}' blkio/blkio.throttle.io_service_bytes 2>/dev/null || echo 0)
   fi
-  awk -v m="$mem" -v c="$cpu" '
+  awk -v m="$mem" -v c="$cpu" -v w="$written" '
     $1=="inactive_file" || $1=="total_inactive_file" {cache=$2}
-    $1=="VmRSS:" {printf "[%.0f,%.0f,%.0f]\n", m-cache,c,$2*1024; fflush()}
+    $1=="VmRSS:" {printf "[%.0f,%.0f,%.0f,%.0f]\n", m-cache,c,$2*1024,w; fflush()}
   ' $stat /proc/1/status
   sleep 1
 done

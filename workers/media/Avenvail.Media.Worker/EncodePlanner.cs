@@ -240,7 +240,7 @@ internal static class EncodePlanner
         };
         if (format is "mp4" or "mov")
         {
-            arguments.AddRange(["-movflags", "+faststart"]);
+            arguments.AddRange(["-movflags", recipe.KeepMetadata ? "+faststart+use_metadata_tags" : "+faststart"]);
         }
         arguments.AddRange(["-fs", Text(limit + 1), "-f", format, "-y", "file:" + output]);
         return new EncodePlan(edits, transform, limit, duration, arguments, type);

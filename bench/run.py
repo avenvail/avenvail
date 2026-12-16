@@ -18,7 +18,9 @@ from dataset import MARKER, dataset, manifest
 from observe import check_limits, observe
 from stack import docker, image_info, stack
 
-CASES = ["smoke", "mixed", "unique", "identical", "photos", "stream", "library", "ocr", "idle"]
+CASES = ["smoke", "mixed", "unique", "identical", "photos", "stream", "library", "ocr", "idle",
+         "video", "video-isolation", "idle-media"]
+MEDIA_CASES = {"video", "video-isolation", "idle-media"}
 
 
 def latency(rows):
@@ -38,9 +40,14 @@ def resources(series):
             memory[i] += nearest[1]
     cpu = sum((s[-1][2] - s[0][2]) / (s[-1][0] - s[0][0]) / 10000 for s in series if len(s) > 1)
     cpu_s = sum((s[-1][2] - s[0][2]) / 1e6 for s in series if len(s) > 1)
-    return dict(peak_mb=round(max(memory) / 1e6, 2), cpu_pct=round(cpu, 3), cpu_s=round(cpu_s, 3),
-                median_mb=round(statistics.median(memory) / 1e6, 2),
-                final_mb=round(memory[-1] / 1e6, 2))
+    result = dict(peak_mb=round(max(memory) / 1e6, 2), cpu_pct=round(cpu, 3), cpu_s=round(cpu_s, 3),
+                  median_mb=round(statistics.median(memory) / 1e6, 2),
+                  final_mb=round(memory[-1] / 1e6, 2))
+    if all(len(s) > 1 and len(s[0]) > 4 for s in series):
+        result["written_mb"] = round(sum(s[-1][4] - s[0][4] for s in series) / 1e6, 2)
+    if workers:
+        result["worker_peak_mb"] = round(max(r[1] for w in workers for r in w) / 1e6, 2)
+    return result
 
 
 def window(rows, start, end=None):
@@ -84,6 +91,8 @@ def measure(client, ids, paths, case, concurrency, args):
         expected["cobaltstone"] = 1 if case == "smoke" else 40
     if case == "ocr":
         expected[MARKER] = 200
+    if case == "video":
+        expected["sample"] = len(paths)
     check_limits(ids, args.memory)
     with observe(ids) as (origin, samples):
         if not paths:
@@ -112,6 +121,11 @@ def measure(client, ids, paths, case, concurrency, args):
         **resources(series))
     if paths and summary["files_s"]:
         summary["cpu_ms_per_file"] = round(summary["cpu_s"] * 1000 / (len(paths) - summary["failed"]), 2)
+    if case == "video":
+        files = client.api(f"files?q=sample&limit={len(paths)}")["items"]
+        summary["compressed"] = sum(f["mimeType"] == "video/mp4" for f in files)
+        summary["input_mb"] = round(sum(p.stat().st_size for p in paths) / 1e6, 2)
+        summary["output_mb"] = round(sum(f["size"] for f in files) / 1e6, 2)
     runtime = {}
     if args.diagnostics:
         for name, cid in ids.items():
@@ -119,6 +133,109 @@ def measure(client, ids, paths, case, concurrency, args):
     return dict(summary=summary, uploads=rows, samples=samples, runtime=runtime,
                 diagnostics=args.diagnostics, recovery_s=args.recovery,
                 start_s=start-origin, end_s=end-origin, expected=expected)
+
+
+RATIO_GATE = 1.5
+RECLAIM_GATE_S = 10
+
+
+def ready(client, file_id, video, start, timeout=300):
+    """Milliseconds from start until a file has its thumbnail, and for a video its media details too."""
+    while time.monotonic() - start < timeout:
+        file = client.api(f"files/{file_id}")
+        if file.get("thumbnailUrl") and (not video or file.get("media")):
+            return round((time.monotonic() - start) * 1000)
+        time.sleep(.1)
+    return None
+
+
+def scratch(ids):
+    return int(docker("exec", ids["media"], "du", "-sb", "/scratch").split()[0])
+
+
+def encoding(job):
+    """Whether the worker's own status shows the job encoding, not queued, finished or gone."""
+    return bool(job) and job.get("state") == "encoding" and (job.get("progress") or 0) > 0
+
+
+def isolation_failures(summary):
+    """Why a video isolation run misses its gate: every measurement present, posters within 1.5 times idle, scratch back within seconds."""
+    failures = [f"{key} missing" for key in ("idle_video_ms", "busy_video_ms", "idle_photo_ms", "busy_photo_ms")
+                if summary.get(key) is None]
+    if not summary.get("encoding"):
+        failures.append("the encode wasn't running throughout the busy uploads")
+    if not summary.get("scratch_mb"):
+        failures.append("the encode held no scratch space")
+    for kind in ("video", "photo"):
+        idle_ms, busy_ms = summary.get(f"idle_{kind}_ms"), summary.get(f"busy_{kind}_ms")
+        if idle_ms and busy_ms and busy_ms > RATIO_GATE * idle_ms:
+            failures.append(f"{kind} ratio {busy_ms / idle_ms:.3f} over {RATIO_GATE}")
+    reclaim = summary.get("reclaim_s")
+    if reclaim is None or reclaim > RECLAIM_GATE_S:
+        failures.append(f"scratch not reclaimed within {RECLAIM_GATE_S} s")
+    return failures
+
+
+def isolation(client, ids, paths, args):
+    """Ordinary uploads with an idle media worker, then during a long encode, then cancel the encode."""
+    large, idle, busy = paths[0], paths[1:13], paths[13:]
+
+    def latencies(files, check=None):
+        rows = {"video": [], "photo": []}
+        for i, path in enumerate(files):
+            start = time.monotonic()
+            row = client.upload((i, path))
+            video = path.suffix == ".mov"
+            rows["video" if video else "photo"].append(row["id"] and ready(client, row["id"], video, start))
+            if check:
+                check()
+        return rows
+
+    def median(values):
+        return None if not values or None in values else statistics.median(values)
+
+    check_limits(ids, args.memory)
+    with observe(ids) as (origin, samples):
+        start = time.monotonic()
+        before = latencies(idle)
+        baseline = scratch(ids)
+        row = client.upload((len(paths), large))
+        ready(client, row["id"], True, time.monotonic())
+        run = client.api(f"workflows/{client.workflow}/runs", dict(fileIds=[row["id"]]))["runs"][0]["runId"]
+
+        deadline = time.monotonic() + args.timeout
+        first = client.encode_job(run)
+        while not (encoding(first) and first["progress"] >= .02):
+            if time.monotonic() > deadline:
+                raise RuntimeError(f"The encode didn't start within {args.timeout} s: {first and first.get('state')}")
+            time.sleep(.5)
+            first = client.encode_job(run)
+        checks = []
+        during = latencies(busy, lambda: checks.append(client.encode_job(run)))
+        used = scratch(ids)
+        cancel = time.monotonic()
+        client.api(f"workflow-runs/{run}/cancel", {})
+        reclaimed = None
+        while time.monotonic() - cancel < 120:
+            if scratch(ids) <= baseline + (1 << 20):
+                reclaimed = round(time.monotonic() - cancel, 3)
+                break
+            time.sleep(.1)
+        end = time.monotonic()
+        state = client.api(f"workflow-runs/{run}")["run"]["state"]
+    series = [window(samples[name], start - origin, end - origin) for name in sorted(ids)]
+    progress = [first["progress"]] + [(c or {}).get("progress") or 0 for c in checks]
+    summary = dict(idle_video_ms=median(before["video"]), busy_video_ms=median(during["video"]),
+                   idle_photo_ms=median(before["photo"]), busy_photo_ms=median(during["photo"]),
+                   encoding=all(map(encoding, checks)) and progress == sorted(progress) and progress[-1] > progress[0],
+                   progress=progress[-1], scratch_mb=round(max(0, used - baseline - (1 << 20)) / 1e6, 2),
+                   reclaim_s=reclaimed, run_state=state, **resources(series))
+    for kind in ("video", "photo"):
+        idle_ms, busy_ms = summary[f"idle_{kind}_ms"], summary[f"busy_{kind}_ms"]
+        summary[f"{kind}_ratio"] = round(busy_ms / idle_ms, 2) if idle_ms and busy_ms else None
+    summary["failures"] = isolation_failures(summary)
+    return dict(summary=summary, latencies=dict(idle=before, busy=during), samples=samples,
+                start_s=start - origin, end_s=end - origin)
 
 
 def diagnostics(runtime):
@@ -135,17 +252,23 @@ def diagnostics(runtime):
 def report(folder):
     groups = defaultdict(list)
     lines = ["# Avenvail synthetic benchmark", "",
-             "| Run | Image | Case | Clients | Files/s | p50 ms | p95 ms | p99 ms | Failed | Missing links | Search s | Drain s | Total s | Peak MB | CPU % | CPU ms/file |",
-             "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+             "| Run | Image | Case | Clients | Files/s | p50 ms | p95 ms | p99 ms | Failed | Missing links | Search s | Drain s | Total s | Peak MB | CPU % | CPU ms/file | Written MB |",
+             "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     detail = []
+    isolated = []
     for path in sorted(folder.glob("*.json")):
         result = json.loads(path.read_text())
         s = result["summary"]
+        if result["case"] == "video-isolation":
+            isolated.append("| " + " | ".join("—" if s.get(k) is None else str(s[k]) for k in (
+                "idle_video_ms", "busy_video_ms", "video_ratio", "idle_photo_ms", "busy_photo_ms",
+                "photo_ratio", "scratch_mb", "reclaim_s", "run_state")) + f" | {'; '.join(s.get('failures') or []) or 'pass'} | {path.stem} |")
+            continue
         groups[(result["app"]["image"], result["case"], result["clients"])].append(s)
         cells = [path.stem, result["app"]["image"], result["case"], result["clients"]]
         cells += [s[k] for k in ("files_s", "p50", "p95", "p99", "failed", "missing_links",
                                   "search_s", "drain_s", "total_s", "peak_mb", "cpu_pct")]
-        cells.append(s.get("cpu_ms_per_file"))
+        cells += [s.get("cpu_ms_per_file"), s.get("written_mb")]
         lines.append("| " + " | ".join("—" if x is None else str(x) for x in cells) + " |")
         if result.get("runtime"):
             detail.extend(["", f"### {path.stem}", "", "| Instrument | Count | Mean | Max |", "|---|---:|---:|---:|"])
@@ -160,6 +283,11 @@ def report(folder):
             values = [r.get(key) for r in rows]
             cells.append(round(statistics.median(values), 3) if None not in values else "—")
         lines.append("| " + " | ".join(map(str, cells)) + " |")
+    if isolated:
+        lines.extend(["", "## Video isolation", "",
+                      "Medians in ms from the start of each upload until its thumbnail (and for videos, media details) is ready, with the media worker idle and during a long encode. The gate: every file ready, busy at most 1.5 times idle, and scratch space back within 10 s of cancelling.", "",
+                      "| Idle video | Busy video | Ratio | Idle photo | Busy photo | Ratio | Scratch MB | Reclaimed s | Run | Gate | File |",
+                      "|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|", *isolated])
     if detail:
         lines.extend(["", "## Diagnostics", "", "Each table is the app's last sample: totals since it started. Durations overlap, so don't add them together.", *detail])
     (folder / "report.md").write_text("\n".join(lines) + "\n", encoding="utf8")
@@ -171,6 +299,7 @@ def main():
     parser.add_argument("--case", choices=CASES, nargs="+", default=["smoke"])
     parser.add_argument("--clients", type=int, nargs="+", default=[4], choices=[1, 2, 4, 8, 16])
     parser.add_argument("--worker", default="ghcr.io/avenvail/avenvail-ocr:0.15.0")
+    parser.add_argument("--media-worker", help="Media worker image for the video and idle-media cases")
     parser.add_argument("--memory", choices=["512m", "2g", "4g"], default="2g")
     parser.add_argument("--cpus", type=int, choices=[1, 2, 4], default=4)
     parser.add_argument("--repeat", type=int, default=1)
@@ -181,6 +310,8 @@ def main():
     args = parser.parse_args()
     if min(args.repeat, args.timeout, args.recovery) < 1:
         parser.error("repeat, timeout and recovery must be positive")
+    if MEDIA_CASES & set(args.case) and not args.media_worker:
+        parser.error("the video, video-isolation and idle-media cases need --media-worker")
     folder = args.out / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     folder.mkdir(parents=True)
     print(folder, flush=True)
@@ -193,24 +324,33 @@ def main():
     index = 0
     for case in args.case:
         worker = image_info(args.worker) if case == "ocr" else None
+        media = image_info(args.media_worker) if case in MEDIA_CASES else None
         with tempfile.TemporaryDirectory() as tmp:
-            paths = dataset(Path(tmp), case)
+            paths = dataset(Path(tmp), case, media and media["digest"])
             data = manifest(paths)
-            for clients in args.clients if case not in ("idle", "stream") else [1]:
+            for clients in args.clients if case not in ("idle", "idle-media", "stream", "video-isolation") else [1]:
                 for rep in range(args.repeat):
                     for app in images[::(-1 if rep % 2 else 1)]:
                         index += 1
                         print(case, clients, app["image"], rep + 1, flush=True)
-                        with stack(app["digest"], worker and worker["digest"], args.memory, args.diagnostics, args.cpus) as (client, ids):
-                            result = measure(client, ids, paths, case, clients, args)
-                        result.update(app=app, worker=worker, environment=environment, dataset=data,
-                                      case=case, clients=clients, repeat=rep+1)
+                        with stack(app["digest"], worker and worker["digest"], args.memory, args.diagnostics,
+                                   args.cpus, media and media["digest"], case) as (client, ids):
+                            if case == "video-isolation":
+                                result = isolation(client, ids, paths, args)
+                            else:
+                                result = measure(client, ids, paths, case, clients, args)
+                        result.update(app=app, worker=worker, media_worker=media, environment=environment,
+                                      dataset=data, case=case, clients=clients, repeat=rep+1)
                         (folder / f"{index:03}.json").write_text(json.dumps(result, indent=2))
                         report(folder)
                         s = result["summary"]
                         print(s, flush=True)
-                        failed |= bool(s["failed"] or s["missing_links"] or s["failed_jobs"]
-                                       or (paths and (s["search_s"] is None or s["drain_s"] is None)))
+                        if case == "video-isolation":
+                            failed |= bool(s["failures"])
+                        else:
+                            failed |= bool(s["failed"] or s["missing_links"] or s["failed_jobs"]
+                                           or (paths and (s["search_s"] is None or s["drain_s"] is None))
+                                           or (case == "video" and s["compressed"] != len(paths)))
     return int(failed)
 
 

@@ -120,6 +120,25 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
     }
 
     [FfmpegFact]
+    public async Task Keeping_all_metadata_keeps_a_phones_quicktime_tags_and_otherwise_they_go()
+    {
+        string[] phone = ["com.apple.quicktime.make", "com.apple.quicktime.model", "com.apple.quicktime.location.ISO6709"];
+        foreach (var container in (string[])["mp4", "mov"])
+        {
+            var kept = await factory.FinishedAsync(await factory.SubmitAsync("iphone.mov", Key(),
+                new { goal = "transform", maxOutputBytes = 100_000_000, container, video = new { codec = "h264", speed = "faster", maxWidth = 160 }, keepMetadata = true }));
+            Assert.Equal(JobStates.Completed, kept.State);
+            var tags = EncodeWorkerFactory.Probe(await factory.ResultAsync(kept.Id))["format"]!["tags"]!.AsObject();
+            Assert.Equal("iPhone 15 Pro", tags["com.apple.quicktime.model"]!.GetValue<string>());
+            Assert.All(phone, key => Assert.True(tags.ContainsKey(key), $"{container} keeps {key}"));
+        }
+
+        var stripped = await factory.FinishedAsync(await factory.SubmitAsync("iphone.mov", Key(), H264(video: new { codec = "h264", speed = "faster", maxWidth = 160 })));
+        var plain = EncodeWorkerFactory.Probe(await factory.ResultAsync(stripped.Id))["format"]!["tags"]!.AsObject();
+        Assert.All(phone, key => Assert.False(plain.ContainsKey(key), key));
+    }
+
+    [FfmpegFact]
     public async Task Hdr_is_tone_mapped_for_h264()
     {
         var status = await factory.FinishedAsync(await factory.SubmitAsync("hlg.mp4", Key(), H264()));

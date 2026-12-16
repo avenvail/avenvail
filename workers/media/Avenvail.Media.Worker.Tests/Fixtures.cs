@@ -90,6 +90,8 @@ public static class Fixtures
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "aac", "-shortest",
             "-metadata", "creation_time=2024-05-06T07:08:09Z", "-metadata", "location=+40.7128-074.0060/", "upright.mp4");
         Run("-display_rotation", "90", "-i", "upright.mp4", "-c", "copy", "-map_metadata", "0", "portrait.mp4");
+        Run("-i", "upright.mp4", "-c", "copy", "-metadata", "com.apple.quicktime.make=Apple", "-metadata", "com.apple.quicktime.model=iPhone 15 Pro",
+            "-metadata", "com.apple.quicktime.location.ISO6709=+40.7128-074.0060+010.000/", "-movflags", "use_metadata_tags", "iphone.mov");
         Run("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=1", "-vf", "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc",
             "-c:v", "libx265", "-x265-params", "log-level=none", "-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", "-tag:v", "hvc1", "hlg.mp4");
         Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=25:duration=1", "-f", "lavfi", "-i", "sine=frequency=300:duration=1",

@@ -10,5 +10,6 @@ public sealed class MediaPlugin : IAvenvailPlugin
         plugin.AddFileProcessor<MediaPosterProcessor>();
         plugin.AddFileProcessor<MediaFactsProcessor>();
         plugin.AddNode<ReadMediaMetadataNode, ReadMediaMetadataExecutor>();
+        plugin.AddNode<CompressVideoNode, CompressVideoExecutor>();
     }
 }
