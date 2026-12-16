@@ -179,7 +179,7 @@ A **file** value has `id`, `name`, `originalName`, `extension`, `mimeType`, `cat
 
 A **content** value has `id`, `name`, `extension`, `mimeType`, `category`, `size`, `sha256`, `width`, `height`, `takenAt`, `receivedAt` and `source`. Its bytes are reachable only by nodes, through the content API.
 
-**Pending media edits.** Video edit steps (Trim video, Resize video, Change frame rate, Modify audio, Remove metadata) don't encode. Each creates a working file with no bytes yet: its `SourceId` is the original working file and `Edits` the edits composed so far, always from that original, so chained edits never stack encodes. Such a content value carries `pending`, the edits described for people, with `size` 0 and an empty `sha256`. Before a step that doesn't declare `AcceptsPendingEdits` runs, the engine applies the pending edits on the content its settings reference: one encode job per pending working file (key `{runId}:edits:{itemId}:g{generation}`), shared by every step that reads it, filling the working file in place and setting `AppliedAt`. The step then starts again with its own time limit. Edits that leave the picture as it is copy the streams, every sound track included, in the original container; sound-only files keep their format (MP3, FLAC, WAV, Ogg, M4A, otherwise Matroska audio). Others make H.264 at CRF 18 in MP4. Removing metadata uses the `transform` goal, so the original is never returned with its tags. Compress video accepts pending edits and folds them into its own recipe. Opening a pending working file's bytes fails with the retryable `media_edits_pending`.
+**Pending media edits.** Video edit steps (Trim video, Resize video, Change frame rate, Edit audio, Remove media metadata) don't encode. Each creates a working file with no bytes yet: its `SourceId` is the original working file and `Edits` the edits composed so far, always from that original, so chained edits never stack encodes. Such a content value carries `pending`, the edits described for people, with `size` 0 and an empty `sha256`. Before a step that doesn't declare `AcceptsPendingEdits` runs, the engine applies the pending edits on the content its settings reference: one encode job per pending working file (key `{runId}:edits:{itemId}:g{generation}`), shared by every step that reads it, filling the working file in place and setting `AppliedAt`. The step then starts again with its own time limit. Edits that leave the picture as it is copy the streams, every sound track included, in the original container; sound-only files keep their format (MP3, FLAC, WAV, Ogg, M4A, otherwise Matroska audio). Others make H.264 at CRF 18 in MP4. Removing metadata uses the `transform` goal, so the original is never returned with its tags. Compress video accepts pending edits and folds them into its own recipe. Opening a pending working file's bytes fails with the retryable `media_edits_pending`.
 
 ### Types
 
@@ -376,7 +376,7 @@ A connection is an outside service, set up once and used by any number of workfl
 | `trigger` | Starts runs | File received, manual, file ready |
 | `condition` | Picks the next port | Condition, switch |
 | `transform` | Computes values | Set values, AI classify, OCR |
-| `content` | Makes a new working file | Strip metadata, crop, convert |
+| `content` | Makes a new working file | Remove image metadata, crop, convert |
 | `action` | Changes Avenvail or the outside world | Save file, tag, move, share, webhook |
 | `control` | Changes how the run proceeds | Wait, stop |
 
@@ -394,7 +394,9 @@ Every node also declares these, separately, because they answer different questi
 - **Retry safety:** `safe` (repeating has no further effect: pure nodes, core actions, and external processing that changes nothing outside), `keyed` (an external mutation sent with the idempotency key; it is only deduplicated **if the receiving service honors the key**, which Avenvail can't verify, so the editor says "safe only if the receiver ignores repeated keys"), or `unsafe` (an external mutation that may happen twice).
 - **Unsafe steps with an uncertain outcome stop.** An unsafe executor calls `step.BeginExternal()` immediately before the call that has the effect; Avenvail persists that mark before the request goes out. If an attempt ends after the mark without a recorded result (crash, lease loss, timeout, unexpected exception), the outcome is uncertain: the step enters `needs_confirmation` and the run `needs_attention`. Nothing retries until the owner chooses **Retry** (accepting a possible duplicate), **Mark as done** (supplying no outputs, so downstream optional inputs are missing), or **Fail**. Failures before the mark retry normally.
 - **Resource class:** `light`, `cpu`, `io`, `external` or `ai`, for concurrency limits.
-- **Category** for the editor's node picker, from a fixed list by user-facing function: Triggers, Logic, Organize, Content, Data, Share and notify, AI and text, Flow.
+- **Category** for the editor's node picker, from a fixed list by what the user wants to do: Triggers, Files and folders, Images, Video and audio, AI and text, Data and fields, Logic and flow, Share and notify, Storage and libraries.
+- **Details** (optional): more on how the node behaves, shown with its settings but not in the picker, so the description stays one or two lines.
+- **Suggested next** (optional): by port, ids of nodes that often follow it, suggested first when a step is added after that port. Never for the error port.
 - **Aliases** and **keywords** (optional) that the node picker searches along with the name, description and category.
 - **Workflow kinds** it may be used in, whether it is for administrators only, timeout (default 2 minutes, at most 10), the fields it may write, and required capability features.
 
@@ -421,7 +423,7 @@ public sealed class RenameDescriptor : NodeDescriptor<RenameDescriptor.Settings>
     public override string Id => "avenvail.core.rename";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.Organize;
+    public override NodeCategory Category => NodeCategory.Files;
     public override bool InternalMutation => true;
     public override RetrySafety RetrySafety => RetrySafety.Safe;
     public override string Name => "Rename";
@@ -474,7 +476,7 @@ Core nodes are in a `avenvail.core` plugin, image nodes extend `avenvail.images`
 | Manual, file processing completed, file uploaded, tag added, field changed, moved into folder | trigger | Filters → `file` | 2 |
 | Condition | condition | Rules (`all`/`any`, one level of groups) → `true`, `false` | 3 |
 | Switch | condition | Value, ordered cases → one port per case, `default` | 3 |
-| Already in library | condition | Target or content → `yes`/`no`, `duplicate`, `count`, `original`; compares Blob SHA-256 with the owner's active files, never the run's own file | — |
+| Check if file exists | condition | Target or content → `yes`/`no`, `duplicate`, `count`, `original`; compares Blob SHA-256 with the owner's active files, never the run's own file | — |
 | Set values | transform | Named values → those values | 2 |
 | Generate value | transform | Random text, number, UUID or pick from a list → `value` | — |
 | Rename | action | Target, name, keep extension → `name` | 2 |
@@ -487,7 +489,7 @@ Core nodes are in a `avenvail.core` plugin, image nodes extend `avenvail.images`
 | File received | trigger | Filters → `content` | 8 |
 | Save file | action | See [Save file](#save-file) → `file`, `shareUrl` | 8 |
 | Load content | transform | Target → `content` | 8 |
-| Strip metadata, auto-crop, resize, convert, compress (`avenvail.images`) | content | Content and options → `content` | 8 |
+| Remove image metadata, auto-crop, resize, convert, compress (`avenvail.images`) | content | Content and options → `content` | 8 |
 | Set field, add attachment | action | Target, field id or attachment name, value → value | 9 |
 | Send webhook (`avenvail.core.send-webhook`, `http` capability) | action, unsafe (keyed when the connection has the `deduplicates` feature) | Connection, body, method, path → `status`, `response`, `deliveryId` | 9 |
 | Send notification (`avenvail.core.notify`, `notify` capability; Discord in `avenvail.discord`, Telegram and Slack in `avenvail.chat`) | action, unsafe | Connection, message, title, link → `messageId` | 9 |

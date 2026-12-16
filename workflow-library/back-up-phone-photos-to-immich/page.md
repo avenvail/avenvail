@@ -7,11 +7,11 @@ related: [send-photos-to-immich, sort-videos-by-length]
 
 Every photo and video your phone syncs in goes to an Immich album and into a folder for its month, and copies you already have go to the trash instead of piling up.
 
-Sync apps re-send files after a reinstall or a new phone. **Already in library** compares the file's bytes, so those repeats never reach Immich or your folders. When copies arrive together, such as the same photo synced twice, it counts only older copies, so the first one is always kept and backed up. No AI.
+Sync apps re-send files after a reinstall or a new phone. **Check if file exists** compares the file's bytes, so those repeats never reach Immich or your folders. When copies arrive together, such as the same photo synced twice, it counts only older copies, so the first one is always kept and backed up. No AI.
 
 ## Make it yours
 
-- Keep location private: add **Strip metadata** before **Upload to Immich**, so GPS and camera details stay out of the copy.
+- Keep location private: add **Remove image metadata** before **Upload to Immich**, so GPS and camera details stay out of the copy.
 - File by the day the photo was taken: change **Subfolders** to use `trigger.file.takenAt` instead of the upload date.
 - Leave duplicates alone: replace **Move to trash** with **Add tags** for a *duplicate* tag, and check them yourself.
 

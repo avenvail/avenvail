@@ -35,7 +35,7 @@
 				<div class="flex flex-1 min-h-0 max-sm:flex-col">
 					<nav
 						v-if="picker.categories.value.length > 1"
-						class="shrink-0 sm:w-[180px] sm:border-e border-default p-2 flex sm:flex-col gap-0.5 max-sm:overflow-x-auto max-sm:border-b"
+						class="shrink-0 sm:w-[204px] sm:border-e border-default p-2 flex sm:flex-col gap-0.5 max-sm:overflow-x-auto max-sm:border-b"
 						:aria-label="t('automations.picker.categories')"
 						data-testid="node-categories"
 					>
@@ -48,7 +48,10 @@
 							:aria-pressed="category === c.id"
 							@click="selectCategory(c.id)"
 						>
-							<span class="truncate">{{ c.label }}</span>
+							<span class="flex items-center gap-2 min-w-0">
+								<UIcon :name="c.icon" class="size-4 shrink-0" :class="category === c.id ? 'text-default' : 'text-dimmed'" aria-hidden="true" />
+								<span class="truncate">{{ c.label }}</span>
+							</span>
 							<span class="text-xs text-dimmed tabular-nums max-sm:hidden">{{ c.count }}</span>
 						</button>
 					</nav>
@@ -131,7 +134,9 @@ const groups = computed<Group[]>(() => {
 	if (searching.value) return [{ id: 'results', label: '', entries: results.value }]
 	if (category.value) return [{ id: category.value, label: '', entries: picker.byCategory(category.value) }]
 	const all: Group[] = []
-	if (picker.recent.value.length) all.push({ id: 'recent', label: t('automations.picker.recent'), entries: picker.recent.value.slice(0, 5) })
+	const { suggested, recent } = picker.featured(4)
+	if (suggested.length) all.push({ id: 'suggested', label: t('automations.picker.suggested'), entries: suggested })
+	if (recent.length) all.push({ id: 'recent', label: t('automations.picker.recent'), entries: recent })
 	for (const c of picker.categories.value) all.push({ id: c.id, label: c.label, entries: picker.byCategory(c.id) })
 	return all
 })
@@ -151,7 +156,7 @@ watch(open, (value) => {
 }, { immediate: true })
 
 const sidebar = computed(() => [
-	{ id: null, label: t(trigger.value ? 'automations.picker.allTriggers' : 'automations.picker.all'), count: picker.entries.value.length },
+	{ id: null, label: t(trigger.value ? 'automations.picker.allTriggers' : 'automations.picker.all'), count: picker.entries.value.length, icon: 'i-lucide-layout-grid' },
 	...picker.categories.value,
 ])
 

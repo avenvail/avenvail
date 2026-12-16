@@ -16,9 +16,10 @@ public abstract class ImageNode<TSettings> : NodeDescriptor<TSettings>
 {
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Content;
-    public override NodeCategory Category => NodeCategory.Content;
+    public override NodeCategory Category => NodeCategory.Images;
     public override ResourceClass ResourceClass => ResourceClass.Cpu;
     public override IReadOnlyList<NodeOutput> Outputs => [new("content", WorkflowType.Content)];
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.save-file");
 }
 
 public sealed class StripMetadataNode : ImageNode<StripMetadataNode.Settings>
@@ -26,8 +27,9 @@ public sealed class StripMetadataNode : ImageNode<StripMetadataNode.Settings>
     public sealed record Settings([property: Setting("Content"), Bindable, Required] ContentRef Content);
 
     public override string Id => "avenvail.images.strip-metadata";
-    public override string Name => "Strip metadata";
-    public override string Description => "Removes EXIF, location and other metadata from an image, turning it upright first.";
+    public override string Name => "Remove image metadata";
+    public override string Description => "Removes EXIF, location and other metadata from an image.";
+    public override string Details => "The image is turned upright first, so it still shows the right way up without its orientation tag.";
     public override string Icon => "i-lucide-eraser";
 }
 
@@ -38,7 +40,7 @@ public sealed class AutoCropNode : ImageNode<AutoCropNode.Settings>
         [property: Setting("Tolerance", Help = "How far a pixel may differ from the border color and still be trimmed."), Range(0, 255), Advanced] int Tolerance = 8);
 
     public override string Id => "avenvail.images.auto-crop";
-    public override string Name => "Auto-crop";
+    public override string Name => "Auto-crop image";
     public override string Description => "Trims a solid border, such as the empty space around a screenshot.";
     public override string Icon => "i-lucide-crop";
 }
@@ -52,7 +54,7 @@ public sealed class ResizeNode : ImageNode<ResizeNode.Settings>
         [property: Setting("Enlarge smaller images"), Advanced] bool Enlarge = false);
 
     public override string Id => "avenvail.images.resize";
-    public override string Name => "Resize";
+    public override string Name => "Resize image";
     public override string Description => "Scales an image to fit within a width and height, keeping its proportions.";
     public override string Icon => "i-lucide-scaling";
 }
@@ -78,7 +80,8 @@ public sealed class CompressNode : ImageNode<CompressNode.Settings>
 
     public override string Id => "avenvail.images.compress";
     public override string Name => "Compress image";
-    public override string Description => "Makes an image smaller in the same format. Keeps the original when compressing doesn't help.";
+    public override string Description => "Makes an image smaller in the same format.";
+    public override string Details => "Keeps the original when compressing doesn't make it smaller.";
     public override string Icon => "i-lucide-file-archive";
 }
 

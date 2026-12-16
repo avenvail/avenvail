@@ -157,6 +157,10 @@ public sealed class NodeRegistry
         {
             throw new InvalidOperationException($"Group '{wide.Id}' of node '{node.TypeKey}' has {wide.Columns} columns. Use 1 or 2.");
         }
+        if (node.Descriptor.SuggestedNext.ContainsKey(NodeDescriptor.ErrorPort))
+        {
+            throw new InvalidOperationException($"Node '{node.TypeKey}' suggests steps for its error port. Suggest steps only for ports a successful run takes.");
+        }
         var names = settings.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var s in settings)
         {

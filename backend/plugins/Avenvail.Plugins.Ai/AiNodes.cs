@@ -110,6 +110,7 @@ public sealed class ClassifyNode : AiNodeDescriptor<ClassifyNode.Settings>
     public override int Version => 1;
     public override string Name => "AI classify";
     public override string Description => "Chooses the best matching category for an image or text.";
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.switch", "avenvail.core.move-to-folder", "avenvail.core.add-tags");
     public override string Icon => "i-lucide-shapes";
     public override IReadOnlyList<string> Aliases => ["Categorize", "Sort with AI"];
     public override IReadOnlyList<string> Keywords => ["ai", "llm", "decision model", "category", "label", "triage", "route"];
@@ -293,6 +294,7 @@ public sealed class ExtractNode : AiNodeDescriptor<ExtractNode.Settings>
     public override int Version => 1;
     public override string Name => "AI extract";
     public override string Description => "Reads typed values, such as a receipt's total and date, from an image or text.";
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.set-field", "avenvail.core.rename");
     public override string Icon => "i-lucide-scan-text";
     public override IReadOnlyList<string> Aliases => ["Extract fields", "Parse with AI"];
     public override IReadOnlyList<string> Keywords => ["ai", "llm", "receipt", "invoice", "parse", "fields", "metadata"];

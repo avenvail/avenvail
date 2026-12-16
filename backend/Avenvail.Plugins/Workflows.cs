@@ -20,13 +20,20 @@ public enum NodeKind
 public enum NodeCategory
 {
     Triggers,
-    Logic,
-    Organize,
-    Content,
-    Data,
-    ShareAndNotify,
+    /// <summary>Changes library files or moves content in and out of the library: rename, tags, folders, trash, load and save.</summary>
+    Files,
+    Images,
+    VideoAndAudio,
+    /// <summary>AI steps and steps that read text out of files, such as OCR.</summary>
     AiAndText,
-    Flow,
+    /// <summary>Values, fields and attachments.</summary>
+    Data,
+    /// <summary>Branches, waits and stops.</summary>
+    Logic,
+    /// <summary>Share links, notifications, email, webhooks and chats.</summary>
+    ShareAndNotify,
+    /// <summary>Other storage and libraries, such as S3, WebDAV, Immich and Paperless.</summary>
+    Storage,
 }
 
 public enum RetrySafety
@@ -118,7 +125,7 @@ public abstract class NodeDescriptor
 
     public abstract NodeKind Kind { get; }
 
-    public virtual NodeCategory Category => NodeCategory.Flow;
+    public virtual NodeCategory Category => NodeCategory.Logic;
 
     public virtual bool InternalMutation => false;
 
@@ -136,7 +143,24 @@ public abstract class NodeDescriptor
 
     public abstract string Name { get; }
 
+    /// <summary>One or two short sentences on what the step does, shown in the step browser.</summary>
     public virtual string Description => "";
+
+    /// <summary>More on how the step behaves, shown with its settings but not in the step browser.</summary>
+    public virtual string Details => "";
+
+    /// <summary>
+    /// Ids of steps that often come next, by the port they follow, suggested first when adding a step after that port. Name only
+    /// ports where the steps make sense: a branch where the work didn't happen, such as Transcribe's No speech, usually gets none.
+    /// The error port can't have suggestions.
+    /// </summary>
+    public virtual IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => NoSuggestions;
+
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> NoSuggestions = new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>Suggestions for the <see cref="NextPort"/> only.</summary>
+    protected static IReadOnlyDictionary<string, IReadOnlyList<string>> AfterNext(params string[] ids) =>
+        new Dictionary<string, IReadOnlyList<string>> { [NextPort] = ids };
 
     /// <summary>A Lucide icon name, such as <c>i-lucide-tag</c>.</summary>
     public virtual string Icon => "i-lucide-box";

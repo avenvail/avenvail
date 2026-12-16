@@ -18,6 +18,9 @@
 						<p v-if="description" class="text-sm text-muted mt-0.5" data-testid="step-description">
 							{{ description }}
 						</p>
+						<p v-if="details" class="text-meta text-muted mt-1 max-w-prose" data-testid="step-details">
+							{{ details }}
+						</p>
 						<p v-if="node && !isFirstParty(node.pluginId)" class="text-meta text-dimmed mt-0.5">
 							{{ t('automations.providedBy', { plugin: node.pluginId }) }}
 						</p>
@@ -348,6 +351,7 @@ function showFirstProblem() {
 
 const title = computed(() => catalogue.stepLabel(props.step, props.node))
 const description = computed(() => catalogue.nodeDescription(props.node))
+const details = computed(() => catalogue.nodeDetails(props.node))
 const docsLink = computed(() => props.node && isFirstParty(props.node.pluginId) ? docs(`/reference/steps#${slug(catalogue.nodeName(props.node))}`) : undefined)
 
 function slug(text: string) {

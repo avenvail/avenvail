@@ -33,14 +33,14 @@ public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Setting
         [property: Setting("Workflow content", Help = "Compress content from an earlier step instead of a library file, such as a trimmed video."), Bindable, Group("inputs")] ContentRef? Content = null,
         [property: Setting("Quality level (CRF)", Placeholder = "From the quality", Help = "Lower is better and larger: about 18 looks like the original, 28 is small. Overrides Quality."), Range(0, 51), Advanced] int? Crf = null,
         [property: Setting("Encoding speed", Help = "Slower encodes make smaller files at the same quality."), Advanced] EncodeSpeed Speed = EncodeSpeed.Medium,
-        [property: Setting("Keep all metadata", Help = "Keeps the tags MP4 can hold, such as a phone's make, model and location. Otherwise a new file keeps only its creation time and title. A Remove metadata step before this one wins."), Advanced] bool KeepAllMetadata = false,
+        [property: Setting("Keep all metadata", Help = "Keeps the tags MP4 can hold, such as a phone's make, model and location. Otherwise a new file keeps only its creation time and title. A Remove media metadata step before this one wins."), Advanced] bool KeepAllMetadata = false,
         [property: Setting("Connection", Placeholder = "The first media worker", Help = "The media worker that encodes. Leave empty to use the first one that can."),
             Connection(MediaProcessing.CapabilityId, MediaProcessing.CapabilityVersion, Features = [MediaProcessing.Encode]), Advanced] ConnectionRef? Connection = null);
 
     public override string Id => "avenvail.media.compress-video";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Content;
-    public override NodeCategory Category => NodeCategory.Content;
+    public override NodeCategory Category => NodeCategory.VideoAndAudio;
     public override bool ExternalProcessing => true;
     public override DataTransmitted DataTransmitted => DataTransmitted.FileContent;
     public override RetrySafety RetrySafety => RetrySafety.Safe;
@@ -48,9 +48,11 @@ public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Setting
     public override bool LongRunning => true;
     public override TimeSpan Timeout => TimeSpan.FromHours(6);
     public override string Name => "Compress video";
-    public override string Description =>
-        "Makes a video smaller as an MP4 on the media worker. Edits from earlier steps, such as Trim video or Resize video, are applied in the same encode. " +
+    public override string Description => "Makes a video smaller by converting it to MP4.";
+    public override string Details =>
+        "The video is encoded on the media worker. Edits from earlier steps, such as Trim video or Resize video, are applied in the same encode. " +
         "When compressing doesn't make it smaller and no edit changes anything, the original is kept as it is, metadata included.";
+    public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.save-file");
     public override string Icon => "i-lucide-file-video";
     public override IReadOnlyList<string> Aliases => ["Shrink video", "Reduce video size", "Transcode video"];
     public override IReadOnlyList<string> Keywords => ["video", "compress", "smaller", "size", "mp4", "h264", "ffmpeg", "phone"];

@@ -6751,6 +6751,7 @@
 				"category": "ai-and-text",
 				"name": "AI classify",
 				"description": "Chooses the best matching category for an image or text.",
+				"details": "",
 				"icon": "i-lucide-shapes",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -7123,6 +7124,13 @@
 					"triage",
 					"route"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.switch",
+						"avenvail.core.move-to-folder",
+						"avenvail.core.add-tags"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -7189,6 +7197,7 @@
 				"category": "ai-and-text",
 				"name": "AI describe image",
 				"description": "Writes a description or alt text for an image.",
+				"details": "",
 				"icon": "i-lucide-image",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -7423,6 +7432,12 @@
 					"accessibility",
 					"describe"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.set-field",
+						"avenvail.core.add-attachment"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -7487,6 +7502,7 @@
 				"category": "ai-and-text",
 				"name": "AI detect",
 				"description": "Answers a yes-or-no question about an image or text, and continues on Yes, No or Unsure.",
+				"details": "",
 				"icon": "i-lucide-scan-search",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -7789,6 +7805,13 @@
 					"branch",
 					"is this"
 				],
+				"suggestedNext": {
+					"yes": [
+						"avenvail.core.add-tags",
+						"avenvail.core.move-to-folder",
+						"avenvail.core.notify"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -7853,6 +7876,7 @@
 				"category": "ai-and-text",
 				"name": "AI extract",
 				"description": "Reads typed values, such as a receipt's total and date, from an image or text.",
+				"details": "",
 				"icon": "i-lucide-scan-text",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -8185,6 +8209,12 @@
 					"fields",
 					"metadata"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.set-field",
+						"avenvail.core.rename"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -8251,6 +8281,7 @@
 				"category": "ai-and-text",
 				"name": "AI generate text",
 				"description": "Writes text from your instructions, such as a file name or a message, optionally about text or an image.",
+				"details": "",
 				"icon": "i-lucide-pen-line",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -8464,6 +8495,12 @@
 					"message",
 					"chat"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.rename",
+						"avenvail.core.notify"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -8518,6 +8555,7 @@
 				"category": "ai-and-text",
 				"name": "AI suggest tags",
 				"description": "Picks fitting tags from yours for an image or text, and can suggest new ones when none fit.",
+				"details": "",
 				"icon": "i-lucide-tags",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -8911,6 +8949,11 @@
 					"keywords",
 					"organize"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.add-tags"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -8975,6 +9018,7 @@
 				"category": "ai-and-text",
 				"name": "AI summarize",
 				"description": "Summarizes text or an image in a sentence, a paragraph or bullet points.",
+				"details": "",
 				"icon": "i-lucide-text-quote",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -9205,6 +9249,12 @@
 					"notification",
 					"ocr"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.add-attachment",
+						"avenvail.core.notify"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -9269,6 +9319,7 @@
 				"category": "data",
 				"name": "Add attachment",
 				"description": "Stores text with the file. Text and Markdown attachments are searchable.",
+				"details": "",
 				"icon": "i-lucide-paperclip",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -9376,6 +9427,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -9386,9 +9438,10 @@
 				"id": "avenvail.core.add-tags",
 				"version": 1,
 				"kind": "action",
-				"category": "organize",
+				"category": "files",
 				"name": "Add tags",
 				"description": "Tags the file. Tags it already has are left as they are.",
+				"details": "",
 				"icon": "i-lucide-tag",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -9488,6 +9541,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -9499,8 +9553,9 @@
 				"version": 1,
 				"kind": "condition",
 				"category": "logic",
-				"name": "Already in library",
+				"name": "Check if file exists",
 				"description": "Continues on Yes when an exact copy of the file is already in your library.",
+				"details": "",
 				"icon": "i-lucide-copy",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -9601,6 +9656,7 @@
 				"latest": true,
 				"workflowKinds": null,
 				"aliases": [
+					"Already in library",
 					"Is duplicate",
 					"Find duplicates",
 					"Skip duplicates"
@@ -9614,6 +9670,13 @@
 					"sha256",
 					"dedupe"
 				],
+				"suggestedNext": {
+					"yes": [
+						"avenvail.core.add-tags",
+						"avenvail.core.stop",
+						"avenvail.core.trash"
+					]
+				},
 				"groups": [
 					{
 						"id": "source",
@@ -9638,6 +9701,7 @@
 				"category": "logic",
 				"name": "Condition",
 				"description": "Control which path your workflow takes based on conditions.",
+				"details": "",
 				"icon": "i-lucide-split",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -9771,6 +9835,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "expanded",
 				"initialSettings": null,
@@ -9784,6 +9849,7 @@
 				"category": "share-and-notify",
 				"name": "Create share link",
 				"description": "Creates an unlisted link to the file.",
+				"details": "",
 				"icon": "i-lucide-link",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -9857,6 +9923,12 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.notify",
+						"avenvail.email.send"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -9870,6 +9942,7 @@
 				"category": "triggers",
 				"name": "Field changed",
 				"description": "Runs when a field's value on a file is set or changed.",
+				"details": "",
 				"icon": "i-lucide-text-cursor-input",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -9981,6 +10054,7 @@
 				],
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -9994,6 +10068,7 @@
 				"category": "triggers",
 				"name": "File processing completed",
 				"description": "Runs once a file's thumbnail, media details and other processing are done.",
+				"details": "",
 				"icon": "i-lucide-list-checks",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10116,6 +10191,7 @@
 					"ready",
 					"done"
 				],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10129,6 +10205,7 @@
 				"category": "triggers",
 				"name": "File received",
 				"description": "Runs when an upload arrives, before it's saved. Save file puts it in your library.",
+				"details": "",
 				"icon": "i-lucide-inbox",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10218,6 +10295,7 @@
 				],
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10231,6 +10309,7 @@
 				"category": "triggers",
 				"name": "File uploaded",
 				"description": "Runs when a file is saved, before processing.",
+				"details": "",
 				"icon": "i-lucide-upload",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10302,6 +10381,7 @@
 				],
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10315,6 +10395,7 @@
 				"category": "data",
 				"name": "Generate value",
 				"description": "Makes a random text, number or UUID, or picks one of a list.",
+				"details": "",
 				"icon": "i-lucide-dices",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10526,6 +10607,7 @@
 					"nonce",
 					"pick"
 				],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10536,9 +10618,10 @@
 				"id": "avenvail.core.load-content",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
+				"category": "files",
 				"name": "Load content",
 				"description": "Reads a saved file's content so content steps can change it. The file itself never changes.",
+				"details": "",
 				"icon": "i-lucide-file-down",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10594,6 +10677,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10607,6 +10691,7 @@
 				"category": "triggers",
 				"name": "Run manually",
 				"description": "Runs when you start it on files.",
+				"details": "",
 				"icon": "i-lucide-play",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10648,6 +10733,7 @@
 				],
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10658,9 +10744,10 @@
 				"id": "avenvail.core.move-to-folder",
 				"version": 1,
 				"kind": "action",
-				"category": "organize",
+				"category": "files",
 				"name": "Move to folder",
 				"description": "Moves the file into a folder, creating subfolders when asked. Links don't change.",
+				"details": "",
 				"icon": "i-lucide-folder-input",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10741,6 +10828,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10754,6 +10842,7 @@
 				"category": "share-and-notify",
 				"name": "Send notification",
 				"description": "Posts a short message through a connection, such as ntfy, Gotify, Apprise, Discord, Telegram or Slack.",
+				"details": "",
 				"icon": "i-lucide-bell",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10870,6 +10959,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "attachment",
@@ -10904,6 +10994,7 @@
 				"category": "triggers",
 				"name": "Paste saved",
 				"description": "Runs when text pasted into Avenvail is saved as a file.",
+				"details": "",
 				"icon": "i-lucide-clipboard-paste",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -11004,6 +11095,7 @@
 				],
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -11017,6 +11109,7 @@
 				"category": "share-and-notify",
 				"name": "Post file",
 				"description": "Posts the file itself to a chat, such as Telegram, Slack or Discord, with an optional caption.",
+				"details": "",
 				"icon": "i-lucide-file-up",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -11142,6 +11235,7 @@
 					"photo",
 					"screenshot"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "source",
@@ -11163,9 +11257,10 @@
 				"id": "avenvail.core.remove-tags",
 				"version": 1,
 				"kind": "action",
-				"category": "organize",
+				"category": "files",
 				"name": "Remove tags",
 				"description": "Takes tags off the file.",
+				"details": "",
 				"icon": "i-lucide-tag",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -11254,6 +11349,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -11264,9 +11360,10 @@
 				"id": "avenvail.core.rename",
 				"version": 1,
 				"kind": "action",
-				"category": "organize",
+				"category": "files",
 				"name": "Rename",
 				"description": "Gives the file a new name. Links don't change.",
+				"details": "",
 				"icon": "i-lucide-pencil",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -11342,6 +11439,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -11352,9 +11450,10 @@
 				"id": "avenvail.core.save-file",
 				"version": 1,
 				"kind": "action",
-				"category": "content",
+				"category": "files",
 				"name": "Save file",
 				"description": "Saves content to your library, with a folder, tags, fields, attachments and a share link.",
+				"details": "",
 				"icon": "i-lucide-save",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -11697,6 +11796,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "destination",
@@ -11761,6 +11861,7 @@
 				"category": "triggers",
 				"name": "Schedule",
 				"description": "Runs at set times, on its own or on each file a search finds.",
+				"details": "",
 				"icon": "i-lucide-calendar-clock",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -11970,6 +12071,7 @@
 					"interval",
 					"time"
 				],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -11983,6 +12085,7 @@
 				"category": "share-and-notify",
 				"name": "Send webhook",
 				"description": "Sends JSON or a file to an address you set up as a connection, such as a home automation hub.",
+				"details": "",
 				"icon": "i-lucide-webhook",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12150,6 +12253,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "expanded",
 				"initialSettings": null,
@@ -12163,6 +12267,7 @@
 				"category": "data",
 				"name": "Set field",
 				"description": "Sets one of your fields on the file. Values a person set are kept unless you choose otherwise.",
+				"details": "",
 				"icon": "i-lucide-text-cursor-input",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12267,6 +12372,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12280,6 +12386,7 @@
 				"category": "data",
 				"name": "Set values",
 				"description": "Names values so later steps can use them.",
+				"details": "",
 				"icon": "i-lucide-variable",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12347,6 +12454,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12357,9 +12465,10 @@
 				"id": "avenvail.core.stop",
 				"version": 1,
 				"kind": "control",
-				"category": "flow",
+				"category": "logic",
 				"name": "Stop",
 				"description": "Ends the run as succeeded; remaining steps are skipped.",
+				"details": "",
 				"icon": "i-lucide-octagon-x",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12397,6 +12506,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12410,6 +12520,7 @@
 				"category": "logic",
 				"name": "Switch",
 				"description": "Route your workflow based on the value of an input.",
+				"details": "",
 				"icon": "i-lucide-git-fork",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12512,6 +12623,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "expanded",
 				"initialSettings": null,
@@ -12525,6 +12637,7 @@
 				"category": "triggers",
 				"name": "Tag added",
 				"description": "Runs when a tag is added to a file.",
+				"details": "",
 				"icon": "i-lucide-tag",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12608,6 +12721,7 @@
 				],
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12618,9 +12732,10 @@
 				"id": "avenvail.core.trash",
 				"version": 1,
 				"kind": "action",
-				"category": "organize",
+				"category": "files",
 				"name": "Move to trash",
 				"description": "Moves the file to Trash and turns off its links.",
+				"details": "",
 				"icon": "i-lucide-trash-2",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12666,6 +12781,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12679,6 +12795,7 @@
 				"category": "triggers",
 				"name": "Upload quarantined",
 				"description": "Runs when an upload is held in quarantine because its intake workflow didn't save it.",
+				"details": "",
 				"icon": "i-lucide-shield-alert",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12804,6 +12921,7 @@
 					"error",
 					"alert"
 				],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12814,9 +12932,10 @@
 				"id": "avenvail.core.wait",
 				"version": 1,
 				"kind": "control",
-				"category": "flow",
+				"category": "logic",
 				"name": "Wait",
 				"description": "Pauses the run for a while or until a time, without holding a worker.",
+				"details": "",
 				"icon": "i-lucide-hourglass",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12864,6 +12983,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12877,6 +12997,7 @@
 				"category": "triggers",
 				"name": "Webhook",
 				"description": "Runs when another app calls the workflow's secret URL.",
+				"details": "",
 				"icon": "i-lucide-webhook",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -13041,6 +13162,7 @@
 					"api",
 					"callback"
 				],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13054,6 +13176,7 @@
 				"category": "ai-and-text",
 				"name": "Read document text",
 				"description": "Reads the text a PDF, Office file, e-book, email or web page already contains, without OCR.",
+				"details": "",
 				"icon": "i-lucide-file-text",
 				"pluginId": "avenvail.documents",
 				"pluginRelease": "1.0.0",
@@ -13157,6 +13280,13 @@
 					"eml",
 					"text"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.ai.extract",
+						"avenvail.ai.summarize",
+						"avenvail.ai.classify"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13170,6 +13300,7 @@
 				"category": "share-and-notify",
 				"name": "Send email",
 				"description": "Sends an email through an email connection, such as SMTP, Resend or SendGrid.",
+				"details": "",
 				"icon": "i-lucide-mail",
 				"pluginId": "avenvail.email",
 				"pluginRelease": "1.0.0",
@@ -13321,6 +13452,7 @@
 					"message",
 					"notify"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "recipients",
@@ -13352,9 +13484,10 @@
 				"id": "avenvail.images.auto-crop",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
-				"name": "Auto-crop",
+				"category": "images",
+				"name": "Auto-crop image",
 				"description": "Trims a solid border, such as the empty space around a screenshot.",
+				"details": "",
 				"icon": "i-lucide-crop",
 				"pluginId": "avenvail.images",
 				"pluginRelease": "1.0.0",
@@ -13423,6 +13556,11 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13433,9 +13571,10 @@
 				"id": "avenvail.images.compress",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
+				"category": "images",
 				"name": "Compress image",
-				"description": "Makes an image smaller in the same format. Keeps the original when compressing doesn't help.",
+				"description": "Makes an image smaller in the same format.",
+				"details": "Keeps the original when compressing doesn't make it smaller.",
 				"icon": "i-lucide-file-archive",
 				"pluginId": "avenvail.images",
 				"pluginRelease": "1.0.0",
@@ -13504,6 +13643,11 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13514,9 +13658,10 @@
 				"id": "avenvail.images.convert",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
+				"category": "images",
 				"name": "Convert image",
 				"description": "Saves an image as PNG, JPEG or WebP.",
+				"details": "",
 				"icon": "i-lucide-file-image",
 				"pluginId": "avenvail.images",
 				"pluginRelease": "1.0.0",
@@ -13599,6 +13744,11 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13609,9 +13759,10 @@
 				"id": "avenvail.images.resize",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
-				"name": "Resize",
+				"category": "images",
+				"name": "Resize image",
 				"description": "Scales an image to fit within a width and height, keeping its proportions.",
+				"details": "",
 				"icon": "i-lucide-scaling",
 				"pluginId": "avenvail.images",
 				"pluginRelease": "1.0.0",
@@ -13697,6 +13848,11 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13707,9 +13863,10 @@
 				"id": "avenvail.images.strip-metadata",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
-				"name": "Strip metadata",
-				"description": "Removes EXIF, location and other metadata from an image, turning it upright first.",
+				"category": "images",
+				"name": "Remove image metadata",
+				"description": "Removes EXIF, location and other metadata from an image.",
+				"details": "The image is turned upright first, so it still shows the right way up without its orientation tag.",
 				"icon": "i-lucide-eraser",
 				"pluginId": "avenvail.images",
 				"pluginRelease": "1.0.0",
@@ -13766,6 +13923,11 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13776,9 +13938,10 @@
 				"id": "avenvail.immich.add-to-album",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Add to Immich album",
 				"description": "Adds a photo or video that's already in Immich to an album.",
+				"details": "",
 				"icon": "i-lucide-album",
 				"pluginId": "avenvail.immich",
 				"pluginRelease": "1.0.0",
@@ -13885,6 +14048,7 @@
 					"photos",
 					"collection"
 				],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13895,9 +14059,10 @@
 				"id": "avenvail.immich.upload",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Upload to Immich",
 				"description": "Adds the photo or video to Immich, optionally in an album.",
+				"details": "",
 				"icon": "i-lucide-images",
 				"pluginId": "avenvail.immich",
 				"pluginRelease": "1.0.0",
@@ -14105,6 +14270,7 @@
 					"gallery",
 					"backup"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "immich",
@@ -14146,9 +14312,10 @@
 				"id": "avenvail.media.compress-video",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
+				"category": "video-and-audio",
 				"name": "Compress video",
-				"description": "Makes a video smaller as an MP4 on the media worker. Edits from earlier steps, such as Trim video or Resize video, are applied in the same encode. When compressing doesn't make it smaller and no edit changes anything, the original is kept as it is, metadata included.",
+				"description": "Makes a video smaller by converting it to MP4.",
+				"details": "The video is encoded on the media worker. Edits from earlier steps, such as Trim video or Resize video, are applied in the same encode. When compressing doesn't make it smaller and no edit changes anything, the original is kept as it is, metadata included.",
 				"icon": "i-lucide-file-video",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",
@@ -14289,7 +14456,7 @@
 							"type": "boolean",
 							"default": false,
 							"title": "Keep all metadata",
-							"description": "Keeps the tags MP4 can hold, such as a phone's make, model and location. Otherwise a new file keeps only its creation time and title. A Remove metadata step before this one wins.",
+							"description": "Keeps the tags MP4 can hold, such as a phone's make, model and location. Otherwise a new file keeps only its creation time and title. A Remove media metadata step before this one wins.",
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": true
@@ -14347,6 +14514,11 @@
 					"ffmpeg",
 					"phone"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [
 					{
 						"id": "inputs",
@@ -14368,9 +14540,10 @@
 				"id": "avenvail.media.change-frame-rate",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
+				"category": "video-and-audio",
 				"name": "Change frame rate",
-				"description": "Lowers a video's frame rate to a maximum, such as 30 frames per second for a 60 fps phone video. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"description": "Lowers a video's frame rate to a maximum, such as 30 frames per second.",
+				"details": "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
 				"icon": "i-lucide-gauge",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",
@@ -14487,6 +14660,12 @@
 					"30fps",
 					"smooth"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [
 					{
 						"id": "inputs",
@@ -14508,9 +14687,10 @@
 				"id": "avenvail.media.modify-audio",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
-				"name": "Modify audio",
-				"description": "Removes a video's sound, or re-encodes it at a lower bitrate. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"category": "video-and-audio",
+				"name": "Edit audio",
+				"description": "Removes a video's sound, or re-encodes it at a lower bitrate.",
+				"details": "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
 				"icon": "i-lucide-volume-x",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",
@@ -14644,6 +14824,7 @@
 				"latest": true,
 				"workflowKinds": null,
 				"aliases": [
+					"Modify audio",
 					"Remove audio",
 					"Mute video",
 					"Remove sound",
@@ -14658,6 +14839,12 @@
 					"bitrate",
 					"aac"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [
 					{
 						"id": "inputs",
@@ -14679,9 +14866,10 @@
 				"id": "avenvail.media.remove-metadata",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
-				"name": "Remove metadata",
-				"description": "Removes location and device tags, or all metadata, from a video or audio file. It always makes a new file. With no other edits the streams are copied, not encoded again, and the file keeps its format. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"category": "video-and-audio",
+				"name": "Remove media metadata",
+				"description": "Removes location and device tags, or all metadata, from a video or audio file.",
+				"details": "It always makes a new file. With no other edits the streams are copied, not encoded again, and the file keeps its format. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
 				"icon": "i-lucide-map-pin-off",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",
@@ -14799,6 +14987,7 @@
 				"latest": true,
 				"workflowKinds": null,
 				"aliases": [
+					"Remove metadata",
 					"Strip metadata",
 					"Remove location",
 					"Remove GPS"
@@ -14813,6 +15002,12 @@
 					"tags",
 					"exif"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [
 					{
 						"id": "inputs",
@@ -14834,9 +15029,10 @@
 				"id": "avenvail.media.resize-video",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
+				"category": "video-and-audio",
 				"name": "Resize video",
-				"description": "Makes a video's picture fit a maximum width and height, keeping its shape. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"description": "Makes a video's picture fit a maximum width and height, keeping its shape.",
+				"details": "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
 				"icon": "i-lucide-scaling",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",
@@ -14976,6 +15172,12 @@
 					"720p",
 					"4k"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [
 					{
 						"id": "inputs",
@@ -14997,9 +15199,10 @@
 				"id": "avenvail.media.trim-video",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
+				"category": "video-and-audio",
 				"name": "Trim video",
-				"description": "Keeps part of a video or audio file. The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
+				"description": "Keeps part of a video or audio file.",
+				"details": "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. Put Compress video after the edits to apply them while compressing.",
 				"icon": "i-lucide-scissors",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0+fc9d40c6fa32e06562acf97904d593c593a8f49e",
@@ -15167,6 +15370,12 @@
 					"length",
 					"shorten"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [
 					{
 						"id": "inputs",
@@ -15188,9 +15397,10 @@
 				"id": "avenvail.media.read-metadata",
 				"version": 1,
 				"kind": "transform",
-				"category": "data",
+				"category": "video-and-audio",
 				"name": "Read media metadata",
 				"description": "Reads a video or audio file's duration, resolution and codecs, so later steps can branch on them.",
+				"details": "",
 				"icon": "i-lucide-clapperboard",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0",
@@ -15407,6 +15617,12 @@
 					"ffprobe",
 					"metadata"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.condition",
+						"avenvail.core.switch"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -15420,6 +15636,7 @@
 				"category": "ai-and-text",
 				"name": "Extract text",
 				"description": "Reads the text in an image or a scanned document with OCR.",
+				"details": "",
 				"icon": "i-lucide-scan-text",
 				"pluginId": "avenvail.ocr",
 				"pluginRelease": "1.0.0",
@@ -15676,6 +15893,13 @@
 					"scanned pdf",
 					"document"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.add-attachment",
+						"avenvail.ai.extract",
+						"avenvail.ai.summarize"
+					]
+				},
 				"groups": [
 					{
 						"id": "engine",
@@ -15727,9 +15951,10 @@
 				"id": "avenvail.paperless.send",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Send to Paperless",
 				"description": "Files the document in Paperless-ngx with a title, date, correspondent, type and tags.",
+				"details": "",
 				"icon": "i-lucide-file-text",
 				"pluginId": "avenvail.paperless",
 				"pluginRelease": "1.0.0",
@@ -15962,6 +16187,7 @@
 					"archive",
 					"dms"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "paperless",
@@ -16013,9 +16239,10 @@
 				"id": "avenvail.s3.copy",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Copy to S3",
 				"description": "Stores a copy of the file in an S3-compatible bucket, such as Cloudflare R2, Backblaze B2 or MinIO.",
+				"details": "",
 				"icon": "i-lucide-database",
 				"pluginId": "avenvail.s3",
 				"pluginRelease": "1.0.0",
@@ -16221,6 +16448,7 @@
 					"upload",
 					"cloud"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "destination",
@@ -16252,9 +16480,10 @@
 				"id": "avenvail.s3.move",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Move to S3",
 				"description": "Stores the file in an S3-compatible bucket, then moves it to the trash in Avenvail.",
+				"details": "",
 				"icon": "i-lucide-folder-output",
 				"pluginId": "avenvail.s3",
 				"pluginRelease": "1.0.0",
@@ -16445,6 +16674,7 @@
 					"upload",
 					"cloud"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "destination",
@@ -16476,9 +16706,10 @@
 				"id": "avenvail.transcription.save-subtitles",
 				"version": 1,
 				"kind": "action",
-				"category": "content",
+				"category": "video-and-audio",
 				"name": "Save subtitles",
-				"description": "Saves a transcript as an SRT or WebVTT subtitle file next to the recording.",
+				"description": "Saves a transcript as an SRT or WebVTT file.",
+				"details": "The subtitle file is saved next to the recording.",
 				"icon": "i-lucide-captions",
 				"pluginId": "avenvail.transcription",
 				"pluginRelease": "1.0.0",
@@ -16616,6 +16847,7 @@
 					"captions",
 					"transcript"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "inputs",
@@ -16647,9 +16879,10 @@
 				"id": "avenvail.transcription.transcribe",
 				"version": 1,
 				"kind": "transform",
-				"category": "ai-and-text",
+				"category": "video-and-audio",
 				"name": "Transcribe",
-				"description": "Turns speech in an audio or video file into text, with timestamps for subtitles.",
+				"description": "Turns speech in audio or video into timestamped text.",
+				"details": "",
 				"icon": "i-lucide-audio-lines",
 				"pluginId": "avenvail.transcription",
 				"pluginRelease": "1.0.0",
@@ -16848,7 +17081,7 @@
 				"latest": true,
 				"workflowKinds": null,
 				"aliases": [
-					"Transcription",
+					"Speech to text",
 					"Transcription",
 					"Whisper"
 				],
@@ -16865,6 +17098,13 @@
 					"captions",
 					"dictation"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.transcription.save-subtitles",
+						"avenvail.ai.summarize",
+						"avenvail.core.add-attachment"
+					]
+				},
 				"groups": [
 					{
 						"id": "engine",
@@ -16896,9 +17136,10 @@
 				"id": "avenvail.webdav.copy",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Copy to WebDAV",
 				"description": "Stores a copy of the file on a WebDAV server, such as Nextcloud or a NAS.",
+				"details": "",
 				"icon": "i-lucide-hard-drive-upload",
 				"pluginId": "avenvail.webdav",
 				"pluginRelease": "1.0.0",
@@ -17089,6 +17330,7 @@
 					"upload",
 					"cloud"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "destination",
@@ -17120,9 +17362,10 @@
 				"id": "avenvail.webdav.move",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Move to WebDAV",
 				"description": "Stores the file on a WebDAV server, then moves it to the trash in Avenvail.",
+				"details": "",
 				"icon": "i-lucide-folder-output",
 				"pluginId": "avenvail.webdav",
 				"pluginRelease": "1.0.0",
@@ -17298,6 +17541,7 @@
 					"upload",
 					"cloud"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "destination",
