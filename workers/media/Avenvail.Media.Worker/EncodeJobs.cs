@@ -23,8 +23,9 @@ public sealed class EncodeJob
     private int _inputReleased;
     private int _forgotten;
 
-    internal EncodeJob(string key, Recipe recipe, string input, string output, long inputBytes, long maxOutputBytes, ScratchReservation reservation)
+    internal EncodeJob(string key, Recipe recipe, string input, string output, long inputBytes, long maxOutputBytes, ScratchReservation reservation, long? outputRoom = null)
     {
+        OutputRoom = outputRoom ?? maxOutputBytes;
         Key = key;
         Recipe = recipe;
         CanonicalRecipe = recipe.Canonical();
@@ -44,6 +45,9 @@ public sealed class EncodeJob
     internal string Output { get; }
     public long InputBytes { get; }
     public long MaxOutputBytes { get; }
+
+    /// <summary>The scratch space reserved for the result, which is more than <see cref="MaxOutputBytes"/> for an animated WebP.</summary>
+    public long OutputRoom { get; }
     internal ScratchReservation Reservation { get; }
     internal CancellationTokenSource Cancel { get; } = new();
     public DateTime CreatedAt { get; } = DateTime.UtcNow;
@@ -201,6 +205,7 @@ public sealed class EncodeJobs : IHostedService, IDisposable
     private readonly WorkerSettings _settings;
     private readonly Ffmpeg _ffmpeg;
     private readonly ILogger<EncodeJobs> _logger;
+    private readonly MemoryBudget _memory;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, EncodeJob> _jobs = [];
     private readonly Dictionary<string, EncodeJob> _byKey = [];
@@ -217,7 +222,11 @@ public sealed class EncodeJobs : IHostedService, IDisposable
         _settings = settings;
         _ffmpeg = ffmpeg;
         _logger = logger;
+        _memory = new MemoryBudget(Math.Max(0, settings.MemoryBytes - WorkerSettings.MemoryHeadroom));
     }
+
+    /// <summary>The memory encodes share, and what running ones hold of it.</summary>
+    internal MemoryBudget Memory => _memory;
 
     public void Start()
     {
@@ -316,7 +325,8 @@ public sealed class EncodeJobs : IHostedService, IDisposable
     }
 
     /// <summary>Adds a received file as a job, or returns the job its idempotency key already started.</summary>
-    public (EncodeJob Job, bool Created, EncodeStatus Status) Add(string key, Recipe recipe, string input, string output, long inputBytes, long maxOutputBytes, ScratchReservation reservation)
+    public (EncodeJob Job, bool Created, EncodeStatus Status) Add(string key, Recipe recipe, string input, string output, long inputBytes, long maxOutputBytes, ScratchReservation reservation,
+        long? outputRoom = null)
     {
         EncodeJob job;
         lock (_gate)
@@ -330,7 +340,7 @@ public sealed class EncodeJobs : IHostedService, IDisposable
                 throw new WorkerException(503, "stopping", "The worker is shutting down. Try again once it's back.", retryable: true);
             }
             SetSweeping(true);
-            job = new EncodeJob(key, recipe, input, output, inputBytes, maxOutputBytes, reservation);
+            job = new EncodeJob(key, recipe, input, output, inputBytes, maxOutputBytes, reservation, outputRoom);
             _jobs[job.Id] = job;
             _byKey[key] = job;
         }
@@ -396,7 +406,8 @@ public sealed class EncodeJobs : IHostedService, IDisposable
             CheckCodecs(job.Recipe);
             var lastFrame = FramePlanner.Tail(job.Recipe, probe) is { } tail ? await _ffmpeg.LastFrameAsync(probe, job.Input, tail.From, tail.To, ct) : null;
             var plan = EncodePlanner.Plan(job.Recipe, probe, job.Input, job.Output, job.InputBytes, job.MaxOutputBytes, _settings.EncodeThreads, lastFrame, _ffmpeg.Encode);
-            CheckMemory(plan);
+            CheckRoom(job, plan);
+            using var memory = await _memory.ReserveAsync(CheckMemory(plan), ct);
             job.Planned(plan);
             job.MoveTo(JobStates.Encoding, from: JobStates.Probing);
             await _ffmpeg.EncodeAsync(plan, job.Input, job.Report, ct);
@@ -463,7 +474,7 @@ public sealed class EncodeJobs : IHostedService, IDisposable
                 await stream.ReadExactlyAsync(header, ct);
             }
             var size = ImageSize.Read(header) ?? throw new WorkerException(500, "engine_failed", "ffmpeg didn't make the picture asked for.");
-            var animation = job.Recipe.IsAnimation && plan.Duration is { } seconds ? (long)Math.Round(seconds * 1000) : (long?)null;
+            var animation = job.Recipe.IsAnimation ? AnimationLength.Read(job.Output) : null;
             return new EncodeOutput(plan.ContentType, length, size.Width, size.Height, animation);
         }
         var made = await _ffmpeg.ProbeAsync(job.Output, ct);
@@ -472,19 +483,38 @@ public sealed class EncodeJobs : IHostedService, IDisposable
     }
 
     /// <summary>
-    /// Refuses an encode that would need more memory than the worker has at once, instead of letting the system stop ffmpeg
-    /// part way through.
+    /// The memory an encode reserves while it runs. One that would need more than the worker has even alone is refused,
+    /// instead of letting the system stop ffmpeg part way through; one that fits waits for others to finish.
     /// </summary>
-    private void CheckMemory(EncodePlan plan)
+    private long CheckMemory(EncodePlan plan)
     {
-        var available = _settings.MemoryBytes - WorkerSettings.MemoryHeadroom;
-        if (plan.Memory is { } needed && needed > available)
+        var needed = plan.Memory ?? 0;
+        if (needed > _memory.Capacity)
         {
             throw new WorkerException(422, "encode_needs_memory",
                 $"This encode needs about {Gigabytes(needed)} of memory, but the media worker has {Gigabytes(_settings.MemoryBytes)}. " +
-                "Give the worker more memory, make the video smaller first, or choose H.264.");
+                (plan.LargestOutput is null
+                    ? "Give the worker more memory, make the video smaller first, or choose H.264."
+                    : "Give the worker more memory, or make the animation shorter, smaller or with fewer frames a second."));
+        }
+        return needed;
+    }
+
+    /// <summary>
+    /// Refuses an animated WebP that could be larger than the scratch space kept for it: its encoder writes the whole
+    /// animation at the end, so it can't be stopped at a limit.
+    /// </summary>
+    private static void CheckRoom(EncodeJob job, EncodePlan plan)
+    {
+        if (plan.LargestOutput is { } largest && largest > job.OutputRoom)
+        {
+            throw new WorkerException(422, "animation_too_large",
+                $"An animated WebP this long and large could take up to {Megabytes(largest)}, more than the {Megabytes(job.OutputRoom)} the worker makes. " +
+                "Make it shorter, smaller or with fewer frames a second, or make a GIF.");
         }
     }
+
+    private static string Megabytes(long bytes) => string.Create(CultureInfo.InvariantCulture, $"{bytes / (double)(1L << 20):0} MB");
 
     private static string Gigabytes(long bytes) => string.Create(CultureInfo.InvariantCulture, $"{bytes / (double)(1L << 30):0.#} GB");
 

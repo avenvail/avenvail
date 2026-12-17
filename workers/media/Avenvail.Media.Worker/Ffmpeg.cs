@@ -38,7 +38,7 @@ internal sealed record VideoColor(string? PixelFormat, string? Transfer, string?
 /// <param name="Bitrate">Bits per second, when the file states it.</param>
 /// <param name="Language">The stream's language tag, kept when other tags are dropped.</param>
 /// <param name="Bits">Bits per sample of lossless sound, when the file says.</param>
-internal sealed record AudioStream(int Index, string Codec, bool Default, long? Bitrate, string? Language = null, int? Bits = null);
+internal sealed record AudioStream(int Index, string Codec, bool Default, long? Bitrate, string? Language = null, int? Bits = null, int? Channels = null);
 
 internal sealed record SubtitleStream(int Index, string Codec, string? Language = null);
 
@@ -336,7 +336,8 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
                     if (Int(stream, "index") is { } audioIndex)
                     {
                         audioStreams.Add(new AudioStream(audioIndex, Text(stream, "codec_name") ?? "unknown", Disposition(stream, "default"), Long(stream, "bit_rate"), Language(stream),
-                            Int(stream, "bits_per_raw_sample") is > 0 and var raw ? raw : Int(stream, "bits_per_sample") is > 0 and var bits ? bits : null));
+                            Int(stream, "bits_per_raw_sample") is > 0 and var raw ? raw : Int(stream, "bits_per_sample") is > 0 and var bits ? bits : null,
+                            Int(stream, "channels") is > 0 and var channels ? channels : null));
                     }
                     break;
                 case "subtitle" when Int(stream, "index") is { } subtitleIndex:

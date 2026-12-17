@@ -58,7 +58,7 @@ public sealed record WorkerSettings
     public TimeSpan SweepInterval { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>The memory the worker may use: its container's limit, or the machine's memory without one, unless set.</summary>
-    public long MemoryBytes { get; init; } = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+    public long MemoryBytes { get; init; } = ContainerMemory.Read();
 
     /// <summary>Memory kept for the worker itself and the posters and probes that run during an encode.</summary>
     public const long MemoryHeadroom = 160L * 1024 * 1024;

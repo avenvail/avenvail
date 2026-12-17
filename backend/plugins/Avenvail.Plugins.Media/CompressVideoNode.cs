@@ -86,7 +86,7 @@ public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Setting
         {
             return [new SettingProblem("codec", "codec_unsupported", "Compress video makes H.264, H.265 or AV1. Use Convert video for VP9.")];
         }
-        return CompressVideoExecutor.CrfProblem(codec, settings["crf"]?.GetValueKind() == System.Text.Json.JsonValueKind.Number ? (int)settings["crf"]! : null) is { } problem ? [problem] : [];
+        return CompressVideoExecutor.CrfProblem(codec, ConvertVideoNode.Int(settings, "crf")) is { } problem ? [problem] : [];
     }
 }
 

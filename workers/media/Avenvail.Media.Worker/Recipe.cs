@@ -84,6 +84,9 @@ public sealed record Recipe(
     /// <summary>The result is a GIF or an animated WebP: a moving picture with no sound.</summary>
     public bool IsAnimation => Video?.Codec is "gif" or "webp";
 
+    /// <summary>An animated WebP, whose encoder holds the whole animation until it's done.</summary>
+    public bool IsAnimatedWebp => Video?.Codec == "webp";
+
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -290,6 +293,26 @@ public sealed record VideoRecipe(
 
     /// <summary>The codecs that keep HDR, as 10-bit pictures with the source's colour tags. Others are turned into standard range.</summary>
     public bool KeepsHdr => Codec is "h265" or "av1" or "vp9";
+
+    /// <summary>The smallest width and height the codec's encoder takes, in pixels, when it has a limit of its own.</summary>
+    public int? MinimumSide => Codec switch
+    {
+        "av1" => 64,
+        "h265" => 16,
+        _ => null,
+    };
+
+    /// <summary>The codec's name for people.</summary>
+    public string DisplayName => Codec switch
+    {
+        "h264" => "H.264",
+        "h265" => "H.265",
+        "av1" => "AV1",
+        "vp9" => "VP9",
+        "gif" => "GIF",
+        "webp" => "WebP",
+        _ => Codec,
+    };
 }
 
 /// <param name="Mode">keep (copied when the container can hold it), encode, or remove.</param>

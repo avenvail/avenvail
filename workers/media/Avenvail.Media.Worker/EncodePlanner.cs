@@ -9,6 +9,10 @@ namespace Avenvail.Media.Worker;
 /// <param name="CopiesVideo">The picture is copied as it is, not encoded again.</param>
 /// <param name="Frames">For an animation, how many frames it will have, to tell progress when its encoder writes only at the end.</param>
 /// <param name="Memory">About how much memory ffmpeg will need at its peak, in bytes, when the picture is encoded.</param>
+/// <param name="LargestOutput">
+/// For an animated WebP, the most bytes it could take: its encoder holds the whole animation and writes it at the end, so
+/// ffmpeg can't stop it at the limit.
+/// </param>
 internal sealed record EncodePlan(
     IReadOnlyList<string> RequiredEdits,
     bool Transform,
@@ -18,7 +22,8 @@ internal sealed record EncodePlan(
     string ContentType,
     bool CopiesVideo = false,
     long? Frames = null,
-    long? Memory = null)
+    long? Memory = null,
+    long? LargestOutput = null)
 {
     /// <summary>The result is a picture: one still frame, or an animation.</summary>
     public bool IsImage => ContentType.StartsWith("image/", StringComparison.Ordinal);
@@ -200,6 +205,7 @@ internal static class EncodePlanner
         var streamTags = new List<string>();
         var outputStreams = 0;
         long? memory = null;
+        long? largest = null;
 
         if (video is not null)
         {
@@ -224,12 +230,24 @@ internal static class EncodePlanner
                     filters.Add("fps=" + video.MaxFrameRate!.Value.ToString("0.###", CultureInfo.InvariantCulture));
                 }
                 var size = TargetSize(video, facts!.Width, facts.Height)!.Value;
+                if (video.MinimumSide is { } least && (size.Width < least || size.Height < least))
+                {
+                    throw new WorkerException(422, "picture_too_small",
+                        $"{video.DisplayName} needs a picture at least {least} pixels wide and high, but this one would be {Text(size.Width)}×{Text(size.Height)}. " +
+                        "Resize it less, or choose H.264 or VP9, which take smaller pictures.");
+                }
                 if (size != (facts.Width, facts.Height))
                 {
                     filters.Add($"scale={Text(size.Width)}:{Text(size.Height)}{(recipe.IsAnimation ? ":flags=lanczos" : "")}");
                 }
                 filters.AddRange(PictureFormat(video, hdr));
                 memory = Memory(video, facts.Width * (long)facts.Height, size.Width * (long)size.Height, threads, hdr ? Depth.HdrKept : color is { IsHdr: true } ? Depth.ToneMapped : Depth.Standard);
+                if (recipe.IsAnimatedWebp)
+                {
+                    var perSecond = capped ? video.MaxFrameRate!.Value : facts.FrameRate ?? video.MaxFrameRate!.Value;
+                    largest = LargestWebp(video, size.Width * (long)size.Height, (long)Math.Ceiling((duration ?? 0) * perSecond));
+                    memory = WebpMemory(facts.Width * (long)facts.Height, size.Width * (long)size.Height, largest.Value);
+                }
                 arguments.AddRange(["-vf", string.Join(',', filters)]);
                 arguments.AddRange(["-fps_mode", capped ? "cfr" : "passthrough"]);
                 arguments.AddRange(VideoEncoder(video, threads, capabilities, (long)size.Width * size.Height > LargePicture));
@@ -340,7 +358,7 @@ internal static class EncodePlanner
         }
         arguments.AddRange(["-fs", Text(limit + 1), "-f", format, "-y", "file:" + output]);
         var frames = recipe.IsAnimation && duration is { } played && video!.MaxFrameRate is { } fps ? (long)Math.Ceiling(played * fps) : (long?)null;
-        return new EncodePlan(edits, transform, limit, duration, arguments, type, copyVideo, frames, memory);
+        return new EncodePlan(edits, transform, limit, duration, arguments, type, copyVideo, frames, memory, largest);
     }
 
     internal enum Depth
@@ -364,7 +382,7 @@ internal static class EncodePlanner
             "h265" => (110, 203, 162, 0.10),
             "av1" => (174, 255, 175, 0.30),
             "vp9" => (98, 158, 124, 0.04),
-            "gif" or "webp" => (150, 15, 15, 0.0),
+            "gif" => (150, 15, 15, 0.0),
             _ => (77, 204, 134, 0.15),
         };
         var outputMpx = outputPixels / 1e6;
@@ -377,6 +395,28 @@ internal static class EncodePlanner
         };
         megabytes += 22 * Math.Max(0, sourcePixels - outputPixels) / 1e6;
         return (long)(megabytes * 1024 * 1024);
+    }
+
+    /// <summary>
+    /// The most bytes an animated WebP of this many frames could take: random noise, the hardest picture to compress, measured
+    /// on the worker image's libwebp at each quality, with some room to spare. Real videos take a small part of it.
+    /// </summary>
+    public static long LargestWebp(VideoRecipe video, long pixels, long frames) =>
+        (long)Math.Ceiling(pixels * frames * video.Quality switch
+        {
+            "smaller" => 0.7,
+            "higher" => 1.0,
+            _ => 0.75,
+        });
+
+    /// <summary>
+    /// About how much memory an animated WebP needs: libwebp keeps every encoded frame, and more while it puts them together at
+    /// the end, so it grows with the animation's size in bytes, up to about three times it, not only with the picture's size.
+    /// </summary>
+    public static long WebpMemory(long sourcePixels, long outputPixels, long largestOutput)
+    {
+        var megabytes = 100 + 15 * outputPixels / 1e6 + 22 * Math.Max(0, sourcePixels - outputPixels) / 1e6;
+        return (long)(megabytes * 1024 * 1024) + 3 * largestOutput;
     }
 
     /// <summary>
@@ -479,12 +519,20 @@ internal static class EncodePlanner
         return audio.Codec switch
         {
             "mp3" => [codec, "libmp3lame", bitrate, kilobits],
-            "opus" => [codec, "libopus", bitrate, kilobits],
+            "opus" => [codec, "libopus", bitrate, $"{Text(Opus(audio.Kilobits ?? AudioRecipe.DefaultFor("opus"), track))}k"],
             "flac" => [codec, "flac"],
             "pcm" => [codec, Pcm(container, track)],
             _ => [codec, "aac", bitrate, kilobits],
         };
     }
+
+    /// <summary>
+    /// The bitrate Opus is encoded at: as asked, held to what libopus takes, 256 kilobits per second for each channel. A higher
+    /// bitrate adds nothing Opus can use, so it's lowered rather than refused.
+    /// </summary>
+    internal static int Opus(int kilobits, AudioStream track) => Math.Min(kilobits, MaxOpusKilobitsPerChannel * Math.Clamp(track.Channels ?? 1, 1, 255));
+
+    internal const int MaxOpusKilobitsPerChannel = 256;
 
     /// <summary>PCM a container holds for a track: its own layout where it can, otherwise 24 bits for deep sound and 16 for the rest.</summary>
     private static string Pcm(string container, AudioStream track)
@@ -511,11 +559,11 @@ internal static class EncodePlanner
             "wav" => [codec, CopyableAudio["wav"].Contains(track.Codec) ? track.Codec : "pcm_s16le"],
             "flac" => [codec, "flac"],
             "mp3" => [codec, "libmp3lame", bitrate, $"{Text(kilobits)}k"],
-            "webm" => [codec, "libopus", bitrate, $"{Text(Math.Min(kilobits, 256))}k"],
+            "webm" => [codec, "libopus", bitrate, $"{Text(Opus(kilobits, track))}k"],
             "ogg" => track.Codec switch
             {
                 "flac" => [codec, "flac"],
-                "opus" => [codec, "libopus", bitrate, $"{Text(kilobits)}k"],
+                "opus" => [codec, "libopus", bitrate, $"{Text(Opus(kilobits, track))}k"],
                 _ => [codec, "libvorbis", bitrate, $"{Text(kilobits)}k"],
             },
             _ when audio.Mode == "keep" && Lossless(container, track.Codec) is { } lossless => [codec, lossless],

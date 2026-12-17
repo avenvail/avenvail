@@ -91,7 +91,8 @@ public static class EncodeEndpoints
         {
             throw new WorkerException(413, "input_too_large", $"The file leaves no room for a result in this worker's encode scratch space of {Mib(settings.EncodeScratchBytes)} MiB. Raise MEDIA_ENCODE_SCRATCH_BYTES.");
         }
-        var reservation = disk.Reserve(budget.Budget, length + maxOutput,
+        var room = recipe.IsAnimatedWebp ? Math.Min(Recipe.MaxAnimatedWebpBytes, settings.EncodeScratchBytes - length) : maxOutput;
+        var reservation = disk.Reserve(budget.Budget, length + room,
             $"The file and its result need more than this worker's encode scratch space of {Mib(settings.EncodeScratchBytes)} MiB. Raise MEDIA_ENCODE_SCRATCH_BYTES.");
         var id = Guid.NewGuid().ToString("N");
         var input = space.FileFor(id, ".in");
@@ -100,7 +101,7 @@ public static class EncodeEndpoints
         try
         {
             await BodyReceiver.ReceiveAsync(context.Request.Body, input, length, context.RequestAborted);
-            var (job, created, status) = jobs.Add(key, recipe, input, output, length, maxOutput, reservation);
+            var (job, created, status) = jobs.Add(key, recipe, input, output, length, maxOutput, reservation, room);
             if (!created)
             {
                 return Results.Json(status);

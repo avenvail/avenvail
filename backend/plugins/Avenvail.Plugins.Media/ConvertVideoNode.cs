@@ -83,9 +83,13 @@ public sealed class ConvertVideoNode : NodeDescriptor<ConvertVideoNode.Settings>
     ];
 
     public override IReadOnlyList<SettingProblem> Check(System.Text.Json.Nodes.JsonObject settings) =>
-        ConvertVideoExecutor.Problem(Enum(settings, "format", VideoContainer.Mp4), Enum(settings, "codec", VideoCodec.H264), settings["crf"]?.GetValueKind() == System.Text.Json.JsonValueKind.Number ? (int)settings["crf"]! : null) is { } problem
+        ConvertVideoExecutor.Problem(Enum(settings, "format", VideoContainer.Mp4), Enum(settings, "codec", VideoCodec.H264), Int(settings, "crf")) is { } problem
             ? [problem]
             : [];
+
+    /// <summary>A whole number setting, or null for anything else, which the settings' own checks report.</summary>
+    internal static int? Int(System.Text.Json.Nodes.JsonObject settings, string name) =>
+        settings[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<int>(out var number) ? number : null;
 
     internal static T Enum<T>(System.Text.Json.Nodes.JsonObject settings, string name, T fallback) where T : struct, Enum =>
         settings[name]?.GetValueKind() == System.Text.Json.JsonValueKind.String && System.Enum.TryParse<T>(((string)settings[name]!).Replace("-", ""), ignoreCase: true, out var value) ? value : fallback;

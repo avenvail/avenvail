@@ -1058,6 +1058,38 @@ public sealed class MediaEncodeTests : IDisposable
         Assert.Empty(compress.Check(JsonNode.Parse("""{ "codec": "av1", "crf": 55 }""")!.AsObject()));
     }
 
+    [Theory]
+    [InlineData("23.5")]
+    [InlineData("23.0")]
+    [InlineData("2147483648")]
+    [InlineData("\"23\"")]
+    [InlineData("null")]
+    public void A_quality_level_that_isnt_a_whole_number_is_left_to_the_settings_checks(string crf)
+    {
+        var settings = JsonNode.Parse($$"""{ "codec": "h265", "format": "mp4", "crf": {{crf}} }""")!.AsObject();
+
+        Assert.Empty(new Avenvail.Plugins.Media.CompressVideoNode().Check(settings));
+        Assert.Empty(new Avenvail.Plugins.Media.ConvertVideoNode().Check(settings));
+    }
+
+    [Fact]
+    public async Task Validating_a_workflow_with_a_fractional_quality_level_reports_it_as_a_setting()
+    {
+        var definition = JsonNode.Parse("""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": {} }, "steps": [
+              { "id": "compress", "type": "avenvail.media.compress-video@1", "settings": { "crf": 23.5 } },
+              { "id": "convert", "type": "avenvail.media.convert-video@1", "settings": { "crf": 2147483648 } }
+            ], "edges": [ { "from": "trigger", "to": "compress" }, { "from": "compress", "to": "convert" } ] }
+            """);
+        var created = await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Fractional", definition }, HttpStatusCode.Created);
+        var issues = (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate")).GetProperty("issues").EnumerateArray()
+            .Select(i => (i.GetProperty("stepId").GetString(), i.GetProperty("path").GetString()))
+            .ToList();
+
+        Assert.Contains(("compress", "/crf"), issues);
+        Assert.Contains(("convert", "/crf"), issues);
+    }
+
     [Fact]
     public void Compress_video_sends_the_codec_chosen()
     {

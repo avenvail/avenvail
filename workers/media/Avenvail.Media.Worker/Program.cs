@@ -61,7 +61,7 @@ app.MapGet("/v1/manifest", (Ffmpeg ffmpeg, ScratchDisk scratchDisk) => new Manif
     new ManifestLimits(settings.MaxInputBytes, settings.ScratchBytes, settings.Concurrency, settings.MaxUploads, (int)settings.Timeout.TotalSeconds, settings.MaxPosterSide, settings.MaxAudioBytes,
         settings.EncodeScratchBytes, settings.MaxEncodeOutputBytes, settings.EncodeConcurrency, settings.MaxJobs, settings.MaxEncodeTime.TotalSeconds, settings.MaxDuration.TotalSeconds,
         settings.ResultTtl.TotalSeconds),
-    instanceId, new EncodeManifest(Recipe.Containers, ffmpeg.Encode.VideoCodecs, ffmpeg.Encode.AudioCodecs), scratchDisk.FreeBytes));
+    instanceId, new EncodeManifest(Recipe.Containers, ffmpeg.Encode.VideoCodecs, ffmpeg.Encode.AudioCodecs, settings.MemoryBytes), scratchDisk.FreeBytes));
 
 EncodeEndpoints.Map(app, settings);
 

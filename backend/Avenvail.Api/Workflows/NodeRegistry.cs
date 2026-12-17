@@ -34,7 +34,8 @@ public sealed record SettingSpec(
     Avenvail.Plugins.Connections.ConnectionAttribute? Connection = null,
     SettingPresentation? Presentation = null,
     IReadOnlyList<ConnectionWhen>? ConnectionsWhen = null,
-    IReadOnlyList<string>? Accepts = null)
+    IReadOnlyList<string>? Accepts = null,
+    bool Integer = false)
 {
     public bool HasDefault => Default is not null || !Required;
 
@@ -264,7 +265,8 @@ public static class SettingsSchema
                     Attr<SummaryAttribute>() is not null,
                     Attr<TextFormatAttribute>()),
                 ConnectionsWhen(kind, [.. property.GetCustomAttributes<Avenvail.Plugins.Connections.ConnectionWhenAttribute>(), .. parameter?.GetCustomAttributes<Avenvail.Plugins.Connections.ConnectionWhenAttribute>() ?? []]),
-                Accepts(kind, Attr<AcceptsAttribute>())));
+                Accepts(kind, Attr<AcceptsAttribute>()),
+                Integer: clr == typeof(int)));
         }
         return specs;
     }
