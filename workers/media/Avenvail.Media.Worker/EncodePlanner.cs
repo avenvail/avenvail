@@ -7,6 +7,12 @@ namespace Avenvail.Media.Worker;
 /// <param name="Limit">The largest output kept; ffmpeg stops one byte past it.</param>
 /// <param name="Duration">Seconds the output plays for, when known, to turn ffmpeg's position into progress.</param>
 /// <param name="CopiesVideo">The picture is copied as it is, not encoded again.</param>
+/// <param name="Frames">For an animation, how many frames it will have, to tell progress when its encoder writes only at the end.</param>
+/// <param name="Memory">About how much memory ffmpeg will need at its peak, in bytes, when the picture is encoded.</param>
+/// <param name="LargestOutput">
+/// For an animated WebP, the most bytes it could take: its encoder holds the whole animation and writes it at the end, so
+/// ffmpeg can't stop it at the limit.
+/// </param>
 internal sealed record EncodePlan(
     IReadOnlyList<string> RequiredEdits,
     bool Transform,
@@ -14,9 +20,12 @@ internal sealed record EncodePlan(
     double? Duration,
     IReadOnlyList<string> Arguments,
     string ContentType,
-    bool CopiesVideo = false)
+    bool CopiesVideo = false,
+    long? Frames = null,
+    long? Memory = null,
+    long? LargestOutput = null)
 {
-    /// <summary>The result is one still picture.</summary>
+    /// <summary>The result is a picture: one still frame, or an animation.</summary>
     public bool IsImage => ContentType.StartsWith("image/", StringComparison.Ordinal);
 
     /// <summary>A result over the limit that only had to be smaller: the input is kept, and the result was never needed.</summary>
@@ -25,11 +34,20 @@ internal sealed record EncodePlan(
 
 internal static class EncodePlanner
 {
-    /// <summary>H.264 CRF per quality; lower is better and larger.</summary>
-    public static int Crf(VideoRecipe video) => video.Crf ?? video.Quality switch
+    /// <summary>The CRF for the codec and quality; lower is better and larger. Each codec's scale is its own.</summary>
+    public static int Crf(VideoRecipe video) => video.Crf ?? (video.Codec, video.Quality) switch
     {
-        "smaller" => 28,
-        "higher" => 19,
+        ("h265", "smaller") => 30,
+        ("h265", "higher") => 22,
+        ("h265", _) => 26,
+        ("av1", "smaller") => 40,
+        ("av1", "higher") => 28,
+        ("av1", _) => 34,
+        ("vp9", "smaller") => 40,
+        ("vp9", "higher") => 28,
+        ("vp9", _) => 33,
+        (_, "smaller") => 28,
+        (_, "higher") => 19,
         _ => 23,
     };
 
@@ -51,7 +69,11 @@ internal static class EncodePlanner
         ["flac"] = ["flac"],
         ["wav"] = ["pcm_u8", "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_f64le", "pcm_alaw", "pcm_mulaw"],
         ["ogg"] = ["vorbis", "opus", "flac"],
+        ["webm"] = ["opus", "vorbis"],
     };
+
+    /// <summary>Pictures WebM holds as they are.</summary>
+    private static readonly HashSet<string> WebmVideo = ["vp8", "vp9", "av1"];
 
     public static IReadOnlyList<string> RequiredEdits(Recipe recipe, Probed probe)
     {
@@ -124,7 +146,9 @@ internal static class EncodePlanner
 
     /// <param name="maxOutputBytes">The caller's limit, already clamped to the worker's.</param>
     /// <param name="lastFrame">For a frame recipe, when the last frame near the end shows: see <see cref="FramePlanner.Plan"/>.</param>
-    public static EncodePlan Plan(Recipe recipe, Probed probe, string input, string output, long inputBytes, long maxOutputBytes, int threads, double? lastFrame = null)
+    /// <param name="capabilities">What this ffmpeg build can do, such as leaving out a Dolby Vision layer.</param>
+    public static EncodePlan Plan(Recipe recipe, Probed probe, string input, string output, long inputBytes, long maxOutputBytes, int threads, double? lastFrame = null,
+        EncodeCapabilities? capabilities = null)
     {
         if (recipe.Frame is { } frame)
         {
@@ -149,7 +173,15 @@ internal static class EncodePlanner
         var edits = RequiredEdits(recipe, probe);
         var transform = recipe.Goal == "transform" || edits.Count > 0;
         var copyVideo = video is not null && (video.Codec == "copy" || video.CopyWhenSame && CopiesAsIs(recipe, probe, edits));
+        if (copyVideo && recipe.Container == "webm" && !WebmVideo.Contains(facts!.Codec))
+        {
+            throw new WorkerException(422, "copy_unsupported", $"WebM holds VP8, VP9 or AV1 pictures, so a {facts.Codec} picture can't be copied into it.");
+        }
         var limit = transform ? maxOutputBytes : Math.Min(maxOutputBytes, inputBytes - 1);
+        if (video?.Codec == "webp")
+        {
+            limit = Math.Min(limit, Recipe.MaxAnimatedWebpBytes);
+        }
 
         var start = recipe.Trim?.Start is > 0 ? recipe.Trim.Start : null;
         var end = recipe.Trim?.End is { } e && (probe.Duration is null || e < probe.Duration) ? e : (double?)null;
@@ -172,6 +204,8 @@ internal static class EncodePlanner
         }
         var streamTags = new List<string>();
         var outputStreams = 0;
+        long? memory = null;
+        long? largest = null;
 
         if (video is not null)
         {
@@ -183,29 +217,55 @@ internal static class EncodePlanner
             }
             else
             {
+                var color = probe.Detail.Color;
+                var hdr = color is { IsHdr: true } && video.KeepsHdr;
                 var filters = new List<string>();
-                if (probe.Detail.Color is { IsHdr: true })
+                if (color is { IsHdr: true } && !hdr)
                 {
                     filters.Add(ToneMap);
                 }
-                var size = TargetSize(video, facts!.Width, facts.Height)!.Value;
-                if (size != (facts.Width, facts.Height))
-                {
-                    filters.Add($"scale={Text(size.Width)}:{Text(size.Height)}");
-                }
-                var capped = video.MaxFrameRate is { } cap && (facts.FrameRate is not { } rate || rate > cap + 0.01);
+                var capped = video.MaxFrameRate is { } cap && (recipe.IsAnimation || facts!.FrameRate is not { } rate || rate > cap + 0.01);
                 if (capped)
                 {
                     filters.Add("fps=" + video.MaxFrameRate!.Value.ToString("0.###", CultureInfo.InvariantCulture));
                 }
-                filters.Add("format=yuv420p");
+                var size = TargetSize(video, facts!.Width, facts.Height)!.Value;
+                if (video.MinimumSide is { } least && (size.Width < least || size.Height < least))
+                {
+                    throw new WorkerException(422, "picture_too_small",
+                        $"{video.DisplayName} needs a picture at least {least} pixels wide and high, but this one would be {Text(size.Width)}×{Text(size.Height)}. " +
+                        "Resize it less, or choose H.264 or VP9, which take smaller pictures.");
+                }
+                if (size != (facts.Width, facts.Height))
+                {
+                    filters.Add($"scale={Text(size.Width)}:{Text(size.Height)}{(recipe.IsAnimation ? ":flags=lanczos" : "")}");
+                }
+                filters.AddRange(PictureFormat(video, hdr));
+                memory = Memory(video, facts.Width * (long)facts.Height, size.Width * (long)size.Height, threads, hdr ? Depth.HdrKept : color is { IsHdr: true } ? Depth.ToneMapped : Depth.Standard);
+                if (recipe.IsAnimation)
+                {
+                    arguments.AddRange(["-frames:v", Text(MostFrames(duration!.Value, video.MaxFrameRate!.Value))]);
+                }
+                if (recipe.IsAnimatedWebp)
+                {
+                    largest = LargestWebp(video, size.Width * (long)size.Height, MostFrames(duration!.Value, video.MaxFrameRate!.Value));
+                    memory = WebpMemory(facts.Width * (long)facts.Height, size.Width * (long)size.Height, largest.Value);
+                }
                 arguments.AddRange(["-vf", string.Join(',', filters)]);
                 arguments.AddRange(["-fps_mode", capped ? "cfr" : "passthrough"]);
-                arguments.AddRange(["-c:v", "libx264", "-preset", video.Speed, "-crf", Text(Crf(video))]);
-                if (probe.Detail.Color is { IsHdr: true })
+                arguments.AddRange(VideoEncoder(video, threads, capabilities, (long)size.Width * size.Height > LargePicture));
+                if (hdr)
+                {
+                    arguments.AddRange(ColorTags(color!));
+                }
+                else if (color is { IsHdr: true } && !recipe.IsAnimation)
                 {
                     arguments.AddRange(["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]);
                 }
+            }
+            if (recipe.Container is "mp4" or "mov" && (copyVideo ? facts!.Codec == "hevc" : video.Codec == "h265"))
+            {
+                arguments.AddRange(["-tag:v", "hvc1"]);
             }
         }
 
@@ -235,15 +295,18 @@ internal static class EncodePlanner
             outputStreams++;
         }
 
-        if (video is not null)
+        if (video is not null && !recipe.IsAnimation)
         {
             var subtitles = probe.Detail.Subtitles.Where(t => TextSubtitles.Contains(t.Codec) || (recipe.Container == "mkv" && MatroskaSubtitles.Contains(t.Codec))).ToList();
             for (var i = 0; i < subtitles.Count; i++)
             {
                 var track = subtitles[i];
-                arguments.AddRange(["-map", $"0:{Text(track.Index)}", $"-c:s:{Text(i)}", recipe.Container == "mkv"
-                    ? MatroskaSubtitles.Contains(track.Codec) ? "copy" : "srt"
-                    : "mov_text"]);
+                arguments.AddRange(["-map", $"0:{Text(track.Index)}", $"-c:s:{Text(i)}", recipe.Container switch
+                {
+                    "mkv" => MatroskaSubtitles.Contains(track.Codec) ? "copy" : "srt",
+                    "webm" => "webvtt",
+                    _ => "mov_text",
+                }]);
                 Language(streamTags, outputStreams++, track.Language);
             }
         }
@@ -264,7 +327,10 @@ internal static class EncodePlanner
                 arguments.AddRange(["-metadata", "title=" + title]);
             }
         }
-        arguments.AddRange(["-map_chapters", "0"]);
+        if (!recipe.IsAnimation)
+        {
+            arguments.AddRange(["-map_chapters", "0"]);
+        }
 
         if (recipe.RemoveAllMetadata)
         {
@@ -279,6 +345,9 @@ internal static class EncodePlanner
             "wav" => ("wav", "audio/wav"),
             "ogg" => ("ogg", "audio/ogg"),
             "mkv" => ("matroska", video is null ? "audio/x-matroska" : "video/x-matroska"),
+            "webm" => ("webm", video is null ? "audio/webm" : "video/webm"),
+            "gif" => ("gif", "image/gif"),
+            "webp" => ("webp", "image/webp"),
             _ => ("mp4", video is null ? "audio/mp4" : "video/mp4"),
         };
         if (format is "mp4" or "mov")
@@ -286,8 +355,163 @@ internal static class EncodePlanner
             // QuickTime metadata tags can't hold an attached picture, so a song's cover keeps the usual tags, which hold an artist and album.
             arguments.AddRange(["-movflags", recipe.KeepMetadata && !cover ? "+faststart+use_metadata_tags" : "+faststart"]);
         }
+        if (recipe.IsAnimation)
+        {
+            arguments.AddRange(["-loop", "0"]);
+        }
         arguments.AddRange(["-fs", Text(limit + 1), "-f", format, "-y", "file:" + output]);
-        return new EncodePlan(edits, transform, limit, duration, arguments, type, copyVideo);
+        var frames = recipe.IsAnimation && duration is { } played && video!.MaxFrameRate is { } fps ? (long)Math.Ceiling(played * fps) : (long?)null;
+        return new EncodePlan(edits, transform, limit, duration, arguments, type, copyVideo, frames, memory, largest);
+    }
+
+    internal enum Depth
+    {
+        Standard,
+        ToneMapped,
+        HdrKept,
+    }
+
+    /// <summary>
+    /// About how much memory ffmpeg needs to encode the picture at its peak: a model fitted to the worker image's ffmpeg encoding
+    /// 720p, 1080p and 4K with one and three threads (the "Media memory" workflow measures it again). Most of it is the frames
+    /// the encoder holds, so it grows with the picture's size and the threads; ten-bit HDR holds twice the bytes per pixel, and
+    /// tone mapping works in floating point. Decoding a larger source than the result adds a little more.
+    /// </summary>
+    public static long Memory(VideoRecipe video, long sourcePixels, long outputPixels, int threads, Depth depth)
+    {
+        var large = outputPixels > LargePicture;
+        var (fixedMb, smallMbPerMpx, largeMbPerMpx, perThread) = video.Codec switch
+        {
+            "h265" => (110, 203, 162, 0.10),
+            "av1" => (174, 255, 175, 0.30),
+            "vp9" => (98, 158, 124, 0.04),
+            "gif" => (150, 15, 15, 0.0),
+            _ => (77, 204, 134, 0.15),
+        };
+        var outputMpx = outputPixels / 1e6;
+        var megabytes = (fixedMb + (large ? largeMbPerMpx : smallMbPerMpx) * outputMpx) * (1 + perThread * Math.Max(0, threads - 1));
+        megabytes *= depth switch
+        {
+            Depth.HdrKept => video.Codec switch
+            {
+                "av1" => 1.45,
+                "vp9" => 1.5,
+                _ => 1.6,
+            },
+            Depth.ToneMapped => 1.4,
+            _ => 1.0,
+        };
+        megabytes += 22 * Math.Max(0, sourcePixels - outputPixels) / 1e6;
+        return (long)(megabytes * 1024 * 1024);
+    }
+
+    /// <summary>
+    /// The most frames an animation has: its length at its frame rate, which it's always held to, so a variable frame rate
+    /// video with a fast part can't make more. One more allows for rounding; ffmpeg stops there.
+    /// </summary>
+    public static long MostFrames(double seconds, double frameRate) => (long)Math.Ceiling(seconds * frameRate) + 1;
+
+    /// <summary>
+    /// The size an animated WebP of this many frames is planned for. It's an estimate, not a bound: random black-and-white
+    /// noise, the hardest picture measured, took 0.67 to 0.73, 0.72 to 0.79 and 0.94 to 1.01 bytes a pixel at each quality on
+    /// the worker image's libwebp, and up to about 410 bytes a frame for tiny frames. This allows a quarter or more above
+    /// that; real videos take a small part of it.
+    /// </summary>
+    public static long LargestWebp(VideoRecipe video, long pixels, long frames) =>
+        64 * 1024 + frames * 256 + (long)Math.Ceiling(pixels * frames * video.Quality switch
+        {
+            "smaller" => 0.9,
+            "higher" => 1.3,
+            _ => 1.0,
+        });
+
+    /// <summary>
+    /// About how much memory an animated WebP needs: libwebp keeps every encoded frame, and more while it puts them together at
+    /// the end, so it grows with the animation's size in bytes, up to about three times it, not only with the picture's size.
+    /// </summary>
+    public static long WebpMemory(long sourcePixels, long outputPixels, long largestOutput)
+    {
+        var megabytes = 100 + 15 * outputPixels / 1e6 + 22 * Math.Max(0, sourcePixels - outputPixels) / 1e6;
+        return (long)(megabytes * 1024 * 1024) + 3 * largestOutput;
+    }
+
+    /// <summary>
+    /// The last filters before the encoder: 10-bit for HDR that's kept, 8-bit 4:2:0 that every player shows otherwise, and for
+    /// a GIF a palette made for each frame, which needs no frames held back.
+    /// </summary>
+    private static string[] PictureFormat(VideoRecipe video, bool hdr) => video.Codec switch
+    {
+        "gif" => [$"split[a][b];[a]palettegen=stats_mode=single:max_colors={(video.Quality == "smaller" ? 128 : 256)}[p];[b][p]paletteuse=new=1:" + video.Quality switch
+            {
+                "smaller" => "dither=bayer:bayer_scale=5",
+                "higher" => "dither=sierra2_4a",
+                _ => "dither=bayer:bayer_scale=3",
+            }],
+        _ => [hdr ? "format=yuv420p10le" : "format=yuv420p"],
+    };
+
+    /// <summary>Pictures larger than 1080p, whose encoders look fewer frames ahead so a 4K encode fits a small worker's memory.</summary>
+    public const long LargePicture = 1920L * 1088;
+
+    /// <summary>
+    /// The encoder and its settings for the picture codec, with its threads held to the worker's. A large picture gets a
+    /// shorter lookahead: the frames an encoder holds to plan ahead are most of its memory, and a short one costs little size.
+    /// </summary>
+    private static string[] VideoEncoder(VideoRecipe video, int threads, EncodeCapabilities? capabilities, bool large)
+    {
+        var crf = Text(Crf(video));
+        string[] encoder = video.Codec switch
+        {
+            "h265" => ["-c:v", "libx265", "-preset", video.Speed, "-crf", crf, "-x265-params", $"pools={Text(threads)}:log-level=error{(large ? ":rc-lookahead=10" : "")}"],
+            "av1" => ["-c:v", "libsvtav1", "-preset", Text(video.Speed switch
+            {
+                "faster" => 12,
+                "fast" => 10,
+                "slow" => 6,
+                "slower" => 4,
+                _ => 8,
+            }), "-crf", crf, "-svtav1-params", $"lp={Text(threads)}{(large ? ":lookahead=16" : "")}"],
+            "vp9" => ["-c:v", "libvpx-vp9", "-crf", crf, "-b:v", "0", "-deadline", "good", "-cpu-used", Text(video.Speed switch
+            {
+                "faster" => 5,
+                "fast" => 4,
+                "slow" => 2,
+                "slower" => 1,
+                _ => 3,
+            }), "-row-mt", "1", .. large ? (string[])["-lag-in-frames", "10"] : []],
+            "gif" => ["-c:v", "gif"],
+            "webp" => ["-c:v", "libwebp_anim", "-lossless", "0", "-quality", video.Quality switch
+            {
+                "smaller" => "60",
+                "higher" => "90",
+                _ => "75",
+            }, "-compression_level", Text(video.Speed switch
+            {
+                "faster" => 1,
+                "fast" => 2,
+                "slow" => 5,
+                "slower" => 6,
+                _ => 4,
+            })],
+            _ => ["-c:v", "libx264", "-preset", video.Speed, "-crf", crf, .. large ? (string[])["-rc-lookahead", "20"] : []],
+        };
+        return EncodeCapabilities.VideoEncoders.TryGetValue(video.Codec, out var name) && capabilities?.DolbyVisionEncoders?.Contains(name) == true
+            ? [.. encoder, "-dolbyvision", "0"]
+            : encoder;
+    }
+
+    /// <summary>The source's colour tags, given to the encoder so kept HDR plays as HDR.</summary>
+    private static List<string> ColorTags(VideoColor color)
+    {
+        List<string> tags = [];
+        foreach (var (option, value) in new[] { ("-color_primaries", color.Primaries), ("-color_trc", color.Transfer), ("-colorspace", color.Space) })
+        {
+            if (value is { Length: > 0 } and not "unknown" and not "reserved")
+            {
+                tags.AddRange([option, value]);
+            }
+        }
+        return tags;
     }
 
     /// <summary>
@@ -295,8 +519,9 @@ internal static class EncodePlanner
     /// nothing the recipe asks for changes the picture.
     /// </summary>
     private static bool CopiesAsIs(Recipe recipe, Probed probe, IReadOnlyList<string> edits) =>
-        recipe.Video is { } video && probe.Facts.Video is { CoverArt: false } facts && facts.Codec == video.Codec
-        && probe.Detail.Color is { IsHdr: false, PixelFormat: "yuv420p" or "yuvj420p" }
+        recipe.Video is { } video && probe.Facts.Video is { CoverArt: false } facts && facts.Codec == video.ProbeName
+        && probe.Detail.Color is { } color && (color is { IsHdr: false, PixelFormat: "yuv420p" or "yuvj420p" }
+            || video.KeepsHdr && color.PixelFormat is "yuv420p" or "yuv420p10le")
         && !edits.Contains("resize") && !edits.Contains("frame_rate")
         && !(recipe.Trim is { Mode: "exact" } && edits.Contains("trim"))
         && !(video.Enlarge && TargetSize(video, facts.Width, facts.Height) is { } size && size != (facts.Width, facts.Height));
@@ -310,12 +535,20 @@ internal static class EncodePlanner
         return audio.Codec switch
         {
             "mp3" => [codec, "libmp3lame", bitrate, kilobits],
-            "opus" => [codec, "libopus", bitrate, kilobits],
+            "opus" => [codec, "libopus", bitrate, $"{Text(Opus(audio.Kilobits ?? AudioRecipe.DefaultFor("opus"), track))}k"],
             "flac" => [codec, "flac"],
             "pcm" => [codec, Pcm(container, track)],
             _ => [codec, "aac", bitrate, kilobits],
         };
     }
+
+    /// <summary>
+    /// The bitrate Opus is encoded at: as asked, held to what libopus takes, 256 kilobits per second for each channel. A higher
+    /// bitrate adds nothing Opus can use, so it's lowered rather than refused.
+    /// </summary>
+    internal static int Opus(int kilobits, AudioStream track) => Math.Min(kilobits, MaxOpusKilobitsPerChannel * Math.Clamp(track.Channels ?? 1, 1, 255));
+
+    internal const int MaxOpusKilobitsPerChannel = 256;
 
     /// <summary>PCM a container holds for a track: its own layout where it can, otherwise 24 bits for deep sound and 16 for the rest.</summary>
     private static string Pcm(string container, AudioStream track)
@@ -342,10 +575,11 @@ internal static class EncodePlanner
             "wav" => [codec, CopyableAudio["wav"].Contains(track.Codec) ? track.Codec : "pcm_s16le"],
             "flac" => [codec, "flac"],
             "mp3" => [codec, "libmp3lame", bitrate, $"{Text(kilobits)}k"],
+            "webm" => [codec, "libopus", bitrate, $"{Text(Opus(kilobits, track))}k"],
             "ogg" => track.Codec switch
             {
                 "flac" => [codec, "flac"],
-                "opus" => [codec, "libopus", bitrate, $"{Text(kilobits)}k"],
+                "opus" => [codec, "libopus", bitrate, $"{Text(Opus(kilobits, track))}k"],
                 _ => [codec, "libvorbis", bitrate, $"{Text(kilobits)}k"],
             },
             _ when audio.Mode == "keep" && Lossless(container, track.Codec) is { } lossless => [codec, lossless],

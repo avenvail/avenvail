@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using System.Text.Json.Nodes;
 using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Connections;
@@ -102,6 +103,18 @@ public sealed class MediaEncodeClientTests
         Assert.Equal("provider_invalid_response", e.Code);
     }
 
+    public static TheoryData<string> WorkerStates() =>
+        [.. typeof(MediaEncodeStates).GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!)];
+
+    [Theory]
+    [MemberData(nameof(WorkerStates))]
+    public async Task Every_state_the_worker_reports_is_read(string state)
+    {
+        var client = Client(new FakeService((_, _) => ConnectionFakes.Json(StatusJson(state))));
+        var status = (await client.EncodeStatusAsync("a", CancellationToken.None))!;
+        Assert.Equal(state, status.State);
+    }
+
     [Fact]
     public async Task A_finished_status_carries_its_result_and_error()
     {
@@ -128,6 +141,23 @@ public sealed class MediaEncodeClientTests
         var e = await Assert.ThrowsAsync<NodeException>(() => Client(service).EncodeResultAsync("a", Stream.Null, 4000, CancellationToken.None));
         Assert.Equal("media_output_too_large", e.Code);
         Assert.False(e.Retryable);
+    }
+
+    [Theory]
+    [InlineData("image/jpeg")]
+    [InlineData("image/gif")]
+    [InlineData("image/webp")]
+    public async Task A_picture_result_is_read_like_video(string type)
+    {
+        var service = new FakeService((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(new byte[300]) { Headers = { ContentType = new(type) } },
+            Headers = { { "Avenvail-Width", "480" }, { "Avenvail-Height", "270" } },
+        });
+        var sink = new MemoryStream();
+        var output = await Client(service).EncodeResultAsync("a", sink, 4000, CancellationToken.None);
+        Assert.Equal((type, 300L, 480, 270), (output.ContentType, output.Bytes, output.Width!.Value, output.Height!.Value));
+        Assert.Equal(300, sink.Length);
     }
 
     [Fact]

@@ -14,6 +14,7 @@ public sealed class MediaPlugin : IAvenvailPlugin
         plugin.AddNode<ConvertVideoNode, ConvertVideoExecutor>();
         plugin.AddNode<ExtractAudioNode, ExtractAudioExecutor>();
         plugin.AddNode<ExtractVideoFrameNode, ExtractVideoFrameExecutor>();
+        plugin.AddNode<MakeGifNode, MakeGifExecutor>();
         plugin.AddNode<TrimVideoNode, TrimVideoExecutor>();
         plugin.AddNode<ResizeVideoNode, ResizeVideoExecutor>();
         plugin.AddNode<ChangeFrameRateNode, ChangeFrameRateExecutor>();

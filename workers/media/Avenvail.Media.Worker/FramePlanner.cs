@@ -138,7 +138,7 @@ internal static class FramePlanner
     }
 }
 
-/// <summary>Reads a JPEG, PNG or WebP image's size from its first bytes.</summary>
+/// <summary>Reads a JPEG, PNG, GIF or WebP image's size from its first bytes.</summary>
 internal static class ImageSize
 {
     public static (int Width, int Height)? Read(ReadOnlySpan<byte> data)
@@ -161,6 +161,10 @@ internal static class ImageSize
                 i += 2 + size;
             }
             return null;
+        }
+        if (data.Length >= 10 && (data[..6].SequenceEqual("GIF89a"u8) || data[..6].SequenceEqual("GIF87a"u8)))
+        {
+            return (BinaryPrimitives.ReadUInt16LittleEndian(data[6..]), BinaryPrimitives.ReadUInt16LittleEndian(data[8..]));
         }
         return WebpSize.Read(data);
     }

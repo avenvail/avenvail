@@ -118,8 +118,8 @@ public sealed record MediaEncoder(string InstanceId, int MaxJobs, long MaxOutput
 /// </param>
 /// <param name="MaxOutputBytes">The largest result the caller can take. Avenvail sets it from what the run can still hold.</param>
 /// <param name="Container">
-/// <c>mp4</c>, <c>mov</c> or <c>mkv</c>; for sound only, <c>mp3</c>, <c>flac</c>, <c>wav</c> or <c>ogg</c>; for one still picture
-/// from <paramref name="Frame"/>, <c>jpeg</c>, <c>png</c> or <c>webp</c>.
+/// <c>mp4</c>, <c>mov</c>, <c>mkv</c> or <c>webm</c>; for sound only, <c>mp3</c>, <c>flac</c>, <c>wav</c> or <c>ogg</c>; for one
+/// still picture from <paramref name="Frame"/>, <c>jpeg</c>, <c>png</c> or <c>webp</c>; for an animation, <c>gif</c> or <c>webp</c>.
 /// </param>
 /// <param name="Video">How to make the picture, or null for none. Always sent, null included: the service requires it.</param>
 /// <param name="Frame">One still picture from the video instead of a video, with <paramref name="Video"/> and <paramref name="Audio"/> null.</param>
@@ -138,7 +138,10 @@ public sealed record MediaEncodeRecipe(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RemoveAllMetadata = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MediaFrameRecipe? Frame = null);
 
-/// <param name="Codec"><c>h264</c>, or <c>copy</c> to keep the picture as it is.</param>
+/// <param name="Codec">
+/// <c>h264</c>, <c>h265</c>, <c>av1</c> or <c>vp9</c>; <c>gif</c> or <c>webp</c> for an animation, which also needs a size, a frame
+/// rate, a trim end and its sound removed; or <c>copy</c> to keep the picture as it is.
+/// </param>
 /// <param name="Quality"><c>smaller</c>, <c>balanced</c> or <c>higher</c>; <paramref name="Crf"/> overrides it.</param>
 /// <param name="Speed"><c>faster</c>, <c>fast</c>, <c>medium</c>, <c>slow</c> or <c>slower</c>: time spent for a smaller file at the same quality.</param>
 /// <param name="MaxWidth">Of the picture as it's shown, after turning it upright.</param>
@@ -181,6 +184,9 @@ public static class MediaEncodeStates
 {
     public const string Queued = "queued";
     public const string Probing = "probing";
+
+    /// <summary>Waiting for other encodes on the worker to give back the memory it needs.</summary>
+    public const string Waiting = "waiting";
     public const string Encoding = "encoding";
     public const string Completed = "completed";
     public const string Failed = "failed";

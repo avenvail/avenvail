@@ -14505,7 +14505,7 @@
 				"kind": "content",
 				"category": "video-and-audio",
 				"name": "Compress video",
-				"description": "Makes a video smaller by converting it to MP4.",
+				"description": "Makes a video smaller by converting it to MP4 with H.264, H.265 or AV1.",
 				"details": "The video is encoded on the media worker. Edits from earlier steps, such as Trim video or Resize video, are applied in the same encode. When compressing doesn't make it smaller and no edit changes anything, the original is kept as it is, metadata included.",
 				"icon": "i-lucide-file-video",
 				"pluginId": "avenvail.media",
@@ -14584,6 +14584,42 @@
 								}
 							]
 						},
+						"codec": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"h264",
+								"h265",
+								"av1",
+								"vp9"
+							],
+							"default": "h264",
+							"title": "Codec",
+							"description": "H.265 and AV1 make much smaller files at the same quality and keep HDR, but take longer to encode.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-choices": [
+								{
+									"value": "h264",
+									"label": "H.264",
+									"help": "Plays on every device.",
+									"workflowKind": null
+								},
+								{
+									"value": "h265",
+									"label": "H.265 (HEVC)",
+									"help": "About a third smaller than H.264. Plays on phones, Macs and most TVs.",
+									"workflowKind": null
+								},
+								{
+									"value": "av1",
+									"label": "AV1",
+									"help": "About half the size of H.264. Plays in browsers and on newer devices.",
+									"workflowKind": null
+								}
+							]
+						},
 						"target": {
 							"x-type": "file",
 							"type": "object",
@@ -14623,9 +14659,9 @@
 							"x-type": "number",
 							"type": "number",
 							"minimum": 0,
-							"maximum": 51,
+							"maximum": 63,
 							"title": "Quality level (CRF)",
-							"description": "Lower is better and larger: about 18 looks like the original, 28 is small. Overrides Quality.",
+							"description": "Lower is better and larger. Overrides Quality. Each codec has its own scale: H.264 and H.265 go up to 51, where about 18 looks like the original; AV1 and VP9 go up to 63.",
 							"x-nullable": true,
 							"x-bindable": false,
 							"x-advanced": true,
@@ -14708,6 +14744,9 @@
 					"size",
 					"mp4",
 					"h264",
+					"h265",
+					"hevc",
+					"av1",
 					"ffmpeg",
 					"phone"
 				],
@@ -14739,8 +14778,8 @@
 				"kind": "content",
 				"category": "video-and-audio",
 				"name": "Convert video",
-				"description": "Changes a video to MP4, MOV or MKV with an H.264 picture.",
-				"details": "The video is converted on the media worker, and always comes out in the format chosen. An H.264 picture that no edit changes is copied as it is; any other picture is encoded as H.264 at the quality chosen. Sound is copied where the format holds it, otherwise it's AAC, or lossless where it was lossless. Edits from earlier steps, such as Trim video or Resize video, are applied in the same pass.",
+				"description": "Changes a video to MP4, MOV, MKV or WebM, with an H.264, H.265, AV1 or VP9 picture.",
+				"details": "The video is converted on the media worker, and always comes out in the format and codec chosen. A picture already in that codec that no edit changes is copied as it is; any other picture is encoded at the quality chosen. H.265, AV1 and VP9 keep HDR video in HDR; H.264 turns it into standard range. Sound is copied where the format holds it, otherwise it's AAC (Opus in WebM), or lossless where it was lossless. Edits from earlier steps, such as Trim video or Resize video, are applied in the same pass.",
 				"icon": "i-lucide-arrow-right-left",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0",
@@ -14769,7 +14808,8 @@
 							"enum": [
 								"mp4",
 								"mov",
-								"mkv"
+								"mkv",
+								"webm"
 							],
 							"default": "mp4",
 							"title": "Format",
@@ -14794,6 +14834,55 @@
 									"value": "mkv",
 									"label": "MKV",
 									"help": "Matroska, which holds any sound track and subtitles.",
+									"workflowKind": null
+								},
+								{
+									"value": "webm",
+									"label": "WebM",
+									"help": "For the web, with a VP9 or AV1 picture and Opus sound.",
+									"workflowKind": null
+								}
+							]
+						},
+						"codec": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"h264",
+								"h265",
+								"av1",
+								"vp9"
+							],
+							"default": "h264",
+							"title": "Codec",
+							"description": "How the picture is compressed. MOV holds H.264 or H.265; WebM holds VP9 or AV1.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "h264",
+									"label": "H.264",
+									"help": "Plays on every device.",
+									"workflowKind": null
+								},
+								{
+									"value": "h265",
+									"label": "H.265 (HEVC)",
+									"help": "About a third smaller than H.264 at the same quality, and keeps HDR. Plays on phones, Macs and most TVs.",
+									"workflowKind": null
+								},
+								{
+									"value": "av1",
+									"label": "AV1",
+									"help": "About half the size of H.264, and keeps HDR. Plays in browsers and on newer devices.",
+									"workflowKind": null
+								},
+								{
+									"value": "vp9",
+									"label": "VP9",
+									"help": "About a quarter smaller than H.264, and keeps HDR. Plays in browsers and on Android.",
 									"workflowKind": null
 								}
 							]
@@ -14873,7 +14962,7 @@
 							"type": "boolean",
 							"default": false,
 							"title": "Always encode the picture",
-							"description": "Otherwise an H.264 picture that no edit changes is copied as it is, which is quicker and loses nothing.",
+							"description": "Otherwise a picture already in the codec chosen that no edit changes is copied as it is, which is quicker and loses nothing.",
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": true
@@ -14882,9 +14971,9 @@
 							"x-type": "number",
 							"type": "number",
 							"minimum": 0,
-							"maximum": 51,
+							"maximum": 63,
 							"title": "Quality level (CRF)",
-							"description": "Lower is better and larger: about 18 looks like the original, 28 is small. Overrides Quality.",
+							"description": "Lower is better and larger. Overrides Quality. Each codec has its own scale: H.264 and H.265 go up to 51, where about 18 looks like the original; AV1 and VP9 go up to 63.",
 							"x-nullable": true,
 							"x-bindable": false,
 							"x-advanced": true,
@@ -14969,7 +15058,10 @@
 					"Change video format",
 					"Remux video",
 					"MOV to MP4",
-					"MKV to MP4"
+					"MKV to MP4",
+					"Video to WebM",
+					"Convert to HEVC",
+					"Convert to AV1"
 				],
 				"keywords": [
 					"video",
@@ -14978,7 +15070,12 @@
 					"mp4",
 					"mov",
 					"mkv",
+					"webm",
 					"h264",
+					"h265",
+					"hevc",
+					"av1",
+					"vp9",
 					"ffmpeg",
 					"remux"
 				],
@@ -16614,6 +16711,259 @@
 					]
 				},
 				"groups": [],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.make-gif@1",
+				"id": "avenvail.media.make-gif",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Make GIF",
+				"description": "Turns a short video into a looping GIF or animated WebP.",
+				"details": "The animation is made on the media worker from the first 30 seconds unless you choose another length, upright, without sound, and in standard range when the video is HDR. It plays in a loop. Edits from earlier steps apply: Trim video picks the part, and Resize video and Change frame rate lower the size and frame rate further. A GIF holds 256 colours per frame, so it's best for short clips and screen recordings; an animated WebP is much smaller.",
+				"icon": "i-lucide-image-play",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The animation, as a picture.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "image"
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"format": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"gif",
+								"animated-webp"
+							],
+							"default": "gif",
+							"title": "Format",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "gif",
+									"label": "GIF",
+									"help": "Plays everywhere, even in old apps and email.",
+									"workflowKind": null
+								},
+								{
+									"value": "animated-webp",
+									"label": "Animated WebP",
+									"help": "Many times smaller with better colours. Plays in browsers and most chat apps.",
+									"workflowKind": null
+								}
+							]
+						},
+						"length": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Longest",
+							"description": "Only this much of the video is used, from its start or an earlier trim's start. At most 5 minutes.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "30 seconds",
+							"x-unit": "seconds",
+							"x-summary": true
+						},
+						"maxSide": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 1920,
+							"title": "Max side",
+							"description": "The longest side in pixels. Smaller videos keep their size.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "480"
+						},
+						"frameRate": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 1,
+							"maximum": 30,
+							"title": "Frames per second",
+							"description": "Fewer make a smaller file; 12 to 15 looks smooth enough for most clips.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "12"
+						},
+						"quality": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"smaller",
+								"balanced",
+								"higher"
+							],
+							"default": "balanced",
+							"title": "Quality",
+							"description": "For a GIF, how many colours and how they're blended; for WebP, how closely it matches the video.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-choices": [
+								{
+									"value": "smaller",
+									"label": "Smaller file",
+									"help": null,
+									"workflowKind": null
+								},
+								{
+									"value": "balanced",
+									"label": "Balanced",
+									"help": null,
+									"workflowKind": null
+								},
+								{
+									"value": "higher",
+									"label": "Higher quality",
+									"help": null,
+									"workflowKind": null
+								}
+							]
+						},
+						"maxMegabytes": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 1,
+							"maximum": 512,
+							"title": "Largest file (MB)",
+							"description": "A bigger result fails instead of being kept. At most 512 MB.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "256"
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Use content from an earlier step instead of a library file, such as a trimmed video.",
+							"x-accepts": [
+								"video"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						},
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "media",
+							"x-capability-version": 1,
+							"x-features": [
+								"encode"
+							],
+							"title": "Connection",
+							"description": "The media worker that makes it. Leave empty to use the first one that can.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "The first media worker"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 7200,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Video to GIF",
+					"Make animated GIF",
+					"Make animated WebP",
+					"Make animation"
+				],
+				"keywords": [
+					"video",
+					"gif",
+					"animated",
+					"animation",
+					"webp",
+					"loop",
+					"clip",
+					"meme",
+					"ffmpeg"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
 				"surface": "inline",
 				"initialSettings": null,
 				"runsOnFiles": null

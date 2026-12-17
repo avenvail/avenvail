@@ -14,7 +14,8 @@ namespace Avenvail.Media.Worker;
 /// </param>
 /// <param name="MaxOutputBytes">The largest result the caller can use, such as what a workflow run can still hold.</param>
 /// <param name="Container">
-/// mp4, mov or mkv; for sound only, mp3, flac, wav or ogg; for a still picture from <paramref name="Frame"/>, jpeg, png or webp.
+/// mp4, mov, mkv or webm; for sound only, mp3, flac, wav or ogg; for a still picture from <paramref name="Frame"/>, jpeg, png or
+/// webp; for an animation, gif or webp.
 /// </param>
 /// <param name="Video">How to make the picture, or null for none. Required, so a picture is never left out by omission.</param>
 /// <param name="Frame">One still picture from the video instead of a video, for the image containers.</param>
@@ -36,7 +37,7 @@ public sealed record Recipe(
     public const string HeaderName = "Avenvail-Recipe";
 
     public static readonly IReadOnlyList<string> Goals = ["smaller", "transform"];
-    public static readonly IReadOnlyList<string> Containers = ["mp4", "mov", "mkv", "mp3", "flac", "wav", "ogg", "jpeg", "png", "webp"];
+    public static readonly IReadOnlyList<string> Containers = ["mp4", "mov", "mkv", "webm", "mp3", "flac", "wav", "ogg", "jpeg", "png", "webp", "gif"];
 
     /// <summary>Containers for sound only: kept in its own codec, or encoded in a codec the container holds.</summary>
     public static readonly IReadOnlyList<string> AudioContainers = ["mp3", "flac", "wav", "ogg"];
@@ -44,17 +45,47 @@ public sealed record Recipe(
     /// <summary>Containers for one still picture, made from <see cref="Frame"/>.</summary>
     public static readonly IReadOnlyList<string> ImageContainers = ["jpeg", "png", "webp"];
 
+    /// <summary>The containers each picture codec goes in. An animation's codec is its container.</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> VideoCodecContainers = new Dictionary<string, string[]>
+    {
+        ["h264"] = ["mp4", "mov", "mkv"],
+        ["h265"] = ["mp4", "mov", "mkv"],
+        ["av1"] = ["mp4", "mkv", "webm"],
+        ["vp9"] = ["mp4", "mkv", "webm"],
+        ["gif"] = ["gif"],
+        ["webp"] = ["webp"],
+        ["copy"] = ["mp4", "mov", "mkv", "webm"],
+    };
+
+    /// <summary>The longest animation, in seconds: every frame of a GIF or animated WebP is a full picture.</summary>
+    public const double MaxAnimationSeconds = 300;
+
+    /// <summary>The largest side of an animation, in pixels.</summary>
+    public const int MaxAnimationSide = 1920;
+
+    /// <summary>The most frames per second of an animation.</summary>
+    public const double MaxAnimationFrameRate = 30;
+
+    /// <summary>The largest animated WebP: the encoder holds the whole result in memory until the end.</summary>
+    public const long MaxAnimatedWebpBytes = 512L * 1024 * 1024;
+
     /// <summary>The containers each sound codec can be encoded into.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> AudioCodecContainers = new Dictionary<string, string[]>
     {
         ["aac"] = ["mp4", "mov", "mkv"],
         ["mp3"] = ["mp4", "mov", "mkv", "mp3"],
-        ["opus"] = ["mkv", "ogg"],
+        ["opus"] = ["mkv", "webm", "ogg"],
         ["flac"] = ["mp4", "mkv", "flac", "ogg"],
         ["pcm"] = ["mov", "mkv", "wav"],
     };
 
     public AudioRecipe AudioOrDefault => Audio ?? new AudioRecipe();
+
+    /// <summary>The result is a GIF or an animated WebP: a moving picture with no sound.</summary>
+    public bool IsAnimation => Video?.Codec is "gif" or "webp";
+
+    /// <summary>An animated WebP, whose encoder holds the whole animation until it's done.</summary>
+    public bool IsAnimatedWebp => Video?.Codec == "webp";
 
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
@@ -97,9 +128,13 @@ public sealed record Recipe(
         {
             throw Invalid("keepMetadata can't be on with stripLocation or removeAllMetadata.");
         }
-        if (ImageContainers.Contains(Container) != Frame is not null)
+        if (Frame is not null && !ImageContainers.Contains(Container) || Frame is null && Container is "jpeg" or "png")
         {
-            throw Invalid("A frame is made into jpeg, png or webp, and those containers only hold a frame.");
+            throw Invalid("A frame is made into jpeg, png or webp, and jpeg and png only hold a frame.");
+        }
+        if (Frame is null && Container is "gif" or "webp" && Video?.Codec != Container)
+        {
+            throw Invalid($"A {Container} result is a frame or an animation: video.codec is {Container}, or a frame is asked for.");
         }
         if (Frame is { } frame)
         {
@@ -148,9 +183,36 @@ public sealed record Recipe(
             OneOf(video.Codec, VideoRecipe.Codecs, "video.codec");
             OneOf(video.Quality, VideoRecipe.Qualities, "video.quality");
             OneOf(video.Speed, VideoRecipe.Speeds, "video.speed");
-            if (video.Crf is not (null or (>= 0 and <= 51)))
+            if (!VideoCodecContainers[video.Codec].Contains(Container))
             {
-                throw Invalid("video.crf is from 0 to 51.");
+                throw Invalid($"A {video.Codec} picture goes in {string.Join(", ", VideoCodecContainers[video.Codec])}, not {Container}.");
+            }
+            if (video.Crf is { } crf && (IsAnimation || crf < 0 || crf > video.MaxCrf))
+            {
+                throw Invalid(IsAnimation ? "An animation's quality is set with video.quality, not video.crf." : $"video.crf for {video.Codec} is from 0 to {video.MaxCrf}.");
+            }
+            if (IsAnimation)
+            {
+                if (Audio is not { Mode: "remove" })
+                {
+                    throw Invalid("An animation has no sound: audio.mode is remove.");
+                }
+                if (video.MaxWidth is not (>= 16 and <= MaxAnimationSide) || video.MaxHeight is not (>= 16 and <= MaxAnimationSide))
+                {
+                    throw Invalid($"An animation needs video.maxWidth and video.maxHeight, from 16 to {MaxAnimationSide} pixels.");
+                }
+                if (video.MaxFrameRate is not (>= 1 and <= MaxAnimationFrameRate))
+                {
+                    throw Invalid($"An animation needs video.maxFrameRate, from 1 to {MaxAnimationFrameRate}.");
+                }
+                if (Trim?.End is not { } stop || stop - (Trim.Start ?? 0) > MaxAnimationSeconds)
+                {
+                    throw Invalid($"An animation needs trim.end, at most {MaxAnimationSeconds} seconds after trim.start.");
+                }
+                if (Trim.Mode != "exact")
+                {
+                    throw Invalid("An animation is always cut at the frame: trim.mode is exact.");
+                }
             }
             if (video.MaxWidth is not (null or (>= 16 and <= 16384)) || video.MaxHeight is not (null or (>= 16 and <= 16384)))
             {
@@ -196,7 +258,10 @@ public sealed record Recipe(
     private static WorkerException Invalid(string message) => new(400, "recipe_invalid", message);
 }
 
-/// <param name="Codec">h264, or copy to keep the picture as it is.</param>
+/// <param name="Codec">
+/// h264, h265, av1 or vp9; gif or webp for an animation, which needs a size, a frame rate and a trim end; or copy to keep the
+/// picture as it is.
+/// </param>
 /// <param name="Quality">smaller, balanced or higher; <paramref name="Crf"/> overrides it.</param>
 /// <param name="Speed">How long the encoder may spend for a smaller file at the same quality.</param>
 /// <param name="MaxWidth">Of the picture as it's shown, after turning it upright.</param>
@@ -216,9 +281,38 @@ public sealed record VideoRecipe(
     double? MaxFrameRate = null,
     bool CopyWhenSame = false)
 {
-    public static readonly IReadOnlyList<string> Codecs = ["h264", "copy"];
+    public static readonly IReadOnlyList<string> Codecs = ["h264", "h265", "av1", "vp9", "gif", "webp", "copy"];
     public static readonly IReadOnlyList<string> Qualities = ["smaller", "balanced", "higher"];
     public static readonly IReadOnlyList<string> Speeds = ["faster", "fast", "medium", "slow", "slower"];
+
+    /// <summary>The highest CRF the codec's encoder takes.</summary>
+    public int MaxCrf => Codec is "av1" or "vp9" ? 63 : 51;
+
+    /// <summary>The name ffprobe gives a picture in this codec.</summary>
+    public string ProbeName => Codec == "h265" ? "hevc" : Codec;
+
+    /// <summary>The codecs that keep HDR, as 10-bit pictures with the source's colour tags. Others are turned into standard range.</summary>
+    public bool KeepsHdr => Codec is "h265" or "av1" or "vp9";
+
+    /// <summary>The smallest width and height the codec's encoder takes, in pixels, when it has a limit of its own.</summary>
+    public int? MinimumSide => Codec switch
+    {
+        "av1" => 64,
+        "h265" => 16,
+        _ => null,
+    };
+
+    /// <summary>The codec's name for people.</summary>
+    public string DisplayName => Codec switch
+    {
+        "h264" => "H.264",
+        "h265" => "H.265",
+        "av1" => "AV1",
+        "vp9" => "VP9",
+        "gif" => "GIF",
+        "webp" => "WebP",
+        _ => Codec,
+    };
 }
 
 /// <param name="Mode">keep (copied when the container can hold it), encode, or remove.</param>

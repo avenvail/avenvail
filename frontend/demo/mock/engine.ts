@@ -358,15 +358,17 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 			return { port: 'no', outputs: { duplicate: false, count: 0, original: null } }
 		case 'avenvail.media.compress-video': {
 			const name = `${(file?.detail.name ?? 'video').replace(/\.[^.]+$/, '')}.mp4`
-			const size = Math.max(1, Math.round((file?.detail.size ?? 1_000_000) * 0.35))
+			const ratio = ({ h265: 0.65, av1: 0.5 } as Record<string, number>)[(settings.codec as string | undefined) ?? 'h264'] ?? 1
+			const size = Math.max(1, Math.round((file?.detail.size ?? 1_000_000) * 0.35 * ratio))
 			return { port: 'next', outputs: { content: { type: 'content', name, mimeType: 'video/mp4', size }, skipped: false, skipReason: null } }
 		}
 		case 'avenvail.media.convert-video': {
 			const input = (settings.content ?? null) as { name?: string, size?: number } | null
 			const format = (settings.format as string | undefined) ?? 'mp4'
 			const name = `${(input?.name ?? file?.detail.name ?? 'video').replace(/\.[^.]+$/, '')}.${format}`
-			const mimeType = format === 'mov' ? 'video/quicktime' : format === 'mkv' ? 'video/x-matroska' : 'video/mp4'
-			return { port: 'next', outputs: { content: { type: 'content', name, mimeType, size: input?.size || file?.detail.size || 1_000_000 } } }
+			const mimeType = format === 'mov' ? 'video/quicktime' : format === 'mkv' ? 'video/x-matroska' : format === 'webm' ? 'video/webm' : 'video/mp4'
+			const ratio = ({ h265: 0.65, av1: 0.5, vp9: 0.75 } as Record<string, number>)[(settings.codec as string | undefined) ?? 'h264'] ?? 1
+			return { port: 'next', outputs: { content: { type: 'content', name, mimeType, size: Math.max(1, Math.round((input?.size || file?.detail.size || 1_000_000) * ratio)) } } }
 		}
 		case 'avenvail.media.extract-audio': {
 			const input = (settings.content ?? null) as { name?: string } | null
@@ -380,6 +382,12 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 			const format = (settings.format as string | undefined) ?? 'jpeg'
 			const name = `${(input?.name ?? file?.detail.name ?? 'frame').replace(/\.[^.]+$/, '')}.${format === 'jpeg' ? 'jpg' : format}`
 			return { port: 'next', outputs: { content: { type: 'content', name, mimeType: `image/${format}`, size: 180_000 } } }
+		}
+		case 'avenvail.media.make-gif': {
+			const input = (settings.content ?? null) as { name?: string } | null
+			const webp = settings.format === 'animated-webp'
+			const name = `${(input?.name ?? file?.detail.name ?? 'clip').replace(/\.[^.]+$/, '')}.${webp ? 'webp' : 'gif'}`
+			return { port: 'next', outputs: { content: { type: 'content', name, mimeType: webp ? 'image/webp' : 'image/gif', size: webp ? 900_000 : 6_500_000 } } }
 		}
 		case 'avenvail.media.trim-video':
 		case 'avenvail.media.resize-video':
@@ -607,7 +615,7 @@ function clock(store: DemoStore, options: RunOptions) {
 }
 
 /** Steps that wait on the media worker in a real run. The demo shows their progress bar filling while it simulates them. */
-const encodingSteps: ReadonlySet<string> = new Set(['avenvail.media.compress-video', 'avenvail.media.convert-video', 'avenvail.media.extract-audio', 'avenvail.media.extract-video-frame'])
+const encodingSteps: ReadonlySet<string> = new Set(['avenvail.media.compress-video', 'avenvail.media.convert-video', 'avenvail.media.extract-audio', 'avenvail.media.extract-video-frame', 'avenvail.media.make-gif'])
 
 /** Shows a waiting step's progress as an encode would, sending runs.progress as the server does. False when the demo was reset. */
 async function simulateEncode(store: DemoStore, run: Api.WorkflowRunDetail, step: Api.WorkflowRunDetail['steps'][number], delay: number, generation: number) {

@@ -114,7 +114,7 @@ public sealed class WorkflowMediaEdits(AvenvailDbContext db, WorkflowMediaEncodi
 
     /// <summary>
     /// The encode that applies edits on their own: the streams copied when every edit allows it, otherwise the picture
-    /// encoded again with H.264 at <see cref="ApplyCrf"/>. Copies keep the original's container, and sound-only files
+    /// encoded again with H.264 at <see cref="ApplyCrf"/>. Copies keep the original's container (sound re-encoded in WebM is Opus), and sound-only files
     /// always keep their format, so a WAV stays lossless. Every sound track the edits don't change is kept. Removing
     /// metadata always makes a new file, since the worker can't tell every tag a file might hold.
     /// </summary>
@@ -131,11 +131,17 @@ public sealed class WorkflowMediaEdits(AvenvailDbContext db, WorkflowMediaEncodi
             {
                 ".mov" => "mov",
                 ".mkv" => "mkv",
+                ".webm" => "webm",
                 _ => "mp4",
             }
             : "mp4";
         var goal = edits.Metadata != MediaMetadataEdit.None ? "transform" : "smaller";
-        return new MediaEncodeRecipe(goal, long.MaxValue, container, video, edits.AudioRecipe() ?? new MediaAudioRecipe(AllTracks: true), edits.TrimRecipe(exact: false),
+        var audio = edits.AudioRecipe() ?? new MediaAudioRecipe(AllTracks: true);
+        if (container == "webm" && audio.Mode == "encode")
+        {
+            audio = audio with { Codec = "opus" };
+        }
+        return new MediaEncodeRecipe(goal, long.MaxValue, container, video, audio, edits.TrimRecipe(exact: false),
             StripLocation: edits.Metadata != MediaMetadataEdit.None, RemoveAllMetadata: edits.Metadata == MediaMetadataEdit.All);
     }
 

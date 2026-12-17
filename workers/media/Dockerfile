@@ -22,7 +22,7 @@ WORKDIR /src
 COPY global.json Directory.Build.props ./
 COPY workers/shared/ workers/shared/
 COPY workers/media/ workers/media/
-RUN dotnet test workers/media/Avenvail.Media.Worker.Tests -c Release
+RUN dotnet test workers/media/Avenvail.Media.Worker.Tests -c Release --blame-hang-timeout 5m --blame-hang-dump-type none
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:f198eefd7be1ca040f297ebad00bd4b61537fb3e827971b0ae83e5be87bf99a6
 # Ubuntu 26.04's ffmpeg (8.0): fixes arrive with normal image rebuilds, for amd64 and arm64 alike.

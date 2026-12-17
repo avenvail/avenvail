@@ -398,6 +398,11 @@ public sealed class MediaEncodeTests : IDisposable
         Assert.Equal("waiting", step.GetProperty("state").GetString());
         Assert.Equal("media_encoding", step.GetProperty("errorCode").GetString());
 
+        remote.State = MediaEncodeStates.Waiting;
+        await ResumeAsync();
+        step = await StepAsync(runId);
+        Assert.StartsWith("Waiting for another encode", step.GetProperty("errorMessage").GetString(), StringComparison.Ordinal);
+
         remote.State = MediaEncodeStates.Encoding;
         remote.Progress = 0.25;
         await ResumeAsync();
@@ -1017,7 +1022,7 @@ public sealed class MediaEncodeTests : IDisposable
         var plain = Avenvail.Plugins.Media.ConvertVideoExecutor.Recipe(new Avenvail.Plugins.Media.ConvertVideoNode.Settings(), MediaEdits.None);
         Assert.Equal(("transform", "mp4", new MediaVideoRecipe("h264", CopyWhenSame: true), new MediaAudioRecipe()), (plain.Goal, plain.Container, plain.Video, plain.Audio));
 
-        var settings = new Avenvail.Plugins.Media.ConvertVideoNode.Settings(Avenvail.Plugins.Media.VideoContainer.Mov, Avenvail.Plugins.Media.VideoQuality.Higher,
+        var settings = new Avenvail.Plugins.Media.ConvertVideoNode.Settings(Avenvail.Plugins.Media.VideoContainer.Mov, Quality: Avenvail.Plugins.Media.VideoQuality.Higher,
             EncodeAlways: true, Crf: 20, KeepAllSoundTracks: true, KeepAllMetadata: true);
         var edits = new MediaEdits(new MediaTrimEdit(5, 15), MaxWidth: 1280, Audio: new MediaAudioEdit(false, 96), Metadata: MediaMetadataEdit.Location);
         var recipe = Avenvail.Plugins.Media.ConvertVideoExecutor.Recipe(settings, edits);
@@ -1025,6 +1030,115 @@ public sealed class MediaEncodeTests : IDisposable
         Assert.Equal(new MediaAudioRecipe("encode", Kilobits: 96, AllTracks: true), recipe.Audio);
         Assert.Equal(new MediaTrimRecipe(5, 15), recipe.Trim);
         Assert.Equal(("mov", true, false), (recipe.Container, recipe.StripLocation, recipe.KeepMetadata));
+    }
+
+    [Theory]
+    [InlineData(Avenvail.Plugins.Media.VideoContainer.Mp4, Avenvail.Plugins.Media.VideoCodec.H265, "h265", "aac")]
+    [InlineData(Avenvail.Plugins.Media.VideoContainer.Mkv, Avenvail.Plugins.Media.VideoCodec.Av1, "av1", "aac")]
+    [InlineData(Avenvail.Plugins.Media.VideoContainer.Webm, Avenvail.Plugins.Media.VideoCodec.Vp9, "vp9", "opus")]
+    public void Convert_video_sends_the_codec_chosen_and_opus_sound_in_webm(Avenvail.Plugins.Media.VideoContainer format, Avenvail.Plugins.Media.VideoCodec codec, string expected, string sound)
+    {
+        var recipe = Avenvail.Plugins.Media.ConvertVideoExecutor.Recipe(new Avenvail.Plugins.Media.ConvertVideoNode.Settings(format, codec), new MediaEdits(Audio: new MediaAudioEdit(false, 96)));
+
+        Assert.Equal((expected, true), (recipe.Video!.Codec, recipe.Video.CopyWhenSame));
+        Assert.Equal(new MediaAudioRecipe("encode", sound, 96), recipe.Audio);
+        Assert.Equal(format.ToString().ToLowerInvariant(), recipe.Container);
+    }
+
+    [Fact]
+    public void Formats_refuse_codecs_they_cant_hold_and_quality_levels_past_the_codecs_scale()
+    {
+        Assert.Equal("codec_format_mismatch", Avenvail.Plugins.Media.ConvertVideoExecutor.Problem(Avenvail.Plugins.Media.VideoContainer.Mov, Avenvail.Plugins.Media.VideoCodec.Av1, null)!.Code);
+        Assert.Equal("codec_format_mismatch", Avenvail.Plugins.Media.ConvertVideoExecutor.Problem(Avenvail.Plugins.Media.VideoContainer.Webm, Avenvail.Plugins.Media.VideoCodec.H264, null)!.Code);
+        Assert.Null(Avenvail.Plugins.Media.ConvertVideoExecutor.Problem(Avenvail.Plugins.Media.VideoContainer.Mkv, Avenvail.Plugins.Media.VideoCodec.Vp9, 60));
+        Assert.Equal("crf_out_of_range", Avenvail.Plugins.Media.ConvertVideoExecutor.Problem(Avenvail.Plugins.Media.VideoContainer.Mp4, Avenvail.Plugins.Media.VideoCodec.H265, 52)!.Code);
+
+        var convert = new Avenvail.Plugins.Media.ConvertVideoNode();
+        Assert.Equal("codec", Assert.Single(convert.Check(JsonNode.Parse("""{ "format": "webm", "codec": "h265" }""")!.AsObject())).Path);
+        Assert.Empty(convert.Check(JsonNode.Parse("""{ "format": "webm", "codec": "av1", "crf": 40 }""")!.AsObject()));
+        Assert.Empty(convert.Check(JsonNode.Parse("{}")!.AsObject()));
+        var compress = new Avenvail.Plugins.Media.CompressVideoNode();
+        Assert.Equal("codec_unsupported", Assert.Single(compress.Check(JsonNode.Parse("""{ "codec": "vp9" }""")!.AsObject())).Code);
+        Assert.Equal("crf", Assert.Single(compress.Check(JsonNode.Parse("""{ "codec": "h264", "crf": 55 }""")!.AsObject())).Path);
+        Assert.Empty(compress.Check(JsonNode.Parse("""{ "codec": "av1", "crf": 55 }""")!.AsObject()));
+    }
+
+    [Theory]
+    [InlineData("23.5")]
+    [InlineData("23.0")]
+    [InlineData("2147483648")]
+    [InlineData("\"23\"")]
+    [InlineData("null")]
+    public void A_quality_level_that_isnt_a_whole_number_is_left_to_the_settings_checks(string crf)
+    {
+        var settings = JsonNode.Parse($$"""{ "codec": "h265", "format": "mp4", "crf": {{crf}} }""")!.AsObject();
+
+        Assert.Empty(new Avenvail.Plugins.Media.CompressVideoNode().Check(settings));
+        Assert.Empty(new Avenvail.Plugins.Media.ConvertVideoNode().Check(settings));
+    }
+
+    [Fact]
+    public async Task Validating_a_workflow_with_a_fractional_quality_level_reports_it_as_a_setting()
+    {
+        var definition = JsonNode.Parse("""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": {} }, "steps": [
+              { "id": "compress", "type": "avenvail.media.compress-video@1", "settings": { "crf": 23.5 } },
+              { "id": "convert", "type": "avenvail.media.convert-video@1", "settings": { "crf": 2147483648 } }
+            ], "edges": [ { "from": "trigger", "to": "compress" }, { "from": "compress", "to": "convert" } ] }
+            """);
+        var created = await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Fractional", definition }, HttpStatusCode.Created);
+        var issues = (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate")).GetProperty("issues").EnumerateArray()
+            .Select(i => (i.GetProperty("stepId").GetString(), i.GetProperty("path").GetString()))
+            .ToList();
+
+        Assert.Contains(("compress", "/crf"), issues);
+        Assert.Contains(("convert", "/crf"), issues);
+    }
+
+    [Fact]
+    public void Compress_video_sends_the_codec_chosen()
+    {
+        var recipe = Avenvail.Plugins.Media.CompressVideoExecutor.Recipe(new Avenvail.Plugins.Media.CompressVideoNode.Settings(Codec: Avenvail.Plugins.Media.VideoCodec.H265), MediaEdits.None);
+
+        Assert.Equal(("smaller", "mp4", "h265"), (recipe.Goal, recipe.Container, recipe.Video!.Codec));
+    }
+
+    [Fact]
+    public async Task Make_gif_takes_the_part_a_trim_picks_and_names_the_animation_after_its_format()
+    {
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT4S", "mode": "fast" } },
+            { "id": "encode", "type": "avenvail.media.make-gif@1", "settings": { "content": { "ref": "steps.trim.content" }, "format": "animated-webp", "length": "PT6S", "maxSide": 320 } },
+            """ + InspectOf("encode"), "trigger>trim", "trim>encode", "encode>inspect");
+
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Equal(("transform", "webp", new MediaAudioRecipe("remove")), (remote.Recipe.Goal, remote.Recipe.Container, remote.Recipe.Audio));
+        Assert.Equal(new MediaVideoRecipe("webp", MaxWidth: 320, MaxHeight: 320, MaxFrameRate: 12), remote.Recipe.Video);
+        Assert.Equal(new MediaTrimRecipe(4, 10, "exact"), remote.Recipe.Trim);
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("animation");
+        await ResumeAsync();
+
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        Assert.Equal("clip.webp", (await OutputsAsync(runId)).GetProperty("content").GetProperty("name").GetString());
+        Assert.Equal("animation", Assert.Single(InspectNode.Records).Text);
+    }
+
+    [Fact]
+    public void Make_gif_lasts_at_most_its_length_and_never_passes_a_smaller_size_or_rate_waiting_on_the_video()
+    {
+        var plain = Avenvail.Plugins.Media.MakeGifExecutor.Recipe(new Avenvail.Plugins.Media.MakeGifNode.Settings(), MediaEdits.None);
+        Assert.Equal(new MediaVideoRecipe("gif", MaxWidth: 480, MaxHeight: 480, MaxFrameRate: 12), plain.Video);
+        Assert.Equal(new MediaTrimRecipe(null, 30, "exact"), plain.Trim);
+        Assert.Equal((256L * 1024 * 1024, "gif"), (plain.MaxOutputBytes, plain.Container));
+
+        var edits = new MediaEdits(new MediaTrimEdit(10, 15), MaxWidth: 200, MaxFrameRate: 8, Audio: new MediaAudioEdit(false, 96), Metadata: MediaMetadataEdit.All);
+        var settings = new Avenvail.Plugins.Media.MakeGifNode.Settings(Quality: Avenvail.Plugins.Media.VideoQuality.Higher, FrameRate: 15, MaxMegabytes: 20);
+        var recipe = Avenvail.Plugins.Media.MakeGifExecutor.Recipe(settings, edits);
+        Assert.Equal(new MediaVideoRecipe("gif", "higher", MaxWidth: 200, MaxHeight: 480, MaxFrameRate: 8), recipe.Video);
+        Assert.Equal(new MediaTrimRecipe(10, 15, "exact"), recipe.Trim);
+        Assert.Equal((20L * 1024 * 1024, new MediaAudioRecipe("remove")), (recipe.MaxOutputBytes, recipe.Audio));
+        Assert.Equal("clip.gif", Avenvail.Plugins.Media.MakeGifExecutor.Name("clip.mov", Avenvail.Plugins.Media.AnimationFormat.Gif));
     }
 
     [Fact]

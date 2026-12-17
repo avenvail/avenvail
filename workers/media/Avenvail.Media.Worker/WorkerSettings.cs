@@ -57,6 +57,12 @@ public sealed record WorkerSettings
 
     public TimeSpan SweepInterval { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>The memory the worker may use: its container's limit, or the machine's memory without one, unless set.</summary>
+    public long MemoryBytes { get; init; } = ContainerMemory.Read();
+
+    /// <summary>Memory kept for the worker itself and the posters and probes that run during an encode.</summary>
+    public const long MemoryHeadroom = 160L * 1024 * 1024;
+
     /// <summary>Free space left on the scratch volume, whatever the budgets allow.</summary>
     public const long DiskMargin = 512L * 1024 * 1024;
 
@@ -96,6 +102,7 @@ public sealed record WorkerSettings
             MaxDuration = Duration(config, "MEDIA_MAX_DURATION", allowZero: false) ?? defaults.MaxDuration,
             ResultTtl = Duration(config, "MEDIA_RESULT_TTL", allowZero: false) ?? defaults.ResultTtl,
             SweepInterval = Duration(config, "MEDIA_SWEEP_INTERVAL", allowZero: false) ?? defaults.SweepInterval,
+            MemoryBytes = Long(config, "MEDIA_MEMORY_BYTES") ?? defaults.MemoryBytes,
         };
         if (settings.MaxUploads < settings.Concurrency)
         {
