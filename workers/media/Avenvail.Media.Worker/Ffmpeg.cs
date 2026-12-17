@@ -606,7 +606,8 @@ public sealed record EncodeCapabilities(IReadOnlyList<string> VideoCodecs, IRead
             .Select(parts => parts[1])
             .ToHashSet(StringComparer.Ordinal);
         return new([.. VideoEncoders.Where(e => names.Contains(e.Value)).Select(e => e.Key), "copy"],
-            [.. AudioEncoders.Where(e => names.Contains(e.Value)).Select(e => e.Key)]) { _encoders = names };
+            [.. AudioEncoders.Where(e => names.Contains(e.Value)).Select(e => e.Key)])
+        { _encoders = names };
     }
 }
 
