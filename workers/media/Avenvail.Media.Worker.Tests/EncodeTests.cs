@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -1645,7 +1646,10 @@ public sealed class VariableFrameRateTests(EncodeWorkerFactory factory) : IClass
     [InlineData("webp")]
     public async Task A_fast_part_of_a_variable_frame_rate_video_is_held_to_the_animations_frame_rate(string codec)
     {
-        var status = await factory.FinishedAsync(await factory.SubmitAsync("vfr.mkv", Guid.NewGuid().ToString("N"), new
+        var rate = EncodeWorkerFactory.Probe(Fixtures.PathOf("low-average-vfr.mp4"))["streams"]![0]!["avg_frame_rate"]!.GetValue<string>().Split('/');
+        Assert.InRange(double.Parse(rate[0], CultureInfo.InvariantCulture) / double.Parse(rate[1], CultureInfo.InvariantCulture), 1, 12);
+
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("low-average-vfr.mp4", Guid.NewGuid().ToString("N"), new
         {
             goal = "transform",
             maxOutputBytes = 10_000_000,
@@ -1657,9 +1661,8 @@ public sealed class VariableFrameRateTests(EncodeWorkerFactory factory) : IClass
 
         Assert.Equal(JobStates.Completed, status.State);
         var path = await factory.ResultAsync(status.Id);
-        var frames = codec == "gif"
-            ? EncodeWorkerFactory.Frames(path)
-            : Enumerable.Range(0, File.ReadAllBytes(path).Length - 3).Count(i => File.ReadAllBytes(path).AsSpan(i, 4).SequenceEqual("ANMF"u8));
+        var bytes = File.ReadAllBytes(path);
+        var frames = codec == "gif" ? EncodeWorkerFactory.Frames(path) : Enumerable.Range(0, bytes.Length - 3).Count(i => bytes.AsSpan(i, 4).SequenceEqual("ANMF"u8));
         Assert.InRange(frames, 12, 13);
         Assert.InRange(status.Output!.DurationMs!.Value, 990, 1090);
     }

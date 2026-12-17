@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using System.Text.Json.Nodes;
 using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Connections;
@@ -100,6 +101,18 @@ public sealed class MediaEncodeClientTests
         var service = new FakeService((_, _) => ConnectionFakes.Json(new JsonObject { ["id"] = "abc", ["state"] = "exploded" }));
         var e = await Assert.ThrowsAsync<NodeException>(() => Client(service).EncodeStatusAsync("abc", CancellationToken.None));
         Assert.Equal("provider_invalid_response", e.Code);
+    }
+
+    public static TheoryData<string> WorkerStates() =>
+        [.. typeof(MediaEncodeStates).GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!)];
+
+    [Theory]
+    [MemberData(nameof(WorkerStates))]
+    public async Task Every_state_the_worker_reports_is_read(string state)
+    {
+        var client = Client(new FakeService((_, _) => ConnectionFakes.Json(StatusJson(state))));
+        var status = (await client.EncodeStatusAsync("a", CancellationToken.None))!;
+        Assert.Equal(state, status.State);
     }
 
     [Fact]

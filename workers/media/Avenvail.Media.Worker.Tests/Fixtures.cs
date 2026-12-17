@@ -84,7 +84,7 @@ public static class Fixtures
             "-c:v", "libtheora", "-c:a", "libvorbis", "-shortest", "-f", "ogg", "clip.ogg");
         Run("-i", "clip.mp4", "-c", "copy", "-brand", "M4A ", "-f", "mp4", "clip.m4a");
         Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=1:duration=59",
-            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "vfr.mkv");
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "low-average-vfr.mp4");
         Run("-f", "lavfi", "-i", "sine=duration=2", "-c:a", "libmp3lame", "plain.mp3");
         Run("-f", "lavfi", "-i", "testsrc2=size=300x300", "-frames:v", "1", "cover.jpg");
         Run("-i", "plain.mp3", "-i", "cover.jpg", "-map", "0:a", "-map", "1:v", "-c", "copy", "-disposition:v", "attached_pic", "-id3v2_version", "3", "song.mp3");

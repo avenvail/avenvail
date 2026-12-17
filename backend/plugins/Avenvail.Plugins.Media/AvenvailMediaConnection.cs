@@ -301,7 +301,7 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
         internal static MediaEncodeStatus Status(JsonNode? body)
         {
             if (body is not JsonObject o || JsonRead.String(o.Get("id")) is not { Length: > 0 and <= 100 } id || JsonRead.String(o.Get("state")) is not { } state
-                || state is not (MediaEncodeStates.Queued or MediaEncodeStates.Probing or MediaEncodeStates.Encoding or MediaEncodeStates.Completed or MediaEncodeStates.Failed or MediaEncodeStates.Cancelled))
+                || state is not (MediaEncodeStates.Queued or MediaEncodeStates.Probing or MediaEncodeStates.Waiting or MediaEncodeStates.Encoding or MediaEncodeStates.Completed or MediaEncodeStates.Failed or MediaEncodeStates.Cancelled))
             {
                 throw Outbound.Classified("provider_invalid_response", "The worker's job status isn't valid.", ExternalOutcome.Rejected);
             }
