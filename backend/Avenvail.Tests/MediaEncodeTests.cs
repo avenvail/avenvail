@@ -398,6 +398,11 @@ public sealed class MediaEncodeTests : IDisposable
         Assert.Equal("waiting", step.GetProperty("state").GetString());
         Assert.Equal("media_encoding", step.GetProperty("errorCode").GetString());
 
+        remote.State = MediaEncodeStates.Waiting;
+        await ResumeAsync();
+        step = await StepAsync(runId);
+        Assert.StartsWith("Waiting for another encode", step.GetProperty("errorMessage").GetString(), StringComparison.Ordinal);
+
         remote.State = MediaEncodeStates.Encoding;
         remote.Progress = 0.25;
         await ResumeAsync();

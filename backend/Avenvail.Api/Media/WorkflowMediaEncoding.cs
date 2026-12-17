@@ -278,6 +278,7 @@ public sealed class WorkflowMediaEncoding(
             {
                 MediaEncodeStates.Queued => "Waiting for its turn on the media worker.",
                 MediaEncodeStates.Probing => "Reading the video.",
+                MediaEncodeStates.Waiting => "Waiting for another encode on the media worker to finish, to have the memory this one needs.",
                 _ => "Encoding.",
             };
             throw new RetryLaterException("media_encoding", message, DateTime.UtcNow + CheckInterval(status.Progress, DateTime.UtcNow - job.CreatedAt))

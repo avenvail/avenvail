@@ -27,6 +27,9 @@ public static class JobStates
 {
     public const string Queued = "queued";
     public const string Probing = "probing";
+
+    /// <summary>Planned, and waiting for other encodes to give back the memory it needs.</summary>
+    public const string Waiting = "waiting";
     public const string Encoding = "encoding";
     public const string Completed = "completed";
     public const string Failed = "failed";

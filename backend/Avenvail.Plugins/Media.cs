@@ -184,6 +184,9 @@ public static class MediaEncodeStates
 {
     public const string Queued = "queued";
     public const string Probing = "probing";
+
+    /// <summary>Waiting for other encodes on the worker to give back the memory it needs.</summary>
+    public const string Waiting = "waiting";
     public const string Encoding = "encoding";
     public const string Completed = "completed";
     public const string Failed = "failed";

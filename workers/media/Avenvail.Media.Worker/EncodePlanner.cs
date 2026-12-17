@@ -224,7 +224,7 @@ internal static class EncodePlanner
                 {
                     filters.Add(ToneMap);
                 }
-                var capped = video.MaxFrameRate is { } cap && (facts!.FrameRate is not { } rate || rate > cap + 0.01);
+                var capped = video.MaxFrameRate is { } cap && (recipe.IsAnimation || facts!.FrameRate is not { } rate || rate > cap + 0.01);
                 if (capped)
                 {
                     filters.Add("fps=" + video.MaxFrameRate!.Value.ToString("0.###", CultureInfo.InvariantCulture));
@@ -242,10 +242,13 @@ internal static class EncodePlanner
                 }
                 filters.AddRange(PictureFormat(video, hdr));
                 memory = Memory(video, facts.Width * (long)facts.Height, size.Width * (long)size.Height, threads, hdr ? Depth.HdrKept : color is { IsHdr: true } ? Depth.ToneMapped : Depth.Standard);
+                if (recipe.IsAnimation)
+                {
+                    arguments.AddRange(["-frames:v", Text(MostFrames(duration!.Value, video.MaxFrameRate!.Value))]);
+                }
                 if (recipe.IsAnimatedWebp)
                 {
-                    var perSecond = capped ? video.MaxFrameRate!.Value : facts.FrameRate ?? video.MaxFrameRate!.Value;
-                    largest = LargestWebp(video, size.Width * (long)size.Height, (long)Math.Ceiling((duration ?? 0) * perSecond));
+                    largest = LargestWebp(video, size.Width * (long)size.Height, MostFrames(duration!.Value, video.MaxFrameRate!.Value));
                     memory = WebpMemory(facts.Width * (long)facts.Height, size.Width * (long)size.Height, largest.Value);
                 }
                 arguments.AddRange(["-vf", string.Join(',', filters)]);
@@ -389,7 +392,12 @@ internal static class EncodePlanner
         var megabytes = (fixedMb + (large ? largeMbPerMpx : smallMbPerMpx) * outputMpx) * (1 + perThread * Math.Max(0, threads - 1));
         megabytes *= depth switch
         {
-            Depth.HdrKept => 1.6,
+            Depth.HdrKept => video.Codec switch
+            {
+                "av1" => 1.45,
+                "vp9" => 1.5,
+                _ => 1.6,
+            },
             Depth.ToneMapped => 1.4,
             _ => 1.0,
         };
@@ -398,15 +406,23 @@ internal static class EncodePlanner
     }
 
     /// <summary>
-    /// The most bytes an animated WebP of this many frames could take: random noise, the hardest picture to compress, measured
-    /// on the worker image's libwebp at each quality, with some room to spare. Real videos take a small part of it.
+    /// The most frames an animation has: its length at its frame rate, which it's always held to, so a variable frame rate
+    /// video with a fast part can't make more. One more allows for rounding; ffmpeg stops there.
+    /// </summary>
+    public static long MostFrames(double seconds, double frameRate) => (long)Math.Ceiling(seconds * frameRate) + 1;
+
+    /// <summary>
+    /// The size an animated WebP of this many frames is planned for. It's an estimate, not a bound: random black-and-white
+    /// noise, the hardest picture measured, took 0.67 to 0.73, 0.72 to 0.79 and 0.94 to 1.01 bytes a pixel at each quality on
+    /// the worker image's libwebp, and up to about 410 bytes a frame for tiny frames. This allows a quarter or more above
+    /// that; real videos take a small part of it.
     /// </summary>
     public static long LargestWebp(VideoRecipe video, long pixels, long frames) =>
-        (long)Math.Ceiling(pixels * frames * video.Quality switch
+        64 * 1024 + frames * 256 + (long)Math.Ceiling(pixels * frames * video.Quality switch
         {
-            "smaller" => 0.7,
-            "higher" => 1.0,
-            _ => 0.75,
+            "smaller" => 0.9,
+            "higher" => 1.3,
+            _ => 1.0,
         });
 
     /// <summary>

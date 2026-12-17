@@ -407,9 +407,20 @@ public sealed class EncodeJobs : IHostedService, IDisposable
             var lastFrame = FramePlanner.Tail(job.Recipe, probe) is { } tail ? await _ffmpeg.LastFrameAsync(probe, job.Input, tail.From, tail.To, ct) : null;
             var plan = EncodePlanner.Plan(job.Recipe, probe, job.Input, job.Output, job.InputBytes, job.MaxOutputBytes, _settings.EncodeThreads, lastFrame, _ffmpeg.Encode);
             CheckRoom(job, plan);
-            using var memory = await _memory.ReserveAsync(CheckMemory(plan), ct);
+            var needed = CheckMemory(plan);
             job.Planned(plan);
-            job.MoveTo(JobStates.Encoding, from: JobStates.Probing);
+            var from = JobStates.Probing;
+            var memory = _memory.TryReserve(needed);
+            if (memory is null)
+            {
+                timeout.CancelAfter(Timeout.InfiniteTimeSpan);
+                job.MoveTo(JobStates.Waiting, from: JobStates.Probing);
+                from = JobStates.Waiting;
+                memory = await _memory.ReserveAsync(needed, ct);
+                timeout.CancelAfter(_settings.MaxEncodeTime);
+            }
+            using var reserved = memory;
+            job.MoveTo(JobStates.Encoding, from: from);
             await _ffmpeg.EncodeAsync(plan, job.Input, job.Report, ct);
             ct.ThrowIfCancellationRequested();
             var file = new FileInfo(job.Output);

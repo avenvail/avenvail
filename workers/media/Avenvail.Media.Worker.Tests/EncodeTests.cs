@@ -980,10 +980,12 @@ public sealed class EncodePlanTests
         var ten = EncodePlanner.Plan(recipe with { Trim = new TrimRecipe(End: 10) }, Video(), "/s/in", "/s/out", 5000, 1_000_000, 2);
         var slow = EncodePlanner.Plan(recipe, Video(rate: 6), "/s/in", "/s/out", 5000, 1_000_000, 2);
 
-        Assert.Equal((long)Math.Ceiling(480 * 270 * 60 * 0.75), five.LargestOutput);
-        Assert.Equal(2 * five.LargestOutput, ten.LargestOutput);
-        Assert.Equal(five.LargestOutput / 2, slow.LargestOutput);
-        Assert.Equal(ten.Memory - five.Memory, 3 * five.LargestOutput);
+        Assert.Equal(64 * 1024 + 61 * 256 + 480 * 270 * 61, five.LargestOutput);
+        Assert.Equal(64 * 1024 + 121 * 256 + 480 * 270 * 121, ten.LargestOutput);
+        Assert.Equal(five.LargestOutput, slow.LargestOutput);
+        Assert.Equal(ten.Memory - five.Memory, 3 * (ten.LargestOutput - five.LargestOutput));
+        Assert.Equal(("61", "fps=12"), (After(slow.Arguments, "-frames:v"), After(slow.Arguments, "-vf").Split(',')[0]));
+        Assert.Equal("cfr", After(slow.Arguments, "-fps_mode"));
         Assert.Null(EncodePlanner.Plan(Gif, Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).LargestOutput);
         Assert.True(EncodePlanner.LargestWebp(new VideoRecipe("webp", Quality: "higher"), 100, 10) > EncodePlanner.LargestWebp(new VideoRecipe("webp", Quality: "smaller"), 100, 10));
     }
@@ -1024,6 +1026,19 @@ public sealed class EncodePlanTests
             Video(audio: [new AudioStream(1, "mp3", true, 320_000, Channels: channels)]), "/s/in", "/s/out", 5000, 1_000_000, 2);
 
         Assert.Equal(("libopus", expected), (After(plan.Arguments, "-c:a:0"), After(plan.Arguments, "-b:a:0")));
+    }
+
+    [Fact]
+    public void Hdr_memory_is_held_per_codec_so_the_documented_workers_fit()
+    {
+        const long MiB = 1024 * 1024;
+        const long Uhd = 3840L * 2160;
+        long Hdr(string codec, int threads) => EncodePlanner.Memory(new VideoRecipe(codec), Uhd, Uhd, threads, EncodePlanner.Depth.HdrKept) / MiB;
+
+        Assert.InRange(Hdr("av1", 3), 3480, 4096 - 160);
+        Assert.InRange(Hdr("av1", 1), 2270, 3072 - 160);
+        Assert.InRange(Hdr("h265", 1), 2220, 3072 - 160);
+        Assert.InRange(Hdr("vp9", 1), 1610, 2048 - 160);
     }
 
     [Fact]
@@ -1416,11 +1431,11 @@ public sealed class MemoryBudgetTests
 
         Assert.False(small.IsCompleted);
         running.Dispose();
-        var granted = await large.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(small.IsCompleted);
         Assert.Equal(100, budget.Used);
+        var granted = await large.WaitAsync(TimeSpan.FromSeconds(5));
+        var alsoGranted = await small.WaitAsync(TimeSpan.FromSeconds(5));
         granted.Dispose();
-        (await small).Dispose();
+        alsoGranted.Dispose();
         Assert.Equal(0, budget.Used);
     }
 
@@ -1620,5 +1635,86 @@ public sealed class AnimatedWebpRoomTests(SmallScratchWorkerFactory factory) : I
 
         Assert.Equal(JobStates.Completed, status.State);
         Assert.Equal(2000, status.Output!.DurationMs);
+    }
+}
+
+public sealed class VariableFrameRateTests(EncodeWorkerFactory factory) : IClassFixture<EncodeWorkerFactory>
+{
+    [FfmpegTheory]
+    [InlineData("gif")]
+    [InlineData("webp")]
+    public async Task A_fast_part_of_a_variable_frame_rate_video_is_held_to_the_animations_frame_rate(string codec)
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("vfr.mkv", Guid.NewGuid().ToString("N"), new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = codec,
+            video = new { codec, maxWidth = 160, maxHeight = 160, maxFrameRate = 12 },
+            audio = new { mode = "remove" },
+            trim = new { end = 1 },
+        }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var path = await factory.ResultAsync(status.Id);
+        var frames = codec == "gif"
+            ? EncodeWorkerFactory.Frames(path)
+            : Enumerable.Range(0, File.ReadAllBytes(path).Length - 3).Count(i => File.ReadAllBytes(path).AsSpan(i, 4).SequenceEqual("ANMF"u8));
+        Assert.InRange(frames, 12, 13);
+        Assert.InRange(status.Output!.DurationMs!.Value, 990, 1090);
+    }
+}
+
+public sealed class WaitingForMemoryTests(TwoEncodesWorkerFactory factory) : IClassFixture<TwoEncodesWorkerFactory>
+{
+    private static readonly object H264 = new { goal = "transform", maxOutputBytes = 10_000_000, container = "mp4", video = new { codec = "h264" } };
+
+    [FfmpegFact]
+    public async Task An_encode_waits_for_memory_in_its_own_state_and_starts_once_it_is_given_back()
+    {
+        var jobs = factory.Services.GetRequiredService<EncodeJobs>();
+        var held = jobs.Memory.TryReserve(jobs.Memory.Capacity)!;
+        var submitted = await factory.SubmitAsync("clip.mp4", Guid.NewGuid().ToString("N"), H264);
+        var id = (await submitted.Content.ReadFromJsonAsync<EncodeStatus>(EncodeWorkerFactory.Json))!.Id;
+
+        var waiting = await factory.WaitAsync(id, s => s.State != JobStates.Queued && s.State != JobStates.Probing);
+        Assert.Equal(JobStates.Waiting, waiting.State);
+        held.Dispose();
+        var done = await factory.WaitAsync(id, s => JobStates.IsFinished(s.State));
+
+        Assert.Equal(JobStates.Completed, done.State);
+        Assert.Equal(0, jobs.Memory.Used);
+    }
+
+    [FfmpegFact]
+    public async Task Cancelling_an_encode_that_waits_for_memory_stops_the_wait()
+    {
+        var jobs = factory.Services.GetRequiredService<EncodeJobs>();
+        using var held = jobs.Memory.TryReserve(jobs.Memory.Capacity)!;
+        var submitted = await factory.SubmitAsync("clip.mp4", Guid.NewGuid().ToString("N"), H264);
+        var id = (await submitted.Content.ReadFromJsonAsync<EncodeStatus>(EncodeWorkerFactory.Json))!.Id;
+        await factory.WaitAsync(id, s => s.State == JobStates.Waiting);
+
+        Assert.Equal(HttpStatusCode.Accepted, (await factory.Authorized().DeleteAsync(new Uri($"/v1/jobs/{id}", UriKind.Relative))).StatusCode);
+        var done = await factory.WaitAsync(id, s => JobStates.IsFinished(s.State));
+
+        Assert.Equal(JobStates.Cancelled, done.State);
+        Assert.Equal(jobs.Memory.Capacity, jobs.Memory.Used);
+    }
+}
+
+public sealed class TryReserveTests
+{
+    [Fact]
+    public async Task Reserving_at_once_neither_overfills_nor_jumps_the_line()
+    {
+        var budget = new MemoryBudget(100);
+        var first = budget.TryReserve(70)!;
+        Assert.Null(budget.TryReserve(40));
+        var waiting = budget.ReserveAsync(50, CancellationToken.None);
+        Assert.Null(budget.TryReserve(10));
+        first.Dispose();
+        (await waiting.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+        Assert.NotNull(budget.TryReserve(100));
     }
 }

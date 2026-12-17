@@ -24,6 +24,20 @@ public sealed class MemoryBudget(long capacity)
         }
     }
 
+    /// <summary>Reserves <paramref name="bytes"/> if they fit now and nobody is waiting, or returns null.</summary>
+    public IDisposable? TryReserve(long bytes)
+    {
+        lock (_gate)
+        {
+            if (_waiting.Count > 0 || _used + bytes > Capacity)
+            {
+                return null;
+            }
+            _used += bytes;
+            return new Reservation(this, bytes);
+        }
+    }
+
     /// <summary>
     /// Reserves <paramref name="bytes"/>, waiting until they fit. The caller checks first that they fit the whole budget,
     /// since otherwise they never will.
