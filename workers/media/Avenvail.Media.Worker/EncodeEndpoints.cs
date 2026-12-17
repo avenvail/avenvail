@@ -101,7 +101,7 @@ public static class EncodeEndpoints
         try
         {
             await BodyReceiver.ReceiveAsync(context.Request.Body, input, length, context.RequestAborted);
-            var (job, created, status) = jobs.Add(key, recipe, input, output, length, maxOutput, reservation, room);
+            var (job, created, status) = jobs.Add(key, recipe, input, output, length, maxOutput, reservation, room, receiving);
             if (!created)
             {
                 return Results.Json(status);

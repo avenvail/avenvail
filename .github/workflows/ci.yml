@@ -266,6 +266,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.media == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       MEDIA_TOKEN: ci-media-token-0123456789
     steps:

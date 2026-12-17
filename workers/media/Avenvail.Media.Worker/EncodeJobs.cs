@@ -291,7 +291,7 @@ public sealed class EncodeJobs : IHostedService, IDisposable
     }
 
     /// <summary>Holds a place among MEDIA_MAX_JOBS while a file is received, before it becomes a job.</summary>
-    public IDisposable BeginReceiving()
+    public ReceivingPlace BeginReceiving()
     {
         lock (_gate)
         {
@@ -305,28 +305,35 @@ public sealed class EncodeJobs : IHostedService, IDisposable
             }
             _receiving++;
         }
-        return new Receiving(this);
+        return new ReceivingPlace(this);
     }
 
-    private sealed class Receiving(EncodeJobs jobs) : IDisposable
+    /// <summary>A place among MEDIA_MAX_JOBS held by a file being received; it passes to the job the file becomes.</summary>
+    public sealed class ReceivingPlace(EncodeJobs jobs) : IDisposable
     {
         private int _done;
 
-        public void Dispose()
+        /// <summary>Called holding the jobs' lock.</summary>
+        internal void HandOver()
         {
             if (Interlocked.Exchange(ref _done, 1) == 0)
             {
-                lock (jobs._gate)
-                {
-                    jobs._receiving--;
-                }
+                jobs._receiving--;
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (jobs._gate)
+            {
+                HandOver();
             }
         }
     }
 
     /// <summary>Adds a received file as a job, or returns the job its idempotency key already started.</summary>
     public (EncodeJob Job, bool Created, EncodeStatus Status) Add(string key, Recipe recipe, string input, string output, long inputBytes, long maxOutputBytes, ScratchReservation reservation,
-        long? outputRoom = null)
+        long? outputRoom = null, ReceivingPlace? receiving = null)
     {
         EncodeJob job;
         lock (_gate)
@@ -343,6 +350,7 @@ public sealed class EncodeJobs : IHostedService, IDisposable
             job = new EncodeJob(key, recipe, input, output, inputBytes, maxOutputBytes, reservation, outputRoom);
             _jobs[job.Id] = job;
             _byKey[key] = job;
+            receiving?.HandOver();
         }
         var status = job.Status();
         _queue.Writer.TryWrite(job);

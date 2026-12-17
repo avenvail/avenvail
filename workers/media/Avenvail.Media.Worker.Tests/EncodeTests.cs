@@ -1576,6 +1576,7 @@ public sealed class SharedMemoryTests(TwoEncodesWorkerFactory factory) : IClassF
         var ids = new List<string>();
         foreach (var response in submitted)
         {
+            Assert.True(response.StatusCode == HttpStatusCode.Accepted, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
             ids.Add((await response.Content.ReadFromJsonAsync<EncodeStatus>(EncodeWorkerFactory.Json))!.Id);
         }
         var jobs = factory.Services.GetRequiredService<EncodeJobs>();
@@ -1703,6 +1704,28 @@ public sealed class WaitingForMemoryTests(TwoEncodesWorkerFactory factory) : ICl
 
         Assert.Equal(JobStates.Cancelled, done.State);
         Assert.Equal(jobs.Memory.Capacity, jobs.Memory.Used);
+    }
+
+    [FfmpegFact]
+    public async Task A_received_file_passes_its_place_to_the_job_it_becomes()
+    {
+        var jobs = factory.Services.GetRequiredService<EncodeJobs>();
+        using var held = jobs.Memory.TryReserve(jobs.Memory.Capacity)!;
+        var space = factory.Services.GetRequiredService<ScratchSpace>();
+        var id = Guid.NewGuid().ToString("N");
+        var input = space.FileFor(id, ".in");
+        File.Copy(Fixtures.PathOf("clip.mp4"), input);
+        var length = new FileInfo(input).Length;
+
+        var first = jobs.BeginReceiving();
+        var (job, _, _) = jobs.Add(Guid.NewGuid().ToString("N"), new Recipe("transform", 10_000_000, "mp4", new VideoRecipe("h264")), input, space.FileFor(id, ".out"),
+            length, 10_000_000, new ScratchBudget(100_000_000).Reserve(length, "too large"), receiving: first);
+        using var second = jobs.BeginReceiving();
+        first.Dispose();
+
+        Assert.Equal("busy", Assert.Throws<WorkerException>(jobs.BeginReceiving).Code);
+        jobs.Delete(job.Id);
+        Assert.Equal(JobStates.Cancelled, (await factory.WaitAsync(job.Id, s => JobStates.IsFinished(s.State))).State);
     }
 }
 
