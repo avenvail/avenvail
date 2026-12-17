@@ -407,6 +407,10 @@ public sealed class EncodeJobs : IHostedService, IDisposable
                 return;
             }
             var probe = await _ffmpeg.ProbeAsync(job.Input, ct);
+            if (job.Recipe is { IsAnimation: false, Video.MaxFrameRate: not null })
+            {
+                probe = await _ffmpeg.WithPeakAsync(probe, job.Input, ct);
+            }
             if (probe.Duration is { } seconds && seconds > _settings.MaxDuration.TotalSeconds)
             {
                 throw new WorkerException(422, "too_long", $"The file is longer than this worker's limit of {_settings.MaxDuration.TotalHours:0.#} hours.");

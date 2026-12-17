@@ -63,6 +63,9 @@ public sealed class MediaEditsTests
         var after = new MediaEdits(new MediaTrimEdit(50, 90), MaxHeight: 720, MaxFrameRate: 30, Audio: new MediaAudioEdit(true)).Project(before);
         Assert.Equal((TimeSpan.FromSeconds(10), 1280, 720, 30.0, false), (after.Duration, after.Width, after.Height, after.Details!.FrameRate, after.Details.HasAudio));
 
+        var recording = new FileMedia(false, TimeSpan.FromSeconds(60), 1920, 1080, new MediaDetails(FrameRate: 2, PeakFrameRate: 60));
+        Assert.Equal((2.0, 12.0), (new MediaEdits(MaxFrameRate: 12).Project(recording).Details!.FrameRate, new MediaEdits(MaxFrameRate: 12).Project(recording).Details!.PeakFrameRate));
+
         var small = new MediaEdits(MaxWidth: 3840).Project(before);
         Assert.Equal((1920, 1080), (small.Width, small.Height));
     }
@@ -110,4 +113,15 @@ public sealed class MediaEditsTests
         Assert.Equal(edits, MediaEditsJson.Parse(json));
         Assert.Equal(MediaEdits.None, MediaEditsJson.Parse(MediaEditsJson.Write(MediaEdits.None)));
     }
+
+    [Theory]
+    [InlineData(30.0, null, 30.0, "It's already at 30 frames per second.")]
+    [InlineData(29.97, 30.0, 30.0, "It's already at 29.97 frames per second.")]
+    [InlineData(2.0, 13.0, 12.0, "It's already at 2 frames per second, and at most 13 in any one second.")]
+    [InlineData(2.0, 60.0, 12.0, null)]
+    [InlineData(59.94, 60.0, 30.0, null)]
+    [InlineData(null, null, 30.0, null)]
+    public void Change_frame_rate_skips_a_video_only_when_its_busiest_second_fits_too(double? average, double? peak, double cap, string? reason) =>
+        Assert.Equal(reason, Avenvail.Plugins.Media.ChangeFrameRateExecutor.AlreadyFits(cap, new MediaDetails(FrameRate: average, PeakFrameRate: peak)));
+
 }

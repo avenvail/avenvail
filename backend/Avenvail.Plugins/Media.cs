@@ -239,7 +239,12 @@ public sealed record MediaFacts(string Format, TimeSpan? Duration, long? Bitrate
 /// <param name="Width">Displayed size, after rotation.</param>
 /// <param name="Rotation">Clockwise degrees a player turns the picture: 0, 90, 180 or 270.</param>
 /// <param name="CoverArt">The picture is a still cover, such as an album's, not a moving picture.</param>
-public sealed record MediaVideo(string Codec, int Width, int Height, double? FrameRate, int Rotation, bool CoverArt);
+/// <param name="FrameRate">Frames per second on average.</param>
+/// <param name="PeakFrameRate">
+/// The most frames any one second shows, higher than the average where frames come closer together in places, as in phone
+/// and screen recordings. Null from workers before 0.17.
+/// </param>
+public sealed record MediaVideo(string Codec, int Width, int Height, double? FrameRate, int Rotation, bool CoverArt, double? PeakFrameRate = null);
 
 public sealed record MediaAudio(string Codec, int? Channels, int? SampleRate);
 
@@ -388,6 +393,7 @@ public sealed record MediaEdits(
             details = details with
             {
                 FrameRate = MaxFrameRate is { } cap && details.FrameRate is { } rate && rate > cap ? cap : details.FrameRate,
+                PeakFrameRate = MaxFrameRate is { } most && details.PeakFrameRate is { } peak && peak > most ? most : details.PeakFrameRate,
                 HasAudio = Audio is { Remove: true } ? false : details.HasAudio,
             };
         }
