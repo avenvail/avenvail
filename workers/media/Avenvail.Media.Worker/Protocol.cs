@@ -83,7 +83,12 @@ public sealed record ProbeResponse(string Format, long? DurationMs, long? Bitrat
 /// <param name="Width">Displayed size, after rotation.</param>
 /// <param name="Rotation">Clockwise degrees the player turns the picture: 0, 90, 180 or 270.</param>
 /// <param name="CoverArt">The picture is an attached cover, such as an album's, not a moving picture.</param>
-public sealed record VideoFacts(string Codec, int Width, int Height, double? FrameRate, int Rotation, bool CoverArt);
+/// <param name="FrameRate">Frames per second on average.</param>
+/// <param name="PeakFrameRate">
+/// The most frames any one second shows: the average when frames come at a steady rate, higher where they come closer
+/// together in places, as in phone and screen recordings.
+/// </param>
+public sealed record VideoFacts(string Codec, int Width, int Height, double? FrameRate, int Rotation, bool CoverArt, double? PeakFrameRate = null);
 
 public sealed record AudioFacts(string Codec, int? Channels, int? SampleRate);
 

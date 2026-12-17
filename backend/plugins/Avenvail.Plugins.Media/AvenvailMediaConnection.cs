@@ -151,7 +151,8 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
             {
                 var rate = JsonRead.Double(v.Get("frameRate")) is double r and > 0 and <= 1000 ? r : (double?)null;
                 var rotation = JsonRead.Int(v.Get("rotation")) is int turn and (90 or 180 or 270) ? turn : 0;
-                video = new MediaVideo(Short(JsonRead.String(v.Get("codec"))) ?? "unknown", width, height, rate, rotation, JsonRead.Bool(v.Get("coverArt")) ?? false);
+                var peak = JsonRead.Double(v.Get("peakFrameRate")) is double p and > 0 and <= 1000 ? p : (double?)null;
+                video = new MediaVideo(Short(JsonRead.String(v.Get("codec"))) ?? "unknown", width, height, rate, rotation, JsonRead.Bool(v.Get("coverArt")) ?? false, peak);
             }
             MediaAudio? audio = null;
             if (body.Get("audio") is JsonObject a)

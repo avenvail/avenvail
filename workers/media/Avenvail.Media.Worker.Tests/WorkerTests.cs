@@ -192,9 +192,17 @@ public sealed class WorkerTests(WorkerFactory factory)
         Assert.InRange(facts.DurationMs!.Value, 1900, 2200);
         Assert.True(facts.Bitrate > 0);
         Assert.Equal(new DateTime(2024, 5, 6, 7, 8, 9, DateTimeKind.Utc), facts.CreatedAt);
-        Assert.Equal(new VideoFacts("h264", 320, 240, 25, 0, false), facts.Video);
+        Assert.Equal(new VideoFacts("h264", 320, 240, 25, 0, false, 25), facts.Video);
         Assert.Equal("aac", facts.Audio!.Codec);
         Assert.Equal(1, facts.Audio.Channels);
+    }
+
+    [FfmpegFact]
+    public async Task Probe_reads_the_busiest_second_of_a_variable_frame_rate_video()
+    {
+        var video = (await ProbeAsync("low-average-vfr.mp4")).Video!;
+        Assert.InRange(video.FrameRate!.Value, 1.5, 3);
+        Assert.Equal(60, video.PeakFrameRate);
     }
 
     [FfmpegFact]

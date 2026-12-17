@@ -717,6 +717,54 @@ public sealed class EncodePlanTests
 
     private static string After(IReadOnlyList<string> arguments, string flag) => arguments[arguments.ToList().IndexOf(flag) + 1];
 
+    private static Probed Variable(double average, double? peak) => Video(rate: average) is var probe
+        ? probe with { Facts = probe.Facts with { Video = probe.Facts.Video! with { PeakFrameRate = peak } }, Detail = probe.Detail with { VariableFrameRate = true } }
+        : probe;
+
+    [Theory]
+    [InlineData(30.0, 30.0, 30.0, false)]
+    [InlineData(30.5, 31.0, 30.0, true)]
+    [InlineData(2.0, 60.0, 12.0, true)]
+    [InlineData(29.9, 31.0, 30.0, false)]
+    [InlineData(2.0, 13.0, 12.0, false)]
+    [InlineData(2.0, 14.0, 12.0, true)]
+    [InlineData(25.0, null, 30.0, false)]
+    public void Frames_are_over_the_cap_when_the_average_or_the_busiest_second_is(double average, double? peak, double cap, bool over) =>
+        Assert.Equal(over, EncodePlanner.OverRate(new VideoFacts("h264", 320, 240, average, 0, false, peak), cap));
+
+    [Fact]
+    public void A_variable_frame_rate_video_is_capped_by_dropping_frames_and_a_steady_one_by_retiming_them()
+    {
+        var recipe = Recipe(video: new VideoRecipe("h264", MaxFrameRate: 12));
+        var variable = EncodePlanner.Plan(recipe, Variable(2, 60), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        var steady = EncodePlanner.Plan(recipe, Video(rate: 60), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+
+        Assert.Contains("frame_rate", EncodePlanner.RequiredEdits(recipe, Variable(2, 60)));
+        Assert.Equal(EncodePlanner.DropFrames(12), After(variable, "-vf").Split(',')[0] + "," + After(variable, "-vf").Split(',')[1]);
+        Assert.Equal("vfr", After(variable, "-fps_mode"));
+        Assert.StartsWith("fps=12", After(steady, "-vf"));
+        Assert.Equal("cfr", After(steady, "-fps_mode"));
+        Assert.Equal("passthrough", After(EncodePlanner.Plan(recipe, Variable(2, 12), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments, "-fps_mode"));
+    }
+
+    [Fact]
+    public void Variable_frame_rate_is_told_from_the_rate_the_timestamps_need()
+    {
+        Assert.True(Ffmpeg.Variable(2.05, 60));
+        Assert.False(Ffmpeg.Variable(29.97, 30000 / 1001.0));
+        Assert.False(Ffmpeg.Variable(29.9, 30));
+        Assert.False(Ffmpeg.Variable(null, 60));
+    }
+
+    [Fact]
+    public void The_busiest_second_counts_frames_before_its_end()
+    {
+        Assert.Equal(10, Ffmpeg.Peak(string.Join('\n', Enumerable.Range(0, 11).Select(i => (i / 10.0).ToString(CultureInfo.InvariantCulture)))));
+        Assert.Equal(60, Ffmpeg.Peak(string.Join('\n', Enumerable.Range(0, 60).Select(i => (i / 60.0).ToString(CultureInfo.InvariantCulture) + ",")
+            .Concat(Enumerable.Range(1, 59).Select(i => i.ToString(CultureInfo.InvariantCulture))).Reverse())));
+        Assert.Equal(0, Ffmpeg.Peak(""));
+    }
+
     [Theory]
     [InlineData(1920, 1080, 1280, null, false, 1280, 720)]
     [InlineData(1080, 1920, 1280, 1280, false, 720, 1280)]
@@ -1666,6 +1714,60 @@ public sealed class VariableFrameRateTests(EncodeWorkerFactory factory) : IClass
         var frames = codec == "gif" ? EncodeWorkerFactory.Frames(path) : Enumerable.Range(0, bytes.Length - 3).Count(i => bytes.AsSpan(i, 4).SequenceEqual("ANMF"u8));
         Assert.InRange(frames, 12, 13);
         Assert.InRange(status.Output!.DurationMs!.Value, 990, 1090);
+    }
+
+    [FfmpegTheory]
+    [InlineData("low-average-vfr.mp4", 12, 71)]
+    [InlineData("low-average-vfr.mp4", 30, 89)]
+    [InlineData("fast-then-still-vfr.mp4", 24, 50)]
+    public async Task Capping_a_variable_frame_rate_video_drops_frames_only_where_they_come_too_fast(string file, int cap, int frames)
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync(file, Guid.NewGuid().ToString("N"), new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "mp4",
+            video = new { codec = "h264", maxFrameRate = cap },
+        }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        Assert.Contains("frame_rate", status.RequiredEdits!);
+        var path = await factory.ResultAsync(status.Id);
+        Assert.Equal(frames, EncodeWorkerFactory.Frames(path));
+        Assert.InRange(Ffmpeg.Peak(Packets(path)), 1, cap);
+        Assert.InRange(EncodeWorkerFactory.Probe(path)["format"]!["duration"]!.GetValue<string>() is var d ? double.Parse(d, CultureInfo.InvariantCulture) : 0,
+            EncodeWorkerFactory.Probe(Fixtures.PathOf(file))["format"]!["duration"]!.GetValue<string>() is var source ? double.Parse(source, CultureInfo.InvariantCulture) - 1.1 : 0, 1000);
+    }
+
+    [FfmpegFact]
+    public async Task A_variable_frame_rate_video_whose_busiest_second_is_under_the_cap_is_copied()
+    {
+        var input = Fixtures.Read("low-average-vfr.mp4").Length;
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("low-average-vfr.mp4", Guid.NewGuid().ToString("N"), new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "mp4",
+            video = new { codec = "h264", crf = 51, maxFrameRate = 60, copyWhenSame = true },
+        }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        Assert.DoesNotContain("frame_rate", status.RequiredEdits!);
+        Assert.True(status.OutputBytes > input * 0.8, $"A copied picture should keep its size: {status.OutputBytes} from {input}.");
+        Assert.Equal(119, EncodeWorkerFactory.Frames(await factory.ResultAsync(status.Id)));
+    }
+
+    private static string Packets(string path)
+    {
+        var start = new ProcessStartInfo("ffprobe") { RedirectStandardOutput = true, UseShellExecute = false };
+        foreach (var a in (string[])["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", path])
+        {
+            start.ArgumentList.Add(a);
+        }
+        using var process = Process.Start(start)!;
+        var text = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return text;
     }
 }
 

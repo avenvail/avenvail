@@ -89,7 +89,7 @@ internal static class EncodePlanner
             {
                 edits.Add("resize");
             }
-            if (video.MaxFrameRate is { } cap && facts.FrameRate is { } rate && rate > cap + 0.01)
+            if (video.MaxFrameRate is { } cap && OverRate(facts, cap))
             {
                 edits.Add("frame_rate");
             }
@@ -224,10 +224,11 @@ internal static class EncodePlanner
                 {
                     filters.Add(ToneMap);
                 }
-                var capped = video.MaxFrameRate is { } cap && (recipe.IsAnimation || facts!.FrameRate is not { } rate || rate > cap + 0.01);
+                var capped = video.MaxFrameRate is { } cap && (recipe.IsAnimation || facts!.FrameRate is null || OverRate(facts, cap));
+                var dropsOnly = capped && !recipe.IsAnimation && probe.Detail.VariableFrameRate;
                 if (capped)
                 {
-                    filters.Add("fps=" + video.MaxFrameRate!.Value.ToString("0.###", CultureInfo.InvariantCulture));
+                    filters.Add(dropsOnly ? DropFrames(video.MaxFrameRate!.Value) : "fps=" + video.MaxFrameRate!.Value.ToString("0.###", CultureInfo.InvariantCulture));
                 }
                 var size = TargetSize(video, facts!.Width, facts.Height)!.Value;
                 if (video.MinimumSide is { } least && (size.Width < least || size.Height < least))
@@ -252,7 +253,7 @@ internal static class EncodePlanner
                     memory = WebpMemory(facts.Width * (long)facts.Height, size.Width * (long)size.Height, largest.Value);
                 }
                 arguments.AddRange(["-vf", string.Join(',', filters)]);
-                arguments.AddRange(["-fps_mode", capped ? "cfr" : "passthrough"]);
+                arguments.AddRange(["-fps_mode", dropsOnly ? "vfr" : capped ? "cfr" : "passthrough"]);
                 arguments.AddRange(VideoEncoder(video, threads, capabilities, (long)size.Width * size.Height > LargePicture));
                 if (hdr)
                 {
@@ -518,6 +519,22 @@ internal static class EncodePlanner
     /// Whether an encoded codec's picture can be copied instead: it already is that codec in a form every player shows, and
     /// nothing the recipe asks for changes the picture.
     /// </summary>
+    /// <summary>
+    /// Whether frames come faster than <paramref name="cap"/>: on average, or within any one second, allowing one frame more
+    /// for timestamps that jitter.
+    /// </summary>
+    internal static bool OverRate(VideoFacts facts, double cap) => facts.FrameRate is { } rate && rate > cap + 0.01 || facts.PeakFrameRate is { } peak && peak > cap + 1;
+
+    /// <summary>
+    /// Keeps at most one frame in each 1/<paramref name="cap"/> of a second, and every frame's own time, so where a variable
+    /// rate recording is already slower nothing is dropped and no frame is repeated to fill the gaps.
+    /// </summary>
+    internal static string DropFrames(double cap)
+    {
+        var rate = cap.ToString("0.###", CultureInfo.InvariantCulture);
+        return $"select='isnan(prev_selected_t)+gt(floor(t*{rate}+0.001),floor(prev_selected_t*{rate}+0.001))'";
+    }
+
     private static bool CopiesAsIs(Recipe recipe, Probed probe, IReadOnlyList<string> edits) =>
         recipe.Video is { } video && probe.Facts.Video is { CoverArt: false } facts && facts.Codec == video.ProbeName
         && probe.Detail.Color is { } color && (color is { IsHdr: false, PixelFormat: "yuv420p" or "yuvj420p" }

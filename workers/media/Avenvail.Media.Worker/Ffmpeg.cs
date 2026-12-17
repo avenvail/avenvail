@@ -23,8 +23,12 @@ internal sealed record Probed(ProbeResponse Facts, string Demuxer, double? Durat
 /// </param>
 /// <param name="CoverCodec">The attached picture's codec, such as mjpeg or png.</param>
 /// <param name="StartTime">Seconds the file's timestamps start at, which seeking counts from.</param>
+/// <param name="VariableFrameRate">
+/// The moving picture's timestamps need a finer rate than its average, so its frames come closer together in places, as in
+/// phone and screen recordings.
+/// </param>
 internal sealed record StreamDetail(VideoColor? Color, IReadOnlyList<AudioStream> Audio, IReadOnlyList<SubtitleStream> Subtitles, bool DeviceTags, string? Title,
-    double? VideoEnd = null, string? CoverCodec = null, double StartTime = 0)
+    double? VideoEnd = null, string? CoverCodec = null, double StartTime = 0, bool VariableFrameRate = false)
 {
     public static readonly StreamDetail Empty = new(null, [], [], false, null);
 }
@@ -363,8 +367,77 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
             ? new VideoColor(Text(moving, "pix_fmt"), Known(Text(moving, "color_transfer")), Known(Text(moving, "color_primaries")), Known(Text(moving, "color_space")))
             : null;
         var detail = new StreamDetail(color, audioStreams, subtitles, HasDeviceTags(format) || streams.Any(HasDeviceTags), Tag(format, "title"),
-            VideoEnd(video, Offset(format, "start_time") ?? 0), cover is { } art ? Text(art, "codec_name") : null, Offset(format, "start_time") ?? 0);
+            VideoEnd(video, Offset(format, "start_time") ?? 0), cover is { } art ? Text(art, "codec_name") : null, Offset(format, "start_time") ?? 0,
+            video is { } timed && Variable(FrameRate(Text(timed, "avg_frame_rate")), FrameRate(Text(timed, "r_frame_rate"))));
         return new Probed(facts, demuxer, duration, video is { } v ? Int(v, "index") : null, cover is { } c ? Int(c, "index") : null) { Detail = detail };
+    }
+
+    /// <summary>Whether the rate the timestamps need is over 1% above the average, more than timestamp rounding explains.</summary>
+    internal static bool Variable(double? average, double? timestamps) => average is { } a && timestamps is { } t && t > a * 1.01 + 0.01;
+
+    /// <summary>Seconds of packets read at a time when counting frames, so ffprobe's output stays well under the worker's limit.</summary>
+    internal const double PeakChunk = 600;
+
+    internal static IReadOnlyList<string> PeakArguments(Probed probe, string input, double from, double to) =>
+    [
+        "-v", "error", "-hide_banner",
+        "-protocol_whitelist", "file", "-format_whitelist", FormatList, "-f", probe.Demuxer,
+        "-select_streams", probe.VideoStream!.Value.ToString(CultureInfo.InvariantCulture),
+        "-read_intervals", string.Create(CultureInfo.InvariantCulture, $"{from + probe.Detail.StartTime:0.######}%{to + probe.Detail.StartTime + 1:0.######}"),
+        "-show_entries", "packet=pts_time", "-of", "csv=p=0",
+        "file:" + input,
+    ];
+
+    /// <summary>
+    /// The probe with the moving picture's <see cref="VideoFacts.PeakFrameRate"/>: its average when its frames come at a
+    /// steady rate, otherwise the most frames any one second holds, counted from the packets without decoding them.
+    /// </summary>
+    internal async Task<Probed> WithPeakAsync(Probed probe, string input, CancellationToken ct)
+    {
+        if (probe.Facts.Video is not { CoverArt: false } video || probe.VideoStream is null)
+        {
+            return probe;
+        }
+        var peak = video.FrameRate;
+        if (probe.Detail.VariableFrameRate)
+        {
+            var most = 0;
+            var end = probe.Detail.VideoEnd ?? probe.Duration ?? double.PositiveInfinity;
+            for (var from = 0.0; from < end; from += PeakChunk)
+            {
+                most = Math.Max(most, Peak(await RunAsync(settings.Ffprobe, PeakArguments(probe, input, from, double.IsFinite(end) ? from + PeakChunk : 1e9), input, ct)));
+                if (!double.IsFinite(end))
+                {
+                    break;
+                }
+            }
+            peak = most > 0 ? most : video.FrameRate;
+        }
+        return probe with { Facts = probe.Facts with { Video = video with { PeakFrameRate = peak } } };
+    }
+
+    /// <summary>The most packet timestamps within any one second, the second's end left out.</summary>
+    internal static int Peak(string packets)
+    {
+        var times = new List<double>();
+        foreach (var line in packets.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (double.TryParse(line.TrimEnd(','), NumberStyles.Float, CultureInfo.InvariantCulture, out var pts) && double.IsFinite(pts))
+            {
+                times.Add(pts);
+            }
+        }
+        times.Sort();
+        var most = 0;
+        for (int i = 0, first = 0; i < times.Count; i++)
+        {
+            while (times[i] - times[first] >= 1 - 1e-6)
+            {
+                first++;
+            }
+            most = Math.Max(most, i - first + 1);
+        }
+        return most;
     }
 
     private static double? VideoEnd(JsonElement? video, double fileStart) =>
