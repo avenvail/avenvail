@@ -57,6 +57,7 @@ public sealed class MakeGifNode : NodeDescriptor<MakeGifNode.Settings>
     public override IReadOnlyList<string> Aliases => ["Video to GIF", "Make animated GIF", "Make animated WebP", "Make animation"];
     public override IReadOnlyList<string> Keywords => ["video", "gif", "animated", "animation", "webp", "loop", "clip", "meme", "ffmpeg"];
 
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
     public override bool AcceptsPendingEdits => true;
 
     public override IReadOnlyList<SettingGroup> Groups =>

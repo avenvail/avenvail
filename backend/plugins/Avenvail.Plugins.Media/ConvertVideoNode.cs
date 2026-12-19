@@ -70,6 +70,7 @@ public sealed class ConvertVideoNode : NodeDescriptor<ConvertVideoNode.Settings>
     public override IReadOnlyList<string> Aliases => ["Change video format", "Remux video", "MOV to MP4", "MKV to MP4", "Video to WebM", "Convert to HEVC", "Convert to AV1"];
     public override IReadOnlyList<string> Keywords => ["video", "convert", "format", "mp4", "mov", "mkv", "webm", "h264", "h265", "hevc", "av1", "vp9", "ffmpeg", "remux"];
 
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
     public override bool AcceptsPendingEdits => true;
 
     public override IReadOnlyList<SettingGroup> Groups =>
