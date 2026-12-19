@@ -1,20 +1,23 @@
 <template>
 	<ol class="space-y-2" :aria-label="t('automations.outline.label')" data-testid="workflow-outline">
 		<li v-for="row in rows" :key="row.id" class="border border-default rounded-md" :class="{ 'ring-2 ring-primary': selected === row.id }" :data-testid="`outline-${row.id}`">
-			<button
-				type="button"
-				class="w-full flex items-center gap-2 px-3 py-2 text-start rounded-t-md hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary"
-				:aria-current="selected === row.id ? 'true' : undefined"
-				@click="selected = row.id"
-			>
-				<span class="flex-1 min-w-0 truncate font-medium text-highlighted text-sm">{{ label(row.id) }}</span>
-				<span v-if="row.incomplete" class="text-meta italic" :class="strict ? 'text-error' : 'text-muted'">{{ t('automations.summary.notConfigured') }}</span>
+			<div class="flex items-center gap-2 pe-3 rounded-t-md hover:bg-elevated">
+				<button
+					type="button"
+					class="flex-1 min-w-0 flex items-center gap-2 ps-3 py-2 text-start rounded-ts-md focus-visible:outline-2 focus-visible:outline-primary"
+					:aria-current="selected === row.id ? 'true' : undefined"
+					data-testid="outline-select"
+					@click="selected = row.id"
+				>
+					<span class="flex-1 min-w-0 truncate font-medium text-highlighted text-sm">{{ label(row.id) }}</span>
+					<span v-if="row.incomplete" class="text-meta italic" :class="strict ? 'text-error' : 'text-muted'">{{ t('automations.summary.notConfigured') }}</span>
+					<template v-if="row.state">
+						<UIcon :name="stepStatus[row.state.state].icon" class="size-4" :class="statusText[stepStatus[row.state.state].color]" />
+						<span class="text-meta text-muted">{{ t(`automations.stepStates.${row.state.state}`) }}</span>
+					</template>
+				</button>
 				<AutomationsStepProblemIcon :issues="row.issues" />
-				<template v-if="row.state">
-					<UIcon :name="stepStatus[row.state.state].icon" class="size-4" :class="statusText[stepStatus[row.state.state].color]" />
-					<span class="text-meta text-muted">{{ t(`automations.stepStates.${row.state.state}`) }}</span>
-				</template>
-			</button>
+			</div>
 			<ul v-if="row.ports.length" class="border-t border-default px-3 py-1.5 space-y-1">
 				<li v-for="p in row.ports" :key="p.port" class="flex flex-wrap items-center gap-1 text-sm">
 					<span class="text-muted me-1">{{ p.port === 'next' ? t('automations.outline.then') : t('automations.outline.when', { port: portLabel(p.port) }) }}</span>

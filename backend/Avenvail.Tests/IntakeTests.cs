@@ -782,48 +782,107 @@ public sealed class IntakeTests : IDisposable
         Assert.Equal(0, await WithDb(db => db.Files.CountAsync()));
     }
 
-    [Fact]
-    public async Task Editor_warns_about_steps_that_likely_do_not_do_what_was_meant()
+    private async Task<IReadOnlyList<string>> WarningsAsync(string definition, string kind = "intake")
     {
-        const string Save = """{ "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }""";
-        var unsaved = await IssueCodesAsync(Intake(
-            Save + """, { "id": "a", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 } }""",
-            """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "a" }"""), severity: "warning");
-        Assert.Contains("content_unused", unsaved);
+        var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Draft", kind, definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
+        var result = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate");
+        Assert.DoesNotContain(result.GetProperty("issues").EnumerateArray(), i => i.GetProperty("severity").GetString() == "error");
+        return [.. result.GetProperty("issues").EnumerateArray().Select(i => $"{i.GetProperty("code").GetString()} {i.GetProperty("stepId").GetString()}{(i.TryGetProperty("path", out var p) ? p.GetString() : null)}")];
+    }
 
-        var later = await IssueCodesAsync(Intake(
+    private const string SaveUpload = """{ "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }""";
+
+    [Fact]
+    public async Task Editor_warns_about_content_that_is_thrown_away_or_read_from_before_a_change()
+    {
+        Assert.Equal(["content_unused a"], await WarningsAsync(Intake(
+            SaveUpload + """, { "id": "a", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 } }""",
+            """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "a" }""")));
+
+        Assert.Equal(["content_superseded b/content"], await WarningsAsync(Intake(
             """
             { "id": "a", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 } },
             { "id": "b", "type": "avenvail.images.compress@1", "settings": { "content": { "ref": "trigger.content" } } },
             { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.b.content" }, "primary": true } }
             """,
-            """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "b" }, { "from": "b", "to": "s" }"""), severity: "warning");
-        Assert.Contains("content_superseded", later);
-        Assert.DoesNotContain("content_unused", later);
+            """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "b" }, { "from": "b", "to": "s" }""")));
 
-        var copy = await IssueCodesAsync(Intake(
-            Save + """, { "id": "c", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } } }""",
-            """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "c" }"""), severity: "warning");
-        Assert.Contains("save_unchanged_copy", copy);
+        Assert.Empty(await WarningsAsync(Intake(
+            """
+            { "id": "a", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 }, "onError": "route" },
+            { "id": "b", "type": "avenvail.images.compress@1", "settings": { "content": { "ref": "trigger.content" } } },
+            { "id": "s1", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.a.content" }, "primary": true } },
+            { "id": "s2", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.b.content" }, "primary": true } }
+            """,
+            """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "s1" }, { "from": "a", "port": "error", "to": "b" }, { "from": "b", "to": "s2" }""")));
 
-        var dead = await IssueCodesAsync(Intake(
-            Save + """
+        Assert.Equal(["content_unused a"], await WarningsAsync(Intake(
+            """
+            { "id": "c", "type": "avenvail.core.condition@1", "settings": { "rules": [{ "value": { "ref": "trigger.content.width" }, "operator": "gte", "operand": 3000 }] } },
+            { "id": "a", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 } },
+            { "id": "b", "type": "avenvail.images.compress@1", "settings": { "content": { "ref": "trigger.content" } } },
+            { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.b.content" }, "primary": true } }
+            """,
+            """{ "from": "trigger", "to": "c" }, { "from": "c", "port": "true", "to": "a" }, { "from": "c", "port": "false", "to": "b" }, { "from": "a", "to": "b" }, { "from": "b", "to": "s" }""")));
+    }
+
+    [Fact]
+    public async Task Editor_warns_about_duplicate_saves_only_when_the_same_content_is_saved_twice()
+    {
+        Assert.Equal(["save_unchanged_copy c/content"], await WarningsAsync(Intake(
+            SaveUpload + """, { "id": "c", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } } }""",
+            """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "c" }""")));
+
+        Assert.Empty(await WarningsAsync(Intake(
+            """
+            { "id": "a", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 } },
+            { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.a.content" }, "primary": true } },
+            { "id": "o", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } } }
+            """,
+            """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "s" }, { "from": "trigger", "to": "o" }""")));
+
+        Assert.Equal(["save_unchanged_copy c/content"], await WarningsAsync(
+            """
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" }, "steps": [
+              { "id": "l", "type": "avenvail.core.load-content@1", "settings": {} },
+              { "id": "c", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.l.content" } } }
+            ], "edges": [{ "from": "trigger", "to": "l" }, { "from": "l", "to": "c" }], "options": {} }
+            """, kind: "library"));
+    }
+
+    [Fact]
+    public async Task Editor_warns_about_steps_whose_results_and_routes_change_nothing()
+    {
+        Assert.Equal(["result_unused v", "branches_empty c", "wait_at_end w"], await WarningsAsync(Intake(
+            SaveUpload + """
             , { "id": "v", "type": "avenvail.core.set-values@1", "settings": { "values": [{ "name": "x", "value": "1" }] } },
             { "id": "c", "type": "avenvail.core.condition@1", "settings": { "rules": [{ "value": { "ref": "trigger.content.width" }, "operator": "gte", "operand": 100 }] } },
             { "id": "w", "type": "avenvail.core.wait@1", "settings": { "duration": "PT1M" } }
             """,
-            """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "v" }, { "from": "s", "to": "c" }, { "from": "s", "to": "w" }"""), severity: "warning");
-        Assert.Contains("result_unused", dead);
-        Assert.Contains("branches_empty", dead);
-        Assert.Contains("wait_at_end", dead);
+            """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "v" }, { "from": "s", "to": "c" }, { "from": "s", "to": "w" }""")));
 
-        var used = await IssueCodesAsync(Intake(
-            Save + """
+        Assert.Empty(await WarningsAsync(Intake(
+            SaveUpload + """
             , { "id": "v", "type": "avenvail.core.set-values@1", "settings": { "values": [{ "name": "x", "value": "1" }] } },
             { "id": "r", "type": "avenvail.core.rename@1", "settings": { "name": { "template": "{{ steps.v.x }}.png" } } }
             """,
-            """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "v" }, { "from": "v", "to": "r" }"""), severity: "warning");
-        Assert.Empty(used);
+            """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "v" }, { "from": "v", "to": "r" }""")));
+
+        Assert.Empty(await WarningsAsync(Intake(
+            SaveUpload + """
+            , { "id": "g", "type": "avenvail.core.generate-value@1", "settings": { "length": 4, "characters": "hex" }, "onError": "route" },
+            { "id": "r", "type": "avenvail.core.rename@1", "settings": { "name": "failed.png" } }
+            """,
+            """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "g" }, { "from": "g", "port": "error", "to": "r" }""")));
+    }
+
+    [Fact]
+    public void Transcribe_has_an_effect_only_when_it_saves_the_files_transcript()
+    {
+        var transcribe = new Avenvail.Plugins.Transcription.TranscribeNode();
+        Assert.True(transcribe.HasEffect([]));
+        Assert.False(transcribe.HasEffect(new JsonObject { ["saveToFile"] = false }));
+        Assert.False(transcribe.HasEffect(new JsonObject { ["content"] = new JsonObject { ["ref"] = "trigger.content" } }));
     }
 
     [Fact]

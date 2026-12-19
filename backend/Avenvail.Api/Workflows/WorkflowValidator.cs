@@ -279,13 +279,9 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
                         }
                     }
                 }
-                var conditional = !graph.Dominates(source, step.Id) || sourceStep.OnError switch
-                {
-                    "continue" => segments.Length > 2,
-                    "route" when segments.Length > 2 && segments[2] == "error" => graph.DescendantsVia(source, e => e.Port != NodeDescriptor.ErrorPort).Contains(step.Id),
-                    "route" => graph.DescendantsVia(source, e => e.Port == NodeDescriptor.ErrorPort).Contains(step.Id),
-                    _ => false,
-                };
+                var conditional = segments.Length > 2 && segments[2] == "error" && sourceStep.OnError == "route"
+                    ? !graph.Dominates(source, step.Id) || graph.DescendantsVia(source, e => e.Port != NodeDescriptor.ErrorPort).Contains(step.Id)
+                    : MayNotHaveRun(graph, sourceStep, step.Id, readsOutput: segments.Length > 2);
                 if (conditional)
                 {
                     if (spec.Required && !lenient)
@@ -327,6 +323,18 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
                 $"'{reference}' is {ValueFormats.Describe(format)} as JSON, so this setting gets the JSON rather than just the words.{(format == ValueFormats.TranscriptSegments ? " For the words, choose the Transcribe step's Text." : "")}", stepId, path));
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="source"/> may not have run, or may have failed, by the time <paramref name="stepId"/> runs,
+    /// so its outputs (when <paramref name="readsOutput"/>) can be missing there.
+    /// </summary>
+    public static bool MayNotHaveRun(WorkflowGraph graph, StepDefinition source, string stepId, bool readsOutput) =>
+        !graph.Dominates(source.Id, stepId) || source.OnError switch
+        {
+            "continue" => readsOutput,
+            "route" => graph.DescendantsVia(source.Id, e => e.Port == NodeDescriptor.ErrorPort).Contains(stepId),
+            _ => false,
+        };
 
     private static string FormatHint(IReadOnlyList<string> accepts) =>
         accepts.Contains(ValueFormats.TranscriptSegments) ? " Choose a Transcribe step's Segments." : "";
@@ -390,7 +398,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
         step.Settings.TryGetPropertyValue("content", out var value) && value is not null;
 
     /// <summary>True when no run can execute both steps: a step that runs before both sends them down different ports.</summary>
-    private static bool Exclusive(WorkflowGraph graph, string a, string b)
+    public static bool Exclusive(WorkflowGraph graph, string a, string b)
     {
         if (graph.IsAncestor(a, b) || graph.IsAncestor(b, a))
         {

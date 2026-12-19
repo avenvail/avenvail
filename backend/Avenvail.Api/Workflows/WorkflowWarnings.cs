@@ -13,13 +13,13 @@ public static class WorkflowWarnings
     {
         var steps = definition.Steps.Where(s => graph.Reachable.Contains(s.Id) && nodes.ContainsKey(s.Id)).ToList();
         var superseded = CheckSupersededContent(steps, graph, nodes, registry, issues);
-        CheckUnchangedCopies(steps, nodes, superseded, issues);
+        CheckUnchangedCopies(steps, graph, superseded, issues);
         CheckUnusedResults(steps, graph, nodes, ReferencedSteps(definition), [.. superseded.Values], issues);
     }
 
     /// <summary>
-    /// Warns when a step reads content that a content step before it also read and changed. Returns the steps warned
-    /// about, each with the content step whose result it skips.
+    /// Warns when a step reads content that a content step before it also read and changed, and that step's result is
+    /// always there for it to read instead. Returns the steps warned about, each with the content step whose result it skips.
     /// </summary>
     private static Dictionary<string, string> CheckSupersededContent(List<StepDefinition> steps, WorkflowGraph graph, IReadOnlyDictionary<string, NodeRegistration> nodes, NodeRegistry registry, List<ValidationIssue> issues)
     {
@@ -38,7 +38,9 @@ public static class WorkflowWarnings
         var found = new Dictionary<string, string>();
         foreach (var (step, spec, reference) in reads)
         {
-            var before = changers.Where(c => c.Reference == reference && graph.IsAncestor(c.Step.Id, step.Id)).Select(c => c.Step.Id).Distinct().ToList();
+            var before = changers
+                .Where(c => c.Reference == reference && graph.IsAncestor(c.Step.Id, step.Id) && !WorkflowValidator.MayNotHaveRun(graph, c.Step, step.Id, readsOutput: true))
+                .Select(c => c.Step.Id).Distinct().ToList();
             var last = before.FirstOrDefault(c => !before.Any(o => o != c && graph.IsAncestor(c, o)));
             if (last is null || !found.TryAdd(step.Id, last))
             {
@@ -51,20 +53,30 @@ public static class WorkflowWarnings
         return found;
     }
 
-    /// <summary>Warns when Save file saves the run's file, or a loaded file, as it is: the library gets a second copy.</summary>
-    private static void CheckUnchangedCopies(List<StepDefinition> steps, IReadOnlyDictionary<string, NodeRegistration> nodes, Dictionary<string, string> superseded, List<ValidationIssue> issues)
+    /// <summary>
+    /// Warns when Save file saves content as it was read: a loaded library file, which is already in the library, or
+    /// the upload when another save in the same run stores it unchanged too.
+    /// </summary>
+    private static void CheckUnchangedCopies(List<StepDefinition> steps, WorkflowGraph graph, Dictionary<string, string> superseded, List<ValidationIssue> issues)
     {
         var loads = steps.Where(s => s.ParsedType?.Id == LoadContentType).Select(s => $"steps.{s.Id}.content").ToHashSet();
-        foreach (var save in steps.Where(s => s.ParsedType?.Id == WorkflowValidator.SaveFileType && !superseded.ContainsKey(s.Id)))
+        var saves = steps.Where(s => s.ParsedType?.Id == WorkflowValidator.SaveFileType)
+            .Select(s => (Step: s, Reference: s.Settings.TryGetPropertyValue("content", out var value) && SettingsCheck.IsBinding(value, out var reference, out _) ? reference : null))
+            .Where(s => s.Reference is not null)
+            .ToList();
+        foreach (var (save, reference) in saves.Where(s => !superseded.ContainsKey(s.Step.Id)))
         {
             if (save.Settings["primary"] is JsonValue p && p.TryGetValue<bool>(out var primary) && primary)
             {
                 continue;
             }
-            if (save.Settings.TryGetPropertyValue("content", out var value) && SettingsCheck.IsBinding(value, out var reference, out _) &&
-                (reference == "trigger.content" || (reference is not null && loads.Contains(reference))))
+            if (loads.Contains(reference!))
             {
-                issues.Add(ValidationIssue.Warning("save_unchanged_copy", "This saves an unchanged copy of the file, so your library gets a duplicate. To save a changed version, set Content to the step that changed it.", save.Id, "/content"));
+                issues.Add(ValidationIssue.Warning("save_unchanged_copy", "This saves a file that's already in your library without changing it, so your library gets a duplicate. To save a changed version, set Content to the step that changed it.", save.Id, "/content"));
+            }
+            else if (reference == "trigger.content" && saves.FirstOrDefault(o => o.Step != save && o.Reference == reference && !WorkflowValidator.Exclusive(graph, save.Id, o.Step.Id)).Step is { } other)
+            {
+                issues.Add(ValidationIssue.Warning("save_unchanged_copy", $"'{other.Id}' also saves the upload unchanged in the same run, so your library gets a duplicate. To save a changed version, set Content to the step that changed it.", save.Id, "/content"));
             }
         }
     }
@@ -79,17 +91,18 @@ public static class WorkflowWarnings
             {
                 continue;
             }
-            var ports = descriptor.PortsFor(step.Settings);
-            var deadEnd = graph.Outgoing(step.Id).Count == 0;
+            var outgoing = graph.Outgoing(step.Id);
+            var deadEnd = outgoing.Count == 0;
+            var routingIrrelevant = deadEnd || (descriptor.PortsFor(step.Settings) is [NodeDescriptor.NextPort] && !outgoing.Any(e => e.Port == NodeDescriptor.ErrorPort));
             var issue = descriptor.Kind switch
             {
-                NodeKind.Content when deadEnd || ports is [NodeDescriptor.NextPort] => ValidationIssue.Warning("content_unused",
+                NodeKind.Content when routingIrrelevant => ValidationIssue.Warning("content_unused",
                     "Nothing after this step uses its content, so the result is thrown away when the run ends. Add a Save file step that reads this step's Content.", step.Id),
-                NodeKind.Transform when deadEnd || ports is [NodeDescriptor.NextPort] => ValidationIssue.Warning("result_unused",
+                NodeKind.Transform when routingIrrelevant => ValidationIssue.Warning("result_unused",
                     "Nothing after this step uses its values, so running it changes nothing. Use one of them in a later step, or remove this step.", step.Id),
                 NodeKind.Condition when deadEnd => ValidationIssue.Warning("branches_empty",
                     "No step follows any of this step's branches, so its check changes nothing. Connect a step to a branch.", step.Id),
-                NodeKind.Control when deadEnd && ports.Count > 0 => ValidationIssue.Warning("wait_at_end",
+                NodeKind.Control when deadEnd && descriptor.PortsFor(step.Settings).Count > 0 => ValidationIssue.Warning("wait_at_end",
                     "Nothing runs after this step, so it only keeps the run open longer.", step.Id),
                 _ => null,
             };
