@@ -816,6 +816,14 @@ public sealed class IntakeTests : IDisposable
             """,
             """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "s1" }, { "from": "a", "port": "error", "to": "b" }, { "from": "b", "to": "s2" }""")));
 
+        Assert.Empty(await WarningsAsync(Intake(
+            """
+            { "id": "a", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 } },
+            { "id": "d", "type": "avenvail.documents.read-text@1", "settings": { "content": { "ref": "trigger.content" } } },
+            { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.a.content" }, "primary": true, "name": { "template": "{{ steps.d.preview }}" } } }
+            """,
+            """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "d" }, { "from": "d", "to": "s" }""", trigger: "{}")));
+
         Assert.Equal(["content_unused a"], await WarningsAsync(Intake(
             """
             { "id": "c", "type": "avenvail.core.condition@1", "settings": { "rules": [{ "value": { "ref": "trigger.content.width" }, "operator": "gte", "operand": 3000 }] } },
@@ -829,6 +837,15 @@ public sealed class IntakeTests : IDisposable
     [Fact]
     public async Task Editor_warns_about_duplicate_saves_only_when_the_same_content_is_saved_twice()
     {
+        Assert.Empty(await WarningsAsync(Intake(
+            """
+            { "id": "a", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 } },
+            { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.a.content" }, "primary": true } },
+            { "id": "main", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } }, "onError": "route" },
+            { "id": "backup", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } } }
+            """,
+            """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "s" }, { "from": "trigger", "to": "main" }, { "from": "main", "port": "error", "to": "backup" }""")));
+
         Assert.Equal(["save_unchanged_copy c/content"], await WarningsAsync(Intake(
             SaveUpload + """, { "id": "c", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } } }""",
             """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "c" }""")));

@@ -310,7 +310,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
     {
         if (spec.Accepts is { } accepts)
         {
-            if (!accepts.Contains(format))
+            if (!Accepts(spec, format))
             {
                 var wanted = string.Join(" or ", accepts.Select(ValueFormats.Describe));
                 issues.Add(ValidationIssue.Error("reference_format_mismatch",
@@ -335,6 +335,10 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
             "route" => graph.DescendantsVia(source.Id, e => e.Port == NodeDescriptor.ErrorPort).Contains(stepId),
             _ => false,
         };
+
+    /// <summary>Whether a setting can read a value of <paramref name="format"/>: it accepts any format, or that one, or the format depends on the run.</summary>
+    public static bool Accepts(SettingSpec spec, string? format) =>
+        spec.Accepts is not { } accepts || format is null || accepts.Contains(format);
 
     private static string FormatHint(IReadOnlyList<string> accepts) =>
         accepts.Contains(ValueFormats.TranscriptSegments) ? " Choose a Transcribe step's Segments." : "";

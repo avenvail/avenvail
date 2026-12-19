@@ -39,7 +39,8 @@ public static class WorkflowWarnings
         foreach (var (step, spec, reference) in reads)
         {
             var before = changers
-                .Where(c => c.Reference == reference && graph.IsAncestor(c.Step.Id, step.Id) && !WorkflowValidator.MayNotHaveRun(graph, c.Step, step.Id, readsOutput: true))
+                .Where(c => c.Reference == reference && graph.IsAncestor(c.Step.Id, step.Id) && !WorkflowValidator.MayNotHaveRun(graph, c.Step, step.Id, readsOutput: true)
+                    && WorkflowValidator.Accepts(spec, ContentFormat(nodes[c.Step.Id], c.Step)))
                 .Select(c => c.Step.Id).Distinct().ToList();
             var last = before.FirstOrDefault(c => !before.Any(o => o != c && graph.IsAncestor(c, o)));
             if (last is null || !found.TryAdd(step.Id, last))
@@ -74,11 +75,26 @@ public static class WorkflowWarnings
             {
                 issues.Add(ValidationIssue.Warning("save_unchanged_copy", "This saves a file that's already in your library without changing it, so your library gets a duplicate. To save a changed version, set Content to the step that changed it.", save.Id, "/content"));
             }
-            else if (reference == "trigger.content" && saves.FirstOrDefault(o => o.Step != save && o.Reference == reference && !WorkflowValidator.Exclusive(graph, save.Id, o.Step.Id)).Step is { } other)
+            else if (reference == "trigger.content" && saves.FirstOrDefault(o => o.Step != save && o.Reference == reference && BothMaySucceed(graph, save.Id, o.Step.Id)).Step is { } other)
             {
                 issues.Add(ValidationIssue.Warning("save_unchanged_copy", $"'{other.Id}' also saves the upload unchanged in the same run, so your library gets a duplicate. To save a changed version, set Content to the step that changed it.", save.Id, "/content"));
             }
         }
+    }
+
+    private static string? ContentFormat(NodeRegistration node, StepDefinition step) =>
+        node.Descriptor.OutputsFor(step.Settings).FirstOrDefault(o => o.Type == WorkflowType.Content)?.Format;
+
+    /// <summary>
+    /// Whether both steps can succeed in one run: they aren't on different branches, and neither runs only when the
+    /// other fails, as a backup does.
+    /// </summary>
+    private static bool BothMaySucceed(WorkflowGraph graph, string a, string b)
+    {
+        bool OnlyOnFailure(string first, string then) =>
+            graph.DescendantsVia(first, e => e.Port == NodeDescriptor.ErrorPort).Contains(then) &&
+            !graph.DescendantsVia(first, e => e.Port != NodeDescriptor.ErrorPort).Contains(then);
+        return !WorkflowValidator.Exclusive(graph, a, b) && !OnlyOnFailure(a, b) && !OnlyOnFailure(b, a);
     }
 
     /// <summary>Warns about steps that change nothing themselves and whose results no later step uses.</summary>
