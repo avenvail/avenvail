@@ -237,7 +237,7 @@ internal static class EncodePlanner
                 var dropsOnly = capped && !recipe.IsAnimation && probe.Detail.VariableFrameRate;
                 if (capped)
                 {
-                    filters.Add(dropsOnly ? DropFrames(video.MaxFrameRate!.Value) : "fps=" + video.MaxFrameRate!.Value.ToString("0.###", CultureInfo.InvariantCulture));
+                    filters.Add(dropsOnly ? DropFrames(video.MaxFrameRate!.Value, LastFrame(probe, start, end)) : "fps=" + video.MaxFrameRate!.Value.ToString("0.###", CultureInfo.InvariantCulture));
                 }
                 var size = TargetSize(video, facts!.Width, facts.Height)!.Value;
                 if (video.MinimumSide is { } least && (size.Width < least || size.Height < least))
@@ -262,7 +262,7 @@ internal static class EncodePlanner
                     needed = WebpMemory(facts.Width * (long)facts.Height, size.Width * (long)size.Height, largest.Value);
                 }
                 arguments.AddRange(["-vf", string.Join(',', filters)]);
-                arguments.AddRange(dropsOnly ? KeepTimestamps(video) : ["-fps_mode", capped ? "cfr" : "passthrough"]);
+                arguments.AddRange(dropsOnly ? KeepTimestamps(video, VideoEnd(probe, start, end)) : ["-fps_mode", capped ? "cfr" : "passthrough"]);
                 arguments.AddRange(VideoEncoder(video, threads, capabilities, (long)size.Width * size.Height > LargePicture));
                 if (hdr)
                 {
@@ -587,24 +587,48 @@ internal static class EncodePlanner
     /// Keeps at most one frame in each 1/<paramref name="cap"/> of a second, and every frame's own time, so where a variable
     /// rate recording is already slower nothing is dropped and no frame is repeated to fill the gaps. Each time is moved on by
     /// one tick of the stream's time base before it's placed, so a frame stored a tick early, such as 4.733 for 4.7333 with
-    /// millisecond timestamps, still lands in its own 1/<paramref name="cap"/>.
+    /// millisecond timestamps, still lands in its own 1/<paramref name="cap"/>. In the last 1/<paramref name="cap"/>, the
+    /// <paramref name="last"/> frame is kept instead of the first, since it's the one left on screen, as at the end of a
+    /// screen recording.
     /// </summary>
-    internal static string DropFrames(double cap)
+    /// <param name="last">Seconds into the output the source's last frame comes at, when it's known and not trimmed off.</param>
+    internal static string DropFrames(double cap, double? last = null)
     {
         var rate = cap.ToString("0.###", CultureInfo.InvariantCulture);
-        return $"select='isnan(prev_selected_t)+gt(floor((t+TB)*{rate}+0.001),floor((prev_selected_t+TB)*{rate}+0.001))'";
+        var slot = $"floor((t+TB)*{rate}+0.001)";
+        var grid = $"isnan(prev_selected_t)+gt({slot},floor((prev_selected_t+TB)*{rate}+0.001))";
+        return last is { } at
+            ? $"select='if(gte({slot},{Text((long)Math.Floor((at + 1e-6) * cap + 0.001))}),gte(t+TB/2+0.000002,{Seconds(at)}),{grid})'"
+            : $"select='{grid}'";
     }
 
     /// <summary>
     /// Output options that keep each frame <see cref="DropFrames"/> kept at its own time: the encoder counts in the stream's
     /// time base instead of one from the frame rate, which would round times and merge frames, and H.264 and H.265 make no
-    /// B-frames, whose reordering across long gaps would end an MP4 early.
+    /// B-frames, whose reordering across long gaps would end an MP4 early. The last frame is held until
+    /// <paramref name="end"/>, as the source's was, since its own duration may have come from a frame dropped after it or
+    /// from the frame rate, and SVT-AV1 gives none.
     /// </summary>
-    private static string[] KeepTimestamps(VideoRecipe video) => video.Codec switch
+    /// <param name="end">Seconds into the output the moving picture ends at, when known.</param>
+    private static string[] KeepTimestamps(VideoRecipe video, double? end)
     {
-        "h264" or "h265" => ["-fps_mode", "vfr", "-enc_time_base:v", "filter", "-bf", "0"],
-        _ => ["-fps_mode", "vfr", "-enc_time_base:v", "filter"],
-    };
+        string[] timing = ["-fps_mode", "vfr", "-enc_time_base:v", "filter"];
+        if (video.Codec is "h264" or "h265")
+        {
+            timing = [.. timing, "-bf", "0"];
+        }
+        return end is { } stop
+            ? [.. timing, "-bsf:v", $"setts=duration='if(eq(NEXT_PTS\\,NOPTS)*gt({Seconds(stop)}/TB-PTS\\,0)\\,{Seconds(stop)}/TB-PTS\\,DURATION)'"]
+            : timing;
+    }
+
+    /// <summary>Seconds into the output the source's last frame comes at, unless the trim ends before it.</summary>
+    private static double? LastFrame(Probed probe, double? start, double? end) =>
+        probe.Detail.LastFrame is { } last && last >= (start ?? 0) && (end is null || last < end) ? last - (start ?? 0) : null;
+
+    /// <summary>Seconds into the output the moving picture ends at: where the source's ends, or the trim's end.</summary>
+    private static double? VideoEnd(Probed probe, double? start, double? end) =>
+        (probe.Detail.VideoEnd ?? probe.Duration) is { } stop ? Math.Min(stop, end ?? double.PositiveInfinity) - (start ?? 0) : end - (start ?? 0);
 
     private static bool CopiesAsIs(Recipe recipe, Probed probe, IReadOnlyList<string> edits) =>
         recipe.Video is { } video && probe.Facts.Video is { CoverArt: false } facts && facts.Codec == video.ProbeName

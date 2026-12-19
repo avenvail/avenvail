@@ -24,11 +24,13 @@ internal sealed record Probed(ProbeResponse Facts, string Demuxer, double? Durat
 /// <param name="CoverCodec">The attached picture's codec, such as mjpeg or png.</param>
 /// <param name="StartTime">Seconds the file's timestamps start at, which seeking counts from.</param>
 /// <param name="VariableFrameRate">
-/// The moving picture's frames come closer together in places, as in phone and screen recordings: its busiest second holds
-/// more than one frame over its average. Known once <see cref="Ffmpeg.WithPeakAsync"/> counted its packets, false before.
+/// The moving picture's frames don't come evenly, as in phone and screen recordings, or a recording that paused: some
+/// come much further apart or closer together than most. Known once <see cref="Ffmpeg.WithPeakAsync"/> counted its
+/// packets, false before.
 /// </param>
+/// <param name="LastFrame">Seconds from the beginning the moving picture's last frame starts at, once its packets are counted.</param>
 internal sealed record StreamDetail(VideoColor? Color, IReadOnlyList<AudioStream> Audio, IReadOnlyList<SubtitleStream> Subtitles, bool DeviceTags, string? Title,
-    double? VideoEnd = null, string? CoverCodec = null, double StartTime = 0, bool VariableFrameRate = false)
+    double? VideoEnd = null, string? CoverCodec = null, double StartTime = 0, bool VariableFrameRate = false, double? LastFrame = null)
 {
     public static readonly StreamDetail Empty = new(null, [], [], false, null);
 }
@@ -371,98 +373,46 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         return new Probed(facts, demuxer, duration, video is { } v ? Int(v, "index") : null, cover is { } c ? Int(c, "index") : null) { Detail = detail };
     }
 
-    /// <summary>Seconds of packets read at a time when counting frames, so ffprobe's output stays well under the worker's limit.</summary>
-    internal const double PeakChunk = 600;
-
-    internal static IReadOnlyList<string> PeakArguments(Probed probe, string input, double from, double to) =>
+    internal static IReadOnlyList<string> PeakArguments(Probed probe, string input) =>
     [
         "-v", "error", "-hide_banner",
         "-protocol_whitelist", "file", "-format_whitelist", FormatList, "-f", probe.Demuxer,
         "-select_streams", probe.VideoStream!.Value.ToString(CultureInfo.InvariantCulture),
-        "-read_intervals", string.Create(CultureInfo.InvariantCulture, $"{from + probe.Detail.StartTime:0.######}%{to + probe.Detail.StartTime + 1:0.######}"),
         "-show_entries", "packet=pts_time", "-of", "csv=p=0",
         "file:" + input,
     ];
 
     /// <summary>
     /// The probe with the moving picture's frames counted from its packets, without decoding them: <see cref="VideoFacts.PeakFrameRate"/>,
-    /// the most frames any one second holds, the average counted from them, and whether they come at an uneven rate. The
-    /// stream's own rates can't tell: ffprobe guesses them from the first frames, and Matroska has no frame count. Packets are
-    /// read <paramref name="chunk"/> seconds at a time, each a second longer so a busy second across two is seen. A file with no
-    /// known length is read until the packets stop, and refused once it passes the worker's longest.
+    /// the most frames any one second holds, the average counted from them, and whether they come evenly. The stream's own
+    /// rates can't tell: ffprobe guesses them from the first frames, and Matroska has no frame count. The packets are read
+    /// once from the start, a line at a time. A file with no known length is refused as soon as a frame passes the
+    /// worker's longest.
     /// </summary>
-    internal async Task<Probed> WithPeakAsync(Probed probe, string input, CancellationToken ct, double chunk = PeakChunk)
+    internal async Task<Probed> WithPeakAsync(Probed probe, string input, CancellationToken ct)
     {
         if (probe.Facts.Video is not { CoverArt: false } video || probe.VideoStream is null)
         {
             return probe;
         }
         var known = probe.Detail.VideoEnd ?? probe.Duration;
-        var end = known ?? settings.MaxDuration.TotalSeconds;
-        var peak = 0;
-        var frames = 0L;
-        double? first = null, last = null;
-        for (var from = 0.0; from < end; from += chunk)
-        {
-            var counted = Count(await RunAsync(settings.Ffprobe, PeakArguments(probe, input, from, from + chunk), input, ct), probe.Detail.StartTime + from,
-                probe.Detail.StartTime + from + chunk);
-            peak = Math.Max(peak, counted.Peak);
-            frames += counted.Frames;
-            first ??= counted.First;
-            last = counted.Last ?? last;
-            if (known is null && counted.Frames == 0)
-            {
-                break;
-            }
-            if (known is null && from + chunk >= end)
-            {
-                throw new WorkerException(422, "too_long", $"The file is longer than this worker's limit of {settings.MaxDuration.TotalHours:0.#} hours.");
-            }
-        }
-        if (frames == 0)
+        var counter = new FrameCounter(probe.Detail.StartTime, known is null ? settings.MaxDuration : null);
+        await RunAsync(settings.Ffprobe, PeakArguments(probe, input), input, ct, counter.Add);
+        var counted = counter.Finish();
+        if (counted.Frames == 0)
         {
             return probe with { Facts = probe.Facts with { Video = video with { PeakFrameRate = video.FrameRate } } };
         }
-        var average = frames > 1 && last - first is > 0 and var span ? Math.Round((frames - 1) / span, 3) : video.FrameRate;
+        var average = counted.Frames > 1 && counted.Last - counted.First is > 0 and var span ? Math.Round((counted.Frames - 1) / span, 3) : video.FrameRate;
         return probe with
         {
-            Facts = probe.Facts with { Video = video with { FrameRate = average, PeakFrameRate = peak } },
-            Detail = probe.Detail with { VariableFrameRate = average is { } a && peak > a + 1 },
+            Facts = probe.Facts with { Video = video with { FrameRate = average, PeakFrameRate = counted.Peak } },
+            Detail = probe.Detail with { VariableFrameRate = counted.Uneven, LastFrame = counted.Last - probe.Detail.StartTime },
         };
     }
 
-    internal readonly record struct Counted(int Peak, long Frames, double? First, double? Last);
-
-    /// <summary>
-    /// The most packet timestamps within any one second, the second's end left out, and the packets from
-    /// <paramref name="from"/> up to <paramref name="to"/>, so overlapping reads count each once.
-    /// </summary>
-    internal static Counted Count(string packets, double from = double.NegativeInfinity, double to = double.PositiveInfinity)
-    {
-        var times = new List<double>();
-        foreach (var line in packets.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (double.TryParse(line.TrimEnd(','), NumberStyles.Float, CultureInfo.InvariantCulture, out var pts) && double.IsFinite(pts))
-            {
-                times.Add(pts);
-            }
-        }
-        times.Sort();
-        var most = 0;
-        for (int i = 0, first = 0; i < times.Count; i++)
-        {
-            while (times[i] - times[first] >= 1 - 1e-6)
-            {
-                first++;
-            }
-            most = Math.Max(most, i - first + 1);
-        }
-        var owned = times.Where(t => t >= from && t < to).ToList();
-        return new Counted(most, owned.Count, owned.Count > 0 ? owned[0] : null, owned.Count > 0 ? owned[^1] : null);
-    }
-
     /// <summary>The most packet timestamps within any one second, the second's end left out.</summary>
-    internal static int Peak(string packets) => Count(packets).Peak;
+    internal static int Peak(string packets) => FrameCounter.Count(packets).Peak;
 
     private static double? VideoEnd(JsonElement? video, double fileStart) =>
         video is { } stream && Seconds(stream, "duration") is { } length ? (Offset(stream, "start_time") ?? fileStart) - fileStart + length : null;
@@ -621,12 +571,13 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
     /// Runs a tool and returns what it wrote. Its error output is never logged, since it can name the file's metadata,
     /// and the scratch path is taken out of anything returned. The process is killed when the request ends or times out.
     /// </summary>
-    internal async Task<string> RunAsync(string tool, IReadOnlyList<string> arguments, string input, CancellationToken ct)
+    /// <param name="line">Receives the output a line at a time instead of it being kept.</param>
+    internal async Task<string> RunAsync(string tool, IReadOnlyList<string> arguments, string input, CancellationToken ct, Action<string>? line = null)
     {
         ToolResult result;
         try
         {
-            result = await ToolProcess.RunAsync(new ToolCommand(tool, arguments) { MaxOutputChars = settings.MaxOutputBytes }, ct);
+            result = await ToolProcess.RunAsync(new ToolCommand(tool, arguments) { MaxOutputChars = settings.MaxOutputBytes, OutputLine = line }, ct);
         }
         catch (ToolOutputTooLargeException)
         {

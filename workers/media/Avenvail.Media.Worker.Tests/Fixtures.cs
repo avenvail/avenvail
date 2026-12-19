@@ -99,6 +99,17 @@ public static class Fixtures
             "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "fast-then-slow-vfr.mp4");
         Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=0.2:duration=30",
             "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0", "sparse-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0", "steady-60.mp4");
+        Run("-i", "steady-60.mp4", "-c", "copy", "-bsf:v", "setts=ts='if(gte(TS*TB\\,20)\\,TS+0.5/TB\\,TS)'", "paused-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=1:duration=5", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=5",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0", "held-end-source.mp4");
+        Run("-i", "held-end-source.mp4", "-c", "copy", "-bsf:v", "setts=duration='if(gte(PTS*TB\\,9.98)\\,5/TB\\,DURATION)'", "held-end-vfr.mp4");
+        foreach (var seconds in (int[])[2, 3, 4])
+        {
+            Run("-f", "lavfi", "-i", $"testsrc2=size=160x120:rate=30:duration={seconds}", "-c:v", "libvpx-vp9", "-b:v", "100k", "-live", "1", "-f", "webm", $"live-{seconds}s.webm");
+        }
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=14:duration=1", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=1:duration=10",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "mpegts", "burst-then-slow.ts");
         Run("-f", "lavfi", "-i", "sine=duration=2", "-c:a", "libmp3lame", "plain.mp3");
         Run("-f", "lavfi", "-i", "testsrc2=size=300x300", "-frames:v", "1", "cover.jpg");
         Run("-i", "plain.mp3", "-i", "cover.jpg", "-map", "0:a", "-map", "1:v", "-c", "copy", "-disposition:v", "attached_pic", "-id3v2_version", "3", "song.mp3");
