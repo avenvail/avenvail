@@ -874,6 +874,7 @@ public sealed class EncodePlanTests
             [.. EncodePlanner.Plan(Recipe(video: new VideoRecipe(codec), container: container), Video(), "/s/in", "/s/out", 5000, 1_000_000, 3).Arguments];
 
         Assert.Equal("pools=3:log-level=error", After(Arguments("h265"), "-x265-params"));
+        Assert.Equal("0", After(Arguments("h265"), "-threads:v"));
         Assert.Equal("lp=3", After(Arguments("av1"), "-svtav1-params"));
         Assert.Equal("1", After(Arguments("vp9", "webm"), "-row-mt"));
         Assert.Equal("3", After(Arguments("vp9", "webm"), "-threads"));
@@ -1005,7 +1006,6 @@ public sealed class EncodePlanTests
     }
 
     [Theory]
-    [InlineData("av1", 64, 64)]
     [InlineData("h265", 16, 16)]
     [InlineData("h264", 16, 8)]
     [InlineData("vp9", 16, 8)]
@@ -1029,17 +1029,68 @@ public sealed class EncodePlanTests
         Assert.Equal(("libopus", expected), (After(plan.Arguments, "-c:a:0"), After(plan.Arguments, "-b:a:0")));
     }
 
-    [Fact]
-    public void Hdr_memory_is_held_per_codec_so_the_documented_workers_fit()
+    [Theory]
+    [InlineData("h264", 1080, 1080, "standard", 1, 476)]
+    [InlineData("h264", 1080, 1080, "standard", 24, 1194)]
+    [InlineData("h264", 1080, 1080, "standard", 32, 1417)]
+    [InlineData("h264", 2160, 2160, "standard", 8, 1966)]
+    [InlineData("h264", 2160, 2160, "standard", 32, 4288)]
+    [InlineData("h264", 2160, 2160, "toneMapped", 1, 1586)]
+    [InlineData("h264", 2160, 2160, "toneMapped", 24, 4414)]
+    [InlineData("h264", 2160, 2160, "toneMapped", 23, 4471)]
+    [InlineData("h264", 2160, 2160, "standard", 24, 3706)]
+    [InlineData("h265", 1080, 1080, "standard", 24, 1057)]
+    [InlineData("h265", 2160, 2160, "hdrKept", 8, 2888)]
+    [InlineData("h265", 2160, 2160, "standard", 8, 1819)]
+    [InlineData("h265", 2160, 2160, "hdrKept", 16, 3331)]
+    [InlineData("h265", 2160, 2160, "hdrKept", 32, 4349)]
+    [InlineData("av1", 1080, 1080, "standard", 1, 685)]
+    [InlineData("av1", 1080, 1080, "standard", 4, 1451)]
+    [InlineData("av1", 1080, 1080, "standard", 8, 3218)]
+    [InlineData("av1", 1080, 1080, "standard", 16, 3267)]
+    [InlineData("av1", 2160, 2160, "standard", 1, 1591)]
+    [InlineData("av1", 2160, 2160, "standard", 8, 9820)]
+    [InlineData("av1", 2160, 2160, "hdrKept", 1, 2267)]
+    [InlineData("vp9", 1080, 1080, "standard", 32, 815)]
+    [InlineData("vp9", 2160, 2160, "standard", 24, 1769)]
+    [InlineData("vp9", 2160, 2160, "hdrKept", 32, 2920)]
+    [InlineData("vp9", 2160, 2160, "hdrKept", 24, 2645)]
+    [InlineData("h264", 2160, 1080, "standard", 24, 1687)]
+    [InlineData("h265", 2160, 1080, "hdrKept", 24, 2245)]
+    [InlineData("h264", 2160, 1080, "toneMapped", 24, 2446)]
+    public void Memory_covers_what_ffmpeg_was_measured_to_use(string codec, int sourceHeight, int outputHeight, string depth, int threads, long measuredMiB)
     {
-        const long MiB = 1024 * 1024;
-        const long Uhd = 3840L * 2160;
-        long Hdr(string codec, int threads) => EncodePlanner.Memory(new VideoRecipe(codec), Uhd, Uhd, threads, EncodePlanner.Depth.HdrKept) / MiB;
+        var estimate = EncodePlanner.Memory(new VideoRecipe(codec), sourceHeight * 16L / 9 * sourceHeight, outputHeight * 16L / 9 * outputHeight, threads,
+            Enum.Parse<EncodePlanner.Depth>(depth, ignoreCase: true)) / (1024 * 1024);
 
-        Assert.InRange(Hdr("av1", 3), 3480, 4096 - 160);
-        Assert.InRange(Hdr("av1", 1), 2270, 3072 - 160);
-        Assert.InRange(Hdr("h265", 1), 2220, 3072 - 160);
-        Assert.InRange(Hdr("vp9", 1), 1610, 2048 - 160);
+        Assert.InRange(estimate, measuredMiB, measuredMiB * 1.3);
+    }
+
+    [Theory]
+    [InlineData("encode_out_of_memory", 23, 11)]
+    [InlineData("encode_out_of_memory", 3, 1)]
+    [InlineData("encode_out_of_memory", 1, null)]
+    [InlineData("encode_failed", 8, null)]
+    public void An_encode_that_runs_out_of_memory_tries_again_with_half_the_threads(string code, int threads, int? expected) =>
+        Assert.Equal(expected, EncodePlanner.RetryThreads(new WorkerException(422, code, "x"), EncodePlanner.Plan(Recipe(), Video(), "/s/in", "/s/out", 5000, 1_000_000, threads)));
+
+    [Fact]
+    public void An_encode_uses_fewer_threads_to_fit_the_worker_memory()
+    {
+        const long Capacity = (2048 - 160) * 1024L * 1024;
+        EncodePlan Plan(int width, int height, string codec = "h264") =>
+            EncodePlanner.Plan(Recipe(video: new VideoRecipe(codec)), Video(width, height), "/s/in", "/s/out", 5000, 1_000_000, 23, memory: Capacity);
+
+        var phone = Plan(1920, 1080);
+        var uhd = Plan(3840, 2160);
+        var refused = Plan(3840, 2160, "av1");
+
+        Assert.Equal((23, "23"), (phone.Threads, After(phone.Arguments, "-filter_threads")));
+        Assert.Equal((6, "6"), (uhd.Threads, After(uhd.Arguments, "-filter_threads")));
+        Assert.InRange(uhd.Memory!.Value, 0, Capacity);
+        Assert.Equal(1, refused.Threads);
+        Assert.True(refused.Memory > Capacity / 2);
+        Assert.Equal(23, EncodePlanner.Plan(Recipe(video: new VideoRecipe("h264")), Video(3840, 2160), "/s/in", "/s/out", 5000, 1_000_000, 23).Threads);
     }
 
     [Fact]
@@ -1065,6 +1116,7 @@ public sealed class EncodePlanTests
         Assert.InRange(Memory("av1", Uhd), 1500, 1750);
         Assert.InRange(Memory("h265", Uhd, depth: EncodePlanner.Depth.HdrKept), 2200, 2450);
         Assert.True(Memory("av1", Hd, threads: 3) > Memory("av1", Hd) * 1.4);
+        Assert.InRange(Memory("av1", Uhd, threads: 32), Memory("av1", Uhd, threads: 8), Memory("av1", Uhd, threads: 8) * 1.1);
         Assert.True(EncodePlanner.Memory(new VideoRecipe("h264"), Uhd, Hd, 1, EncodePlanner.Depth.Standard) > Memory("h264", Hd) * MiB);
         Assert.Null(EncodePlanner.Plan(Recipe(video: new VideoRecipe("copy")), Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Memory);
         Assert.NotNull(EncodePlanner.Plan(Recipe(), Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Memory);

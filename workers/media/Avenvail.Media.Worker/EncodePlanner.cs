@@ -13,6 +13,7 @@ namespace Avenvail.Media.Worker;
 /// For an animated WebP, the most bytes it could take: its encoder holds the whole animation and writes it at the end, so
 /// ffmpeg can't stop it at the limit.
 /// </param>
+/// <param name="Threads">The threads ffmpeg uses: the worker's, or fewer so the encode fits the worker's memory.</param>
 internal sealed record EncodePlan(
     IReadOnlyList<string> RequiredEdits,
     bool Transform,
@@ -23,7 +24,8 @@ internal sealed record EncodePlan(
     bool CopiesVideo = false,
     long? Frames = null,
     long? Memory = null,
-    long? LargestOutput = null)
+    long? LargestOutput = null,
+    int? Threads = null)
 {
     /// <summary>The result is a picture: one still frame, or an animation.</summary>
     public bool IsImage => ContentType.StartsWith("image/", StringComparison.Ordinal);
@@ -147,8 +149,9 @@ internal static class EncodePlanner
     /// <param name="maxOutputBytes">The caller's limit, already clamped to the worker's.</param>
     /// <param name="lastFrame">For a frame recipe, when the last frame near the end shows: see <see cref="FramePlanner.Plan"/>.</param>
     /// <param name="capabilities">What this ffmpeg build can do, such as leaving out a Dolby Vision layer.</param>
+    /// <param name="memory">The most memory the encode may use: it gets fewer threads than <paramref name="threads"/> to fit.</param>
     public static EncodePlan Plan(Recipe recipe, Probed probe, string input, string output, long inputBytes, long maxOutputBytes, int threads, double? lastFrame = null,
-        EncodeCapabilities? capabilities = null)
+        EncodeCapabilities? capabilities = null, long? memory = null)
     {
         if (recipe.Frame is { } frame)
         {
@@ -183,6 +186,14 @@ internal static class EncodePlanner
             limit = Math.Min(limit, Recipe.MaxAnimatedWebpBytes);
         }
 
+        var color = probe.Detail.Color;
+        var hdr = color is { IsHdr: true } && video is { KeepsHdr: true };
+        var depth = hdr ? Depth.HdrKept : color is { IsHdr: true } ? Depth.ToneMapped : Depth.Standard;
+        if (memory is { } room && video is not null && !copyVideo && !recipe.IsAnimatedWebp && TargetSize(video, facts!.Width, facts.Height) is { } fitted)
+        {
+            threads = ThreadsThatFit(video, facts.Width * (long)facts.Height, fitted.Width * (long)fitted.Height, threads, depth, room);
+        }
+
         var start = recipe.Trim?.Start is > 0 ? recipe.Trim.Start : null;
         var end = recipe.Trim?.End is { } e && (probe.Duration is null || e < probe.Duration) ? e : (double?)null;
         double? duration = (end ?? probe.Duration) is { } stop ? stop - (start ?? 0) : null;
@@ -204,7 +215,7 @@ internal static class EncodePlanner
         }
         var streamTags = new List<string>();
         var outputStreams = 0;
-        long? memory = null;
+        long? needed = null;
         long? largest = null;
 
         if (video is not null)
@@ -217,8 +228,6 @@ internal static class EncodePlanner
             }
             else
             {
-                var color = probe.Detail.Color;
-                var hdr = color is { IsHdr: true } && video.KeepsHdr;
                 var filters = new List<string>();
                 if (color is { IsHdr: true } && !hdr)
                 {
@@ -241,7 +250,7 @@ internal static class EncodePlanner
                     filters.Add($"scale={Text(size.Width)}:{Text(size.Height)}{(recipe.IsAnimation ? ":flags=lanczos" : "")}");
                 }
                 filters.AddRange(PictureFormat(video, hdr));
-                memory = Memory(video, facts.Width * (long)facts.Height, size.Width * (long)size.Height, threads, hdr ? Depth.HdrKept : color is { IsHdr: true } ? Depth.ToneMapped : Depth.Standard);
+                needed = Memory(video, facts.Width * (long)facts.Height, size.Width * (long)size.Height, threads, depth);
                 if (recipe.IsAnimation)
                 {
                     arguments.AddRange(["-frames:v", Text(MostFrames(duration!.Value, video.MaxFrameRate!.Value))]);
@@ -249,7 +258,7 @@ internal static class EncodePlanner
                 if (recipe.IsAnimatedWebp)
                 {
                     largest = LargestWebp(video, size.Width * (long)size.Height, MostFrames(duration!.Value, video.MaxFrameRate!.Value));
-                    memory = WebpMemory(facts.Width * (long)facts.Height, size.Width * (long)size.Height, largest.Value);
+                    needed = WebpMemory(facts.Width * (long)facts.Height, size.Width * (long)size.Height, largest.Value);
                 }
                 arguments.AddRange(["-vf", string.Join(',', filters)]);
                 arguments.AddRange(["-fps_mode", capped ? "cfr" : "passthrough"]);
@@ -361,7 +370,7 @@ internal static class EncodePlanner
         }
         arguments.AddRange(["-fs", Text(limit + 1), "-f", format, "-y", "file:" + output]);
         var frames = recipe.IsAnimation && duration is { } played && video!.MaxFrameRate is { } fps ? (long)Math.Ceiling(played * fps) : (long?)null;
-        return new EncodePlan(edits, transform, limit, duration, arguments, type, copyVideo, frames, memory, largest);
+        return new EncodePlan(edits, transform, limit, duration, arguments, type, copyVideo, frames, needed, largest, threads);
     }
 
     internal enum Depth
@@ -372,38 +381,65 @@ internal static class EncodePlanner
     }
 
     /// <summary>
-    /// About how much memory ffmpeg needs to encode the picture at its peak: a model fitted to the worker image's ffmpeg encoding
-    /// 720p, 1080p and 4K with one and three threads (the "Media memory" workflow measures it again). Most of it is the frames
-    /// the encoder holds, so it grows with the picture's size and the threads; ten-bit HDR holds twice the bytes per pixel, and
-    /// tone mapping works in floating point. Decoding a larger source than the result adds a little more.
+    /// About how much memory ffmpeg needs to encode the picture at its peak: a generous model of the worker image's ffmpeg
+    /// encoding 1080p and 4K with 1 to 32 threads (the "Media memory" workflow measures it again), not an exact one: an encode
+    /// that runs out of memory anyway tries again with fewer threads. Most of it is the frames the encoder holds, so it grows
+    /// with the picture's size and each thread adds frames of its own; SVT-AV1 stops adding them at about eight. Ten-bit HDR holds more bytes a pixel, and tone mapping works on the source picture in floating point. Decoding
+    /// a larger source than the result holds its larger frames for each thread too.
     /// </summary>
     public static long Memory(VideoRecipe video, long sourcePixels, long outputPixels, int threads, Depth depth)
     {
         var large = outputPixels > LargePicture;
-        var (fixedMb, smallMbPerMpx, largeMbPerMpx, perThread) = video.Codec switch
+        var (fixedMb, smallMbPerMpx, largeMbPerMpx, smallThreadMbPerMpx, largeThreadMbPerMpx) = video.Codec switch
         {
-            "h265" => (110, 203, 162, 0.10),
-            "av1" => (174, 255, 175, 0.30),
-            "vp9" => (98, 158, 124, 0.04),
-            "gif" => (150, 15, 15, 0.0),
-            _ => (77, 204, 134, 0.15),
+            "h265" => (110, 203, 162, 12, 7),
+            "av1" => (174, 255, 175, 180, 150),
+            "vp9" => (98, 158, 124, 6.5, 4),
+            "gif" => (150, 15, 15, 0, 0),
+            _ => (77, 204, 134, 16, 14),
         };
-        var outputMpx = outputPixels / 1e6;
-        var megabytes = (fixedMb + (large ? largeMbPerMpx : smallMbPerMpx) * outputMpx) * (1 + perThread * Math.Max(0, threads - 1));
-        megabytes *= depth switch
-        {
-            Depth.HdrKept => video.Codec switch
+        var (pictureFactor, threadFactor) = depth == Depth.HdrKept
+            ? video.Codec switch
             {
-                "av1" => 1.45,
-                "vp9" => 1.5,
-                _ => 1.6,
-            },
-            Depth.ToneMapped => 1.4,
-            _ => 1.0,
-        };
-        megabytes += 22 * Math.Max(0, sourcePixels - outputPixels) / 1e6;
+                "av1" => (1.45, 1.1),
+                "vp9" => (1.5, 1.6),
+                _ => (1.6, 1.4),
+            }
+            : (1.0, 1.0);
+        var threadFrames = threads <= 1 ? 0
+            : video.Codec == "av1" ? Math.Min(threads, 8) - 1 + 0.02 * Math.Max(0, threads - 8)
+            : threads;
+        var outputMpx = outputPixels / 1e6;
+        var sourceMpx = sourcePixels / 1e6;
+        var megabytes = (fixedMb + (large ? largeMbPerMpx : smallMbPerMpx) * outputMpx) * pictureFactor
+            + (large ? largeThreadMbPerMpx : smallThreadMbPerMpx) * threadFactor * outputMpx * threadFrames;
+        megabytes += Math.Max(0, sourceMpx - outputMpx) * (25 + 3 * Math.Max(1, threads)) * (depth == Depth.HdrKept ? 1.5 : 1);
+        if (depth == Depth.ToneMapped)
+        {
+            megabytes += (55 + 2 * Math.Max(1, threads)) * sourceMpx;
+        }
         return (long)(megabytes * 1024 * 1024);
     }
+
+    /// <summary>
+    /// The most threads, up to the worker's, an encode can use and still fit in this much memory: each thread holds frames of
+    /// its own, so a worker with little memory encodes more slowly instead of refusing. One when even that doesn't fit.
+    /// </summary>
+    public static int ThreadsThatFit(VideoRecipe video, long sourcePixels, long outputPixels, int threads, Depth depth, long memory)
+    {
+        while (threads > 1 && Memory(video, sourcePixels, outputPixels, threads, depth) > memory)
+        {
+            threads--;
+        }
+        return threads;
+    }
+
+    /// <summary>
+    /// The threads to try an encode again with after ffmpeg ran out of memory: half as many, while it had more than one. The
+    /// estimate is a model, so a picture that needs more than it allows is caught here instead of failing.
+    /// </summary>
+    public static int? RetryThreads(WorkerException failure, EncodePlan plan) =>
+        failure.Code == "encode_out_of_memory" && plan.Threads is > 1 and var threads ? threads / 2 : null;
 
     /// <summary>
     /// The most frames an animation has: its length at its frame rate, which it's always held to, so a variable frame rate
@@ -462,7 +498,7 @@ internal static class EncodePlanner
         var crf = Text(Crf(video));
         string[] encoder = video.Codec switch
         {
-            "h265" => ["-c:v", "libx265", "-preset", video.Speed, "-crf", crf, "-x265-params", $"pools={Text(threads)}:log-level=error{(large ? ":rc-lookahead=10" : "")}"],
+            "h265" => ["-c:v", "libx265", "-threads:v", "0", "-preset", video.Speed, "-crf", crf, "-x265-params", $"pools={Text(threads)}:log-level=error{(large ? ":rc-lookahead=10" : "")}"],
             "av1" => ["-c:v", "libsvtav1", "-preset", Text(video.Speed switch
             {
                 "faster" => 12,
