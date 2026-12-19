@@ -69,7 +69,7 @@ app.MapPost("/v1/probe", async (HttpContext context, Ffmpeg ffmpeg, ScratchBudge
 {
     var stopwatch = Stopwatch.StartNew();
     await using var work = await Work.StartAsync(context, settings, scratch, disk, space, slots, outputBytes: 0);
-    var probe = await ffmpeg.ProbeAsync(work.Input, work.Token);
+    var probe = await ffmpeg.WithPeakAsync(await ffmpeg.ProbeAsync(work.Input, work.Token), work.Input, work.Token, maxDuration: null, keepTimes: false);
     logger.LogInformation("Probed {Bytes} bytes as {Format} in {Ms} ms", work.Length, probe.Demuxer, stopwatch.ElapsedMilliseconds);
     return Results.Json(probe.Facts);
 });

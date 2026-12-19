@@ -91,7 +91,7 @@ internal static class EncodePlanner
             {
                 edits.Add("resize");
             }
-            if (video.MaxFrameRate is { } cap && facts.FrameRate is { } rate && rate > cap + 0.01)
+            if (video.MaxFrameRate is { } cap && OverRate(facts, cap))
             {
                 edits.Add("frame_rate");
             }
@@ -233,10 +233,11 @@ internal static class EncodePlanner
                 {
                     filters.Add(ToneMap);
                 }
-                var capped = video.MaxFrameRate is { } cap && (recipe.IsAnimation || facts!.FrameRate is not { } rate || rate > cap + 0.01);
+                var capped = video.MaxFrameRate is { } cap && (recipe.IsAnimation || facts!.FrameRate is null && facts.PeakFrameRate is null || OverRate(facts, cap));
+                var dropsOnly = capped && !recipe.IsAnimation && probe.Detail.VariableFrameRate;
                 if (capped)
                 {
-                    filters.Add("fps=" + video.MaxFrameRate!.Value.ToString("0.###", CultureInfo.InvariantCulture));
+                    filters.Add(dropsOnly ? DropFrames(video.MaxFrameRate!.Value, Holds(probe, video.MaxFrameRate!.Value, start, end)) : "fps=" + video.MaxFrameRate!.Value.ToString("0.###", CultureInfo.InvariantCulture));
                 }
                 var size = TargetSize(video, facts!.Width, facts.Height)!.Value;
                 if (video.MinimumSide is { } least && (size.Width < least || size.Height < least))
@@ -261,7 +262,7 @@ internal static class EncodePlanner
                     needed = WebpMemory(facts.Width * (long)facts.Height, size.Width * (long)size.Height, largest.Value);
                 }
                 arguments.AddRange(["-vf", string.Join(',', filters)]);
-                arguments.AddRange(["-fps_mode", capped ? "cfr" : "passthrough"]);
+                arguments.AddRange(dropsOnly ? KeepTimestamps(video, VideoEnd(probe, start, end)) : ["-fps_mode", capped ? "cfr" : "passthrough"]);
                 arguments.AddRange(VideoEncoder(video, threads, capabilities, (long)size.Width * size.Height > LargePicture));
                 if (hdr)
                 {
@@ -570,6 +571,141 @@ internal static class EncodePlanner
             }
         }
         return tags;
+    }
+
+    /// <summary>
+    /// Whether frames come faster than <paramref name="cap"/>: on average, or within any one second, allowing one frame over
+    /// the whole frames <paramref name="cap"/> rounds up to, for timestamps that jitter and for where <see cref="DropFrames"/>
+    /// can put its frames.
+    /// </summary>
+    internal static bool OverRate(VideoFacts facts, double cap) =>
+        facts.FrameRate is { } rate && rate > cap + 0.01 || facts.PeakFrameRate is { } peak && peak > MostInASecond(cap);
+
+    /// <summary>The most frames any one second may hold under <paramref name="cap"/>.</summary>
+    internal static double MostInASecond(double cap) => Math.Ceiling(cap - 1e-9) + 1;
+
+    /// <summary>Held frames <see cref="DropFrames"/> is told to keep, at most this many, the longest held first.</summary>
+    internal const int MostHolds = 800;
+
+    /// <summary>
+    /// Keeps frames at most about 1/<paramref name="cap"/> of a second apart, each at its own time, so where a variable rate
+    /// recording is already slower nothing is dropped and no frame is repeated to fill the gaps. Each kept frame books the
+    /// next 1/<paramref name="cap"/>, so a fast section averages <paramref name="cap"/>, and a frame up to a little early is
+    /// still kept, so a section at <paramref name="cap"/> whose times are rounded keeps every frame, whatever its phase. A frame
+    /// more than one booking late starts the bookings again from itself. The <paramref name="holds"/> are always kept: in the
+    /// 1/<paramref name="cap"/> before one, a frame is kept only if the hold would still be due after it, so a picture left on
+    /// screen, such as before a pause or at the end, is the one shown. Registers: 0 the next booking, 1 whether to keep, 3 the
+    /// coming hold or -1, 4 whether this is it, 5 the booking after this frame.
+    /// </summary>
+    /// <param name="holds">Seconds into the output of frames held on screen, in order and at least two bookings apart.</param>
+    internal static string DropFrames(double cap, IReadOnlyList<double>? holds = null)
+    {
+        var step = $"(1/{cap.ToString("0.###", CultureInfo.InvariantCulture)})";
+        var early = $"min(max(1.5*TB,0.0015)+0.000002,{step}/8)";
+        var hold = holds is { Count: > 0 } ? Held(holds, 0, holds.Count, 1 / cap) : "-1";
+        return "select='" +
+            $"st(3,{hold});" +
+            "st(4,gte(ld(3),0)*lt(abs(t-ld(3)),TB/2+0.000002));" +
+            $"st(5,if(isnan(prev_selected_t)+gte(t,ld(0)+{step}-{early}),t+{step},ld(0)+{step}));" +
+            $"st(1,if(ld(4)+isnan(prev_selected_t),1,gte(t,ld(0)-{early})*if(gte(ld(3),0),lte(ld(5)-{early},ld(3)),1)));" +
+            $"if(ld(1),st(0,if(ld(4),t+{step},ld(5))));" +
+            "ld(1)'";
+    }
+
+    /// <summary>
+    /// The hold a frame comes in the 1/cap before, or at, otherwise -1, searched as a balanced tree so each frame costs a few
+    /// comparisons however many holds there are.
+    /// </summary>
+    private static string Held(IReadOnlyList<double> holds, int from, int to, double step)
+    {
+        if (to - from == 1)
+        {
+            var at = Seconds(holds[from]);
+            return $"if(gt(t,{Seconds(holds[from] - step)})*lt(t,{at}+TB/2+0.000002),{at},-1)";
+        }
+        var middle = (from + to) / 2;
+        return $"if(lt(t,{Seconds(holds[middle] - step)}),{Held(holds, from, middle, step)},{Held(holds, middle, to, step)})";
+    }
+
+    /// <summary>
+    /// Seconds into the output of frames <see cref="DropFrames"/> must keep: the last frame before the end or the trim's end,
+    /// and each frame that comes less than 1/<paramref name="cap"/> after the one before it but stays on screen for two or more,
+    /// as before a pause, since dropping it would show the frame before it all that time. At most <see cref="MostHolds"/>,
+    /// the longest held first.
+    /// </summary>
+    internal static IReadOnlyList<double>? Holds(Probed probe, double cap, double? start, double? end)
+    {
+        if (probe.Detail.FrameTimes is not { Count: > 0 } all)
+        {
+            return null;
+        }
+        var from = start ?? 0;
+        var until = end ?? double.PositiveInfinity;
+        var times = all.Where(t => t >= from - 1e-6 && t < until).ToList();
+        if (times.Count == 0)
+        {
+            return null;
+        }
+        for (var i = 1; i < times.Count; i++)
+        {
+            if (times[i] < times[i - 1])
+            {
+                times.Sort();
+                break;
+            }
+        }
+        var step = 1 / cap;
+        var held = new List<(double Time, double Length)>();
+        for (var i = 1; i < times.Count - 1; i++)
+        {
+            if (times[i] - times[i - 1] < step && times[i + 1] - times[i] >= 2 * step)
+            {
+                held.Add((times[i], times[i + 1] - times[i]));
+            }
+        }
+        return
+        [
+            .. held.OrderByDescending(h => h.Length).Take(MostHolds - 1).Select(h => Math.Max(0, h.Time - from)).Order(),
+            Math.Max(0, times[^1] - from),
+        ];
+    }
+
+    /// <summary>
+    /// Output options that keep each frame <see cref="DropFrames"/> kept at its own time: the encoder counts in the stream's
+    /// time base instead of one from the frame rate, which would round times and merge frames, and H.264 and H.265 make no
+    /// B-frames, whose reordering across long gaps would end an MP4 early. The last frame is held until
+    /// <paramref name="end"/>, as the source's was, since its own duration may have come from a frame dropped after it or
+    /// from the frame rate, and SVT-AV1 gives none.
+    /// </summary>
+    /// <param name="end">Seconds into the output the moving picture ends at, when known.</param>
+    private static string[] KeepTimestamps(VideoRecipe video, double? end)
+    {
+        string[] timing = ["-fps_mode", "vfr", "-enc_time_base:v", "filter"];
+        if (video.Codec is "h264" or "h265")
+        {
+            timing = [.. timing, "-bf", "0"];
+        }
+        return end is { } stop
+            ? [.. timing, "-bsf:v", $"setts=duration='if(eq(NEXT_PTS\\,NOPTS)*gt({Seconds(stop)}/TB-PTS\\,0)\\,{Seconds(stop)}/TB-PTS\\,DURATION)'"]
+            : timing;
+    }
+
+    /// <summary>
+    /// Seconds into the output the moving picture ends at: where the source's ends, by its stream, its packets, or the
+    /// file's length when there's no sound to extend it, or the trim's end if that's earlier. Never uses a file length that
+    /// longer sound can set.
+    /// </summary>
+    private static double? VideoEnd(Probed probe, double? start, double? end)
+    {
+        var picture = probe.Detail.VideoEnd ?? probe.Detail.PictureEnd ?? (probe.Detail.Audio.Count == 0 ? probe.Duration : null);
+        double? stop = (picture, end) switch
+        {
+            ({ } p, { } e) => Math.Min(p, e),
+            ({ } p, null) => p,
+            (null, { } e) => e,
+            _ => null,
+        };
+        return stop is { } s && s - (start ?? 0) is > 0 and var length ? length : null;
     }
 
     /// <summary>

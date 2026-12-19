@@ -218,12 +218,26 @@ public sealed class ChangeFrameRateExecutor(IWorkflowMediaEdits edits) : MediaEd
     protected override (MediaEdits?, string?) Edit(ChangeFrameRateNode.Settings s, MediaEditSource source)
     {
         var cap = s.MaxFrameRate ?? throw new NodeException("settings_invalid", "Set the max frame rate.");
-        if (source.Media?.Details?.FrameRate is { } rate && rate <= cap + 0.01)
-        {
-            return (null, $"It's already at {rate.ToString("0.##", CultureInfo.InvariantCulture)} frames per second.");
-        }
-        return (new MediaEdits(MaxFrameRate: cap), null);
+        return AlreadyFits(cap, source.Media?.Details) is { } reason ? (null, reason) : (new MediaEdits(MaxFrameRate: cap), null);
     }
+
+    /// <summary>
+    /// Why the video already fits <paramref name="cap"/>, or null when it needs the edit: its average and its busiest second
+    /// are within it, the second allowed one frame over the whole frames the cap rounds up to, as the worker decides. Facts read before 0.17 have no busiest
+    /// second and go by the average.
+    /// </summary>
+    internal static string? AlreadyFits(double cap, MediaDetails? details)
+    {
+        if (details is not { FrameRate: { } rate } || rate > cap + 0.01 || details.PeakFrameRate is { } peak && peak > Math.Ceiling(cap - 1e-9) + 1)
+        {
+            return null;
+        }
+        return details.PeakFrameRate is { } most && most > rate + 1
+            ? $"It's already at {Rate(rate)} frames per second, and at most {Rate(most)} in any one second."
+            : $"It's already at {Rate(rate)} frames per second.";
+    }
+
+    private static string Rate(double rate) => rate.ToString("0.##", CultureInfo.InvariantCulture);
 }
 
 public sealed class ModifyAudioNode : MediaEditNode<ModifyAudioNode.Settings>

@@ -142,6 +142,7 @@ public sealed record FileFacts(int? Width = null, int? Height = null, DateTime? 
 /// <param name="Format">The container, such as <c>mov</c> or <c>matroska</c>.</param>
 /// <param name="Bitrate">Bits per second over the whole file.</param>
 /// <param name="Rotation">Clockwise degrees a player turns the picture.</param>
+/// <param name="PeakFrameRate">The most frames any one second shows; null for files read before 0.17.</param>
 public sealed record MediaDetails(
     string? Format = null,
     string? VideoCodec = null,
@@ -151,7 +152,8 @@ public sealed record MediaDetails(
     int? Rotation = null,
     bool? HasAudio = null,
     int? AudioChannels = null,
-    int? SampleRate = null);
+    int? SampleRate = null,
+    double? PeakFrameRate = null);
 
 /// <summary>
 /// Reads facts (pixel size, date taken) from content that isn't saved yet, such as an upload going through an

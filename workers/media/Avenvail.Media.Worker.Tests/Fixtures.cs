@@ -85,6 +85,63 @@ public static class Fixtures
         Run("-i", "clip.mp4", "-c", "copy", "-brand", "M4A ", "-f", "mp4", "clip.m4a");
         Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=1:duration=59",
             "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "low-average-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=2", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=1:duration=2",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "fast-then-still-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=7:duration=4", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=1", "-f", "lavfi", "-i", "sine=duration=5",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-map", "2:a", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            "slow-then-fast-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=1:duration=9", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=1",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libvpx-vp9", "-b:v", "200k", "slow-then-fast-vfr.webm");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=4",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-video_track_timescale", "1000",
+            "millisecond-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=4", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=7:duration=1",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "fast-then-slow-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=0.2:duration=30",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0", "sparse-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0", "steady-60.mp4");
+        Run("-i", "steady-60.mp4", "-c", "copy", "-bsf:v", "setts=ts='if(gte(TS*TB\\,20)\\,TS+0.5/TB\\,TS)'", "paused-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=1:duration=5", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=5",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0", "held-end-source.mp4");
+        Run("-i", "held-end-source.mp4", "-c", "copy", "-bsf:v", "setts=duration='if(gte(PTS*TB\\,9.98)\\,5/TB\\,DURATION)'", "held-end-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=4", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=24:duration=3",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "thirty-then-24-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=2", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=48:duration=2",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "sixty-then-48-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0", "steady-60-short.mp4");
+        Run("-i", "steady-60-short.mp4", "-c", "copy", "-bsf:v", "setts=duration='if(gte(PTS*TB\\,1.98)\\,5/TB\\,DURATION)'", "steady-held-end.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=4", "-f", "lavfi", "-i", "sine=duration=15",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-map", "2:a", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "libopus",
+            "short-picture-long-sound.mkv");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=4,trim=end_frame=119",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-video_track_timescale", "1000",
+            "millisecond-end-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=10:duration=5",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "burst-then-ten.mp4");
+        Run("-ss", "1", "-i", "burst-then-ten.mp4", "-c", "copy", "trimmed-burst.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=64x48:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=30:duration=4",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0",
+            "-video_track_timescale", "1000", "phase-source.mp4");
+        foreach (var offset in (int[])[-8, -2, -1, 1, 2, 8])
+        {
+            Run("-i", "phase-source.mp4", "-c", "copy", "-bsf:v", $"setts=ts='if(gte(TS*TB\\,0.999)\\,TS+({offset})/1000/TB\\,TS)'", "-video_track_timescale", "1000",
+                $"phase{offset:+0;-0}ms-vfr.mp4");
+        }
+        Run("-f", "lavfi", "-i", "testsrc2=size=64x48:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=30:duration=4",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-video_track_timescale", "60", "coarse-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=64x48:rate=60:duration=0.2", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=30:duration=0.2",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-video_track_timescale", "1000", "short-ms-vfr.mp4");
+        Run("-filter_complex", "color=c=black:s=64x48:r=60:d=0.98[a];color=c=red:s=64x48:r=60:d=5.01667[b];color=c=blue:s=64x48:r=60:d=1[c];" +
+            "[a][b][c]concat=n=3:v=1,select='not(between(t\\,0.99\\,5.99))'", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "red-hold-vfr.mp4");
+        Run("-i", "red-hold-vfr.mp4", "-fps_mode", "vfr", "-c:v", "libvpx-vp9", "-b:v", "100k", "red-hold-vfr.webm");
+        foreach (var seconds in (int[])[2, 3, 4])
+        {
+            Run("-f", "lavfi", "-i", $"testsrc2=size=160x120:rate=30:duration={seconds}", "-c:v", "libvpx-vp9", "-b:v", "100k", "-live", "1", "-f", "webm", $"live-{seconds}s.webm");
+        }
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=14:duration=1", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=1:duration=10",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "mpegts", "burst-then-slow.ts");
         Run("-f", "lavfi", "-i", "sine=duration=2", "-c:a", "libmp3lame", "plain.mp3");
         Run("-f", "lavfi", "-i", "testsrc2=size=300x300", "-frames:v", "1", "cover.jpg");
         Run("-i", "plain.mp3", "-i", "cover.jpg", "-map", "0:a", "-map", "1:v", "-c", "copy", "-disposition:v", "attached_pic", "-id3v2_version", "3", "song.mp3");

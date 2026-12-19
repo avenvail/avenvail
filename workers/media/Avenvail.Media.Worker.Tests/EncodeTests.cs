@@ -80,11 +80,12 @@ public class EncodeWorkerFactory : WorkerFactory
         return JsonNode.Parse(json)!.AsObject();
     }
 
-    /// <summary>The picture's average colour, from ffmpeg shrinking it to one pixel.</summary>
-    public static (int R, int G, int B) Colour(string path)
+    /// <summary>The picture's average colour, at the start or as shown <paramref name="at"/> seconds in, sampled ten times a second.</summary>
+    public static (int R, int G, int B) Colour(string path, double at = 0)
     {
         var start = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, UseShellExecute = false };
-        foreach (var a in (string[])["-v", "error", "-i", path, "-frames:v", "1", "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
+        var sample = at > 0 ? $"fps=10,select=eq(n\\,{Math.Round(at * 10).ToString(CultureInfo.InvariantCulture)}),scale=1:1" : "scale=1:1";
+        foreach (var a in (string[])["-v", "error", "-i", path, "-frames:v", "1", "-vf", sample, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
         {
             start.ArgumentList.Add(a);
         }
@@ -716,6 +717,193 @@ public sealed class EncodePlanTests
         new(goal, 1_000_000, container, video ?? new VideoRecipe("h264"), audio, trim, stripLocation, keepMetadata, removeAll);
 
     private static string After(IReadOnlyList<string> arguments, string flag) => arguments[arguments.ToList().IndexOf(flag) + 1];
+
+    private static Probed Variable(double average, double? peak) => Video(rate: average) is var probe
+        ? probe with { Facts = probe.Facts with { Video = probe.Facts.Video! with { PeakFrameRate = peak } }, Detail = probe.Detail with { VariableFrameRate = true, PictureEnd = 10 } }
+        : probe;
+
+    [Theory]
+    [InlineData(30.0, 30.0, 30.0, false)]
+    [InlineData(30.5, 31.0, 30.0, true)]
+    [InlineData(2.0, 60.0, 12.0, true)]
+    [InlineData(29.9, 31.0, 30.0, false)]
+    [InlineData(2.0, 13.0, 12.0, false)]
+    [InlineData(2.0, 14.0, 12.0, true)]
+    [InlineData(25.0, null, 30.0, false)]
+    [InlineData(29.906, 31.0, 29.97, false)]
+    [InlineData(10.435, 25.0, 23.976, false)]
+    [InlineData(10.0, 26.0, 23.976, true)]
+    [InlineData(30.0, 30.0, 29.97, true)]
+    public void Frames_are_over_the_cap_when_the_average_or_the_busiest_second_is(double average, double? peak, double cap, bool over) =>
+        Assert.Equal(over, EncodePlanner.OverRate(new VideoFacts("h264", 320, 240, average, 0, false, peak), cap));
+
+    [Fact]
+    public void A_variable_frame_rate_video_is_capped_by_dropping_frames_and_a_steady_one_by_retiming_them()
+    {
+        var recipe = Recipe(video: new VideoRecipe("h264", MaxFrameRate: 12));
+        var variable = EncodePlanner.Plan(recipe, Variable(2, 60), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        var steady = EncodePlanner.Plan(recipe, Video(rate: 60), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+
+        Assert.Contains("frame_rate", EncodePlanner.RequiredEdits(recipe, Variable(2, 60)));
+        Assert.StartsWith(EncodePlanner.DropFrames(12) + ",", After(variable, "-vf"), StringComparison.Ordinal);
+        Assert.Equal(("vfr", "filter", "0"), (After(variable, "-fps_mode"), After(variable, "-enc_time_base:v"), After(variable, "-bf")));
+        Assert.Contains("\\,10/TB-PTS\\,", After(variable, "-bsf:v"), StringComparison.Ordinal);
+        var lengthOnly = Variable(2, 60) is var v ? v with { Detail = v.Detail with { PictureEnd = null } } : null!;
+        Assert.DoesNotContain("-bsf:v", EncodePlanner.Plan(recipe, lengthOnly, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments);
+        var silentLengthOnly = lengthOnly with { Detail = lengthOnly.Detail with { Audio = [] } };
+        Assert.Contains("\\,10/TB-PTS\\,", After(EncodePlanner.Plan(recipe, silentLengthOnly, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments, "-bsf:v"), StringComparison.Ordinal);
+        var trimmedLengthOnly = EncodePlanner.Plan(Recipe(video: new VideoRecipe("h264", MaxFrameRate: 12), trim: new TrimRecipe(1, 4, "exact")), lengthOnly, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Contains("\\,3/TB-PTS\\,", After(trimmedLengthOnly, "-bsf:v"), StringComparison.Ordinal);
+        var noAverage = Video(rate: null) is var na ? na with { Facts = na.Facts with { Video = na.Facts.Video! with { PeakFrameRate = 1 } } } : null!;
+        Assert.Equal("passthrough", After(EncodePlanner.Plan(recipe, noAverage, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments, "-fps_mode"));
+        Assert.DoesNotContain("-bsf:v", steady);
+        Assert.StartsWith("fps=12", After(steady, "-vf"));
+        Assert.DoesNotContain("-enc_time_base:v", steady);
+        Assert.Equal("cfr", After(steady, "-fps_mode"));
+        Assert.Equal("passthrough", After(EncodePlanner.Plan(recipe, Variable(2, 12), "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments, "-fps_mode"));
+    }
+
+    private static string Lines(IEnumerable<double> times) => string.Join('\n', times.Select(t => t.ToString("0.######", CultureInfo.InvariantCulture) + ","));
+
+    [Fact]
+    public void Frames_are_uneven_where_gaps_or_the_last_frames_hold_differ_by_more_than_rounding()
+    {
+        var steady = Enumerable.Range(0, 600).Select(i => i / 60.0).ToList();
+        var milliseconds = Enumerable.Range(0, 300).Select(i => Math.Round(i / 30.0, 3)).ToList();
+        var jitter = Enumerable.Range(0, 300).Select(i => i / 30.0 + (i % 3 == 0 ? 0.004 : 0)).ToList();
+        var slower = Enumerable.Range(0, 120).Select(i => i / 30.0).Concat(Enumerable.Range(0, 72).Select(i => 4 + i / 24.0)).ToList();
+        var paused = steady.Concat(Enumerable.Range(0, 60).Select(i => 11 + i / 60.0)).ToList();
+        var coarse = Enumerable.Range(0, 60).Select(i => i / 60.0).Concat(Enumerable.Range(0, 120).Select(i => 1 + i / 30.0)).ToList();
+        string Held(IEnumerable<double> times, double last) => Lines(times) + "\n" + (2 - 1 / 60.0).ToString("0.######", CultureInfo.InvariantCulture) + "," +
+            last.ToString(CultureInfo.InvariantCulture) + ",K__";
+        var early = Enumerable.Range(0, 119).Select(i => i / 60.0);
+
+        Assert.False(FrameCounter.Count(Lines(steady), 1 / 90000.0).Uneven);
+        Assert.False(FrameCounter.Count(Lines(milliseconds), 0.001).Uneven);
+        Assert.True(FrameCounter.Count(Lines(jitter), 0.001).Uneven);
+        Assert.True(FrameCounter.Count(Lines(slower), 1 / 90000.0).Uneven);
+        Assert.True(FrameCounter.Count(Lines(paused), 1 / 90000.0).Uneven);
+        Assert.True(FrameCounter.Count(Lines(coarse), 1 / 60.0).Uneven);
+        Assert.Equal((60, 660L, 0.0, Math.Round(11 + 59 / 60.0, 6)), FrameCounter.Count(Lines(paused)) is var p ? (p.Peak, p.Frames, p.First!.Value, p.Last!.Value) : default);
+        Assert.False(FrameCounter.Count(Held(early, 1 / 60.0), 1 / 90000.0).Uneven);
+        Assert.True(FrameCounter.Count(Held(early, 5), 1 / 90000.0) is { Uneven: true, End: > 6.98 and < 6.99 });
+        Assert.False(FrameCounter.Count(Lines([0, 1])).Uneven);
+    }
+
+    [Fact]
+    public void Packets_a_player_discards_are_not_counted()
+    {
+        var hidden = Enumerable.Range(0, 60).Select(i => $"{(i / 60.0 - 1).ToString("0.######", CultureInfo.InvariantCulture)},N/A,_D_");
+        var shown = Enumerable.Range(0, 50).Select(i => $"{(i / 10.0).ToString("0.######", CultureInfo.InvariantCulture)},0.1,{(i == 0 ? "K__" : "___")}");
+
+        var counted = FrameCounter.Count(string.Join('\n', hidden.Concat(shown)), 1e-6);
+        Assert.Equal((10, 50L, 0.0, 4.9, 5.0, false, 10.0), (counted.Peak, counted.Frames, counted.First, counted.Last, counted.End, counted.Uneven, counted.Average));
+    }
+
+    [Fact]
+    public void Frames_stored_out_of_order_are_counted_in_time_order()
+    {
+        var times = Enumerable.Range(0, 120).Select(i => i / 60.0).ToList();
+        var stored = times.Chunk(4).SelectMany(group => group.Reverse()).ToList();
+
+        Assert.Equal(FrameCounter.Count(Lines(times)).Times, FrameCounter.Count(Lines(stored)).Times);
+        Assert.False(FrameCounter.Count(Lines(stored)).Uneven);
+    }
+
+    [Fact]
+    public void An_average_within_its_timestamps_rounding_of_a_whole_or_ntsc_rate_is_that_rate()
+    {
+        string Rounded(int frames, double rate) => Lines(Enumerable.Range(0, frames).Select(i => Math.Round(i / rate, 3)));
+
+        Assert.Equal(30.0, FrameCounter.Count(Rounded(11, 30), 0.001).Average);
+        Assert.Equal(29.97, FrameCounter.Count(Rounded(300, 30000 / 1001.0), 0.001).Average);
+        Assert.Equal(29.97, FrameCounter.Count(Rounded(30, 30000 / 1001.0), 0.001).Average);
+        Assert.Equal(23.976, FrameCounter.Count(Rounded(48, 24000 / 1001.0), 0.001).Average);
+        Assert.Equal(59.94, FrameCounter.Count(Rounded(120, 60000 / 1001.0), 0.001).Average);
+        Assert.Equal(17.5, FrameCounter.Count(Lines(Enumerable.Range(0, 36).Select(i => i / 17.5)), 1 / 90000.0).Average);
+    }
+
+    [Fact]
+    public void A_file_of_unknown_length_is_refused_once_a_frame_reaches_the_limit_from_its_start()
+    {
+        var counter = new FrameCounter(1.5, TimeSpan.FromSeconds(3));
+        counter.Add("1.5,");
+        counter.Add("4.49,");
+
+        Assert.Equal("too_long", Assert.Throws<WorkerException>(() => counter.Add("4.5,")).Code);
+        Assert.Equal(2, counter.Finish().Frames);
+
+        var offset = new FrameCounter(limit: TimeSpan.FromSeconds(3));
+        offset.Add("15000,");
+        offset.Add("15002.99,");
+        Assert.Equal("too_long", Assert.Throws<WorkerException>(() => offset.Add("15003,")).Code);
+
+        var capped = new FrameCounter(maxFrames: 3);
+        capped.Add("0,");
+        capped.Add("0.1,");
+        capped.Add("0.2,");
+        Assert.Equal("too_long", Assert.Throws<WorkerException>(() => capped.Add("0.3,")).Code);
+
+        var probeOnly = FrameCounter.Count(Lines(Enumerable.Range(0, 30).Select(i => i / 30.0)), 1 / 90000.0, keepTimes: false);
+        Assert.Equal((30, 30L, 30.0), (probeOnly.Peak, probeOnly.Frames, probeOnly.Average));
+        Assert.Empty(probeOnly.Times);
+    }
+
+    [Fact]
+    public void Disordered_timestamps_mark_the_video_variable_and_keep_holds_sorted()
+    {
+        var jumped = Enumerable.Range(0, 80).Select(i => i / 60.0).Concat([0.1, 0.12]).ToList();
+        var counted = FrameCounter.Count(Lines(jumped), 1 / 90000.0);
+        Assert.True(counted.Uneven);
+        Assert.Null(counted.Average);
+
+        var probe = Variable(2, 60) is var p ? p with { Detail = p.Detail with { FrameTimes = [0, 0.01, 2.0, 2.01, 0.5] } } : null!;
+        var holds = EncodePlanner.Holds(probe, 12, null, null)!;
+        Assert.Equal(holds.Order(), holds);
+    }
+
+    [Theory]
+    [InlineData(null, null, new[] { 3.0, 9.5 }, 10.0)]
+    [InlineData(2.0, null, new[] { 1.0, 7.5 }, 8.0)]
+    [InlineData(2.0, 9.0, new[] { 1.0, 6.983333 }, 7.0)]
+    [InlineData(4.0, 9.0, new[] { 4.983333 }, 5.0)]
+    public void Held_frames_and_the_last_one_are_kept_and_the_last_held_to_the_end_of_the_picture_or_trim(double? start, double? end, double[] holds, double held)
+    {
+        IReadOnlyList<double> times = [.. Enumerable.Range(0, 181).Select(i => i / 60.0), 8, .. Enumerable.Range(0, 91).Select(i => 8 + i / 60.0).Skip(1)];
+        times = [.. times.Where(t => t <= 3 || t >= 8 && t <= 9.5)];
+        var probe = Variable(2, 60) is var p ? p with { Detail = p.Detail with { FrameTimes = times } } : null!;
+        var arguments = EncodePlanner.Plan(Recipe(video: new VideoRecipe("h264", MaxFrameRate: 12), trim: new TrimRecipe(start, end, "exact")), probe,
+            "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+
+        Assert.Equal(holds, EncodePlanner.Holds(probe, 12, start, end)!.Select(h => Math.Round(h, 6)));
+        Assert.StartsWith(EncodePlanner.DropFrames(12, holds), After(arguments, "-vf"), StringComparison.Ordinal);
+        Assert.Contains($"\\,{held.ToString("0.######", CultureInfo.InvariantCulture)}/TB-PTS\\,", After(arguments, "-bsf:v"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void At_most_so_many_holds_are_kept_the_longest_first_and_the_expression_stays_short_enough_to_pass()
+    {
+        var times = new List<double>();
+        for (var i = 0; i < 3000; i++)
+        {
+            times.AddRange([i, i + 0.01, i + 0.02 + i % 7 * 0.001]);
+        }
+        var probe = Variable(2, 60) is var p ? p with { Detail = p.Detail with { FrameTimes = times } } : null!;
+        var holds = EncodePlanner.Holds(probe, 30, null, null)!;
+
+        Assert.Equal(EncodePlanner.MostHolds, holds.Count);
+        Assert.Equal(holds.Order(), holds);
+        Assert.InRange(EncodePlanner.DropFrames(30, [.. holds.Select(h => h + 10_000)]).Length, 1, 120_000);
+    }
+
+    [Fact]
+    public void The_busiest_second_counts_frames_before_its_end()
+    {
+        Assert.Equal(10, Ffmpeg.Peak(string.Join('\n', Enumerable.Range(0, 11).Select(i => (i / 10.0).ToString(CultureInfo.InvariantCulture)))));
+        Assert.Equal(60, Ffmpeg.Peak(string.Join('\n', Enumerable.Range(0, 60).Select(i => (i / 60.0).ToString(CultureInfo.InvariantCulture) + ",")
+            .Concat(Enumerable.Range(1, 59).Select(i => i.ToString(CultureInfo.InvariantCulture))))));
+        Assert.Equal(0, Ffmpeg.Peak(""));
+    }
 
     [Theory]
     [InlineData(1920, 1080, 1280, null, false, 1280, 720)]
@@ -1727,6 +1915,10 @@ public sealed class SharedMemoryTests(TwoEncodesWorkerFactory factory) : IClassF
 
         Assert.False(overlapped, "Both encodes ran at once although only one fits in the worker's memory.");
         Assert.All(ids, id => Assert.Equal(JobStates.Completed, jobs.Find(id)!.Status().State));
+        while (jobs.Memory.Used > 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(5);
+        }
         Assert.Equal(0, jobs.Memory.Used);
     }
 }
@@ -1797,6 +1989,334 @@ public sealed class VariableFrameRateTests(EncodeWorkerFactory factory) : IClass
         var frames = codec == "gif" ? EncodeWorkerFactory.Frames(path) : Enumerable.Range(0, bytes.Length - 3).Count(i => bytes.AsSpan(i, 4).SequenceEqual("ANMF"u8));
         Assert.InRange(frames, 12, 13);
         Assert.InRange(status.Output!.DurationMs!.Value, 990, 1090);
+    }
+
+    [FfmpegTheory]
+    [InlineData("low-average-vfr.mp4", 12, 71)]
+    [InlineData("low-average-vfr.mp4", 30, 89)]
+    [InlineData("fast-then-still-vfr.mp4", 24, 50)]
+    [InlineData("slow-then-fast-vfr.mp4", 24, 52)]
+    [InlineData("slow-then-fast-vfr.webm", 12, 21)]
+    [InlineData("millisecond-vfr.mp4", 30, 150)]
+    [InlineData("fast-then-slow-vfr.mp4", 12, 55)]
+    [InlineData("sparse-vfr.mp4", 12, 18)]
+    [InlineData("paused-vfr.mp4", 24, 720)]
+    [InlineData("thirty-then-24-vfr.mp4", 25, 172)]
+    [InlineData("sixty-then-48-vfr.mp4", 50, 196)]
+    [InlineData("steady-held-end.mp4", 24, 48)]
+    [InlineData("millisecond-end-vfr.mp4", 30, 149)]
+    [InlineData("coarse-vfr.mp4", 40, 160)]
+    public async Task Capping_a_variable_frame_rate_video_drops_frames_only_where_they_come_too_fast(string file, int cap, int frames)
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync(file, Guid.NewGuid().ToString("N"), new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "mp4",
+            video = new { codec = "h264", maxFrameRate = cap },
+        }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        Assert.Contains("frame_rate", status.RequiredEdits!);
+        var path = await factory.ResultAsync(status.Id);
+        Assert.Equal(frames, EncodeWorkerFactory.Frames(path));
+        var kept = Times(path);
+        Assert.InRange(Ffmpeg.Peak(Packets(path)), 1, cap + 1);
+        Assert.False(EncodePlanner.OverRate(new VideoFacts("h264", 160, 120, (kept.Count - 1) / (kept[^1] - kept[0]), 0, false, Ffmpeg.Peak(Packets(path))), cap));
+        var source = Times(Fixtures.PathOf(file));
+        Assert.All(kept, t => Assert.Contains(source, s => Math.Abs(s - t) < 1e-4));
+        double Duration(string file) => double.Parse(EncodeWorkerFactory.Probe(file)["format"]!["duration"]!.GetValue<string>(), CultureInfo.InvariantCulture);
+        var end = Math.Max(Duration(Fixtures.PathOf(file)), source[^1]);
+        Assert.InRange(Duration(path), end - 1.0 / cap - 0.02, Math.Max(end + 0.25, source[^1] + (source[^1] - source[^2]) + 0.02));
+        Assert.Equal(source[^1], kept[^1], 4);
+    }
+
+    [FfmpegTheory]
+    [InlineData("h264", "mp4")]
+    [InlineData("h265", "mp4")]
+    [InlineData("av1", "mp4")]
+    [InlineData("av1", "mkv")]
+    [InlineData("vp9", "webm")]
+    public async Task A_dropped_frame_never_cuts_short_how_long_the_last_one_is_held(string codec, string container)
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("held-end-vfr.mp4", Guid.NewGuid().ToString("N"), new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container,
+            video = new { codec, maxFrameRate = 24 },
+        }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var path = await factory.ResultAsync(status.Id);
+        var kept = Times(path);
+        Assert.Equal(125, kept.Count);
+        Assert.Equal(9.9833, kept[^1], 3);
+        Assert.Equal(14.983, double.Parse(EncodeWorkerFactory.Probe(path)["format"]!["duration"]!.GetValue<string>(), CultureInfo.InvariantCulture), 2);
+        Assert.Equal(14.983, status.Output!.DurationMs!.Value / 1000.0, 2);
+    }
+
+    private async Task<EncodeStatus> CapAsync(string file, double cap, object? trim = null, bool copyWhenSame = false) =>
+        await factory.FinishedAsync(await factory.SubmitAsync(file, Guid.NewGuid().ToString("N"), new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "mp4",
+            video = new { codec = "h264", maxFrameRate = cap, copyWhenSame },
+            trim,
+        }));
+
+    [FfmpegTheory]
+    [InlineData(-8, 149)]
+    [InlineData(-2, 149)]
+    [InlineData(-1, 150)]
+    [InlineData(1, 150)]
+    [InlineData(2, 150)]
+    [InlineData(8, 150)]
+    public async Task A_section_at_the_cap_keeps_every_frame_whatever_its_phase(int offset, int frames)
+    {
+        var file = $"phase{offset:+0;-0}ms-vfr.mp4";
+        var status = await CapAsync(file, 30);
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var kept = Times(await factory.ResultAsync(status.Id));
+        Assert.Equal(frames, kept.Count);
+        Assert.All(Times(Fixtures.PathOf(file)).Where(t => t > 1.02), s => Assert.Contains(kept, t => Math.Abs(s - t) < 1e-4));
+    }
+
+    [FfmpegTheory]
+    [InlineData("red-hold-vfr.mp4", null, null)]
+    [InlineData("red-hold-vfr.mp4", null, 4.0)]
+    [InlineData("red-hold-vfr.mp4", 0.5, 4.0)]
+    [InlineData("red-hold-vfr.webm", null, 4.0)]
+    public async Task A_frame_held_through_a_pause_is_the_one_shown_through_it(string file, double? start, double? end)
+    {
+        object? trim = start is not null || end is not null ? new { start, end, mode = "exact" } : null;
+        var status = await CapAsync(file, 12, trim);
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var path = await factory.ResultAsync(status.Id);
+        var shift = start ?? 0;
+        foreach (var at in (double[])[1.5 - shift, 3 - shift, 3.9 - shift])
+        {
+            var (r, g, b) = EncodeWorkerFactory.Colour(path, at);
+            Assert.True(r > 200 && g < 60 && b < 60, $"At {at} s the picture isn't the held, red one: {r}, {g}, {b}.");
+        }
+        Assert.Equal((end ?? 7) - shift, status.Output!.DurationMs!.Value / 1000.0, 1);
+    }
+
+    [FfmpegFact]
+    public async Task The_first_frame_is_kept_even_when_a_hold_comes_within_one_interval_of_the_start()
+    {
+        var status = await CapAsync("short-ms-vfr.mp4", 1);
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var kept = Times(await factory.ResultAsync(status.Id));
+        Assert.Equal(2, kept.Count);
+        Assert.Equal(0.0, kept[0], 3);
+    }
+
+    [FfmpegTheory]
+    [InlineData("short-ms-vfr.mp4", 30)]
+    [InlineData("phase-1ms-vfr.mp4", 30)]
+    [InlineData("coarse-vfr.mp4", 40)]
+    [InlineData("red-hold-vfr.mp4", 12)]
+    [InlineData("sixty-then-48-vfr.mp4", 29.97)]
+    [InlineData("slow-then-fast-vfr.mp4", 23.976)]
+    [InlineData("paused-vfr.mp4", 24)]
+    public async Task A_capped_result_capped_again_is_copied_with_the_same_frames(string file, double cap)
+    {
+        var first = await CapAsync(file, cap);
+        Assert.Equal(JobStates.Completed, first.State);
+        Assert.Contains("frame_rate", first.RequiredEdits!);
+        var once = $"capped-{Guid.NewGuid():N}.mp4";
+        File.Copy(await factory.ResultAsync(first.Id), Fixtures.PathOf(once));
+
+        var second = await CapAsync(once, cap, copyWhenSame: true);
+
+        Assert.Equal(JobStates.Completed, second.State);
+        Assert.DoesNotContain("frame_rate", second.RequiredEdits!);
+        var again = Times(await factory.ResultAsync(second.Id));
+        Assert.Equal(Times(Fixtures.PathOf(once)).Count, again.Count);
+        Assert.All(Times(Fixtures.PathOf(once)).Zip(again), pair => Assert.Equal(pair.First, pair.Second, 3));
+    }
+
+    [FfmpegFact]
+    public async Task Sound_stays_in_step_with_a_capped_variable_frame_rate_picture()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("slow-then-fast-vfr.mp4", Guid.NewGuid().ToString("N"), new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "mp4",
+            video = new { codec = "h264", maxFrameRate = 24 },
+        }));
+
+        var path = await factory.ResultAsync(status.Id);
+        var probe = EncodeWorkerFactory.Probe(path);
+        var source = EncodeWorkerFactory.Probe(Fixtures.PathOf("slow-then-fast-vfr.mp4"));
+        double Of(JsonObject file, string type, string key) => double.Parse(EncodeWorkerFactory.Streams(file, type).Single()[key]!.GetValue<string>(), CultureInfo.InvariantCulture);
+        double End(JsonObject file, string type) => Of(file, type, "start_time") + Of(file, type, "duration");
+        var shift = Of(source, "audio", "start_time") - Of(probe, "audio", "start_time");
+        Assert.Equal(Of(source, "video", "start_time") - shift, Of(probe, "video", "start_time"), 0.02);
+        Assert.Equal(End(source, "video") - shift, End(probe, "video"), 0.02);
+        Assert.Equal(End(source, "audio") - shift, End(probe, "audio"), 0.05);
+        var frames = Times(Fixtures.PathOf("slow-then-fast-vfr.mp4"));
+        Assert.All(Times(path), t => Assert.Contains(frames, s => Math.Abs(s - shift - t) < 1e-3));
+        Assert.Contains(Times(path), t => Math.Abs(t + shift - 2) < 1e-3);
+    }
+
+    [FfmpegFact]
+    public async Task Counting_packets_finds_the_peak_average_and_evenness_whatever_the_stream_says()
+    {
+        var ffmpeg = factory.Services.GetRequiredService<Ffmpeg>();
+        async Task<(double?, double, bool)> Facts(string file)
+        {
+            var path = Fixtures.PathOf(file);
+            var probed = await ffmpeg.WithPeakAsync(await ffmpeg.ProbeAsync(path, CancellationToken.None), path, CancellationToken.None);
+            return (probed.Facts.Video!.PeakFrameRate, Math.Round(probed.Facts.Video.FrameRate!.Value, 1), probed.Detail.VariableFrameRate);
+        }
+
+        Assert.Equal((60, 17.5, true), await Facts("slow-then-fast-vfr.mp4"));
+        Assert.Equal((60, 6.8, true), await Facts("slow-then-fast-vfr.webm"));
+        Assert.Equal((60, 50.6, true), await Facts("fast-then-slow-vfr.mp4"));
+        Assert.Equal((60, 59.0, true), await Facts("paused-vfr.mp4"));
+        Assert.Equal((14, 2.3, true), await Facts("burst-then-slow.ts"));
+        Assert.Equal((25, 25.0, false), await Facts("clip.mp4"));
+        Assert.Equal((30, 27.4, true), await Facts("thirty-then-24-vfr.mp4"));
+        Assert.Equal((60, 60.0, true), await Facts("steady-held-end.mp4"));
+        Assert.Equal((10, 10.0, false), await Facts("trimmed-burst.mp4"));
+    }
+
+    [FfmpegFact]
+    public async Task A_video_whose_hidden_lead_in_frames_were_fast_is_judged_by_the_frames_it_shows()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("trimmed-burst.mp4", Guid.NewGuid().ToString("N"), new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "mp4",
+            video = new { codec = "h264", maxFrameRate = 12, copyWhenSame = true },
+        }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        Assert.DoesNotContain("frame_rate", status.RequiredEdits!);
+    }
+
+    [FfmpegTheory]
+    [InlineData("keep")]
+    [InlineData("remove")]
+    public async Task A_picture_shorter_than_its_sound_ends_where_its_own_frames_do(string sound)
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("short-picture-long-sound.mkv", Guid.NewGuid().ToString("N"), new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "mp4",
+            video = new { codec = "h264", maxFrameRate = 30 },
+            audio = new { mode = sound },
+        }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var probe = EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id));
+        var video = EncodeWorkerFactory.Streams(probe, "video").Single();
+        double Of(JsonNode node, string key) => double.Parse(node[key]!.GetValue<string>(), CultureInfo.InvariantCulture);
+        Assert.Equal(5.0, Of(video, "start_time") + Of(video, "duration"), 1);
+        Assert.Equal(sound == "keep" ? 15.0 : 5.0, Of(probe["format"]!, "duration"), 1);
+    }
+
+    [FfmpegFact]
+    public async Task A_burst_at_the_start_of_an_mpeg_ts_file_is_counted_from_its_first_frame()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("burst-then-slow.ts", Guid.NewGuid().ToString("N"), new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "mp4",
+            video = new { codec = "h264", maxFrameRate = 12 },
+        }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        Assert.Contains("frame_rate", status.RequiredEdits!);
+        Assert.Equal(22, EncodeWorkerFactory.Frames(await factory.ResultAsync(status.Id)));
+    }
+
+    private static List<double> Times(string path) =>
+        [.. Packets(path).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => double.Parse(line.TrimEnd(','), CultureInfo.InvariantCulture)).Order()];
+
+    [FfmpegFact]
+    public async Task A_variable_frame_rate_video_whose_busiest_second_is_under_the_cap_is_copied()
+    {
+        var input = Fixtures.Read("low-average-vfr.mp4").Length;
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("low-average-vfr.mp4", Guid.NewGuid().ToString("N"), new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "mp4",
+            video = new { codec = "h264", crf = 51, maxFrameRate = 60, copyWhenSame = true },
+        }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        Assert.DoesNotContain("frame_rate", status.RequiredEdits!);
+        Assert.True(status.OutputBytes > input * 0.8, $"A copied picture should keep its size: {status.OutputBytes} from {input}.");
+        Assert.Equal(119, EncodeWorkerFactory.Frames(await factory.ResultAsync(status.Id)));
+    }
+
+    private static string Packets(string path)
+    {
+        var start = new ProcessStartInfo("ffprobe") { RedirectStandardOutput = true, UseShellExecute = false };
+        foreach (var a in (string[])["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", path])
+        {
+            start.ArgumentList.Add(a);
+        }
+        using var process = Process.Start(start)!;
+        var text = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return text;
+    }
+}
+
+public sealed class ShortLimitWorkerFactory : EncodeWorkerFactory
+{
+    protected override Dictionary<string, string> Settings => new(base.Settings) { ["MEDIA_MAX_DURATION"] = "3s" };
+}
+
+public sealed class ShortLimitTests(ShortLimitWorkerFactory factory) : IClassFixture<ShortLimitWorkerFactory>
+{
+    [FfmpegTheory]
+    [InlineData("live-2s.webm", null)]
+    [InlineData("live-3s.webm", null)]
+    [InlineData("live-4s.webm", "too_long")]
+    public async Task A_video_of_unknown_length_is_measured_by_its_frames_against_the_length_limit(string file, string? error)
+    {
+        Assert.Null(EncodeWorkerFactory.Probe(Fixtures.PathOf(file))["format"]!["duration"]);
+        var status = await factory.FinishedAsync(await factory.SubmitAsync(file, Guid.NewGuid().ToString("N"),
+            new { goal = "transform", maxOutputBytes = 10_000_000, container = "mp4", video = new { codec = "h264", maxFrameRate = 12 } }));
+
+        Assert.Equal(error is null ? JobStates.Completed : JobStates.Failed, status.State);
+        Assert.Equal(error, status.Error?.Code);
+    }
+
+    [FfmpegFact]
+    public async Task A_video_over_the_length_limit_is_refused_before_its_frames_are_counted()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("fast-then-slow-vfr.mp4", Guid.NewGuid().ToString("N"),
+            new { goal = "transform", maxOutputBytes = 10_000_000, container = "mp4", video = new { codec = "h264", maxFrameRate = 12 } }));
+
+        Assert.Equal((JobStates.Failed, "too_long"), (status.State, status.Error!.Code));
+        Assert.Null(status.Goal);
+    }
+
+    [FfmpegFact]
+    public async Task Probing_an_unknown_length_video_over_the_encode_length_limit_still_reads_its_facts()
+    {
+        using var content = new ByteArrayContent(Fixtures.Read("live-4s.webm"));
+        var response = await factory.Authorized().PostAsync(new Uri("/v1/probe", UriKind.Relative), content);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var facts = await response.Content.ReadFromJsonAsync<ProbeResponse>(EncodeWorkerFactory.Json);
+        Assert.Equal(30, facts!.Video!.PeakFrameRate);
     }
 }
 
