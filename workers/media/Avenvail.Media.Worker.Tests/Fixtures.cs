@@ -135,6 +135,7 @@ public static class Fixtures
             "-video_track_timescale", "1000", "short-ms-vfr.mp4");
         Run("-filter_complex", "color=c=black:s=64x48:r=60:d=0.98[a];color=c=red:s=64x48:r=60:d=5.01667[b];color=c=blue:s=64x48:r=60:d=1[c];" +
             "[a][b][c]concat=n=3:v=1,select='not(between(t\\,0.99\\,5.99))'", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "red-hold-vfr.mp4");
+        Run("-i", "red-hold-vfr.mp4", "-fps_mode", "vfr", "-c:v", "libvpx-vp9", "-b:v", "100k", "red-hold-vfr.webm");
         foreach (var seconds in (int[])[2, 3, 4])
         {
             Run("-f", "lavfi", "-i", $"testsrc2=size=160x120:rate=30:duration={seconds}", "-c:v", "libvpx-vp9", "-b:v", "100k", "-live", "1", "-f", "webm", $"live-{seconds}s.webm");

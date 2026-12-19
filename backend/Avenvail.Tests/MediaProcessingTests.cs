@@ -636,6 +636,11 @@ public sealed class MediaProcessingTests : IDisposable
         Assert.Equal(new MediaVideo("h264", 320, 240, 2.05, 0, false, 60), variable.Video);
         Assert.Equal((2.05, 60.0), (MediaFactsProcessor.FactsOf(variable).Media!.FrameRate, MediaFactsProcessor.FactsOf(variable).Media!.PeakFrameRate));
 
+        var bursty = AvenvailMediaConnectionType.Client.Facts(JsonNode.Parse("""
+            {"format":"mov","video":{"codec":"h264","width":320,"height":240,"frameRate":25,"peakFrameRate":1500,"rotation":0,"coverArt":false}}
+            """)!.AsObject());
+        Assert.Equal(1500, bursty.Video!.PeakFrameRate);
+
         var odd = AvenvailMediaConnectionType.Client.Facts(JsonNode.Parse("""{"format":"wav","durationMs":-5,"video":{"width":0,"height":10}}""")!.AsObject());
         Assert.Equal(new MediaFacts("wav", null, null, null, null, null), odd);
 

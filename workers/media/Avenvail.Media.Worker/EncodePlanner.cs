@@ -233,7 +233,7 @@ internal static class EncodePlanner
                 {
                     filters.Add(ToneMap);
                 }
-                var capped = video.MaxFrameRate is { } cap && (recipe.IsAnimation || facts!.FrameRate is null || OverRate(facts, cap));
+                var capped = video.MaxFrameRate is { } cap && (recipe.IsAnimation || facts!.FrameRate is null && facts.PeakFrameRate is null || OverRate(facts, cap));
                 var dropsOnly = capped && !recipe.IsAnimation && probe.Detail.VariableFrameRate;
                 if (capped)
                 {
@@ -605,9 +605,9 @@ internal static class EncodePlanner
         var hold = holds is { Count: > 0 } ? Held(holds, 0, holds.Count, 1 / cap) : "-1";
         return "select='" +
             $"st(3,{hold});" +
-            "st(4,lt(abs(t-ld(3)),TB/2+0.000002));" +
+            "st(4,gte(ld(3),0)*lt(abs(t-ld(3)),TB/2+0.000002));" +
             $"st(5,if(isnan(prev_selected_t)+gte(t,ld(0)+{step}-{early}),t+{step},ld(0)+{step}));" +
-            $"st(1,if(ld(4),1,gt(isnan(prev_selected_t)+gte(t,ld(0)-{early}),0)*if(gte(ld(3),0),lte(ld(5)-{early},ld(3)),1)));" +
+            $"st(1,if(ld(4)+isnan(prev_selected_t),1,gte(t,ld(0)-{early})*if(gte(ld(3),0),lte(ld(5)-{early},ld(3)),1)));" +
             $"if(ld(1),st(0,if(ld(4),t+{step},ld(5))));" +
             "ld(1)'";
     }
@@ -646,6 +646,14 @@ internal static class EncodePlanner
         {
             return null;
         }
+        for (var i = 1; i < times.Count; i++)
+        {
+            if (times[i] < times[i - 1])
+            {
+                times.Sort();
+                break;
+            }
+        }
         var step = 1 / cap;
         var held = new List<(double Time, double Length)>();
         for (var i = 1; i < times.Count - 1; i++)
@@ -657,8 +665,8 @@ internal static class EncodePlanner
         }
         return
         [
-            .. held.OrderByDescending(h => h.Length).Take(MostHolds - 1).Select(h => h.Time - from).Order(),
-            times[^1] - from,
+            .. held.OrderByDescending(h => h.Length).Take(MostHolds - 1).Select(h => Math.Max(0, h.Time - from)).Order(),
+            Math.Max(0, times[^1] - from),
         ];
     }
 
@@ -683,11 +691,22 @@ internal static class EncodePlanner
     }
 
     /// <summary>
-    /// Seconds into the output the moving picture ends at: where the source's ends, by its stream or its packets, or the
-    /// trim's end if that's earlier. Not the file's length, which longer sound can set.
+    /// Seconds into the output the moving picture ends at: where the source's ends, by its stream, its packets, or the
+    /// file's length when there's no sound to extend it, or the trim's end if that's earlier. Never uses a file length that
+    /// longer sound can set.
     /// </summary>
-    private static double? VideoEnd(Probed probe, double? start, double? end) =>
-        (probe.Detail.VideoEnd ?? probe.Detail.PictureEnd) is { } stop ? Math.Min(stop, end ?? double.PositiveInfinity) - (start ?? 0) : null;
+    private static double? VideoEnd(Probed probe, double? start, double? end)
+    {
+        var picture = probe.Detail.VideoEnd ?? probe.Detail.PictureEnd ?? (probe.Detail.Audio.Count == 0 ? probe.Duration : null);
+        double? stop = (picture, end) switch
+        {
+            ({ } p, { } e) => Math.Min(p, e),
+            ({ } p, null) => p,
+            (null, { } e) => e,
+            _ => null,
+        };
+        return stop is { } s && s - (start ?? 0) is > 0 and var length ? length : null;
+    }
 
     /// <summary>
     /// Whether an encoded codec's picture can be copied instead: it already is that codec in a form every player shows, and

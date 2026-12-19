@@ -429,7 +429,7 @@ public sealed class EncodeJobs : IHostedService, IDisposable
             }
             if (job.Recipe is { IsAnimation: false, Video.MaxFrameRate: not null })
             {
-                probe = await _ffmpeg.WithPeakAsync(probe, job.Input, ct);
+                probe = await _ffmpeg.WithPeakAsync(probe, job.Input, ct, maxDuration: _settings.MaxDuration, keepTimes: true);
             }
             CheckCodecs(job.Recipe);
             var lastFrame = FramePlanner.Tail(job.Recipe, probe) is { } tail ? await _ffmpeg.LastFrameAsync(probe, job.Input, tail.From, tail.To, ct) : null;

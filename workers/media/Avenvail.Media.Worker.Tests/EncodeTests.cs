@@ -80,7 +80,6 @@ public class EncodeWorkerFactory : WorkerFactory
         return JsonNode.Parse(json)!.AsObject();
     }
 
-    /// <summary>The picture's average colour, from ffmpeg shrinking it to one pixel.</summary>
     /// <summary>The picture's average colour, at the start or as shown <paramref name="at"/> seconds in, sampled ten times a second.</summary>
     public static (int R, int G, int B) Colour(string path, double at = 0)
     {
@@ -751,6 +750,12 @@ public sealed class EncodePlanTests
         Assert.Contains("\\,10/TB-PTS\\,", After(variable, "-bsf:v"), StringComparison.Ordinal);
         var lengthOnly = Variable(2, 60) is var v ? v with { Detail = v.Detail with { PictureEnd = null } } : null!;
         Assert.DoesNotContain("-bsf:v", EncodePlanner.Plan(recipe, lengthOnly, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments);
+        var silentLengthOnly = lengthOnly with { Detail = lengthOnly.Detail with { Audio = [] } };
+        Assert.Contains("\\,10/TB-PTS\\,", After(EncodePlanner.Plan(recipe, silentLengthOnly, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments, "-bsf:v"), StringComparison.Ordinal);
+        var trimmedLengthOnly = EncodePlanner.Plan(Recipe(video: new VideoRecipe("h264", MaxFrameRate: 12), trim: new TrimRecipe(1, 4, "exact")), lengthOnly, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.Contains("\\,3/TB-PTS\\,", After(trimmedLengthOnly, "-bsf:v"), StringComparison.Ordinal);
+        var noAverage = Video(rate: null) is var na ? na with { Facts = na.Facts with { Video = na.Facts.Video! with { PeakFrameRate = 1 } } } : null!;
+        Assert.Equal("passthrough", After(EncodePlanner.Plan(recipe, noAverage, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments, "-fps_mode"));
         Assert.DoesNotContain("-bsf:v", steady);
         Assert.StartsWith("fps=12", After(steady, "-vf"));
         Assert.DoesNotContain("-enc_time_base:v", steady);
@@ -812,6 +817,9 @@ public sealed class EncodePlanTests
 
         Assert.Equal(30.0, FrameCounter.Count(Rounded(11, 30), 0.001).Average);
         Assert.Equal(29.97, FrameCounter.Count(Rounded(300, 30000 / 1001.0), 0.001).Average);
+        Assert.Equal(29.97, FrameCounter.Count(Rounded(30, 30000 / 1001.0), 0.001).Average);
+        Assert.Equal(23.976, FrameCounter.Count(Rounded(48, 24000 / 1001.0), 0.001).Average);
+        Assert.Equal(59.94, FrameCounter.Count(Rounded(120, 60000 / 1001.0), 0.001).Average);
         Assert.Equal(17.5, FrameCounter.Count(Lines(Enumerable.Range(0, 36).Select(i => i / 17.5)), 1 / 90000.0).Average);
     }
 
@@ -824,6 +832,34 @@ public sealed class EncodePlanTests
 
         Assert.Equal("too_long", Assert.Throws<WorkerException>(() => counter.Add("4.5,")).Code);
         Assert.Equal(2, counter.Finish().Frames);
+
+        var offset = new FrameCounter(limit: TimeSpan.FromSeconds(3));
+        offset.Add("15000,");
+        offset.Add("15002.99,");
+        Assert.Equal("too_long", Assert.Throws<WorkerException>(() => offset.Add("15003,")).Code);
+
+        var capped = new FrameCounter(maxFrames: 3);
+        capped.Add("0,");
+        capped.Add("0.1,");
+        capped.Add("0.2,");
+        Assert.Equal("too_long", Assert.Throws<WorkerException>(() => capped.Add("0.3,")).Code);
+
+        var probeOnly = FrameCounter.Count(Lines(Enumerable.Range(0, 30).Select(i => i / 30.0)), 1 / 90000.0, keepTimes: false);
+        Assert.Equal((30, 30L, 30.0), (probeOnly.Peak, probeOnly.Frames, probeOnly.Average));
+        Assert.Empty(probeOnly.Times);
+    }
+
+    [Fact]
+    public void Disordered_timestamps_mark_the_video_variable_and_keep_holds_sorted()
+    {
+        var jumped = Enumerable.Range(0, 80).Select(i => i / 60.0).Concat([0.1, 0.12]).ToList();
+        var counted = FrameCounter.Count(Lines(jumped), 1 / 90000.0);
+        Assert.True(counted.Uneven);
+        Assert.Null(counted.Average);
+
+        var probe = Variable(2, 60) is var p ? p with { Detail = p.Detail with { FrameTimes = [0, 0.01, 2.0, 2.01, 0.5] } } : null!;
+        var holds = EncodePlanner.Holds(probe, 12, null, null)!;
+        Assert.Equal(holds.Order(), holds);
     }
 
     [Theory]
@@ -2045,20 +2081,35 @@ public sealed class VariableFrameRateTests(EncodeWorkerFactory factory) : IClass
     }
 
     [FfmpegTheory]
-    [InlineData(null)]
-    [InlineData(4.0)]
-    public async Task A_frame_held_through_a_pause_is_the_one_shown_through_it(double? end)
+    [InlineData("red-hold-vfr.mp4", null, null)]
+    [InlineData("red-hold-vfr.mp4", null, 4.0)]
+    [InlineData("red-hold-vfr.mp4", 0.5, 4.0)]
+    [InlineData("red-hold-vfr.webm", null, 4.0)]
+    public async Task A_frame_held_through_a_pause_is_the_one_shown_through_it(string file, double? start, double? end)
     {
-        var status = await CapAsync("red-hold-vfr.mp4", 12, end is { } stop ? new { end = stop } : null);
+        object? trim = start is not null || end is not null ? new { start, end, mode = "exact" } : null;
+        var status = await CapAsync(file, 12, trim);
 
         Assert.Equal(JobStates.Completed, status.State);
         var path = await factory.ResultAsync(status.Id);
-        foreach (var at in (double[])[1.5, 3, 3.9])
+        var shift = start ?? 0;
+        foreach (var at in (double[])[1.5 - shift, 3 - shift, 3.9 - shift])
         {
             var (r, g, b) = EncodeWorkerFactory.Colour(path, at);
             Assert.True(r > 200 && g < 60 && b < 60, $"At {at} s the picture isn't the held, red one: {r}, {g}, {b}.");
         }
-        Assert.Equal(end ?? 7, status.Output!.DurationMs!.Value / 1000.0, 1);
+        Assert.Equal((end ?? 7) - shift, status.Output!.DurationMs!.Value / 1000.0, 1);
+    }
+
+    [FfmpegFact]
+    public async Task The_first_frame_is_kept_even_when_a_hold_comes_within_one_interval_of_the_start()
+    {
+        var status = await CapAsync("short-ms-vfr.mp4", 1);
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var kept = Times(await factory.ResultAsync(status.Id));
+        Assert.Equal(2, kept.Count);
+        Assert.Equal(0.0, kept[0], 3);
     }
 
     [FfmpegTheory]
@@ -2251,6 +2302,17 @@ public sealed class ShortLimitTests(ShortLimitWorkerFactory factory) : IClassFix
 
         Assert.Equal((JobStates.Failed, "too_long"), (status.State, status.Error!.Code));
         Assert.Null(status.Goal);
+    }
+
+    [FfmpegFact]
+    public async Task Probing_an_unknown_length_video_over_the_encode_length_limit_still_reads_its_facts()
+    {
+        using var content = new ByteArrayContent(Fixtures.Read("live-4s.webm"));
+        var response = await factory.Authorized().PostAsync(new Uri("/v1/probe", UriKind.Relative), content);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var facts = await response.Content.ReadFromJsonAsync<ProbeResponse>(EncodeWorkerFactory.Json);
+        Assert.Equal(30, facts!.Video!.PeakFrameRate);
     }
 }
 
