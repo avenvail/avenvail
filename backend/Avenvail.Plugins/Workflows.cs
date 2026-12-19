@@ -233,6 +233,12 @@ public abstract class NodeDescriptor
     /// itself. Each one blocks publishing like any other invalid setting.
     /// </summary>
     public virtual IReadOnlyList<SettingProblem> Check(JsonObject settings) => [];
+
+    /// <summary>
+    /// Whether a run of the step with these settings changes something besides its outputs and the port it takes, such as
+    /// a file or an outside service. The editor warns about steps without an effect whose results nothing uses.
+    /// </summary>
+    public virtual bool HasEffect(JsonObject settings) => InternalMutation || ExternalMutation;
 }
 
 /// <summary>A problem <see cref="NodeDescriptor.Check"/> found, at a JSON pointer into the step's settings such as /cases/0/port.</summary>
