@@ -262,7 +262,7 @@ internal static class EncodePlanner
                     needed = WebpMemory(facts.Width * (long)facts.Height, size.Width * (long)size.Height, largest.Value);
                 }
                 arguments.AddRange(["-vf", string.Join(',', filters)]);
-                arguments.AddRange(["-fps_mode", dropsOnly ? "vfr" : capped ? "cfr" : "passthrough"]);
+                arguments.AddRange(dropsOnly ? KeepTimestamps(video) : ["-fps_mode", capped ? "cfr" : "passthrough"]);
                 arguments.AddRange(VideoEncoder(video, threads, capabilities, (long)size.Width * size.Height > LargePicture));
                 if (hdr)
                 {
@@ -585,13 +585,26 @@ internal static class EncodePlanner
 
     /// <summary>
     /// Keeps at most one frame in each 1/<paramref name="cap"/> of a second, and every frame's own time, so where a variable
-    /// rate recording is already slower nothing is dropped and no frame is repeated to fill the gaps.
+    /// rate recording is already slower nothing is dropped and no frame is repeated to fill the gaps. Each time is moved on by
+    /// one tick of the stream's time base before it's placed, so a frame stored a tick early, such as 4.733 for 4.7333 with
+    /// millisecond timestamps, still lands in its own 1/<paramref name="cap"/>.
     /// </summary>
     internal static string DropFrames(double cap)
     {
         var rate = cap.ToString("0.###", CultureInfo.InvariantCulture);
-        return $"select='isnan(prev_selected_t)+gt(floor(t*{rate}+0.001),floor(prev_selected_t*{rate}+0.001))'";
+        return $"select='isnan(prev_selected_t)+gt(floor((t+TB)*{rate}+0.001),floor((prev_selected_t+TB)*{rate}+0.001))'";
     }
+
+    /// <summary>
+    /// Output options that keep each frame <see cref="DropFrames"/> kept at its own time: the encoder counts in the stream's
+    /// time base instead of one from the frame rate, which would round times and merge frames, and H.264 and H.265 make no
+    /// B-frames, whose reordering across long gaps would end an MP4 early.
+    /// </summary>
+    private static string[] KeepTimestamps(VideoRecipe video) => video.Codec switch
+    {
+        "h264" or "h265" => ["-fps_mode", "vfr", "-enc_time_base:v", "filter", "-bf", "0"],
+        _ => ["-fps_mode", "vfr", "-enc_time_base:v", "filter"],
+    };
 
     private static bool CopiesAsIs(Recipe recipe, Probed probe, IReadOnlyList<string> edits) =>
         recipe.Video is { } video && probe.Facts.Video is { CoverArt: false } facts && facts.Codec == video.ProbeName
