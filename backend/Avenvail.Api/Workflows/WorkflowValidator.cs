@@ -94,7 +94,6 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
         if (!graph.HasCycle)
         {
             CheckPrimarySaves(definition, graph, nodes, workflowKind, issues);
-            CheckSupersededContent(definition, graph, nodes, issues);
         }
 
         var resources = new List<(WorkflowType Type, Guid Id, string? StepId, string Path)>();
@@ -134,6 +133,10 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
             !issues.Any(i => i.StepId == WorkflowDefinition.TriggerId && i.Severity == "error"))
         {
             issues.AddRange(await trigger.CheckAsync(db, ownerId, definition.Trigger.Settings, ct));
+        }
+        if (!graph.HasCycle)
+        {
+            WorkflowWarnings.Check(definition, graph, nodes, registry, issues);
         }
         return new ValidationResult(definition, issues, shapes) { Connections = [.. connectionUses.Select(c => c.Id).Distinct()] };
     }
@@ -276,13 +279,9 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
                         }
                     }
                 }
-                var conditional = !graph.Dominates(source, step.Id) || sourceStep.OnError switch
-                {
-                    "continue" => segments.Length > 2,
-                    "route" when segments.Length > 2 && segments[2] == "error" => graph.DescendantsVia(source, e => e.Port != NodeDescriptor.ErrorPort).Contains(step.Id),
-                    "route" => graph.DescendantsVia(source, e => e.Port == NodeDescriptor.ErrorPort).Contains(step.Id),
-                    _ => false,
-                };
+                var conditional = segments.Length > 2 && segments[2] == "error" && sourceStep.OnError == "route"
+                    ? !graph.Dominates(source, step.Id) || graph.DescendantsVia(source, e => e.Port != NodeDescriptor.ErrorPort).Contains(step.Id)
+                    : MayNotHaveRun(graph, sourceStep, step.Id, readsOutput: segments.Length > 2);
                 if (conditional)
                 {
                     if (spec.Required && !lenient)
@@ -311,7 +310,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
     {
         if (spec.Accepts is { } accepts)
         {
-            if (!accepts.Contains(format))
+            if (!Accepts(spec, format))
             {
                 var wanted = string.Join(" or ", accepts.Select(ValueFormats.Describe));
                 issues.Add(ValidationIssue.Error("reference_format_mismatch",
@@ -324,6 +323,22 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
                 $"'{reference}' is {ValueFormats.Describe(format)} as JSON, so this setting gets the JSON rather than just the words.{(format == ValueFormats.TranscriptSegments ? " For the words, choose the Transcribe step's Text." : "")}", stepId, path));
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="source"/> may not have run, or may have failed, by the time <paramref name="stepId"/> runs,
+    /// so its outputs (when <paramref name="readsOutput"/>) can be missing there.
+    /// </summary>
+    public static bool MayNotHaveRun(WorkflowGraph graph, StepDefinition source, string stepId, bool readsOutput) =>
+        !graph.Dominates(source.Id, stepId) || source.OnError switch
+        {
+            "continue" => readsOutput,
+            "route" => graph.DescendantsVia(source.Id, e => e.Port == NodeDescriptor.ErrorPort).Contains(stepId),
+            _ => false,
+        };
+
+    /// <summary>Whether a setting can read a value of <paramref name="format"/>: it accepts any format, or that one, or the format depends on the run.</summary>
+    public static bool Accepts(SettingSpec spec, string? format) =>
+        spec.Accepts is not { } accepts || format is null || accepts.Contains(format);
 
     private static string FormatHint(IReadOnlyList<string> accepts) =>
         accepts.Contains(ValueFormats.TranscriptSegments) ? " Choose a Transcribe step's Segments." : "";
@@ -378,40 +393,6 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
         }
     }
 
-    /// <summary>Warns when Save file reads content that a content step before it also read and changed.</summary>
-    private void CheckSupersededContent(WorkflowDefinition definition, WorkflowGraph graph, Dictionary<string, NodeRegistration> nodes, List<ValidationIssue> issues)
-    {
-        var reads = new Dictionary<string, List<string>>();
-        foreach (var step in definition.Steps)
-        {
-            if (!nodes.TryGetValue(step.Id, out var node) || node.Descriptor.Kind != NodeKind.Content || step.ParsedType?.Id == SaveFileType)
-            {
-                continue;
-            }
-            foreach (var spec in registry.Settings(node).Where(s => s.Type == WorkflowType.Content))
-            {
-                if (step.Settings.TryGetPropertyValue(spec.Name, out var value) && SettingsCheck.IsBinding(value, out var reference, out _) && reference is not null)
-                {
-                    reads.TryAdd(step.Id, []);
-                    reads[step.Id].Add(reference);
-                }
-            }
-        }
-        foreach (var save in definition.Steps.Where(s => s.ParsedType?.Id == SaveFileType))
-        {
-            if (!save.Settings.TryGetPropertyValue("content", out var value) || !SettingsCheck.IsBinding(value, out var reference, out _) || reference is null)
-            {
-                continue;
-            }
-            var changers = reads.Where(r => r.Value.Contains(reference) && graph.IsAncestor(r.Key, save.Id)).Select(r => r.Key).ToList();
-            var last = changers.FirstOrDefault(c => !changers.Any(o => o != c && graph.IsAncestor(c, o)));
-            if (last is not null)
-            {
-                issues.Add(ValidationIssue.Warning("content_superseded", $"This saves the content from before '{last}' changed it. To save the changed version, set Content to '{last}' › Content.", save.Id, "/content"));
-            }
-        }
-    }
-
     private static bool HasTarget(NodeRegistration node) =>
         node.Descriptor.SettingsType.GetProperty("Target") is { } p && p.PropertyType == typeof(FileRef);
 
@@ -421,7 +402,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
         step.Settings.TryGetPropertyValue("content", out var value) && value is not null;
 
     /// <summary>True when no run can execute both steps: a step that runs before both sends them down different ports.</summary>
-    private static bool Exclusive(WorkflowGraph graph, string a, string b)
+    public static bool Exclusive(WorkflowGraph graph, string a, string b)
     {
         if (graph.IsAncestor(a, b) || graph.IsAncestor(b, a))
         {

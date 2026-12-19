@@ -63,6 +63,9 @@ public sealed class TranscribeNode : NodeDescriptor<TranscribeNode.Settings>
 
     public override IReadOnlyList<string> PortsFor(JsonObject settings) => [NextPort, NoSpeechPort];
 
+    public override bool HasEffect(JsonObject settings) =>
+        settings["content"] is null && (settings["saveToFile"] is not JsonValue save || !save.TryGetValue<bool>(out var saves) || saves);
+
     public override IReadOnlyList<string> ConnectionFeaturesFor(string setting, JsonObject settings) =>
         setting == "connection" && settings["translate"] is JsonValue value && value.TryGetValue<bool>(out var translate) && translate ? [SpeechTranscription.Translate] : [];
 }

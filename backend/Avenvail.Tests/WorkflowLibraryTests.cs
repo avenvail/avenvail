@@ -65,6 +65,21 @@ public sealed partial class WorkflowLibraryTests
     }
 
     [Fact]
+    public async Task No_library_template_gets_an_editor_warning()
+    {
+        using var factory = new AvenvailFactory();
+        using var scope = factory.Services.CreateScope();
+        var validator = scope.ServiceProvider.GetRequiredService<WorkflowValidator>();
+        var warnings = new List<string>();
+        foreach (var t in WorkflowLibrary.Read())
+        {
+            var result = await validator.ValidateAsync(t.Template.Definition.ToJsonString(), t.Template.Kind, Guid.NewGuid(), true, CancellationToken.None);
+            warnings.AddRange(result.Issues.Where(i => i.Severity == "warning").Select(i => $"{t.Slug} {i.StepId}: {i.Code}"));
+        }
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
     public async Task Every_library_template_is_offered_and_passes_its_checks()
     {
         using var factory = new AvenvailFactory();
