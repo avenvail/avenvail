@@ -869,6 +869,18 @@ public sealed class IntakeTests : IDisposable
     }
 
     [Fact]
+    public async Task Editor_does_not_count_content_made_from_a_video_as_a_change_of_it()
+    {
+        Assert.Empty(await WarningsAsync(Intake(
+            """
+            { "id": "f", "type": "avenvail.media.extract-video-frame@1", "settings": { "content": { "ref": "trigger.content" } } },
+            { "id": "poster", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.f.content" } } },
+            { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }
+            """,
+            """{ "from": "trigger", "to": "f" }, { "from": "f", "to": "poster" }, { "from": "poster", "to": "s" }""", trigger: "{}")));
+    }
+
+    [Fact]
     public async Task Editor_warns_about_duplicate_saves_only_when_the_same_content_is_saved_twice()
     {
         Assert.Empty(await WarningsAsync(Intake(

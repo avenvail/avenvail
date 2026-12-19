@@ -19,7 +19,8 @@ public static class WorkflowWarnings
 
     /// <summary>
     /// Warns when a step reads content that content steps before it changed, directly or through a chain of them, and the
-    /// last change is always there for it to read instead. Returns the steps warned about, each with the content step whose
+    /// last change is always there for it to read instead. A content step whose result is of a kind its input can't be,
+    /// such as a frame taken from a video, makes something new rather than changing its input, so it doesn't count. Returns the steps warned about, each with the content step whose
     /// result it skips.
     /// </summary>
     private static Dictionary<string, string> CheckSupersededContent(List<StepDefinition> steps, WorkflowGraph graph, IReadOnlyDictionary<string, NodeRegistration> nodes, NodeRegistry registry, List<ValidationIssue> issues)
@@ -39,7 +40,8 @@ public static class WorkflowWarnings
         var found = new Dictionary<string, string>();
         foreach (var (step, spec, reference) in reads)
         {
-            var guaranteed = changers.Where(c => graph.IsAncestor(c.Step.Id, step.Id) && !WorkflowValidator.MayNotHaveRun(graph, c.Step, step.Id, readsOutput: true)).ToList();
+            var guaranteed = changers.Where(c => graph.IsAncestor(c.Step.Id, step.Id) && !WorkflowValidator.MayNotHaveRun(graph, c.Step, step.Id, readsOutput: true)
+                && WorkflowValidator.Accepts(c.Spec, ContentFormat(nodes[c.Step.Id], c.Step))).ToList();
             var derived = new HashSet<string> { reference };
             var reached = new List<StepDefinition>();
             for (var grew = true; grew;)
