@@ -14767,7 +14767,7 @@
 						"addOptional": false
 					}
 				],
-				"surface": "inline",
+				"surface": "expanded",
 				"initialSettings": null,
 				"runsOnFiles": null
 			},
@@ -15096,7 +15096,7 @@
 						"addOptional": false
 					}
 				],
-				"surface": "inline",
+				"surface": "expanded",
 				"initialSettings": null,
 				"runsOnFiles": null
 			},
@@ -15314,7 +15314,7 @@
 						"addOptional": false
 					}
 				],
-				"surface": "inline",
+				"surface": "expanded",
 				"initialSettings": null,
 				"runsOnFiles": null
 			},
@@ -15570,7 +15570,7 @@
 						"addOptional": false
 					}
 				],
-				"surface": "inline",
+				"surface": "expanded",
 				"initialSettings": null,
 				"runsOnFiles": null
 			},
@@ -16964,7 +16964,7 @@
 						"addOptional": false
 					}
 				],
-				"surface": "inline",
+				"surface": "expanded",
 				"initialSettings": null,
 				"runsOnFiles": null
 			},

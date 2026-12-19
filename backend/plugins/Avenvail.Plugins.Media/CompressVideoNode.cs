@@ -64,6 +64,7 @@ public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Setting
     public override IReadOnlyList<string> Aliases => ["Shrink video", "Reduce video size", "Transcode video"];
     public override IReadOnlyList<string> Keywords => ["video", "compress", "smaller", "size", "mp4", "h264", "h265", "hevc", "av1", "ffmpeg", "phone"];
 
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
     public override bool AcceptsPendingEdits => true;
 
     public override IReadOnlyList<SettingGroup> Groups =>

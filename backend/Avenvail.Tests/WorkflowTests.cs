@@ -1229,6 +1229,14 @@ public sealed class WorkflowTests : IDisposable
         var trim = items["avenvail.media.trim-video@1"].GetProperty("settings").GetProperty("properties");
         Assert.Equal("seconds", trim.GetProperty("start").GetProperty("x-unit").GetString());
         Assert.Equal("seconds", trim.GetProperty("length").GetProperty("x-unit").GetString());
+        foreach (var id in new[] { "compress-video", "convert-video", "extract-audio", "extract-video-frame", "make-gif" })
+        {
+            Assert.Equal("expanded", items[$"avenvail.media.{id}@1"].GetProperty("surface").GetString());
+        }
+        foreach (var id in new[] { "trim-video", "resize-video", "change-frame-rate", "modify-audio", "remove-metadata" })
+        {
+            Assert.Equal("inline", items[$"avenvail.media.{id}@1"].GetProperty("surface").GetString());
+        }
         Assert.Equal("tags", props.GetProperty("tags").GetProperty("x-editor").GetString());
         Assert.Equal("tagNames", props.GetProperty("tags").GetProperty("x-editor-with")[0].GetString());
         var when = props.GetProperty("shareExpiresIn").GetProperty("x-visible-when");

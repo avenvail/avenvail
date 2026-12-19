@@ -58,6 +58,7 @@ public sealed class ExtractVideoFrameNode : NodeDescriptor<ExtractVideoFrameNode
     public override IReadOnlyList<string> Aliases => ["Video screenshot", "Video thumbnail", "Video to image", "Grab frame"];
     public override IReadOnlyList<string> Keywords => ["video", "frame", "still", "screenshot", "thumbnail", "poster", "image", "jpeg", "png", "webp"];
 
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
     public override bool AcceptsPendingEdits => true;
 
     public override IReadOnlyList<SettingGroup> Groups =>

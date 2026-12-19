@@ -51,6 +51,7 @@ public sealed class ExtractAudioNode : NodeDescriptor<ExtractAudioNode.Settings>
     public override IReadOnlyList<string> Aliases => ["Video to audio", "Video to MP3", "Convert audio", "Rip audio"];
     public override IReadOnlyList<string> Keywords => ["audio", "sound", "music", "extract", "mp3", "m4a", "aac", "opus", "wav", "flac", "convert", "ffmpeg"];
 
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
     public override bool AcceptsPendingEdits => true;
 
     public override IReadOnlyList<SettingGroup> Groups =>
