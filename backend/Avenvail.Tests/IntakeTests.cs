@@ -846,6 +846,15 @@ public sealed class IntakeTests : IDisposable
             """,
             """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "s" }, { "from": "trigger", "to": "main" }, { "from": "main", "port": "error", "to": "backup" }""")));
 
+        Assert.Equal(["save_unchanged_copy main/content", "save_unchanged_copy backup/content"], await WarningsAsync(Intake(
+            """
+            { "id": "a", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 } },
+            { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.a.content" }, "primary": true } },
+            { "id": "main", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } }, "onError": "route" },
+            { "id": "backup", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } } }
+            """,
+            """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "s" }, { "from": "trigger", "to": "main" }, { "from": "main", "port": "error", "to": "backup" }, { "from": "trigger", "to": "backup" }""")));
+
         Assert.Equal(["save_unchanged_copy c/content"], await WarningsAsync(Intake(
             SaveUpload + """, { "id": "c", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } } }""",
             """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "c" }""")));

@@ -92,6 +92,7 @@ public static class WorkflowWarnings
     private static bool BothMaySucceed(WorkflowGraph graph, string a, string b)
     {
         bool OnlyOnFailure(string first, string then) =>
+            graph.Dominates(first, then) &&
             graph.DescendantsVia(first, e => e.Port == NodeDescriptor.ErrorPort).Contains(then) &&
             !graph.DescendantsVia(first, e => e.Port != NodeDescriptor.ErrorPort).Contains(then);
         return !WorkflowValidator.Exclusive(graph, a, b) && !OnlyOnFailure(a, b) && !OnlyOnFailure(b, a);
