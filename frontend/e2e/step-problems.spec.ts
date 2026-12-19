@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from './base'
 import { signIn } from './helpers'
 
@@ -25,8 +26,11 @@ test('step problems: a step\'s warning icon lists its warnings on hover and keyb
 	const icon = page.getByTestId('node-shrink').getByTestId('step-problem-icon')
 	await expect(icon).toHaveAccessibleName('1 warning')
 	await expect(page.getByTestId(`node-${save.id}`).getByTestId('step-problem-icon')).toHaveCount(0)
+	const axe = () => new AxeBuilder({ page }).include('[data-testid="node-shrink"]').include('[data-testid="step-problem-list"]').analyze()
+	expect((await axe()).violations.map(v => v.id)).toEqual([])
 	await icon.hover()
 	await expect(page.getByTestId('step-problem-list')).toContainText('Nothing after this step uses its content')
+	expect((await axe()).violations.map(v => v.id)).toEqual([])
 	await page.mouse.move(0, 0)
 	await expect(page.getByTestId('step-problem-list')).toBeHidden()
 

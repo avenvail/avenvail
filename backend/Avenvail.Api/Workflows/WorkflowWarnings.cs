@@ -13,13 +13,14 @@ public static class WorkflowWarnings
     {
         var steps = definition.Steps.Where(s => graph.Reachable.Contains(s.Id) && nodes.ContainsKey(s.Id)).ToList();
         var superseded = CheckSupersededContent(steps, graph, nodes, registry, issues);
-        CheckUnchangedCopies(steps, graph, superseded, issues);
-        CheckUnusedResults(steps, graph, nodes, ReferencedSteps(definition), [.. superseded.Values], issues);
+        CheckUnchangedCopies(definition, steps, graph, superseded, issues);
+        CheckUnusedResults(steps, graph, nodes, ReferencedSteps(steps, graph), [.. superseded.Values], issues);
     }
 
     /// <summary>
-    /// Warns when a step reads content that a content step before it also read and changed, and that step's result is
-    /// always there for it to read instead. Returns the steps warned about, each with the content step whose result it skips.
+    /// Warns when a step reads content that content steps before it changed, directly or through a chain of them, and the
+    /// last change is always there for it to read instead. Returns the steps warned about, each with the content step whose
+    /// result it skips.
     /// </summary>
     private static Dictionary<string, string> CheckSupersededContent(List<StepDefinition> steps, WorkflowGraph graph, IReadOnlyDictionary<string, NodeRegistration> nodes, NodeRegistry registry, List<ValidationIssue> issues)
     {
@@ -38,10 +39,20 @@ public static class WorkflowWarnings
         var found = new Dictionary<string, string>();
         foreach (var (step, spec, reference) in reads)
         {
-            var before = changers
-                .Where(c => c.Reference == reference && graph.IsAncestor(c.Step.Id, step.Id) && !WorkflowValidator.MayNotHaveRun(graph, c.Step, step.Id, readsOutput: true)
-                    && WorkflowValidator.Accepts(spec, ContentFormat(nodes[c.Step.Id], c.Step)))
-                .Select(c => c.Step.Id).Distinct().ToList();
+            var guaranteed = changers.Where(c => graph.IsAncestor(c.Step.Id, step.Id) && !WorkflowValidator.MayNotHaveRun(graph, c.Step, step.Id, readsOutput: true)).ToList();
+            var derived = new HashSet<string> { reference };
+            var reached = new List<StepDefinition>();
+            for (var grew = true; grew;)
+            {
+                grew = false;
+                foreach (var c in guaranteed.Where(c => derived.Contains(c.Reference) && !reached.Contains(c.Step)))
+                {
+                    reached.Add(c.Step);
+                    derived.Add($"steps.{c.Step.Id}.content");
+                    grew = true;
+                }
+            }
+            var before = reached.Where(c => WorkflowValidator.Accepts(spec, ContentFormat(nodes[c.Id], c))).Select(c => c.Id).ToList();
             var last = before.FirstOrDefault(c => !before.Any(o => o != c && graph.IsAncestor(c, o)));
             if (last is null || !found.TryAdd(step.Id, last))
             {
@@ -58,7 +69,7 @@ public static class WorkflowWarnings
     /// Warns when Save file saves content as it was read: a loaded library file, which is already in the library, or
     /// the upload when another save in the same run stores it unchanged too.
     /// </summary>
-    private static void CheckUnchangedCopies(List<StepDefinition> steps, WorkflowGraph graph, Dictionary<string, string> superseded, List<ValidationIssue> issues)
+    private static void CheckUnchangedCopies(WorkflowDefinition definition, List<StepDefinition> steps, WorkflowGraph graph, Dictionary<string, string> superseded, List<ValidationIssue> issues)
     {
         var loads = steps.Where(s => s.ParsedType?.Id == LoadContentType).Select(s => $"steps.{s.Id}.content").ToHashSet();
         var saves = steps.Where(s => s.ParsedType?.Id == WorkflowValidator.SaveFileType)
@@ -75,7 +86,7 @@ public static class WorkflowWarnings
             {
                 issues.Add(ValidationIssue.Warning("save_unchanged_copy", "This saves a file that's already in your library without changing it, so your library gets a duplicate. To save a changed version, set Content to the step that changed it.", save.Id, "/content"));
             }
-            else if (reference == "trigger.content" && saves.FirstOrDefault(o => o.Step != save && o.Reference == reference && BothMaySucceed(graph, save.Id, o.Step.Id)).Step is { } other)
+            else if (reference == "trigger.content" && saves.FirstOrDefault(o => o.Step != save && o.Reference == reference && BothMaySucceed(definition, save.Id, o.Step.Id)).Step is { } other)
             {
                 issues.Add(ValidationIssue.Warning("save_unchanged_copy", $"'{other.Id}' also saves the upload unchanged in the same run, so your library gets a duplicate. To save a changed version, set Content to the step that changed it.", save.Id, "/content"));
             }
@@ -86,16 +97,21 @@ public static class WorkflowWarnings
         node.Descriptor.OutputsFor(step.Settings).FirstOrDefault(o => o.Type == WorkflowType.Content)?.Format;
 
     /// <summary>
-    /// Whether both steps can succeed in one run: they aren't on different branches, and neither runs only when the
-    /// other fails, as a backup does.
+    /// Whether both steps can succeed in one run. When both succeed, neither takes its error path, so the check leaves
+    /// out their error edges: a backup reached only through the other's error path can't run then, and steps on
+    /// different branches of one condition can't both run.
     /// </summary>
-    private static bool BothMaySucceed(WorkflowGraph graph, string a, string b)
+    private static bool BothMaySucceed(WorkflowDefinition definition, string a, string b)
     {
-        bool OnlyOnFailure(string first, string then) =>
-            graph.Dominates(first, then) &&
-            graph.DescendantsVia(first, e => e.Port == NodeDescriptor.ErrorPort).Contains(then) &&
-            !graph.DescendantsVia(first, e => e.Port != NodeDescriptor.ErrorPort).Contains(then);
-        return !WorkflowValidator.Exclusive(graph, a, b) && !OnlyOnFailure(a, b) && !OnlyOnFailure(b, a);
+        var graph = new WorkflowGraph(new WorkflowDefinition
+        {
+            Kind = definition.Kind,
+            Trigger = definition.Trigger,
+            Steps = definition.Steps,
+            Edges = [.. definition.Edges.Where(e => !(e.Port == NodeDescriptor.ErrorPort && (e.From == a || e.From == b)))],
+            Options = definition.Options,
+        });
+        return graph.Reachable.Contains(a) && graph.Reachable.Contains(b) && !WorkflowValidator.Exclusive(graph, a, b);
     }
 
     /// <summary>Warns about steps that change nothing themselves and whose results no later step uses.</summary>
@@ -113,6 +129,8 @@ public static class WorkflowWarnings
             var routingIrrelevant = deadEnd || (descriptor.PortsFor(step.Settings) is [NodeDescriptor.NextPort] && !outgoing.Any(e => e.Port == NodeDescriptor.ErrorPort));
             var issue = descriptor.Kind switch
             {
+                NodeKind.Content when routingIrrelevant && step.ParsedType?.Id == LoadContentType => ValidationIssue.Warning("content_unused",
+                    "Nothing after this step uses the content it loads. Pass its Content to a step that changes or sends it, or remove this step.", step.Id),
                 NodeKind.Content when routingIrrelevant => ValidationIssue.Warning("content_unused",
                     "Nothing after this step uses its content, so the result is thrown away when the run ends. Add a Save file step that reads this step's Content.", step.Id),
                 NodeKind.Transform when routingIrrelevant => ValidationIssue.Warning("result_unused",
@@ -130,14 +148,14 @@ public static class WorkflowWarnings
         }
     }
 
-    /// <summary>The steps whose values any setting reads, through a reference or a template.</summary>
-    private static HashSet<string> ReferencedSteps(WorkflowDefinition definition)
+    /// <summary>The steps whose values a setting of a later step reads, through a reference or a template.</summary>
+    private static HashSet<string> ReferencedSteps(List<StepDefinition> steps, WorkflowGraph graph)
     {
         var found = new HashSet<string>();
+        var reader = "";
         void Add(string reference)
         {
-            var segments = reference.Split('.');
-            if (segments is ["steps", var id, ..])
+            if (reference.Split('.') is ["steps", var id, ..] && graph.IsAncestor(id, reader))
             {
                 found.Add(id);
             }
@@ -172,8 +190,9 @@ public static class WorkflowWarnings
                     break;
             }
         }
-        foreach (var step in definition.Steps)
+        foreach (var step in steps)
         {
+            reader = step.Id;
             Walk(step.Settings);
         }
         return found;

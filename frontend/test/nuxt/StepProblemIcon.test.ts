@@ -17,7 +17,7 @@ async function mount(issues: ValidationIssue[]) {
 
 const issue = (severity: 'error' | 'warning', message: string, code = 'x'): ValidationIssue => ({ severity, code, message, stepId: 'a', path: null })
 const icon = () => document.body.querySelector<HTMLElement>('[data-testid="step-problem-icon"]')
-const listed = () => [...document.body.querySelectorAll('[data-testid="step-problem-list"] li')].map(li => li.textContent?.trim())
+const listed = () => [...document.body.querySelectorAll('[data-testid="step-problem-list"] li')].map(li => li.textContent?.trim().replace(/^(Error|Warning): /, ''))
 
 describe('AutomationsStepProblemIcon', () => {
 	it('shows nothing for a step without problems or with only empty required settings', async () => {
@@ -31,6 +31,8 @@ describe('AutomationsStepProblemIcon', () => {
 		expect(icon()!.querySelector('.text-error')).not.toBeNull()
 		icon()!.focus()
 		await vi.waitFor(() => expect(listed()).toEqual(['That folder no longer exists.', 'Nothing uses this.']))
+		expect([...document.body.querySelectorAll('[data-testid="step-problem-list"] .sr-only')].map(e => e.textContent)).toEqual(['Error: ', 'Warning: '])
+		expect(icon()!.getAttribute('role')).toBe('img')
 	})
 
 	it('lists four problems and points to the Problems list for the rest', async () => {

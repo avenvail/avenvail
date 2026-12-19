@@ -782,12 +782,15 @@ public sealed class IntakeTests : IDisposable
         Assert.Equal(0, await WithDb(db => db.Files.CountAsync()));
     }
 
-    private async Task<IReadOnlyList<string>> WarningsAsync(string definition, string kind = "intake")
+    private async Task<IReadOnlyList<string>> WarningsAsync(string definition, string kind = "intake", bool withErrors = false)
     {
         var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Draft", kind, definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
         var result = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate");
-        Assert.DoesNotContain(result.GetProperty("issues").EnumerateArray(), i => i.GetProperty("severity").GetString() == "error");
-        return [.. result.GetProperty("issues").EnumerateArray().Select(i => $"{i.GetProperty("code").GetString()} {i.GetProperty("stepId").GetString()}{(i.TryGetProperty("path", out var p) ? p.GetString() : null)}")];
+        if (!withErrors)
+        {
+            Assert.DoesNotContain(result.GetProperty("issues").EnumerateArray(), i => i.GetProperty("severity").GetString() == "error");
+        }
+        return [.. result.GetProperty("issues").EnumerateArray().Where(i => i.GetProperty("severity").GetString() == "warning").Select(i => $"{i.GetProperty("code").GetString()} {i.GetProperty("stepId").GetString()}{(i.TryGetProperty("path", out var p) ? p.GetString() : null)}")];
     }
 
     private const string SaveUpload = """{ "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }""";
@@ -835,6 +838,37 @@ public sealed class IntakeTests : IDisposable
     }
 
     [Fact]
+    public async Task Editor_follows_chained_content_steps_to_the_last_change_that_always_runs()
+    {
+        const string Resize = """{ "id": "a", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 } }""";
+        const string Edges = """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "b" }, { "from": "b", "to": "s" }""";
+        var chained = await WarningsAsync(Intake(
+            Resize + """
+            , { "id": "b", "type": "avenvail.images.compress@1", "settings": { "content": { "ref": "steps.a.content" } } },
+            { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }
+            """, Edges));
+        Assert.Equal(["content_superseded s/content"], chained);
+
+        var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new
+        {
+            name = "Draft",
+            kind = "intake",
+            definition = JsonNode.Parse(Intake(Resize + """
+                , { "id": "b", "type": "avenvail.images.compress@1", "settings": { "content": { "ref": "steps.a.content" } } },
+                { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }
+                """, Edges)),
+        }, HttpStatusCode.Created);
+        var result = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate");
+        Assert.Contains("'b' › Content", result.GetProperty("issues")[0].GetProperty("message").GetString());
+
+        Assert.Equal(["content_unused b"], await WarningsAsync(Intake(
+            Resize + """
+            , { "id": "b", "type": "avenvail.images.compress@1", "settings": { "content": { "ref": "steps.a.content" } }, "onError": "continue" },
+            { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.a.content" }, "primary": true } }
+            """, Edges)));
+    }
+
+    [Fact]
     public async Task Editor_warns_about_duplicate_saves_only_when_the_same_content_is_saved_twice()
     {
         Assert.Empty(await WarningsAsync(Intake(
@@ -854,6 +888,16 @@ public sealed class IntakeTests : IDisposable
             { "id": "backup", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } } }
             """,
             """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "s" }, { "from": "trigger", "to": "main" }, { "from": "main", "port": "error", "to": "backup" }, { "from": "trigger", "to": "backup" }""")));
+
+        Assert.Empty(await WarningsAsync(Intake(
+            """
+            { "id": "a", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 } },
+            { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.a.content" }, "primary": true } },
+            { "id": "c", "type": "avenvail.core.condition@1", "settings": { "rules": [{ "value": { "ref": "trigger.content.width" }, "operator": "gte", "operand": 100 }] } },
+            { "id": "main", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } }, "onError": "route" },
+            { "id": "backup", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } } }
+            """,
+            """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "s" }, { "from": "trigger", "to": "c" }, { "from": "c", "port": "true", "to": "main" }, { "from": "c", "port": "false", "to": "backup" }, { "from": "main", "port": "error", "to": "backup" }""")));
 
         Assert.Equal(["save_unchanged_copy c/content"], await WarningsAsync(Intake(
             SaveUpload + """, { "id": "c", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" } } }""",
@@ -900,6 +944,25 @@ public sealed class IntakeTests : IDisposable
             { "id": "r", "type": "avenvail.core.rename@1", "settings": { "name": "failed.png" } }
             """,
             """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "g" }, { "from": "g", "port": "error", "to": "r" }""")));
+    }
+
+    [Fact]
+    public async Task Editor_counts_only_later_reachable_steps_as_using_a_value()
+    {
+        Assert.Equal(["result_unused v"], await WarningsAsync(Intake(
+            SaveUpload + """
+            , { "id": "v", "type": "avenvail.core.set-values@1", "settings": { "values": [{ "name": "x", "value": "1" }] } },
+            { "id": "lost", "type": "avenvail.core.rename@1", "settings": { "name": { "template": "{{ steps.v.x }}.png" } } }
+            """,
+            """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "v" }"""), withErrors: true));
+
+        Assert.Equal(["content_unused l"], await WarningsAsync(
+            """
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" }, "steps": [
+              { "id": "l", "type": "avenvail.core.load-content@1", "settings": {} },
+              { "id": "stop", "type": "avenvail.core.stop@1", "settings": {} }
+            ], "edges": [{ "from": "trigger", "to": "l" }, { "from": "l", "to": "stop" }], "options": {} }
+            """, kind: "library"));
     }
 
     [Fact]
