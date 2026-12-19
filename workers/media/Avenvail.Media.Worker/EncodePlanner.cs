@@ -574,10 +574,6 @@ internal static class EncodePlanner
     }
 
     /// <summary>
-    /// Whether an encoded codec's picture can be copied instead: it already is that codec in a form every player shows, and
-    /// nothing the recipe asks for changes the picture.
-    /// </summary>
-    /// <summary>
     /// Whether frames come faster than <paramref name="cap"/>: on average, or within any one second, allowing one frame more
     /// for timestamps that jitter.
     /// </summary>
@@ -598,7 +594,7 @@ internal static class EncodePlanner
         var slot = $"floor((t+TB)*{rate}+0.001)";
         var grid = $"isnan(prev_selected_t)+gt({slot},floor((prev_selected_t+TB)*{rate}+0.001))";
         return last is { } at
-            ? $"select='if(gte({slot},{Text((long)Math.Floor((at + 1e-6) * cap + 0.001))}),gte(t+TB/2+0.000002,{Seconds(at)}),{grid})'"
+            ? $"select='if(gte({slot},floor(({Seconds(at)}+TB)*{rate}+0.001)),gte(t+TB/2+0.000002,{Seconds(at)}),{grid})'"
             : $"select='{grid}'";
     }
 
@@ -626,10 +622,17 @@ internal static class EncodePlanner
     private static double? LastFrame(Probed probe, double? start, double? end) =>
         probe.Detail.LastFrame is { } last && last >= (start ?? 0) && (end is null || last < end) ? last - (start ?? 0) : null;
 
-    /// <summary>Seconds into the output the moving picture ends at: where the source's ends, or the trim's end.</summary>
+    /// <summary>
+    /// Seconds into the output the moving picture ends at: where the source's ends, by its stream or its packets, or the
+    /// trim's end if that's earlier. Not the file's length, which longer sound can set.
+    /// </summary>
     private static double? VideoEnd(Probed probe, double? start, double? end) =>
-        (probe.Detail.VideoEnd ?? probe.Duration) is { } stop ? Math.Min(stop, end ?? double.PositiveInfinity) - (start ?? 0) : end - (start ?? 0);
+        (probe.Detail.VideoEnd ?? probe.Detail.PictureEnd) is { } stop ? Math.Min(stop, end ?? double.PositiveInfinity) - (start ?? 0) : null;
 
+    /// <summary>
+    /// Whether an encoded codec's picture can be copied instead: it already is that codec in a form every player shows, and
+    /// nothing the recipe asks for changes the picture.
+    /// </summary>
     private static bool CopiesAsIs(Recipe recipe, Probed probe, IReadOnlyList<string> edits) =>
         recipe.Video is { } video && probe.Facts.Video is { CoverArt: false } facts && facts.Codec == video.ProbeName
         && probe.Detail.Color is { } color && (color is { IsHdr: false, PixelFormat: "yuv420p" or "yuvj420p" }

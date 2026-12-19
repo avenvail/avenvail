@@ -29,8 +29,13 @@ internal sealed record Probed(ProbeResponse Facts, string Demuxer, double? Durat
 /// packets, false before.
 /// </param>
 /// <param name="LastFrame">Seconds from the beginning the moving picture's last frame starts at, once its packets are counted.</param>
+/// <param name="PictureEnd">
+/// Seconds from the beginning the moving picture's last frame ends at, from its packets, when they say how long it's shown.
+/// </param>
+/// <param name="Tick">Seconds in one tick of the moving picture's timestamps, the finest step they can take.</param>
 internal sealed record StreamDetail(VideoColor? Color, IReadOnlyList<AudioStream> Audio, IReadOnlyList<SubtitleStream> Subtitles, bool DeviceTags, string? Title,
-    double? VideoEnd = null, string? CoverCodec = null, double StartTime = 0, bool VariableFrameRate = false, double? LastFrame = null)
+    double? VideoEnd = null, string? CoverCodec = null, double StartTime = 0, bool VariableFrameRate = false, double? LastFrame = null,
+    double? PictureEnd = null, double? Tick = null)
 {
     public static readonly StreamDetail Empty = new(null, [], [], false, null);
 }
@@ -369,7 +374,10 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
             ? new VideoColor(Text(moving, "pix_fmt"), Known(Text(moving, "color_transfer")), Known(Text(moving, "color_primaries")), Known(Text(moving, "color_space")))
             : null;
         var detail = new StreamDetail(color, audioStreams, subtitles, HasDeviceTags(format) || streams.Any(HasDeviceTags), Tag(format, "title"),
-            VideoEnd(video, Offset(format, "start_time") ?? 0), cover is { } art ? Text(art, "codec_name") : null, Offset(format, "start_time") ?? 0);
+            VideoEnd(video, Offset(format, "start_time") ?? 0), cover is { } art ? Text(art, "codec_name") : null, Offset(format, "start_time") ?? 0)
+        {
+            Tick = video is { } timed ? TimeBase(Text(timed, "time_base")) : null,
+        };
         return new Probed(facts, demuxer, duration, video is { } v ? Int(v, "index") : null, cover is { } c ? Int(c, "index") : null) { Detail = detail };
     }
 
@@ -378,13 +386,14 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         "-v", "error", "-hide_banner",
         "-protocol_whitelist", "file", "-format_whitelist", FormatList, "-f", probe.Demuxer,
         "-select_streams", probe.VideoStream!.Value.ToString(CultureInfo.InvariantCulture),
-        "-show_entries", "packet=pts_time", "-of", "csv=p=0",
+        "-show_entries", "packet=pts_time,duration_time,flags", "-of", "csv=p=0",
         "file:" + input,
     ];
 
     /// <summary>
     /// The probe with the moving picture's frames counted from its packets, without decoding them: <see cref="VideoFacts.PeakFrameRate"/>,
-    /// the most frames any one second holds, the average counted from them, and whether they come evenly. The stream's own
+    /// the most frames any one second holds, the average counted from them, and whether they come evenly. Packets a player
+    /// discards, such as those an MP4 keeps before its start for decoding, aren't counted. The stream's own
     /// rates can't tell: ffprobe guesses them from the first frames, and Matroska has no frame count. The packets are read
     /// once from the start, a line at a time. A file with no known length is refused as soon as a frame passes the
     /// worker's longest.
@@ -396,7 +405,7 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
             return probe;
         }
         var known = probe.Detail.VideoEnd ?? probe.Duration;
-        var counter = new FrameCounter(probe.Detail.StartTime, known is null ? settings.MaxDuration : null);
+        var counter = new FrameCounter(probe.Detail.StartTime, known is null ? settings.MaxDuration : null, probe.Detail.Tick);
         await RunAsync(settings.Ffprobe, PeakArguments(probe, input), input, ct, counter.Add);
         var counted = counter.Finish();
         if (counted.Frames == 0)
@@ -407,7 +416,12 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         return probe with
         {
             Facts = probe.Facts with { Video = video with { FrameRate = average, PeakFrameRate = counted.Peak } },
-            Detail = probe.Detail with { VariableFrameRate = counted.Uneven, LastFrame = counted.Last - probe.Detail.StartTime },
+            Detail = probe.Detail with
+            {
+                VariableFrameRate = counted.Uneven,
+                LastFrame = counted.Last - probe.Detail.StartTime,
+                PictureEnd = counted.End - probe.Detail.StartTime,
+            },
         };
     }
 
@@ -549,6 +563,10 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         var rate = num / den;
         return rate is > 0 and <= 1000 ? Math.Round(rate, 3) : null;
     }
+
+    private static double? TimeBase(string? value) =>
+        value?.Split('/') is [var n, var d] && double.TryParse(n, NumberStyles.Float, CultureInfo.InvariantCulture, out var num)
+        && double.TryParse(d, NumberStyles.Float, CultureInfo.InvariantCulture, out var den) && num > 0 && den > 0 ? num / den : null;
 
     private static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
