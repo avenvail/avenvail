@@ -2008,6 +2008,7 @@
       "summary": "{errors} errors, {warnings} warnings",
       "errors": "{n} error | {n} errors",
       "warnings": "{n} warning | {n} warnings",
+      "more": "{n} more in Problems",
       "error": "Error",
       "warning": "Warning",
       "workflow": "Workflow",

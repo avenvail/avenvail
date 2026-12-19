@@ -9,10 +9,7 @@
 			>
 				<span class="flex-1 min-w-0 truncate font-medium text-highlighted text-sm">{{ label(row.id) }}</span>
 				<span v-if="row.incomplete" class="text-meta italic" :class="strict ? 'text-error' : 'text-muted'">{{ t('automations.summary.notConfigured') }}</span>
-				<UIcon v-if="row.errors" name="i-lucide-circle-alert" class="size-4 text-error" />
-				<span v-if="row.errors" class="sr-only">{{ t('automations.issues.errors', row.errors) }}</span>
-				<UIcon v-if="!row.errors && row.warnings" name="i-lucide-triangle-alert" class="size-4 text-warning" />
-				<span v-if="!row.errors && row.warnings" class="sr-only">{{ t('automations.issues.warnings', row.warnings) }}</span>
+				<AutomationsStepProblemIcon :issues="row.issues" />
 				<template v-if="row.state">
 					<UIcon :name="stepStatus[row.state.state].icon" class="size-4" :class="statusText[stepStatus[row.state.state].color]" />
 					<span class="text-meta text-muted">{{ t(`automations.stepStates.${row.state.state}`) }}</span>
@@ -103,9 +100,8 @@ const rows = computed(() => graph.value.ordered().map((id) => {
 	}))
 	return {
 		id,
-		errors: issues.filter(i => i.severity === 'error' && i.code !== 'setting_required').length,
+		issues,
 		incomplete: issues.some(i => i.code === 'setting_required'),
-		warnings: issues.filter(i => i.severity === 'warning').length,
 		state: props.states?.[id],
 		ports,
 	}
