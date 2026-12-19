@@ -384,8 +384,9 @@ internal static class EncodePlanner
     /// About how much memory ffmpeg needs to encode the picture at its peak: a generous model of the worker image's ffmpeg
     /// encoding 1080p and 4K with 1 to 32 threads (the "Media memory" workflow measures it again), not an exact one: an encode
     /// that runs out of memory anyway tries again with fewer threads. Most of it is the frames the encoder holds, so it grows
-    /// with the picture's size and each thread adds frames of its own; SVT-AV1 stops adding them at about eight. Ten-bit HDR holds more bytes a pixel, and tone mapping works on the source picture in floating point. Decoding
-    /// a larger source than the result holds its larger frames for each thread too.
+    /// with the picture's size and each thread adds frames of its own, in steps for SVT-AV1. Ten-bit HDR holds more bytes a
+    /// pixel, and tone mapping works on the source picture in floating point. Decoding a larger source than the result holds
+    /// its larger frames for each thread too.
     /// </summary>
     public static long Memory(VideoRecipe video, long sourcePixels, long outputPixels, int threads, Depth depth)
     {
@@ -393,7 +394,7 @@ internal static class EncodePlanner
         var (fixedMb, smallMbPerMpx, largeMbPerMpx, smallThreadMbPerMpx, largeThreadMbPerMpx) = video.Codec switch
         {
             "h265" => (110, 203, 162, 12, 7),
-            "av1" => (174, 255, 175, 180, 150),
+            "av1" => (174, 255, 175, 0, 0),
             "vp9" => (98, 158, 124, 6.5, 4),
             "gif" => (150, 15, 15, 0, 0),
             _ => (77, 204, 134, 16, 14),
@@ -406,19 +407,40 @@ internal static class EncodePlanner
                 _ => (1.6, 1.4),
             }
             : (1.0, 1.0);
-        var threadFrames = threads <= 1 ? 0
-            : video.Codec == "av1" ? Math.Min(threads, 8) - 1 + 0.02 * Math.Max(0, threads - 8)
-            : threads;
+        var threadMbPerMpx = video.Codec == "av1" ? Av1ThreadMbPerMpx(threads, large)
+            : threads <= 1 ? 0
+            : (large ? largeThreadMbPerMpx : smallThreadMbPerMpx) * threads;
         var outputMpx = outputPixels / 1e6;
         var sourceMpx = sourcePixels / 1e6;
         var megabytes = (fixedMb + (large ? largeMbPerMpx : smallMbPerMpx) * outputMpx) * pictureFactor
-            + (large ? largeThreadMbPerMpx : smallThreadMbPerMpx) * threadFactor * outputMpx * threadFrames;
+            + threadMbPerMpx * threadFactor * outputMpx;
         megabytes += Math.Max(0, sourceMpx - outputMpx) * (25 + 3 * Math.Max(1, threads)) * (depth == Depth.HdrKept ? 1.5 : 1);
         if (depth == Depth.ToneMapped)
         {
             megabytes += (55 + 2 * Math.Max(1, threads)) * sourceMpx;
         }
         return (long)(megabytes * 1024 * 1024);
+    }
+
+    /// <summary>The most SVT-AV1's level of parallelism goes to: it maps more threads to this.</summary>
+    public const int Av1MostParallelism = 6;
+
+    /// <summary>
+    /// What SVT-AV1 adds for each megapixel above one thread: its level of parallelism is the threads up to six, and besides
+    /// a thread's own buffers, levels four, five and six hold 33, 66 and 231 more pictures than the 74 of levels one to three
+    /// (measured on 10-second clips; shorter ones don't fill them). Threads above six only add decoding.
+    /// </summary>
+    private static double Av1ThreadMbPerMpx(int threads, bool large)
+    {
+        var level = Math.Clamp(threads, 1, Av1MostParallelism);
+        var pictures = level switch
+        {
+            <= 3 => 0,
+            4 => 33,
+            5 => 66,
+            _ => 231,
+        };
+        return (large ? 50 : 95) * (level - 1) + (large ? 3.6 : 3.5) * pictures + 4 * Math.Max(0, threads - Av1MostParallelism);
     }
 
     /// <summary>
@@ -506,7 +528,7 @@ internal static class EncodePlanner
                 "slow" => 6,
                 "slower" => 4,
                 _ => 8,
-            }), "-crf", crf, "-svtav1-params", $"lp={Text(threads)}{(large ? ":lookahead=16" : "")}"],
+            }), "-crf", crf, "-svtav1-params", $"lp={Text(Math.Min(threads, Av1MostParallelism))}{(large ? ":lookahead=16" : "")}"],
             "vp9" => ["-c:v", "libvpx-vp9", "-crf", crf, "-b:v", "0", "-deadline", "good", "-cpu-used", Text(video.Speed switch
             {
                 "faster" => 5,

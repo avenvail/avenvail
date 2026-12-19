@@ -15,6 +15,8 @@ public sealed class EncodeJob
     private long? _outputBytes;
     private long? _projectedBytes;
     private long? _peakMemory;
+    private int? _threads;
+    private int _attempts;
     private bool _skipped;
     private string? _skipReason;
     private EncodeOutput? _output;
@@ -105,6 +107,20 @@ public sealed class EncodeJob
             _goal = plan.Transform ? "transform" : "smaller";
             _requiredEdits = plan.RequiredEdits;
             _progress = plan.Duration is null ? null : 0;
+            _threads = plan.Threads;
+        }
+    }
+
+    /// <summary>ffmpeg starts with this plan: the first attempt, or one after another ran out of memory, which starts the progress again.</summary>
+    internal void Attempt(EncodePlan plan)
+    {
+        lock (_gate)
+        {
+            _attempts++;
+            _threads = plan.Threads;
+            _progress = plan.Duration is null ? null : 0;
+            _outputBytes = null;
+            _projectedBytes = null;
         }
     }
 
@@ -119,7 +135,7 @@ public sealed class EncodeJob
             _progress = progress.Progress ?? _progress;
             _outputBytes = progress.OutputBytes;
             _projectedBytes = progress.Progress is >= 0.05 and var p ? (long)(progress.OutputBytes / p) : null;
-            _peakMemory = progress.PeakMemory ?? _peakMemory;
+            _peakMemory = progress.PeakMemory is { } peak && peak > (_peakMemory ?? 0) ? peak : _peakMemory;
         }
     }
 
@@ -162,7 +178,7 @@ public sealed class EncodeJob
         lock (_gate)
         {
             return new EncodeStatus(Id, _state, _goal, _requiredEdits, _progress is { } p ? Math.Round(p, 3) : null, InputBytes, _outputBytes, _projectedBytes,
-                MaxOutputBytes, _peakMemory, _skipped, _skipReason, _output, CreatedAt, _finishedAt, _error);
+                MaxOutputBytes, _peakMemory, _skipped, _skipReason, _output, CreatedAt, _finishedAt, _error, _threads, _attempts);
         }
     }
 
@@ -436,6 +452,7 @@ public sealed class EncodeJobs : IHostedService, IDisposable
             job.MoveTo(JobStates.Encoding, from: from);
             while (true)
             {
+                job.Attempt(plan);
                 try
                 {
                     await _ffmpeg.EncodeAsync(plan, job.Input, job.Report, ct);
@@ -444,8 +461,8 @@ public sealed class EncodeJobs : IHostedService, IDisposable
                 catch (WorkerException e) when (!ct.IsCancellationRequested && EncodePlanner.RetryThreads(e, plan) is { } fewer)
                 {
                     _logger.LogInformation("Encode job {Job} ran out of memory with {Threads} threads; trying again with {Fewer}", job.Id, plan.Threads, fewer);
+                    ScratchSpace.Delete(job.Output);
                     plan = EncodePlanner.Plan(job.Recipe, probe, job.Input, job.Output, job.InputBytes, job.MaxOutputBytes, fewer, lastFrame, _ffmpeg.Encode, _memory.Capacity);
-                    job.Planned(plan);
                 }
             }
             ct.ThrowIfCancellationRequested();

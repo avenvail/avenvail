@@ -1045,10 +1045,19 @@ public sealed class EncodePlanTests
     [InlineData("h265", 2160, 2160, "hdrKept", 16, 3331)]
     [InlineData("h265", 2160, 2160, "hdrKept", 32, 4349)]
     [InlineData("av1", 1080, 1080, "standard", 1, 685)]
+    [InlineData("av1", 1080, 1080, "standard", 2, 854)]
+    [InlineData("av1", 1080, 1080, "standard", 3, 1048)]
     [InlineData("av1", 1080, 1080, "standard", 4, 1451)]
+    [InlineData("av1", 1080, 1080, "standard", 5, 1769)]
+    [InlineData("av1", 1080, 1080, "standard", 6, 3062)]
+    [InlineData("av1", 1080, 1080, "standard", 7, 3066)]
     [InlineData("av1", 1080, 1080, "standard", 8, 3218)]
     [InlineData("av1", 1080, 1080, "standard", 16, 3267)]
     [InlineData("av1", 2160, 2160, "standard", 1, 1591)]
+    [InlineData("av1", 2160, 2160, "standard", 2, 1948)]
+    [InlineData("av1", 2160, 2160, "standard", 4, 3781)]
+    [InlineData("av1", 2160, 2160, "standard", 5, 4996)]
+    [InlineData("av1", 2160, 2160, "standard", 6, 9773)]
     [InlineData("av1", 2160, 2160, "standard", 8, 9820)]
     [InlineData("av1", 2160, 2160, "hdrKept", 1, 2267)]
     [InlineData("vp9", 1080, 1080, "standard", 32, 815)]
@@ -1116,7 +1125,7 @@ public sealed class EncodePlanTests
         Assert.InRange(Memory("av1", Uhd), 1500, 1750);
         Assert.InRange(Memory("h265", Uhd, depth: EncodePlanner.Depth.HdrKept), 2200, 2450);
         Assert.True(Memory("av1", Hd, threads: 3) > Memory("av1", Hd) * 1.4);
-        Assert.InRange(Memory("av1", Uhd, threads: 32), Memory("av1", Uhd, threads: 8), Memory("av1", Uhd, threads: 8) * 1.1);
+        Assert.InRange(Memory("av1", Uhd, threads: 32), Memory("av1", Uhd, threads: 6), Memory("av1", Uhd, threads: 6) * 1.1);
         Assert.True(EncodePlanner.Memory(new VideoRecipe("h264"), Uhd, Hd, 1, EncodePlanner.Depth.Standard) > Memory("h264", Hd) * MiB);
         Assert.Null(EncodePlanner.Plan(Recipe(video: new VideoRecipe("copy")), Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Memory);
         Assert.NotNull(EncodePlanner.Plan(Recipe(), Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).Memory);
@@ -1430,6 +1439,76 @@ public sealed class UnreadableResultTests(UnreadableResultWorkerFactory factory)
         Assert.Equal((JobStates.Failed, "media_unreadable"), (status.State, status.Error!.Code));
         Assert.Equal(0, factory.EncodeScratchUsed);
         Assert.Empty(factory.WorkFiles());
+    }
+}
+
+/// <summary>
+/// An encode worker whose ffmpeg runs out of memory (exit 137, after holding about 150 MB) unless it has one thread, and
+/// always for H.265, so the worker's retries with fewer threads can be followed.
+/// </summary>
+public sealed class OutOfMemoryWorkerFactory : EncodeWorkerFactory
+{
+    public string Script { get; } = Path.Combine(Path.GetTempPath(), $"oom-ffmpeg-{Guid.NewGuid():N}.sh");
+
+    public OutOfMemoryWorkerFactory()
+    {
+        File.WriteAllText(Script, """
+            #!/bin/bash
+            case " $* " in
+              *" -progress "*) ;;
+              *) exec ffmpeg "$@" ;;
+            esac
+            case " $* " in
+              *" libx265 "*) ;;
+              *" -filter_threads 1 "*) exec ffmpeg "$@" ;;
+            esac
+            held=$(head -c 150000000 /dev/zero | tr '\0' a)
+            echo progress=continue
+            sleep 0.5
+            exit 137
+            """);
+        if (OperatingSystem.IsLinux())
+        {
+            File.SetUnixFileMode(Script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    protected override Dictionary<string, string> Settings => new(base.Settings) { ["MEDIA_FFMPEG"] = Script, ["MEDIA_ENCODE_THREADS"] = "4" };
+}
+
+public sealed class OutOfMemoryTests(OutOfMemoryWorkerFactory factory) : IClassFixture<OutOfMemoryWorkerFactory>
+{
+    [FfmpegFact]
+    public async Task An_encode_that_runs_out_of_memory_runs_again_with_half_the_threads_and_keeps_the_highest_peak()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("clip.mp4", Guid.NewGuid().ToString("N"),
+            new { goal = "transform", maxOutputBytes = 100_000_000, container = "mp4", video = new { codec = "h264", speed = "faster", maxWidth = 160 } }));
+
+        Assert.Equal((JobStates.Completed, 1, 3), (status.State, status.Threads, status.Attempts));
+        Assert.True(status.PeakMemoryBytes > 140_000_000, $"The failed attempts' peak is kept, not the last one's: {status.PeakMemoryBytes}.");
+        Assert.Equal(status.Output!.Bytes, status.OutputBytes);
+        Assert.Equal(160, status.Output.Width);
+    }
+
+    [FfmpegFact]
+    public async Task A_frame_that_runs_out_of_memory_runs_again_with_fewer_threads()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("clip.mp4", Guid.NewGuid().ToString("N"),
+            new { goal = "transform", maxOutputBytes = 10_000_000, container = "jpeg", video = (object?)null, frame = new { position = "time", seconds = 0.5 } }));
+
+        Assert.Equal((JobStates.Completed, 1, 3), (status.State, status.Threads, status.Attempts));
+    }
+
+    [FfmpegFact]
+    public async Task An_encode_that_runs_out_of_memory_with_one_thread_fails_and_leaves_nothing()
+    {
+        var used = factory.EncodeScratchUsed;
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("clip.mp4", Guid.NewGuid().ToString("N"),
+            new { goal = "transform", maxOutputBytes = 100_000_000, container = "mp4", video = new { codec = "h265", speed = "faster" } }));
+
+        Assert.Equal((JobStates.Failed, "encode_out_of_memory"), (status.State, status.Error!.Code));
+        Assert.Equal((1, 3), (status.Threads, status.Attempts));
+        Assert.Equal(used, factory.EncodeScratchUsed);
     }
 }
 
