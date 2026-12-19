@@ -452,6 +452,7 @@ public sealed class EncodeJobs : IHostedService, IDisposable
             job.MoveTo(JobStates.Encoding, from: from);
             while (true)
             {
+                ct.ThrowIfCancellationRequested();
                 job.Attempt(plan);
                 try
                 {
