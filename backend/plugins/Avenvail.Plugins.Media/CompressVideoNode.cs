@@ -56,9 +56,7 @@ public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Setting
     public override TimeSpan Timeout => TimeSpan.FromHours(6);
     public override string Name => "Compress video";
     public override string Description => "Makes a video smaller by converting it to MP4 with H.264, H.265 or AV1.";
-    public override string Details =>
-        "The video is encoded on the media worker. Edits from earlier steps, such as Trim video or Resize video, are applied in the same encode. " +
-        "When compressing doesn't make it smaller and no edit changes anything, the original is kept as it is, metadata included.";
+    public override string Details => "Edits from earlier steps are applied in the same encode. If the result isn't smaller and nothing was edited, the original is kept.";
     public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.save-file");
     public override string Icon => "i-lucide-file-video";
     public override IReadOnlyList<string> Aliases => ["Shrink video", "Reduce video size", "Transcode video"];

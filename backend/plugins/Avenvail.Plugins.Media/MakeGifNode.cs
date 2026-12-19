@@ -48,10 +48,7 @@ public sealed class MakeGifNode : NodeDescriptor<MakeGifNode.Settings>
     public override TimeSpan Timeout => TimeSpan.FromHours(2);
     public override string Name => "Make GIF";
     public override string Description => "Turns a short video into a looping GIF or animated WebP.";
-    public override string Details =>
-        "The animation is made on the media worker from the first 30 seconds unless you choose another length, upright, without sound, and in standard range when the video is HDR. " +
-        "It plays in a loop. Edits from earlier steps apply: Trim video picks the part, and Resize video and Change frame rate lower the size and frame rate further. " +
-        "A GIF holds 256 colours per frame, so it's best for short clips and screen recordings; an animated WebP is much smaller.";
+    public override string Details => "Made from the first 30 seconds, or the part Trim video keeps, without sound.";
     public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.save-file");
     public override string Icon => "i-lucide-image-play";
     public override IReadOnlyList<string> Aliases => ["Video to GIF", "Make animated GIF", "Make animated WebP", "Make animation"];
