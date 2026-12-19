@@ -1,6 +1,6 @@
 name: Media memory
 
-# Measures ffmpeg's peak memory for each encode codec and resolution on amd64 and arm64, with 2 and 4 cores, for the table in docs-site/content/09.media/2.setup.md and the estimates in EncodePlanner.Memory.
+# Measures ffmpeg's peak memory for each encode codec and resolution on amd64 and arm64, with 1, 4, 5, 6, 8 and 16 encode threads (SVT-AV1 holds far more pictures from 6), for the table in docs-site/content/09.media/2.setup.md and the estimates in EncodePlanner.Memory.
 on:
   workflow_dispatch:
 
@@ -29,25 +29,32 @@ jobs:
         run: |
           mkdir -p clips && chmod 777 clips
           ffmpeg() { docker run --rm -v "$PWD/clips:/clips" --entrypoint ffmpeg avenvail-media:memory -v error -y "$@"; }
-          for size in 1280x720 1920x1080 3840x2160; do
-            ffmpeg -f lavfi -i "testsrc2=size=$size:rate=30:duration=5" -f lavfi -i "sine=frequency=440:duration=5" \
+          for size in 1920x1080 3840x2160; do
+            ffmpeg -f lavfi -i "testsrc2=size=$size:rate=30:duration=10" -f lavfi -i "sine=frequency=440:duration=10" \
               -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p -c:a aac "/clips/sdr_${size#*x}.mp4"
           done
-          ffmpeg -f lavfi -i "testsrc2=size=3840x2160:rate=30:duration=5" -f lavfi -i "sine=frequency=440:duration=5" \
+          ffmpeg -f lavfi -i "testsrc2=size=3840x2160:rate=30:duration=10" -f lavfi -i "sine=frequency=440:duration=10" \
             -vf format=yuv420p10le -c:v libx265 -preset ultrafast -crf 20 -tag:v hvc1 \
             -x265-params "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc" \
             -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -c:a aac /clips/hdr_2160.mp4
       - name: Encode each clip in each codec
         run: |
-          echo "| Video | Cores | H.264 | H.265 | AV1 | VP9 | GIF | WebP |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Video | Threads | H.264 | H.265 | AV1 | VP9 | GIF | WebP |" >> "$GITHUB_STEP_SUMMARY"
           echo "| --- | --- | --- | --- | --- | --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
-          encode() { # clip recipe: sets peak
+          encode() { # clip recipe: sets cell to the peak, and the threads and attempts when the worker used fewer or retried
             id=$(curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
               -H "Avenvail-Recipe: $2" --data-binary "@clips/$1" http://localhost:8093/v1/jobs | jq -r .id)
             for _ in $(seq 1800); do
               status=$(curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" "http://localhost:8093/v1/jobs/$id")
               case "$(jq -r .state <<< "$status")" in
-                completed) peak=$(( $(jq -r .peakMemoryBytes <<< "$status") / 1048576 )); return ;;
+                completed)
+                  cell="$(( $(jq -r .peakMemoryBytes <<< "$status") / 1048576 )) MiB"
+                  used=$(jq -r .threads <<< "$status")
+                  attempts=$(jq -r .attempts <<< "$status")
+                  if [ "$used" != "$threads" ] || [ "$attempts" != 1 ]; then
+                    cell="$cell (ran with $used threads, attempt $attempts)"
+                  fi
+                  return ;;
                 failed | cancelled) echo "$status" >&2; exit 1 ;;
               esac
               sleep 1
@@ -55,20 +62,20 @@ jobs:
             echo "timed out: $status" >&2
             exit 1
           }
-          for cpus in 2 4; do
+          for threads in 1 4 5 6 8 16; do
             docker rm -f media > /dev/null 2>&1 || true
-            docker run -d --name media -p 8093:8080 --cpus "$cpus" --memory 6g --read-only --tmpfs /tmp:size=64m \
-              --cap-drop ALL --security-opt no-new-privileges -v media-scratch:/scratch -e MEDIA_TOKEN=$MEDIA_TOKEN avenvail-media:memory
+            docker run -d --name media -p 8093:8080 --memory 12g --read-only --tmpfs /tmp:size=64m \
+              --cap-drop ALL --security-opt no-new-privileges -v media-scratch:/scratch -e MEDIA_TOKEN=$MEDIA_TOKEN -e MEDIA_ENCODE_THREADS=$threads avenvail-media:memory
             timeout 60 bash -c 'until curl -sf http://localhost:8093/health > /dev/null; do sleep 1; done'
-            for clip in sdr_720 sdr_1080 sdr_2160 hdr_2160; do
-              row="| $clip | $cpus"
+            for clip in sdr_1080 sdr_2160 hdr_2160; do
+              row="| $clip | $threads"
               for pair in h264:mp4 h265:mp4 av1:mp4 vp9:webm; do
                 encode "$clip.mp4" "{\"goal\":\"transform\",\"maxOutputBytes\":2000000000,\"container\":\"${pair#*:}\",\"video\":{\"codec\":\"${pair%:*}\"}}"
-                row="$row | $peak MiB"
+                row="$row | $cell"
               done
               for codec in gif webp; do
                 encode "$clip.mp4" "{\"goal\":\"transform\",\"maxOutputBytes\":500000000,\"container\":\"$codec\",\"video\":{\"codec\":\"$codec\",\"maxWidth\":480,\"maxHeight\":480,\"maxFrameRate\":12},\"audio\":{\"mode\":\"remove\"},\"trim\":{\"end\":5,\"mode\":\"exact\"}}"
-                row="$row | $peak MiB"
+                row="$row | $cell"
               done
               echo "$row |" >> "$GITHUB_STEP_SUMMARY"
             done

@@ -45,6 +45,8 @@ public static class JobStates
 /// <param name="MaxOutputBytes">The limit applied: the caller's, clamped to the worker's.</param>
 /// <param name="PeakMemoryBytes">The most memory ffmpeg held, read while it ran.</param>
 /// <param name="Skipped">Completed without a result: the input already is what the recipe asks for. <paramref name="SkipReason"/> says why.</param>
+/// <param name="Threads">The threads ffmpeg was given for the current attempt: the worker's, or fewer so it fits the worker's memory.</param>
+/// <param name="Attempts">How many times ffmpeg started: each attempt after the first followed one that ran out of memory, with half the threads.</param>
 public sealed record EncodeStatus(
     string Id,
     string State,
@@ -61,7 +63,9 @@ public sealed record EncodeStatus(
     EncodeOutput? Output,
     DateTime CreatedAt,
     DateTime? FinishedAt,
-    ErrorDetail? Error);
+    ErrorDetail? Error,
+    int? Threads = null,
+    int Attempts = 0);
 
 /// <summary>The result's facts, also sent as headers with the result.</summary>
 public sealed record EncodeOutput(string ContentType, long Bytes, int? Width, int? Height, long? DurationMs);

@@ -119,7 +119,7 @@ internal static class FramePlanner
         arguments.AddRange(["-map", $"0:{EncodePlanner.Text(stream)}", "-an", "-sn", "-dn", "-vf", string.Join(',', filters), "-frames:v", "1", .. codec]);
         arguments.AddRange(["-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact"]);
         arguments.AddRange(["-fs", EncodePlanner.Text(maxOutputBytes + 1), "-f", "image2", "-update", "1", "-y", "file:" + output]);
-        return new EncodePlan(["frame"], true, maxOutputBytes, null, arguments, type);
+        return new EncodePlan(["frame"], true, maxOutputBytes, null, arguments, type, Threads: threads);
     }
 
     /// <summary>The upright picture's size within the recipe's limits, keeping its shape and never enlarging it.</summary>
