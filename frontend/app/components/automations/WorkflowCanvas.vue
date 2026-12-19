@@ -55,8 +55,7 @@
 									{{ data.summary }}
 								</p>
 							</div>
-							<UIcon v-if="data.errors" name="i-lucide-circle-alert" class="size-4 shrink-0 text-error" :aria-label="t('automations.issues.errors', data.errors)" />
-							<UIcon v-else-if="data.warnings" name="i-lucide-triangle-alert" class="size-4 shrink-0 text-warning" :aria-label="t('automations.issues.warnings', data.warnings)" />
+							<AutomationsStepProblemIcon :issues="data.issues" class="nodrag" />
 							<UIcon v-if="data.state" :name="stepStatus[data.state.state as StepState].icon" class="size-4 shrink-0" :class="statusText[stepStatus[data.state.state as StepState].color]" :aria-label="t(`automations.stepStates.${data.state.state}`)" />
 						</div>
 						<template v-for="(port, i) in (data.ports as string[])" :key="port">
@@ -189,7 +188,7 @@ const nodes = computed<Node[]>(() => graph.value.ids.map((id) => {
 			used,
 			trigger: id === triggerId,
 			errors: errors.length - (incomplete ? errors.filter(i => i.code === 'setting_required').length : 0),
-			warnings: issues.filter(i => i.severity === 'warning').length,
+			issues,
 			state: props.states?.[id],
 		},
 	}
