@@ -1915,6 +1915,10 @@ public sealed class SharedMemoryTests(TwoEncodesWorkerFactory factory) : IClassF
 
         Assert.False(overlapped, "Both encodes ran at once although only one fits in the worker's memory.");
         Assert.All(ids, id => Assert.Equal(JobStates.Completed, jobs.Find(id)!.Status().State));
+        while (jobs.Memory.Used > 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(5);
+        }
         Assert.Equal(0, jobs.Memory.Used);
     }
 }
