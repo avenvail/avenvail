@@ -223,12 +223,12 @@ public sealed class ChangeFrameRateExecutor(IWorkflowMediaEdits edits) : MediaEd
 
     /// <summary>
     /// Why the video already fits <paramref name="cap"/>, or null when it needs the edit: its average and its busiest second
-    /// are within it, the second allowed one frame for jitter, as the worker decides. Facts read before 0.17 have no busiest
+    /// are within it, the second allowed one frame over the whole frames the cap rounds up to, as the worker decides. Facts read before 0.17 have no busiest
     /// second and go by the average.
     /// </summary>
     internal static string? AlreadyFits(double cap, MediaDetails? details)
     {
-        if (details is not { FrameRate: { } rate } || rate > cap + 0.01 || details.PeakFrameRate is { } peak && peak > cap + 1)
+        if (details is not { FrameRate: { } rate } || rate > cap + 0.01 || details.PeakFrameRate is { } peak && peak > Math.Ceiling(cap - 1e-9) + 1)
         {
             return null;
         }

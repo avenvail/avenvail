@@ -121,6 +121,8 @@ public sealed class MediaEditsTests
     [InlineData(2.0, 60.0, 12.0, null)]
     [InlineData(59.94, 60.0, 30.0, null)]
     [InlineData(null, null, 30.0, null)]
+    [InlineData(29.906, 31.0, 29.97, "It's already at 29.91 frames per second, and at most 31 in any one second.")]
+    [InlineData(10.0, 26.0, 23.976, null)]
     public void Change_frame_rate_skips_a_video_only_when_its_busiest_second_fits_too(double? average, double? peak, double cap, string? reason) =>
         Assert.Equal(reason, Avenvail.Plugins.Media.ChangeFrameRateExecutor.AlreadyFits(cap, new MediaDetails(FrameRate: average, PeakFrameRate: peak)));
 

@@ -24,17 +24,17 @@ internal sealed record Probed(ProbeResponse Facts, string Demuxer, double? Durat
 /// <param name="CoverCodec">The attached picture's codec, such as mjpeg or png.</param>
 /// <param name="StartTime">Seconds the file's timestamps start at, which seeking counts from.</param>
 /// <param name="VariableFrameRate">
-/// The moving picture's frames don't come evenly, as in phone and screen recordings, or a recording that paused: some
-/// come much further apart or closer together than most. Known once <see cref="Ffmpeg.WithPeakAsync"/> counted its
+/// The moving picture's frames don't come evenly, as in phone and screen recordings, a recording that paused or changed
+/// frame rate, or one whose last frame is held: they stray from an even cadence by more than rounding. Known once <see cref="Ffmpeg.WithPeakAsync"/> counted its
 /// packets, false before.
 /// </param>
-/// <param name="LastFrame">Seconds from the beginning the moving picture's last frame starts at, once its packets are counted.</param>
+/// <param name="FrameTimes">Seconds from the beginning each frame of the moving picture starts at, in order, once its packets are counted.</param>
 /// <param name="PictureEnd">
 /// Seconds from the beginning the moving picture's last frame ends at, from its packets, when they say how long it's shown.
 /// </param>
 /// <param name="Tick">Seconds in one tick of the moving picture's timestamps, the finest step they can take.</param>
 internal sealed record StreamDetail(VideoColor? Color, IReadOnlyList<AudioStream> Audio, IReadOnlyList<SubtitleStream> Subtitles, bool DeviceTags, string? Title,
-    double? VideoEnd = null, string? CoverCodec = null, double StartTime = 0, bool VariableFrameRate = false, double? LastFrame = null,
+    double? VideoEnd = null, string? CoverCodec = null, double StartTime = 0, bool VariableFrameRate = false, IReadOnlyList<double>? FrameTimes = null,
     double? PictureEnd = null, double? Tick = null)
 {
     public static readonly StreamDetail Empty = new(null, [], [], false, null);
@@ -412,15 +412,15 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         {
             return probe with { Facts = probe.Facts with { Video = video with { PeakFrameRate = video.FrameRate } } };
         }
-        var average = counted.Frames > 1 && counted.Last - counted.First is > 0 and var span ? Math.Round((counted.Frames - 1) / span, 3) : video.FrameRate;
+        var start = probe.Detail.StartTime;
         return probe with
         {
-            Facts = probe.Facts with { Video = video with { FrameRate = average, PeakFrameRate = counted.Peak } },
+            Facts = probe.Facts with { Video = video with { FrameRate = counted.Average ?? video.FrameRate, PeakFrameRate = counted.Peak } },
             Detail = probe.Detail with
             {
                 VariableFrameRate = counted.Uneven,
-                LastFrame = counted.Last - probe.Detail.StartTime,
-                PictureEnd = counted.End - probe.Detail.StartTime,
+                PictureEnd = counted.End - start,
+                FrameTimes = [.. counted.Times.Select(t => t - start)],
             },
         };
     }

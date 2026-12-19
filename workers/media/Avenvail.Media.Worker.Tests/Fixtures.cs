@@ -119,6 +119,22 @@ public static class Fixtures
         Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=10:duration=5",
             "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "burst-then-ten.mp4");
         Run("-ss", "1", "-i", "burst-then-ten.mp4", "-c", "copy", "trimmed-burst.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=64x48:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=30:duration=4",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0",
+            "-video_track_timescale", "1000", "phase-source.mp4");
+        foreach (var offset in (int[])[-8, -2, -1, 1, 2, 8])
+        {
+            Run("-i", "phase-source.mp4", "-c", "copy", "-bsf:v", $"setts=ts='if(gte(TS*TB\\,0.999)\\,TS+({offset})/1000/TB\\,TS)'", "-video_track_timescale", "1000",
+                $"phase{offset:+0;-0}ms-vfr.mp4");
+        }
+        Run("-f", "lavfi", "-i", "testsrc2=size=64x48:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=30:duration=4",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-video_track_timescale", "60", "coarse-vfr.mp4");
+        Run("-f", "lavfi", "-i", "testsrc2=size=64x48:rate=60:duration=0.2", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=30:duration=0.2",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-video_track_timescale", "1000", "short-ms-vfr.mp4");
+        Run("-filter_complex", "color=c=black:s=64x48:r=60:d=0.98[a];color=c=red:s=64x48:r=60:d=5.01667[b];color=c=blue:s=64x48:r=60:d=1[c];" +
+            "[a][b][c]concat=n=3:v=1,select='not(between(t\\,0.99\\,5.99))'", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "red-hold-vfr.mp4");
         foreach (var seconds in (int[])[2, 3, 4])
         {
             Run("-f", "lavfi", "-i", $"testsrc2=size=160x120:rate=30:duration={seconds}", "-c:v", "libvpx-vp9", "-b:v", "100k", "-live", "1", "-f", "webm", $"live-{seconds}s.webm");
