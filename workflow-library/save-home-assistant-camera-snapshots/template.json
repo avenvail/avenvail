@@ -1,0 +1,50 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.homeassistant.camera-snapshots",
+  "name": "Save camera snapshots from Home Assistant",
+  "description": "When Home Assistant calls the workflow, such as when a camera sees motion, saves that camera's current image in a folder per camera and month.",
+  "icon": "cctv",
+  "category": "image-processing",
+  "keywords": ["home assistant", "camera", "snapshot", "motion", "doorbell", "cctv", "security", "webhook", "smart home"],
+  "overview": [
+    "Home Assistant calls the workflow's webhook with a camera, such as camera.front_door, when an automation runs.",
+    "Avenvail gets that camera's current image through Home Assistant.",
+    "The image is saved in Cameras, in a folder for the camera and one for the month, named after the camera and the time, and tagged camera snapshot."
+  ],
+  "resources": [
+    { "key": "homeassistant", "type": "connection", "name": "Home Assistant connection" },
+    { "key": "cameras", "type": "folder", "name": "Cameras", "description": "Snapshots go in a folder per camera inside it." },
+    { "key": "snapshot", "type": "tag", "name": "camera snapshot" }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": { "type": "avenvail.core.webhook@1", "settings": {} },
+    "steps": [
+      {
+        "id": "snapshot",
+        "type": "avenvail.homeassistant.camera-snapshot@1",
+        "settings": {
+          "connection": { "resource": "homeassistant" },
+          "camera": { "ref": "trigger.body.camera" }
+        }
+      },
+      {
+        "id": "save",
+        "type": "avenvail.core.save-file@1",
+        "settings": {
+          "content": { "ref": "steps.snapshot.image" },
+          "name": { "template": "{{ steps.snapshot.cameraName }} {{ steps.snapshot.takenAt | date: 'yyyy-MM-dd HH.mm.ss' }}" },
+          "folder": { "resource": "cameras" },
+          "createPath": { "template": "{{ steps.snapshot.cameraName }}/{{ steps.snapshot.takenAt | date: 'yyyy-MM' }}" },
+          "tags": [{ "resource": "snapshot" }]
+        }
+      }
+    ],
+    "edges": [
+      { "from": "trigger", "to": "snapshot" },
+      { "from": "snapshot", "to": "save" }
+    ]
+  }
+}

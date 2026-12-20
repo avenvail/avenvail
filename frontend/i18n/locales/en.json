@@ -2799,7 +2799,8 @@
         "webdav": "WebDAV",
         "s3": "S3 storage",
         "paperless": "Paperless-ngx",
-        "immich": "Immich"
+        "immich": "Immich",
+        "homeassistant": "Home Assistant"
       },
       "capabilityFilter": "Capabilities",
       "statusFilter": {

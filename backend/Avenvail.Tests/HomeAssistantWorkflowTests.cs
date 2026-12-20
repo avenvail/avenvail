@@ -1,7 +1,9 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 
 namespace Avenvail.Tests;
 
@@ -221,6 +223,31 @@ public sealed partial class AiWorkflowTests
         Assert.Equal("front_door.png", saved.GetProperty("name").GetString());
         Assert.Equal("Front door", saved.GetProperty("folder").GetProperty("name").GetString());
         Assert.Contains(saved.GetProperty("tags").EnumerateArray(), t => t.GetProperty("name").GetString() == "Camera");
+    }
+
+    [Fact]
+    public async Task The_camera_snapshot_template_files_each_snapshot_by_camera_and_month()
+    {
+        var resources = new { homeassistant = new { id = await HomeAssistantConnectionAsync() }, cameras = new { create = true }, snapshot = new { create = true } };
+        var workflow = await ImportAsync("avenvail.homeassistant.camera-snapshots", resources);
+        var hook = new Uri((await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/webhook")).GetProperty("url").GetString()!).AbsolutePath;
+
+        using var client = _factory.AnonymousClient();
+        var response = await client.PostAsync(hook, JsonContent.Create(new { camera = "camera.front_door", @event = "motion" }));
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+
+        var run = await LastRunAsync(workflow);
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        JsonElement StepOutputs(string id) => run.GetProperty("history").EnumerateArray().Single(h => h.GetProperty("stepId").GetString() == id).GetProperty("outputs");
+        var takenAt = StepOutputs("snapshot").GetProperty("takenAt").GetDateTime();
+        var saved = StepOutputs("save").GetProperty("file");
+        Assert.Equal($"Front door {takenAt:yyyy-MM-dd HH.mm.ss}.png", saved.GetProperty("name").GetString());
+        var month = await WithDbAsync(db => db.Folders.SingleAsync(f => f.Id == saved.GetProperty("folder").GetProperty("id").GetGuid()));
+        Assert.Equal(takenAt.ToString("yyyy-MM"), month.Name);
+        var camera = await WithDbAsync(db => db.Folders.SingleAsync(f => f.Id == month.ParentId));
+        Assert.Equal("Front door", camera.Name);
+        Assert.Equal("Cameras", await WithDbAsync(db => db.Folders.Where(f => f.Id == camera.ParentId).Select(f => f.Name).SingleAsync()));
+        Assert.Contains(saved.GetProperty("tags").EnumerateArray(), t => t.GetProperty("name").GetString() == "camera snapshot");
     }
 
     [Fact]
