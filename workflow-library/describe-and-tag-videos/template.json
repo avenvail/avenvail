@@ -81,7 +81,7 @@
           "image": {
             "ref": "steps.frame.content"
           },
-          "context": {
+          "text": {
             "template": "A frame from a video named {{ trigger.file.name }}."
           },
           "length": "short",
