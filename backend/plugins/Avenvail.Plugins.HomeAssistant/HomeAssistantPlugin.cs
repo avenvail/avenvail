@@ -19,6 +19,11 @@ public sealed class HomeAssistantPlugin : IAvenvailPlugin
         plugin.AddConnectionType<HomeAssistantConnection, HomeAssistantConnectionType>();
         plugin.AddNode<CallHomeAssistantNode, CallHomeAssistantExecutor>();
         plugin.AddNode<CameraSnapshotNode, CameraSnapshotExecutor>();
+        plugin.AddNode<SendToHomeAssistantAppNode, SendToHomeAssistantAppExecutor>();
+        plugin.AddNode<AddHomeAssistantEventNode, AddHomeAssistantEventExecutor>();
+        plugin.AddNode<AddHomeAssistantToDoNode, AddHomeAssistantToDoExecutor>();
+        plugin.AddNode<SetHomeAssistantValueNode, SetHomeAssistantValueExecutor>();
+        plugin.AddNode<FireHomeAssistantEventNode, FireHomeAssistantEventExecutor>();
     }
 }
 
@@ -60,6 +65,17 @@ public interface IHomeAssistantClient
     Task<T> SnapshotAsync<T>(string entityId, Func<string, Func<Stream, CancellationToken, Task>, Task<T>> save, CancellationToken ct);
 }
 
+public static class HomeAssistantLists
+{
+    public const string Actions = "actions";
+    public const string Entities = "entities";
+    public const string Cameras = "cameras";
+    public const string Phones = "phones";
+    public const string Calendars = "calendars";
+    public const string ToDoLists = "todo-lists";
+    public const string Helpers = "helpers";
+}
+
 public static class HomeAssistantIds
 {
     public const string EntityPattern = @"^[a-z0-9_]+\.[a-z0-9_]+$";
@@ -86,7 +102,7 @@ public sealed class HomeAssistantConnection : ConnectionTypeDescriptor<HomeAssis
 
     public override string Id => "avenvail.homeassistant.server";
     public override string Name => "Home Assistant";
-    public override string Description => "Run actions, fire events and take camera snapshots";
+    public override string Description => "Notify phones, add calendar events and to-dos, run actions and take camera snapshots";
     public override string Icon => "i-lucide-house";
     public override string? Logo => "i-simple-icons-homeassistant";
     public override string Category => ConnectionCategories.SmartHome;
@@ -95,7 +111,10 @@ public sealed class HomeAssistantConnection : ConnectionTypeDescriptor<HomeAssis
     public override IReadOnlyList<ProvidedCapability> Provides => [new(HomeAssistantApi.CapabilityId, HomeAssistantApi.CapabilityVersion)];
     public override TimeSpan Timeout => TimeSpan.FromSeconds(30);
     public override int MaxRequestBytes => 256 * 1024;
-    public override int MaxResponseBytes => 1024 * 1024;
+    /// <summary>Large homes list thousands of entities with their attributes.</summary>
+    public override int MaxResponseBytes => MaxListBytes;
+
+    public const int MaxListBytes = 16 * 1024 * 1024;
     public override long MaxDownloadBytes => MaxSnapshotBytes;
 
     protected override Uri? EndpointOf(Settings settings) => new(settings.Url);
@@ -178,7 +197,7 @@ public sealed class HomeAssistantConnectionType : IConnectionType<HomeAssistantC
     internal static string? StringOf(JsonObject? o, string name) =>
         o?[name] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
 
-    internal sealed class Client(ConnectionContext<HomeAssistantConnection.Settings> connection) : IHomeAssistantClient
+    internal sealed class Client(ConnectionContext<HomeAssistantConnection.Settings> connection) : IHomeAssistantClient, IConnectionOptions
     {
         private readonly Uri _base = HomeAssistantConnection.Base(connection.Settings);
 
@@ -201,6 +220,98 @@ public sealed class HomeAssistantConnectionType : IConnectionType<HomeAssistantC
             var states = body as JsonArray ?? (body as JsonObject)?["changed_states"] as JsonArray ?? [];
             var changed = states.OfType<JsonObject>().Select(s => StringOf(s, "entity_id")).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
             return new HomeAssistantActionResult(changed, returnResponse ? (body as JsonObject)?["service_response"]?.DeepClone() : null);
+        }
+
+        public async Task<IReadOnlyList<ConnectionOption>> ListOptionsAsync(string list, string? filter, CancellationToken ct)
+        {
+            switch (list)
+            {
+                case HomeAssistantLists.Actions:
+                    return [.. (await ServicesAsync(ct))
+                        .OfType<JsonObject>().SelectMany(d => ((d["services"] as JsonObject) ?? []).Select(s => (Domain: StringOf(d, "domain"), Service: s.Key, Info: s.Value as JsonObject)))
+                        .Where(s => s.Domain is not null && HomeAssistantIds.IsAction($"{s.Domain}.{s.Service}"))
+                        .Select(s => new ConnectionOption($"{s.Domain}.{s.Service}", $"{s.Domain}.{s.Service}", Name(s.Info), s.Domain))
+                        .OrderBy(o => o.Group, StringComparer.Ordinal).ThenBy(o => o.Value, StringComparer.Ordinal)];
+                case HomeAssistantLists.Entities:
+                    if (filter is null || !HomeAssistantIds.IsAction(filter))
+                    {
+                        return await StatesAsync(ct);
+                    }
+                    var services = ServicesAsync(ct);
+                    var states = StatesAsync(ct);
+                    await Task.WhenAll(services, states);
+                    var domains = TargetDomains(await services, filter);
+                    return [.. (await states).Where(e => domains is null || domains.Contains(e.Group!))];
+                case HomeAssistantLists.Cameras:
+                    return [.. (await StatesAsync(ct)).Where(e => e.Group == "camera")];
+                case HomeAssistantLists.Calendars:
+                    return [.. (await StatesAsync(ct)).Where(e => e.Group == "calendar")];
+                case HomeAssistantLists.ToDoLists:
+                    return [.. (await StatesAsync(ct)).Where(e => e.Group == "todo")];
+                case HomeAssistantLists.Helpers:
+                    return [.. (await StatesAsync(ct)).Where(e => SetHomeAssistantValueNode.Domains.Contains(e.Group))];
+                case HomeAssistantLists.Phones:
+                    return [.. ((await ServicesAsync(ct)).OfType<JsonObject>().FirstOrDefault(d => StringOf(d, "domain") == "notify")?["services"] as JsonObject ?? [])
+                        .Where(s => s.Key.StartsWith("mobile_app_", StringComparison.Ordinal) && HomeAssistantIds.IsAction($"notify.{s.Key}"))
+                        .Select(s => new ConnectionOption($"notify.{s.Key}", s.Key["mobile_app_".Length..].Replace('_', ' '), $"notify.{s.Key}", null))
+                        .OrderBy(o => o.Label, StringComparer.OrdinalIgnoreCase)];
+                default:
+                    return [];
+            }
+        }
+
+        private static string? Name(JsonObject? service) => StringOf(service, "name") is { Length: > 0 } name ? name : null;
+
+        /// <summary>The domains an action targets, or null when it names none, so every entity is offered.</summary>
+        internal static HashSet<string>? TargetDomains(JsonArray services, string action)
+        {
+            var dot = action.IndexOf('.');
+            if (dot <= 0)
+            {
+                return null;
+            }
+            var service = (services.OfType<JsonObject>().FirstOrDefault(d => StringOf(d, "domain") == action[..dot])?["services"] as JsonObject)?[action[(dot + 1)..]] as JsonObject;
+            var filters = (service?["target"] as JsonObject)?["entity"] switch
+            {
+                JsonArray many => [.. many.OfType<JsonObject>()],
+                JsonObject one => [one],
+                _ => new List<JsonObject>(),
+            };
+            var domains = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entityFilter in filters)
+            {
+                var allowed = DomainsOf(entityFilter["domain"]);
+                if (allowed.Count == 0)
+                {
+                    return null;
+                }
+                domains.UnionWith(allowed);
+            }
+            return domains.Count > 0 ? domains : null;
+        }
+
+        private static List<string> DomainsOf(JsonNode? domain) => domain switch
+        {
+            JsonArray many => [.. many.OfType<JsonValue>().Select(d => d.TryGetValue<string>(out var text) ? text : null).OfType<string>()],
+            JsonValue one when one.TryGetValue<string>(out var text) => [text],
+            _ => [],
+        };
+
+        private async Task<JsonArray> ServicesAsync(CancellationToken ct)
+        {
+            using var response = await SendAsync(Request(HttpMethod.Get, "api/services"), ct);
+            return await Outbound.ReadJsonAsync(response, HomeAssistantConnection.MaxListBytes, ct) as JsonArray ?? [];
+        }
+
+        private async Task<IReadOnlyList<ConnectionOption>> StatesAsync(CancellationToken ct)
+        {
+            using var response = await SendAsync(Request(HttpMethod.Get, "api/states"), ct);
+            var states = await Outbound.ReadJsonAsync(response, HomeAssistantConnection.MaxListBytes, ct) as JsonArray ?? [];
+            return [.. states.OfType<JsonObject>()
+                .Select(s => (Id: StringOf(s, "entity_id"), Name: StringOf(s["attributes"] as JsonObject, "friendly_name")))
+                .Where(s => s.Id is not null && HomeAssistantIds.IsEntity(s.Id))
+                .Select(s => new ConnectionOption(s.Id!, string.IsNullOrWhiteSpace(s.Name) ? s.Id! : s.Name.Trim(), s.Id, s.Id![..s.Id!.IndexOf('.')]))
+                .OrderBy(o => o.Group, StringComparer.Ordinal).ThenBy(o => o.Label, StringComparer.OrdinalIgnoreCase)];
         }
 
         public async Task FireEventAsync(string eventType, JsonObject data, CancellationToken ct)

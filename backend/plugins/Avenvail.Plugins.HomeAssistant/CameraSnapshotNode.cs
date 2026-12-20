@@ -8,7 +8,7 @@ public sealed class CameraSnapshotNode : NodeDescriptor<CameraSnapshotNode.Setti
 {
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose a Home Assistant connection"), Required, Connection(HomeAssistantApi.CapabilityId, HomeAssistantApi.CapabilityVersion)] ConnectionRef Connection,
-        [property: Setting("Camera", Help = "The camera's entity id, such as camera.front_door, or a value from the trigger.", Placeholder = "camera.front_door"), Required, Bindable, Summary, MaxLength(255)] string Camera);
+        [property: Setting("Camera", Help = "The camera's entity id, such as camera.front_door, or a value from the trigger.", Placeholder = "camera.front_door"), ConnectionOptions(HomeAssistantLists.Cameras), Required, Bindable, Summary, MaxLength(255)] string Camera);
 
     public override string Id => "avenvail.homeassistant.camera-snapshot";
     public override int Version => 1;

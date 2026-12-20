@@ -137,6 +137,7 @@
     "run_busy": "Wait until the run's other steps have finished.",
     "step_not_awaiting_confirmation": "That step isn't waiting for confirmation.",
     "connection_needs_setup": "This connection's settings can't be used any more. Enter them again.",
+    "connection_no_options": "This connection doesn't suggest values.",
     "connection_test_message_unsupported": "This kind of connection can't send a test message.",
     "request_too_large": "The request was larger than this connection allows.",
     "provider_invalid_response": "The service's answer couldn't be read.",
@@ -1940,7 +1941,8 @@
       "data": "Data & fields",
       "logic": "Logic & flow",
       "share-and-notify": "Share & notify",
-      "storage": "Storage & libraries"
+      "storage": "Storage & libraries",
+      "smart-home": "Smart home"
     },
     "picker": {
       "or": "or",
@@ -2887,6 +2889,11 @@
       },
       "fieldCollision": "Your field “{name}” uses this field’s key with another type or other options, so a new field is created.",
       "setupLoadError": "Couldn't load your connections, folders, tags and fields"
+    },
+    "connectionOptions": {
+      "chooseConnection": "Choose a connection to list what it offers, or type a value.",
+      "unavailable": "Couldn't load the list from the connection. Type a value instead.",
+      "use": "Use {value}"
     },
     "ocr": {
       "languagesDefault": "Connection default ({languages})",
@@ -5450,25 +5457,12 @@
       },
       "homeassistant": {
         "call": {
-          "name": "Call Home Assistant",
-          "description": "Runs a Home Assistant action, such as turning on a light, or fires an event your automations can start on.",
+          "name": "Run Home Assistant action",
+          "description": "Runs any Home Assistant action, such as turning on a light or playing a message on a speaker.",
           "settings": {
             "connection": {
               "title": "Connection",
               "placeholder": "Choose a Home Assistant connection"
-            },
-            "call": {
-              "title": "Call",
-              "choices": {
-                "action": {
-                  "label": "Run an action",
-                  "help": "Such as turning on a light or playing a message on a speaker."
-                },
-                "event": {
-                  "label": "Fire an event",
-                  "help": "Your Home Assistant automations can start when it arrives."
-                }
-              }
             },
             "action": {
               "title": "Action",
@@ -5480,28 +5474,23 @@
               "description": "Entity ids the action targets, such as light.kitchen. Sent as entity_id.",
               "placeholder": "None"
             },
-            "event": {
-              "title": "Event type",
-              "description": "Start an automation with an Event trigger of this type.",
-              "placeholder": "avenvail_event"
-            },
             "data": {
               "title": "Data",
-              "description": "A JSON object sent with the action or event. Use values from the trigger and earlier steps."
+              "description": "A JSON object sent with the action. Use values from the trigger and earlier steps."
             },
             "returnResponse": {
               "title": "Return the action's response",
               "description": "For actions that answer, such as weather.get_forecasts. Home Assistant refuses this for actions that don't."
             }
           },
-          "keywords": "home assistant hass smart home home automation service action event light speaker announce",
-          "aliases": "Home Assistant action, Fire Home Assistant event, Call service",
+          "keywords": "home assistant hass smart home home automation service action light speaker announce",
+          "aliases": "Call Home Assistant, Home Assistant action, Call service",
           "groups": {
             "homeassistant": {
               "label": "Home Assistant"
             },
             "call": {
-              "label": "What should Home Assistant do?"
+              "label": "Action"
             },
             "response": {
               "label": "Response",
@@ -5516,10 +5505,6 @@
             "response": {
               "label": "Response",
               "description": "The action's response, when you asked for it."
-            },
-            "eventType": {
-              "label": "Event type",
-              "description": "The event that was fired."
             }
           }
         },
@@ -5554,6 +5539,233 @@
             },
             "takenAt": {
               "label": "Taken at"
+            }
+          }
+        },
+        "notify": {
+          "name": "Send to the Home Assistant app",
+          "description": "Sends a notification to a phone with the Home Assistant app, with a photo or file when you attach one.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a Home Assistant connection"
+            },
+            "phone": {
+              "title": "Phone",
+              "description": "The phone's notify action. The Home Assistant app adds one for each phone, such as notify.mobile_app_pixel_9.",
+              "placeholder": "notify.mobile_app_pixel_9"
+            },
+            "message": {
+              "title": "Message"
+            },
+            "title": {
+              "title": "Title",
+              "placeholder": "None"
+            },
+            "attachFile": {
+              "title": "Attach a file",
+              "description": "Avenvail makes a share link for it, which the notification opens when tapped. A photo also shows in the notification. Your phone must be able to reach Avenvail."
+            },
+            "file": {
+              "title": "File"
+            },
+            "linkExpiresIn": {
+              "title": "Link expires after",
+              "placeholder": "Never expires"
+            }
+          },
+          "keywords": "home assistant hass smart home home automation notification phone push mobile app companion",
+          "aliases": "Home Assistant notification, Notify phone, Companion app",
+          "groups": {
+            "homeassistant": {
+              "label": "Home Assistant"
+            },
+            "message": {
+              "label": "Notification"
+            },
+            "file": {
+              "label": "File",
+              "empty": "Not attached"
+            }
+          },
+          "outputs": {
+            "link": {
+              "label": "Share link",
+              "description": "The attached file's share link."
+            }
+          }
+        },
+        "calendar-event": {
+          "name": "Add to Home Assistant calendar",
+          "description": "Adds an event to a Home Assistant calendar, such as a bill's due date on the family calendar.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a Home Assistant connection"
+            },
+            "calendar": {
+              "title": "Calendar",
+              "description": "A calendar that takes new events, such as a Local calendar.",
+              "placeholder": "calendar.family"
+            },
+            "title": {
+              "title": "Title"
+            },
+            "starts": {
+              "title": "Starts",
+              "description": "A date such as 2027-01-15 for an all-day event, or a date and time such as 2027-01-15T09:00 in Home Assistant's time zone."
+            },
+            "ends": {
+              "title": "Ends",
+              "description": "Empty means an hour later, or the end of the day for an all-day event.",
+              "placeholder": "An hour after it starts"
+            },
+            "description": {
+              "title": "Description",
+              "placeholder": "None"
+            }
+          },
+          "keywords": "home assistant hass smart home home automation calendar event due date reminder schedule",
+          "aliases": "Home Assistant calendar event, Create calendar event",
+          "groups": {
+            "homeassistant": {
+              "label": "Home Assistant"
+            },
+            "event": {
+              "label": "Event"
+            }
+          },
+          "outputs": {
+            "start": {
+              "label": "Starts",
+              "description": "When the event starts, as sent to Home Assistant."
+            },
+            "end": {
+              "label": "Ends",
+              "description": "When the event ends, as sent to Home Assistant."
+            },
+            "allDay": {
+              "label": "All day"
+            }
+          }
+        },
+        "todo-item": {
+          "name": "Add Home Assistant to-do",
+          "description": "Adds an item to a Home Assistant to-do list, with a due date if you give one.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a Home Assistant connection"
+            },
+            "list": {
+              "title": "To-do list",
+              "description": "A list that takes new items, such as a Local to-do list or Shopping list.",
+              "placeholder": "todo.household"
+            },
+            "item": {
+              "title": "Item"
+            },
+            "due": {
+              "title": "Due",
+              "description": "A date such as 2027-01-15, or a date and time such as 2027-01-15T09:00. Empty means no due date.",
+              "placeholder": "No due date"
+            },
+            "description": {
+              "title": "Description",
+              "placeholder": "None"
+            }
+          },
+          "keywords": "home assistant hass smart home home automation todo to-do task list shopping list reminder due date",
+          "aliases": "Home Assistant to-do item, Add to-do item, Add task",
+          "groups": {
+            "homeassistant": {
+              "label": "Home Assistant"
+            },
+            "item": {
+              "label": "Item"
+            }
+          },
+          "outputs": {
+            "item": {
+              "label": "Item",
+              "description": "The item that was added."
+            },
+            "due": {
+              "label": "Due",
+              "description": "The due date sent to Home Assistant."
+            }
+          }
+        },
+        "set-value": {
+          "name": "Set a Home Assistant value",
+          "description": "Sets a Home Assistant helper, such as a number your energy dashboard shows, to a value from your files.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a Home Assistant connection"
+            },
+            "helper": {
+              "title": "Helper",
+              "description": "A Number, Text or Dropdown helper, such as input_number.electricity_billed_kwh.",
+              "placeholder": "input_number.electricity_billed_kwh"
+            },
+            "value": {
+              "title": "Value",
+              "description": "A number for a Number helper, text for a Text helper, or one of a Dropdown helper's options."
+            }
+          },
+          "keywords": "home assistant hass smart home home automation helper input_number input_text input_select number value energy dashboard",
+          "aliases": "Set Home Assistant helper, Set input_number, Set input_text",
+          "groups": {
+            "homeassistant": {
+              "label": "Home Assistant"
+            },
+            "value": {
+              "label": "Value"
+            }
+          },
+          "outputs": {
+            "helper": {
+              "label": "Helper"
+            },
+            "value": {
+              "label": "Value",
+              "description": "The value sent: a number for a Number helper, otherwise text."
+            }
+          }
+        },
+        "fire-event": {
+          "name": "Fire Home Assistant event",
+          "description": "Fires an event your Home Assistant automations can start on, with data from the run.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a Home Assistant connection"
+            },
+            "event": {
+              "title": "Event type",
+              "description": "Start an automation with an Event trigger of this type.",
+              "placeholder": "avenvail_event"
+            },
+            "data": {
+              "title": "Data",
+              "description": "A JSON object your automation reads as trigger.event.data. Use values from the trigger and earlier steps."
+            }
+          },
+          "keywords": "home assistant hass smart home home automation event automation trigger event bus",
+          "aliases": "Home Assistant event, Trigger Home Assistant automation",
+          "groups": {
+            "homeassistant": {
+              "label": "Home Assistant"
+            },
+            "event": {
+              "label": "Event"
+            }
+          },
+          "outputs": {
+            "eventType": {
+              "label": "Event type",
+              "description": "The event that was fired."
             }
           }
         }
@@ -6933,7 +7145,7 @@
       "homeassistant": {
         "server": {
           "name": "Home Assistant",
-          "description": "Run actions, fire events and take camera snapshots",
+          "description": "Notify phones, add calendar events and to-dos, run actions and take camera snapshots",
           "settings": {
             "url": {
               "title": "Address",

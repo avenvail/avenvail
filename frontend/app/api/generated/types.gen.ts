@@ -344,6 +344,13 @@ export type ConnectionItem = {
     destination: null | DestinationItem;
 };
 
+export type ConnectionOption = {
+    value: string;
+    label: string;
+    description: null | string;
+    group: null | string;
+};
+
 export type ConsentApproval = {
     /**
      * Send back to the authorization endpoint as consent_ticket. Valid for a few minutes, for this person and request only.
@@ -1059,6 +1066,10 @@ export type ItemListOfConnectionItem = {
     items: Array<ConnectionItem>;
 };
 
+export type ItemListOfConnectionOption = {
+    items: Array<ConnectionOption>;
+};
+
 export type ItemListOfInheritingItem = {
     items: Array<InheritingItem>;
 };
@@ -1243,7 +1254,7 @@ export type NodeItem = {
     id: string;
     version: number;
     kind: 'trigger' | 'condition' | 'transform' | 'content' | 'action' | 'control';
-    category: 'triggers' | 'files' | 'images' | 'video-and-audio' | 'ai-and-text' | 'data' | 'logic' | 'share-and-notify' | 'storage';
+    category: 'triggers' | 'files' | 'images' | 'video-and-audio' | 'ai-and-text' | 'data' | 'logic' | 'share-and-notify' | 'storage' | 'smart-home';
     name: string;
     description: string;
     details: string;
@@ -9249,6 +9260,48 @@ export type SendConnectionTestResponses = {
 };
 
 export type SendConnectionTestResponse = SendConnectionTestResponses[keyof SendConnectionTestResponses];
+
+export type ListConnectionOptionsData = {
+    body?: never;
+    path: {
+        id: string;
+        list: string;
+    };
+    query?: {
+        filter?: string;
+    };
+    url: '/api/v1/connections/{id}/options/{list}';
+};
+
+export type ListConnectionOptionsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Bad Gateway
+     */
+    502: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListConnectionOptionsError = ListConnectionOptionsErrors[keyof ListConnectionOptionsErrors];
+
+export type ListConnectionOptionsResponses = {
+    /**
+     * OK
+     */
+    200: ItemListOfConnectionOption;
+};
+
+export type ListConnectionOptionsResponse = ListConnectionOptionsResponses[keyof ListConnectionOptionsResponses];
 
 export type GetConnectionUsageData = {
     body?: never;

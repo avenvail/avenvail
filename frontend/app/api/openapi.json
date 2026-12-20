@@ -12786,6 +12786,99 @@
         ]
       }
     },
+    "/api/v1/connections/{id}/options/{list}": {
+      "get": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "List values a connection offers for a setting",
+        "description": "For step settings with x-connection-options: the values the connection suggests, such as a Home Assistant server's entities. Any other value can still be typed.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "ListConnectionOptions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "list",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemListOfConnectionOption"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/connections/{id}/usage": {
       "get": {
         "tags": [
@@ -17181,6 +17274,35 @@
           }
         }
       },
+      "ConnectionOption": {
+        "required": [
+          "value",
+          "label",
+          "description",
+          "group"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "group": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ConsentApproval": {
         "required": [
           "ticket"
@@ -19692,6 +19814,20 @@
           }
         }
       },
+      "ItemListOfConnectionOption": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionOption"
+            }
+          }
+        }
+      },
       "ItemListOfInheritingItem": {
         "required": [
           "items"
@@ -20451,7 +20587,8 @@
               "data",
               "logic",
               "share-and-notify",
-              "storage"
+              "storage",
+              "smart-home"
             ],
             "type": "string"
           },
