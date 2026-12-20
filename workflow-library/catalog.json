@@ -1317,8 +1317,7 @@
       "avenvail.documents.read-text@1",
       "avenvail.ai.extract@1",
       "avenvail.core.condition@1",
-      "avenvail.core.set-values@1",
-      "avenvail.homeassistant.call@1"
+      "avenvail.homeassistant.calendar-event@1"
     ],
     "available": true,
     "unavailable": null,
@@ -1419,8 +1418,7 @@
       "avenvail.ai.extract@1",
       "avenvail.core.set-field@1",
       "avenvail.core.condition@1",
-      "avenvail.core.set-values@1",
-      "avenvail.homeassistant.call@1"
+      "avenvail.homeassistant.todo-item@1"
     ],
     "available": true,
     "unavailable": null,
@@ -1622,10 +1620,9 @@
       "avenvail.documents.read-text@1",
       "avenvail.ai.extract@1",
       "avenvail.core.condition@1",
-      "avenvail.core.set-values@1",
-      "avenvail.homeassistant.call@1",
+      "avenvail.homeassistant.set-value@1",
       "avenvail.core.condition@1",
-      "avenvail.homeassistant.call@1"
+      "avenvail.homeassistant.set-value@1"
     ],
     "available": true,
     "unavailable": null,

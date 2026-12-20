@@ -138,41 +138,23 @@
         }
       },
       {
-        "id": "item",
-        "type": "avenvail.core.set-values@1",
-        "settings": {
-          "values": [
-            {
-              "name": "list",
-              "value": {
-                "input": "list"
-              }
-            },
-            {
-              "name": "title",
-              "value": {
-                "template": "Warranty ends: {{ steps.extract.product | default: 'a purchase' }}"
-              }
-            },
-            {
-              "name": "description",
-              "value": {
-                "template": "Bought {{ steps.extract.purchaseDate | optional }}. The receipt is {{ trigger.file.name }} in Avenvail."
-              }
-            }
-          ]
-        }
-      },
-      {
         "id": "add",
-        "type": "avenvail.homeassistant.call@1",
+        "type": "avenvail.homeassistant.todo-item@1",
         "settings": {
           "connection": {
             "resource": "homeassistant"
           },
-          "action": "todo.add_item",
-          "data": {
-            "template": "{ \"entity_id\": {{ steps.item.list | json }}, \"item\": {{ steps.item.title | json }}, \"due_date\": {{ steps.extract.warrantyEnds | json }}, \"description\": {{ steps.item.description | json }} }"
+          "list": {
+            "input": "list"
+          },
+          "item": {
+            "template": "Warranty ends: {{ steps.extract.product | default: 'a purchase' }}"
+          },
+          "due": {
+            "template": "{{ steps.extract.warrantyEnds }}"
+          },
+          "description": {
+            "template": "Bought {{ steps.extract.purchaseDate | optional }}. The receipt is {{ trigger.file.name }} in Avenvail."
           }
         }
       }
@@ -197,10 +179,6 @@
       {
         "from": "has-end",
         "port": "true",
-        "to": "item"
-      },
-      {
-        "from": "item",
         "to": "add"
       }
     ]

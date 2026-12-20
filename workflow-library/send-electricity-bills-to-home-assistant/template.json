@@ -136,35 +136,17 @@
         }
       },
       {
-        "id": "helpers",
-        "type": "avenvail.core.set-values@1",
-        "settings": {
-          "values": [
-            {
-              "name": "usage",
-              "value": {
-                "input": "usage"
-              }
-            },
-            {
-              "name": "cost",
-              "value": {
-                "input": "cost"
-              }
-            }
-          ]
-        }
-      },
-      {
         "id": "set-usage",
-        "type": "avenvail.homeassistant.call@1",
+        "type": "avenvail.homeassistant.set-value@1",
         "settings": {
           "connection": {
             "resource": "homeassistant"
           },
-          "action": "input_number.set_value",
-          "data": {
-            "template": "{ \"entity_id\": {{ steps.helpers.usage | json }}, \"value\": {{ steps.extract.kwh | json }} }"
+          "helper": {
+            "input": "usage"
+          },
+          "value": {
+            "template": "{{ steps.extract.kwh }}"
           }
         }
       },
@@ -184,14 +166,16 @@
       },
       {
         "id": "set-cost",
-        "type": "avenvail.homeassistant.call@1",
+        "type": "avenvail.homeassistant.set-value@1",
         "settings": {
           "connection": {
             "resource": "homeassistant"
           },
-          "action": "input_number.set_value",
-          "data": {
-            "template": "{ \"entity_id\": {{ steps.helpers.cost | json }}, \"value\": {{ steps.extract.cost | json }} }"
+          "helper": {
+            "input": "cost"
+          },
+          "value": {
+            "template": "{{ steps.extract.cost }}"
           }
         }
       }
@@ -216,10 +200,6 @@
       {
         "from": "has-usage",
         "port": "true",
-        "to": "helpers"
-      },
-      {
-        "from": "helpers",
         "to": "set-usage"
       },
       {

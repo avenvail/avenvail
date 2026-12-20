@@ -12,7 +12,7 @@ When the receipt doesn't say how long the warranty is, it counts one year from t
 
 - Get reminded earlier: describe the AI extract date as a month before the warranty ends.
 - Find receipts by end date: filter Files by **Warranty ends** to see what's still covered.
-- Use a calendar instead: change the last step to `calendar.create_event` so the date shows on the family calendar.
+- Use a calendar instead: replace the last step with **Add to Home Assistant calendar**, so the date shows on the family calendar.
 
 ## Set it up
 
