@@ -132,8 +132,8 @@ public sealed partial class AiWorkflowTests
     private async Task<JsonElement> HomeAssistantRunAsync(object settings) =>
         await StartAsync(await WorkflowAsync($"HA {Guid.NewGuid():N}"[..12], settings, "avenvail.homeassistant.call@1"), await UploadAsync());
 
-    private async Task<JsonElement> HomeAssistantStepAsync(string type, object settings) =>
-        await StartAsync(await WorkflowAsync($"HA {Guid.NewGuid():N}"[..12], settings, $"avenvail.homeassistant.{type}@1"), await UploadAsync());
+    private async Task<JsonElement> HomeAssistantStepAsync(string type, object settings, bool png = false) =>
+        await StartAsync(await WorkflowAsync($"HA {Guid.NewGuid():N}"[..12], settings, $"avenvail.homeassistant.{type}@1"), await UploadAsync(png));
 
     private JsonNode LastActionBody(string path) =>
         JsonNode.Parse(_homeAssistant!.Requests.Last(r => r.Path == path).Body)!;
@@ -276,6 +276,8 @@ public sealed partial class AiWorkflowTests
         Assert.Contains("setting_pattern_invalid", await CheckAsync("fire-event", new { connection = new { id = connection }, @event = new string('a', 65) }));
         Assert.Contains("setting_pattern_invalid", await CheckAsync("notify", new { connection = new { id = connection }, phone = "light.turn_on", message = "Hi" }));
         Assert.DoesNotContain("setting_pattern_invalid", await CheckAsync("notify", new { connection = new { id = connection }, phone = "notify.mobile_app_pixel_9", message = "Hi" }));
+        Assert.Contains("setting_pattern_invalid", await CheckAsync("notify", new { connection = new { id = connection }, phone = "notify.{{x", message = "Hi" }));
+        Assert.Contains("setting_pattern_invalid", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "todo.a{{b", item = "Milk" }));
         Assert.Contains("setting_pattern_invalid", await CheckAsync("calendar-event", new { connection = new { id = connection }, calendar = "todo.household", title = "Bill", starts = "2027-01-15" }));
         Assert.DoesNotContain("setting_pattern_invalid", await CheckAsync("calendar-event", new { connection = new { id = connection }, calendar = new { template = "{{ trigger.file.name }}" }, title = "Bill", starts = "2027-01-15" }));
         Assert.Contains("setting_pattern_invalid", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "calendar.family", item = "Milk" }));
@@ -297,14 +299,22 @@ public sealed partial class AiWorkflowTests
         Assert.Equal("New file hello.txt", (string?)body["message"]);
         Assert.Null(body["data"]);
 
-        var withFile = await HomeAssistantStepAsync("notify", new { connection = new { id = connection }, phone = "notify.mobile_app_pixel_9", message = "Look", file = new { @ref = "trigger.file" }, linkExpiresIn = "P7D" });
-        Assert.Equal("succeeded", withFile.GetProperty("run").GetProperty("state").GetString());
-        var link = Outputs(withFile).GetProperty("link").GetString()!;
+        var notAttached = await HomeAssistantStepAsync("notify", new { connection = new { id = connection }, phone = "notify.mobile_app_pixel_9", message = "Look", file = new { @ref = "trigger.file" } });
+        Assert.Equal("succeeded", notAttached.GetProperty("run").GetProperty("state").GetString());
+        Assert.Null(LastActionBody(Phone)["data"]);
+
+        var text = await HomeAssistantStepAsync("notify", new { connection = new { id = connection }, phone = "notify.mobile_app_pixel_9", message = "Look", attachFile = true, file = new { @ref = "trigger.file" }, linkExpiresIn = "P7D" });
+        Assert.Equal("succeeded", text.GetProperty("run").GetProperty("state").GetString());
+        var link = Outputs(text).GetProperty("link").GetString()!;
         body = LastActionBody(Phone);
         Assert.Null(body["title"]);
-        Assert.Equal(link + "/raw", (string?)body["data"]!["image"]);
+        Assert.Null(body["data"]!["image"]);
         Assert.Equal(link, (string?)body["data"]!["url"]);
         Assert.Equal(link, (string?)body["data"]!["clickAction"]);
+
+        var photo = await HomeAssistantStepAsync("notify", new { connection = new { id = connection }, phone = "notify.mobile_app_pixel_9", message = "Look", attachFile = true }, png: true);
+        Assert.Equal("succeeded", photo.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal(Outputs(photo).GetProperty("link").GetString() + "/raw", (string?)LastActionBody(Phone)["data"]!["image"]);
     }
 
     [Fact]
@@ -332,7 +342,15 @@ public sealed partial class AiWorkflowTests
         var zoned = await HomeAssistantStepAsync("calendar-event", new { connection = new { id = connection }, calendar = "calendar.family", title = "Call", starts = "2027-01-15T09:00:00-06:00", ends = "2027-01-15T09:30:00-06:00" });
         Assert.Equal("2027-01-15T09:30:00-06:00", Outputs(zoned).GetProperty("end").GetString());
 
-        foreach (var (starts, ends) in new[] { ("next week", (string?)null), ("2027-01-15", "2027-01-15T10:00"), ("2027-01-15T10:00", "2027-01-15T09:00") })
+        var acrossZones = await HomeAssistantStepAsync("calendar-event", new { connection = new { id = connection }, calendar = "calendar.family", title = "Call", starts = "2027-01-15T10:00+02:00", ends = "2027-01-15T09:00Z" });
+        Assert.Equal("succeeded", acrossZones.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal("2027-01-15T09:00:00+00:00", Outputs(acrossZones).GetProperty("end").GetString());
+
+        foreach (var (starts, ends) in new[]
+        {
+            ("next week", (string?)null), ("2027-01-15", "2027-01-15T10:00"), ("2027-01-15T10:00", "2027-01-15T09:00"), ("2027-01-15T10:00", "2027-01-15T10:00"),
+            ("2027-01-15T10:00:00-06:00", "2027-01-15T10:30:00-05:00"), ("2027-01-15T10:00-06:00", "2027-01-15T11:00"), ("2027-01-15T9:00", null), ("Tue, 15 Jan 2027 09:00", null),
+        })
         {
             var bad = await HomeAssistantStepAsync("calendar-event", new { connection = new { id = connection }, calendar = "calendar.family", title = "Call", starts, ends });
             Assert.Equal("input_invalid", Step(bad).GetProperty("errorCode").GetString());
@@ -380,8 +398,11 @@ public sealed partial class AiWorkflowTests
         Assert.Equal("Away", (string?)select["option"]);
         Assert.Equal("input_select.mode", (string?)select["entity_id"]);
 
-        var notNumber = await HomeAssistantStepAsync("set-value", new { connection = new { id = connection }, helper = "input_number.billed_kwh", value = "lots" });
-        Assert.Equal("input_invalid", Step(notNumber).GetProperty("errorCode").GetString());
+        foreach (var value in new[] { "lots", "12,50", "1,23,456" })
+        {
+            var notNumber = await HomeAssistantStepAsync("set-value", new { connection = new { id = connection }, helper = "input_number.billed_kwh", value });
+            Assert.Equal("input_invalid", Step(notNumber).GetProperty("errorCode").GetString());
+        }
         var notHelper = await HomeAssistantStepAsync("set-value", new { connection = new { id = connection }, helper = new { template = "light.kitchen" }, value = "1" });
         Assert.Equal("input_invalid", Step(notHelper).GetProperty("errorCode").GetString());
     }
