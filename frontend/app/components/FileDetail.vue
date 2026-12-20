@@ -70,6 +70,7 @@
 					<UIcon :name="fileIcon(file.mimeType)" class="size-10" />
 					<UButton size="sm" color="neutral" variant="outline" icon="i-lucide-eye" :label="t('preview.open')" @click="emit('preview')" />
 				</div>
+				<img v-else-if="file.thumbnailUrl && !thumbnailBroken" :src="file.thumbnailUrl" :alt="file.name" class="max-h-[280px] w-full object-contain" data-testid="file-thumbnail" @error="thumbnailBroken = true">
 				<div v-else class="py-8 text-center text-muted space-y-2">
 					<UIcon :name="fileIcon(file.mimeType)" class="size-10" />
 					<p class="text-sm">

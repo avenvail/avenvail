@@ -200,9 +200,13 @@
 							AI steps are optional. Connect a hosted provider or a local model to classify, extract, describe, and tag files, or leave AI unconnected.
 							<a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">About AI steps</a>
 						</p>
+						<p class="mt-4 leading-relaxed text-toned">
+							Video steps run on the optional media worker. Compress, convert, trim, and resize videos, pull out the audio or a frame, or make GIFs.
+							<a :href="`${links.docs}/media/video-steps`" class="font-medium text-primary hover:underline">About video steps</a>
+						</p>
 					</div>
 					<ShotFrame class="self-start lg:col-span-8">
-						<ProductShot name="run" theme="dark" alt="A finished run of Back up photos: Trigger, Load content, Compress image, Strip metadata and Copy to WebDAV all succeeded, with timings, and the last step's outputs show the path of the copy on the Home NAS." :width="runSize.width" :height="runSize.height" :small="{ name: 'run-small', width: 440, height: 408 }" sizes="(min-width: 85rem) 56rem, 100vw" />
+						<ProductShot name="run" theme="dark" alt="A finished run of Back up photos: Trigger, Load content, Compress image, Remove image metadata and Copy to WebDAV all succeeded, with timings, and the last step's outputs show the path of the copy on the Home NAS." :width="runSize.width" :height="runSize.height" :small="{ name: 'run-small', width: 440, height: 408 }" sizes="(min-width: 85rem) 56rem, 100vw" />
 					</ShotFrame>
 				</div>
 			</div>

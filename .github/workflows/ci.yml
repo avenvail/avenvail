@@ -266,6 +266,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.media == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       MEDIA_TOKEN: ci-media-token-0123456789
     steps:
@@ -275,7 +276,7 @@ jobs:
       - run: docker build -f workers/media/Dockerfile -t avenvail-media:ci .
       - name: Start the worker hardened, as Compose does
         run: >
-          docker run -d --name media -p 8091:8080 --read-only --tmpfs /tmp:size=64m
+          docker run -d --name media -p 8091:8080 --read-only --tmpfs /tmp:size=64m --memory 2g
           --cap-drop ALL --security-opt no-new-privileges -v media-scratch:/scratch
           -e MEDIA_TOKEN=$MEDIA_TOKEN avenvail-media:ci
       - name: Wait until healthy
@@ -290,6 +291,24 @@ jobs:
           curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" --data-binary @clip.mkv http://localhost:8091/v1/probe | grep -q '"width":320'
           curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" --data-binary @clip.mkv -o poster.webp http://localhost:8091/v1/poster
           test "$(head -c 4 poster.webp)" = RIFF
+      - name: Plans encodes for the container's whole memory limit
+        run: |
+          curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" http://localhost:8091/v1/manifest | jq -e '.encode.memoryBytes == 2147483648'
+          docker run -d --name media-unlimited -e MEDIA_TOKEN=$MEDIA_TOKEN -p 8092:8080 avenvail-media:ci
+          timeout 60 bash -c 'until curl -sf http://localhost:8092/health > /dev/null; do sleep 1; done'
+          machine=$(( $(awk '/MemTotal/ { print $2 }' /proc/meminfo) * 1024 ))
+          curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" http://localhost:8092/v1/manifest | jq -e --argjson machine "$machine" '.encode.memoryBytes == $machine'
+          docker rm -f media-unlimited
+      - name: Encodes a video as a job
+        run: |
+          recipe='{"goal":"transform","maxOutputBytes":100000000,"container":"mp4","video":{"codec":"h264","maxWidth":160}}'
+          id=$(curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" -H "Idempotency-Key: ci-smoke" -H "Avenvail-Recipe: $recipe" \
+            --data-binary @clip.mkv http://localhost:8091/v1/jobs | jq -r .id)
+          timeout 60 bash -c "until curl -sf -H 'Authorization: Bearer $MEDIA_TOKEN' http://localhost:8091/v1/jobs/$id | jq -e '.state == \"completed\"' > /dev/null; do sleep 1; done"
+          curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" http://localhost:8091/v1/jobs/$id | jq -e '.output.width == 160 and .peakMemoryBytes > 0'
+          curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" -o result.mp4 http://localhost:8091/v1/jobs/$id/result
+          test "$(head -c 8 result.mp4 | tail -c 4)" = ftyp
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $MEDIA_TOKEN" http://localhost:8091/v1/jobs/$id)" = 204
       - if: failure()
         run: docker logs media
 

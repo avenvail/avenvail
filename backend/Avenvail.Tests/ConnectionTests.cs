@@ -968,6 +968,24 @@ public sealed class ConnectionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_large_download_gets_time_for_its_declared_length()
+    {
+        const int size = 2 * 1024 * 1024;
+        _receiver.Handle = async ctx =>
+        {
+            ctx.Response.ContentLength = size;
+            await ctx.Response.Body.WriteAsync(new byte[size / 2]);
+            await ctx.Response.Body.FlushAsync();
+            await Task.Delay(TimeSpan.FromMilliseconds(900), ctx.RequestAborted);
+            await ctx.Response.Body.WriteAsync(new byte[size / 2]);
+        };
+        var outbound = _factory.Services.GetRequiredService<OutboundHttp>();
+        using var http = outbound.Create(new OutboundPolicy(false, TimeSpan.FromMilliseconds(500), OutboundOrigins.Any, MaxDownloadBytes: 4 * 1024 * 1024));
+        using var response = await http.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"{_receiver.Url}/large"), HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal(size, await Outbound.CopyToAsync(response, Stream.Null, size, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Provider_errors_are_read_bounded_and_sanitized()
     {
         _receiver.Handle = async ctx =>

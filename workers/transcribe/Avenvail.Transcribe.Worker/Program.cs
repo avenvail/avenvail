@@ -1,8 +1,6 @@
-﻿using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
-using Avenvail.Transcribe.Worker;
 using Avenvail.Workers.Shared;
+using Avenvail.Transcribe.Worker;
 
 if (args is ["healthcheck"])
 {
@@ -24,8 +22,8 @@ builder.Services.AddSingleton(s => new ModelStore(settings.ModelsDirectory, s.Ge
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ModelHost>();
 builder.Services.AddSingleton<AudioDecoder>();
-builder.Services.AddSingleton<ScratchBudget>();
-builder.Services.AddSingleton(_ => ScratchSpace.Open(settings.ScratchDirectory));
+builder.Services.AddSingleton(new ScratchBudget(settings.ScratchBytes));
+builder.Services.AddSingleton(_ => TranscriptionScratch.Open(settings.ScratchDirectory));
 builder.Services.AddSingleton<Jobs>();
 builder.Services.AddHostedService(s => s.GetRequiredService<Jobs>());
 builder.Services.AddSingleton(new UploadSlots(new SemaphoreSlim(settings.MaxUploads)));
@@ -57,33 +55,7 @@ if (settings.Token is null)
     app.Logger.LogWarning("TRANSCRIBE_AUTH is off: anything that can reach this worker can use it. Only do this on a private network.");
 }
 
-var token = settings.Token is null ? null : Encoding.UTF8.GetBytes(settings.Token);
-app.Use(async (context, next) =>
-{
-    try
-    {
-        if (token is not null && context.Request.Path.StartsWithSegments("/v1"))
-        {
-            var header = context.Request.Headers.Authorization.ToString();
-            var given = Encoding.UTF8.GetBytes(header.StartsWith("Bearer ", StringComparison.Ordinal) ? header[7..] : "");
-            if (!CryptographicOperations.FixedTimeEquals(given, token))
-            {
-                throw new TranscribeException(401, "unauthorized", "The token doesn't match this worker's TRANSCRIBE_TOKEN.");
-            }
-        }
-        await next(context);
-    }
-    catch (TranscribeException e) when (!context.Response.HasStarted)
-    {
-        if (e.Retryable)
-        {
-            context.Response.Headers.RetryAfter = "10";
-        }
-        context.Response.StatusCode = e.Status;
-        await context.Response.WriteAsJsonAsync(new ErrorBody(e.Detail), context.RequestAborted);
-    }
-});
-
+app.UseWorkerProtocol(settings.Token, "TRANSCRIBE_TOKEN");
 Endpoints.Map(app, settings);
 
 await app.RunAsync();

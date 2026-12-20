@@ -270,7 +270,7 @@
   "avenvail.core.add-tags@1": {
     "name": "Add tags",
     "kind": "action",
-    "category": "organize",
+    "category": "files",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": true,
@@ -289,7 +289,7 @@
     ]
   },
   "avenvail.core.already-in-library@1": {
-    "name": "Already in library",
+    "name": "Check if file exists",
     "kind": "condition",
     "category": "logic",
     "workflowKinds": null,
@@ -522,7 +522,7 @@
   "avenvail.core.load-content@1": {
     "name": "Load content",
     "kind": "content",
-    "category": "content",
+    "category": "files",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": false,
@@ -566,7 +566,7 @@
   "avenvail.core.move-to-folder@1": {
     "name": "Move to folder",
     "kind": "action",
-    "category": "organize",
+    "category": "files",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": true,
@@ -657,7 +657,7 @@
   "avenvail.core.remove-tags@1": {
     "name": "Remove tags",
     "kind": "action",
-    "category": "organize",
+    "category": "files",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": true,
@@ -678,7 +678,7 @@
   "avenvail.core.rename@1": {
     "name": "Rename",
     "kind": "action",
-    "category": "organize",
+    "category": "files",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": true,
@@ -699,7 +699,7 @@
   "avenvail.core.save-file@1": {
     "name": "Save file",
     "kind": "action",
-    "category": "content",
+    "category": "files",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": true,
@@ -820,7 +820,7 @@
   "avenvail.core.stop@1": {
     "name": "Stop",
     "kind": "control",
-    "category": "flow",
+    "category": "logic",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": false,
@@ -889,7 +889,7 @@
   "avenvail.core.trash@1": {
     "name": "Move to trash",
     "kind": "action",
-    "category": "organize",
+    "category": "files",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": true,
@@ -962,7 +962,7 @@
   "avenvail.core.wait@1": {
     "name": "Wait",
     "kind": "control",
-    "category": "flow",
+    "category": "logic",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": false,
@@ -1075,9 +1075,9 @@
     ]
   },
   "avenvail.images.auto-crop@1": {
-    "name": "Auto-crop",
+    "name": "Auto-crop image",
     "kind": "content",
-    "category": "content",
+    "category": "images",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": false,
@@ -1098,7 +1098,7 @@
   "avenvail.images.compress@1": {
     "name": "Compress image",
     "kind": "content",
-    "category": "content",
+    "category": "images",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": false,
@@ -1119,7 +1119,7 @@
   "avenvail.images.convert@1": {
     "name": "Convert image",
     "kind": "content",
-    "category": "content",
+    "category": "images",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": false,
@@ -1138,9 +1138,9 @@
     ]
   },
   "avenvail.images.resize@1": {
-    "name": "Resize",
+    "name": "Resize image",
     "kind": "content",
-    "category": "content",
+    "category": "images",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": false,
@@ -1159,9 +1159,9 @@
     ]
   },
   "avenvail.images.strip-metadata@1": {
-    "name": "Strip metadata",
+    "name": "Remove image metadata",
     "kind": "content",
-    "category": "content",
+    "category": "images",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": false,
@@ -1182,7 +1182,7 @@
   "avenvail.immich.add-to-album@1": {
     "name": "Add to Immich album",
     "kind": "action",
-    "category": "share-and-notify",
+    "category": "storage",
     "workflowKinds": null,
     "connection": "avenvail.immich.photos",
     "internalMutation": false,
@@ -1208,7 +1208,7 @@
   "avenvail.immich.upload@1": {
     "name": "Upload to Immich",
     "kind": "action",
-    "category": "share-and-notify",
+    "category": "storage",
     "workflowKinds": null,
     "connection": "avenvail.immich.photos",
     "internalMutation": true,
@@ -1241,10 +1241,187 @@
       }
     ]
   },
+  "avenvail.media.change-frame-rate@1": {
+    "name": "Change frame rate",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipReason",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
+  "avenvail.media.compress-video@1": {
+    "name": "Compress video",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": "media",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 21600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipReason",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
+  "avenvail.media.convert-video@1": {
+    "name": "Convert video",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": "media",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 21600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.media.extract-audio@1": {
+    "name": "Extract audio",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": "media",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 21600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.media.extract-video-frame@1": {
+    "name": "Extract video frame",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": "media",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 3600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.media.make-gif@1": {
+    "name": "Make GIF",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": "media",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 7200,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.media.modify-audio@1": {
+    "name": "Edit audio",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipReason",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
   "avenvail.media.read-metadata@1": {
     "name": "Read media metadata",
     "kind": "transform",
-    "category": "data",
+    "category": "video-and-audio",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": false,
@@ -1337,6 +1514,99 @@
       }
     ]
   },
+  "avenvail.media.remove-metadata@1": {
+    "name": "Remove media metadata",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipReason",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
+  "avenvail.media.resize-video@1": {
+    "name": "Resize video",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipReason",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
+  "avenvail.media.trim-video@1": {
+    "name": "Trim video",
+    "kind": "content",
+    "category": "video-and-audio",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipReason",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
   "avenvail.ocr.extract-text@1": {
     "name": "Extract text",
     "kind": "transform",
@@ -1386,7 +1656,7 @@
   "avenvail.paperless.send@1": {
     "name": "Send to Paperless",
     "kind": "action",
-    "category": "share-and-notify",
+    "category": "storage",
     "workflowKinds": null,
     "connection": "avenvail.paperless.documents",
     "internalMutation": false,
@@ -1422,7 +1692,7 @@
   "avenvail.s3.copy@1": {
     "name": "Copy to S3",
     "kind": "action",
-    "category": "share-and-notify",
+    "category": "storage",
     "workflowKinds": null,
     "connection": "avenvail.s3.objects",
     "internalMutation": false,
@@ -1458,7 +1728,7 @@
   "avenvail.s3.move@1": {
     "name": "Move to S3",
     "kind": "action",
-    "category": "share-and-notify",
+    "category": "storage",
     "workflowKinds": [
       "library"
     ],
@@ -1496,7 +1766,7 @@
   "avenvail.transcription.save-subtitles@1": {
     "name": "Save subtitles",
     "kind": "action",
-    "category": "content",
+    "category": "video-and-audio",
     "workflowKinds": null,
     "connection": null,
     "internalMutation": true,
@@ -1517,7 +1787,7 @@
   "avenvail.transcription.transcribe@1": {
     "name": "Transcribe",
     "kind": "transform",
-    "category": "ai-and-text",
+    "category": "video-and-audio",
     "workflowKinds": null,
     "connection": "transcription",
     "internalMutation": false,
@@ -1573,7 +1843,7 @@
   "avenvail.webdav.copy@1": {
     "name": "Copy to WebDAV",
     "kind": "action",
-    "category": "share-and-notify",
+    "category": "storage",
     "workflowKinds": null,
     "connection": "avenvail.webdav.files",
     "internalMutation": false,
@@ -1604,7 +1874,7 @@
   "avenvail.webdav.move@1": {
     "name": "Move to WebDAV",
     "kind": "action",
-    "category": "share-and-notify",
+    "category": "storage",
     "workflowKinds": [
       "library"
     ],

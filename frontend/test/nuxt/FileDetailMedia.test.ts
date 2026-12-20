@@ -62,6 +62,22 @@ describe('FileDetail for video and audio', () => {
 		song.unmount()
 	})
 
+	it('shows the thumbnail of a video the browser can\'t play, such as a MOV', async () => {
+		getFile.mockResolvedValue({ data: detail({ name: 'IMG_0042.MOV', mimeType: 'video/quicktime' }) })
+		const mov = await mountSuspended(FileDetail, { props: { id: 'v1' } })
+		await flushPromises()
+		expect(mov.find('video').exists()).toBe(false)
+		expect(mov.find('[data-testid="file-thumbnail"]').attributes('src')).toBe('/api/v1/files/v1/thumbnail')
+		mov.unmount()
+
+		getFile.mockResolvedValue({ data: detail({ name: 'IMG_0042.MOV', mimeType: 'video/quicktime', thumbnailUrl: null }) })
+		const bare = await mountSuspended(FileDetail, { props: { id: 'v1' } })
+		await flushPromises()
+		expect(bare.find('[data-testid="file-thumbnail"]').exists()).toBe(false)
+		expect(bare.text()).toContain('No preview for this file type.')
+		bare.unmount()
+	})
+
 	it('shows a photo\'s dimensions and when it was taken', async () => {
 		getFile.mockResolvedValue({ data: detail({ name: 'cat.jpg', originalName: 'cat.jpg', mimeType: 'image/jpeg', width: 4032, height: 3024 }) })
 		const photo = await mountSuspended(FileDetail, { props: { id: 'v1' } })

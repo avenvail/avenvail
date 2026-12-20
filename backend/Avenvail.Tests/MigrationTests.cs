@@ -191,12 +191,37 @@ public sealed class MigrationTests : IDisposable
         migrator.Migrate();
 
         string FeaturesOf(Guid id) => db.Set<Avenvail.Api.Connections.Connection>().AsNoTracking().Single(c => c.Id == id).Features;
-        Assert.Equal("""{"media@1":["probe","poster","audio"]}""", FeaturesOf(media.Id));
-        Assert.Equal("""{"media@1":["probe","poster","audio"]}""", FeaturesOf(upgraded.Id));
+        Assert.Equal("""{"media@1":["probe","poster","audio","encode"]}""", FeaturesOf(media.Id));
+        Assert.Equal("""{"media@1":["probe","poster","audio","encode"]}""", FeaturesOf(upgraded.Id));
         Assert.Equal("""{"ocr@1":["languages"]}""", FeaturesOf(other.Id));
 
         migrator.Migrate("AddHostedAuthorizations");
         Assert.Equal("""{"media@1":["probe","poster"]}""", FeaturesOf(media.Id));
+    }
+
+    [Fact]
+    public void Upgrading_adds_encode_to_existing_media_connections_only()
+    {
+        using var db = OpenDb();
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate("AddWorkingInputFile");
+        db.Database.OpenConnection();
+        db.Database.ExecuteSql($"PRAGMA foreign_keys = OFF");
+        var media = new Avenvail.Api.Connections.Connection { TypeId = "avenvail.media.worker", Name = "Media", Features = """{"media@1":["probe","poster","audio"]}""" };
+        var upgraded = new Avenvail.Api.Connections.Connection { TypeId = "avenvail.media.worker", Name = "New", Features = """{"media@1":["probe","poster","audio","encode"]}""" };
+        var other = new Avenvail.Api.Connections.Connection { TypeId = "avenvail.ocr.worker", Name = "OCR", Features = """{"ocr@1":["languages"]}""" };
+        db.AddRange(media, upgraded, other);
+        db.SaveChanges();
+
+        migrator.Migrate();
+
+        string FeaturesOf(Guid id) => db.Set<Avenvail.Api.Connections.Connection>().AsNoTracking().Single(c => c.Id == id).Features;
+        Assert.Equal("""{"media@1":["probe","poster","audio","encode"]}""", FeaturesOf(media.Id));
+        Assert.Equal("""{"media@1":["probe","poster","audio","encode"]}""", FeaturesOf(upgraded.Id));
+        Assert.Equal("""{"ocr@1":["languages"]}""", FeaturesOf(other.Id));
+
+        migrator.Migrate("AddWorkingInputFile");
+        Assert.Equal("""{"media@1":["probe","poster","audio"]}""", FeaturesOf(media.Id));
     }
 
     [Fact]

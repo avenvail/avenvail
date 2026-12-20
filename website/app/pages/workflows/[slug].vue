@@ -64,6 +64,20 @@
 							decoding="async"
 							class="block h-auto w-full rounded-xl border border-default"
 						>
+						<template v-else-if="page.example.poster">
+							<img
+								:src="`/workflows/${page.slug}/${page.example.poster}`"
+								:width="page.example.sizes[page.example.poster]?.width"
+								:height="page.example.sizes[page.example.poster]?.height"
+								:alt="`The first frame of ${page.example.input.name}.`"
+								decoding="async"
+								class="block h-auto max-h-[32rem] w-auto max-w-full rounded-xl border border-default bg-black"
+							>
+							<p class="mt-2 text-sm text-muted">
+								Not every browser plays this kind of video, so this is its first frame.
+								<a :href="`/workflows/${page.slug}/${page.example.input.file}`" :download="page.example.input.name" class="font-medium text-primary hover:underline">Download the video</a>
+							</p>
+						</template>
 						<video
 							v-else-if="page.example.input.type.startsWith('video/')"
 							:src="`/workflows/${page.slug}/${page.example.input.file}`"
@@ -88,14 +102,14 @@
 					<figure class="min-w-0">
 						<figcaption class="mb-3">
 							<span class="text-sm font-semibold tracking-wide text-primary uppercase">After</span>
-							<span class="mt-1 block text-toned">{{ onlyMessages ? (page.example.output.messages?.some(m => m.attachment) ? 'What it posted: the file, with its name as the caption.' : 'The message it sent, word for word.') : page.example.output.quarantined ? 'The upload on the Quarantine page.' : 'The same file in Avenvail.' }}</span>
+							<span class="mt-1 block text-toned">{{ onlyMessages ? (page.example.output.messages?.some(m => m.attachment) ? 'What it posted: the file, with its name as the caption.' : 'The message it sent, word for word.') : page.example.output.quarantined ? 'The upload on the Quarantine page.' : page.example.shown ? `What it saved, ${page.example.shown}, in Avenvail.` : 'The same file in Avenvail.' }}</span>
 						</figcaption>
 						<ShotFrame v-if="!onlyMessages" class="w-fit max-w-full bg-default">
 							<WorkflowsThemedImage
 								:slug="page.slug"
 								:file="page.example.screenshot"
 								:sizes="page.example.sizes"
-								:alt="`${page.example.input.name} in Avenvail after the workflow ran.`"
+								:alt="`${page.example.shown ?? page.example.input.name} in Avenvail after the workflow ran.`"
 								:scale="0.6"
 							/>
 						</ShotFrame>
@@ -132,7 +146,7 @@
 							</p>
 						</div>
 						<dl v-if="changes.length" class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2" aria-label="What changed">
-							<template v-for="change in changes" :key="change.label">
+							<template v-for="change in changes" :key="`${change.label}-${change.value}`">
 								<dt class="flex items-center gap-2 text-muted">
 									<UIcon :name="change.icon" class="size-4" />
 									{{ change.label }}
@@ -144,6 +158,7 @@
 									<template v-else>
 										{{ change.value }}
 									</template>
+									<span v-if="change.note" class="block font-sans text-sm text-muted">{{ change.note }}</span>
 								</dd>
 							</template>
 						</dl>
@@ -198,7 +213,7 @@
 								Input: {{ inputAsset.source }} By {{ inputAsset.author }}, {{ inputAsset.license }}.
 							</p>
 						</div>
-						<dl v-if="page.example.output.attachments?.length || page.example.output.fields?.length || page.example.output.transcript || page.example.output.files?.length" class="divide-y divide-default">
+						<dl v-if="page.example.output.attachments?.length || page.example.output.fields?.length || page.example.output.transcript || page.example.output.files?.some(f => f.text)" class="divide-y divide-default">
 							<div v-if="page.example.output.transcript" class="py-2 first:pt-0">
 								<dt class="text-sm text-muted">
 									Transcript
@@ -207,7 +222,7 @@
 									{{ page.example.output.transcript.text }}
 								</dd>
 							</div>
-							<div v-for="saved in page.example.output.files ?? []" :key="saved.name" class="py-2 first:pt-0">
+							<div v-for="saved in (page.example.output.files ?? []).filter(f => f.text)" :key="saved.name" class="py-2 first:pt-0">
 								<dt class="text-sm text-muted">
 									{{ saved.name }}
 								</dt>
@@ -432,7 +447,7 @@ const inputAsset = example?.assets[example.input.file]
 const inputSize = example?.sizes[example.input.file]
 const onlyMessages = !!example?.output.messages?.length && Object.keys(example.output).length === 1
 
-interface Change { label: string, icon: string, value?: string, chips?: string[], mono?: boolean }
+interface Change { label: string, icon: string, value?: string, chips?: string[], mono?: boolean, note?: string }
 /** What the run changed, in a few short lines under the After screenshot. */
 function languageName(code: string) {
 	try {
@@ -462,7 +477,8 @@ const changes: Change[] = example
 			...(example.output.attachments ?? []).map(a => ({ label: a.name, icon: 'i-lucide-paperclip', value: 'Added and indexed for search' })),
 			...(example.output.size ? [{ label: 'Size', icon: 'i-lucide-minimize-2', value: `${bytes(example.output.size.before)} → ${bytes(example.output.size.after)}, ${Math.round((1 - example.output.size.after / example.output.size.before) * 100)}% smaller` }] : []),
 			...(example.output.sent ?? []).map(c => ({ label: `Sent to ${c.to}`, icon: 'i-lucide-cloud-upload', value: c.where, mono: c.where.includes('/') })),
-			...(example.output.files ?? []).map(f => ({ label: 'Saved', icon: 'i-lucide-file-plus', value: f.name, mono: true })),
+			...(example.output.video ? [{ label: 'Video', icon: 'i-lucide-film', value: `${example.output.video.before} → ${example.output.video.after}` }] : []),
+			...(example.output.files ?? []).map(f => ({ label: 'Saved', icon: 'i-lucide-file-plus', value: f.name, mono: true, note: [f.folder && `In ${f.folder.split('/').join(' / ')}`, f.details].filter(Boolean).join(' · ') || undefined })),
 			...(example.output.quarantined ? [{ label: 'Quarantined', icon: 'i-lucide-shield-alert', value: example.output.quarantined.error }] : []),
 		]
 	: []

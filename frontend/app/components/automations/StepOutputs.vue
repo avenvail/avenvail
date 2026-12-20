@@ -77,7 +77,10 @@ function label(output: NodeOutput) {
 function format(value: unknown) {
 	if (value === undefined) return null
 	if (value === null) return t('automations.outputs.empty')
-	if (typeof value === 'object' && !Array.isArray(value) && 'name' in value && typeof (value as { name: unknown }).name === 'string') return (value as { name: string }).name
+	if (typeof value === 'object' && !Array.isArray(value) && 'name' in value && typeof (value as { name: unknown }).name === 'string') {
+		const { name, pending } = value as { name: string, pending?: unknown }
+		return typeof pending === 'string' && pending ? t('automations.outputs.pending', { name, edits: pending }) : name
+	}
 	return typeof value === 'object' ? JSON.stringify(value) : String(value)
 }
 

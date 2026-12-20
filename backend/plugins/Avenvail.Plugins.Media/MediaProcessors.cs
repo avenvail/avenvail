@@ -134,7 +134,7 @@ public sealed class MediaFactsProcessor(IProcessorConnections connections) : IFi
         {
             Duration = facts.Duration,
             Media = new MediaDetails(facts.Format, moving?.Codec, facts.Audio?.Codec, moving?.FrameRate, facts.Bitrate, moving?.Rotation, facts.Audio is not null,
-                facts.Audio?.Channels, facts.Audio?.SampleRate),
+                facts.Audio?.Channels, facts.Audio?.SampleRate, moving?.PeakFrameRate),
         };
     }
 }

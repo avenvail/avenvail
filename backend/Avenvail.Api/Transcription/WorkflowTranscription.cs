@@ -109,7 +109,7 @@ public sealed class WorkflowTranscription(AvenvailDbContext db, TranscriptionSer
         switch (status.Outcome)
         {
             case null:
-                throw Waiting(status.Progress is { } progress ? $"Transcribing ({progress:P0})." : "Waiting for the transcription.", PollInterval);
+                throw Waiting(status.Progress is { } progress ? "Transcribing." : "Waiting for the transcription.", PollInterval, status.Progress);
             case TranscriptionConsumerOutcomes.NoSpeech:
                 return NoSpeech(reused: false);
             case TranscriptionConsumerOutcomes.Result or TranscriptionConsumerOutcomes.Saved
@@ -132,8 +132,8 @@ public sealed class WorkflowTranscription(AvenvailDbContext db, TranscriptionSer
 
     private static NodeException Cancelled() => new("transcription_cancelled", "The transcription was cancelled.");
 
-    private static RetryLaterException Waiting(string message, TimeSpan after) =>
-        new("transcription_running", message, DateTime.UtcNow + after);
+    private static RetryLaterException Waiting(string message, TimeSpan after, double? progress = null) =>
+        new("transcription_running", message, DateTime.UtcNow + after) { Progress = progress };
 
     private static StepTranscript NoSpeech(bool reused) => new(true, reused, null, null, null, 0, 0, false, null, null);
 

@@ -451,6 +451,24 @@ public sealed class TranscriptionProcessingTests : IDisposable
     }
 
     [Fact]
+    public async Task The_step_browser_counts_the_instance_connection_a_member_may_use()
+    {
+        _factory.CreateUser("sam");
+        await ChooseAsync(await ConnectAsync());
+
+        async Task<Dictionary<string, int>> OffersAsync() =>
+            (await (await SendAsync(HttpMethod.Get, "/api/v1/workflow-nodes/instance-connections", user: "sam")).Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("key").GetString()!, i => i.GetProperty("offers").GetArrayLength());
+
+        var offers = await OffersAsync();
+        Assert.Equal(1, offers["transcription@1"]);
+        Assert.Equal(0, offers["media@1"]);
+
+        Assert.Equal(HttpStatusCode.OK, (await UpdateOptionsAsync(new { audio = true, video = true, maxDurationSeconds = 3600, allowMembers = false })).StatusCode);
+        Assert.Equal(0, (await OffersAsync())["transcription@1"]);
+    }
+
+    [Fact]
     public async Task Turning_off_member_access_stops_member_requests_not_yet_sent()
     {
         var memberId = _factory.CreateUser("sam");

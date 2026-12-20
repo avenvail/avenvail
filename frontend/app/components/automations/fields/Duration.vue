@@ -7,14 +7,16 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ id?: string, placeholder?: string, disabled?: boolean, size?: 'sm' | 'md' }>()
+const props = defineProps<{ id?: string, placeholder?: string, disabled?: boolean, size?: 'sm' | 'md', defaultUnit?: string }>()
 const model = defineModel<string>({ default: '' })
 const { t } = useI18n()
 
 const parsed = computed(() => model.value ? readDuration(model.value) : null)
 const custom = computed(() => !!model.value && !parsed.value)
-const unit = ref<DurationUnit>(parsed.value?.unit ?? 'days')
+const fallbackUnit = () => props.defaultUnit && Object.hasOwn(durationUnits, props.defaultUnit) ? props.defaultUnit as DurationUnit : 'days'
+const unit = ref<DurationUnit>(parsed.value?.unit ?? fallbackUnit())
 watch(parsed, (p) => { if (p) unit.value = p.unit })
+watch(() => props.defaultUnit, () => { if (!parsed.value) unit.value = fallbackUnit() })
 
 const amount = computed({
 	get: () => parsed.value?.amount,

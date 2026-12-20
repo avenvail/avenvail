@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { choiceFits, compatible, filterChoices, suggestValue } from '~/utils/workflow'
-import { consumes } from '~/utils/nodePicker'
+import { connectionStatus, consumes } from '~/utils/nodePicker'
 import type { NodeItem, NodeOutput, ValueChoice } from '~/utils/workflow'
 
 describe('text settings', () => {
@@ -39,5 +39,15 @@ describe('formats', () => {
 		expect(consumes(step(['transcript-segments']), output('transcript-segments'))).toBe(true)
 		expect(consumes(step(['transcript-segments']), output(null))).toBe(true)
 		expect(consumes(step(), output('text'))).toBe(true)
+	})
+})
+
+describe('connection status', () => {
+	it('is ready when one option fits an instance connection, even if another option is unlisted', () => {
+		const need = { optional: true, options: [{ capability: 'media', version: 1, features: ['encode'] }, { capability: 'other', version: 1, features: [] }] }
+		const instance = [{ key: 'media@1', offers: [['probe', 'encode']] }]
+		expect(connectionStatus(need as never, () => false, instance)).toBe('ready')
+		expect(connectionStatus(need as never, () => false, [{ key: 'media@1', offers: [['probe']] }])).toBe('unknown')
+		expect(connectionStatus({ ...need, options: [need.options[0]!] } as never, () => false, [{ key: 'media@1', offers: [['probe']] }])).toBe('missing')
 	})
 })

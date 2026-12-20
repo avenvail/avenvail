@@ -9,6 +9,7 @@
 // The password comes from AVENVAIL_PASSWORD. Use a throwaway instance: the run creates a workflow, folders, tags and fields,
 // and the uploaded file is moved to Trash at the end.
 // The input file must already be in workflow-library/<slug>/example/ and listed in its assets.json.
+import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -48,7 +49,7 @@ const exampleDir = join(dir, 'example')
 const template = JSON.parse(readFileSync(join(dir, 'template.json'), 'utf8'))
 const assets = JSON.parse(readFileSync(join(exampleDir, 'assets.json'), 'utf8'))
 if (!assets[args.file]) throw new Error(`${args.file} isn't listed in example/assets.json. Add its source, author and license first.`)
-const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'video/mp4' }
+const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm' }
 const mimeType = args.type ?? types[args.file.slice(args.file.lastIndexOf('.')).toLowerCase()]
 if (!mimeType) throw new Error('Pass --type with the input file\'s MIME type.')
 const pairs = list => Object.fromEntries(list.map((s) => {
@@ -68,6 +69,7 @@ async function call(method, path, body, raw = false) {
 	const set = res.headers.getSetCookie?.() ?? []
 	if (set.length) cookie = set.map(c => c.split(';')[0]).join('; ')
 	if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`)
+	if (raw === 'bytes') return Buffer.from(await res.arrayBuffer())
 	if (raw) return res.text()
 	return res.status === 204 ? null : res.json()
 }
@@ -132,7 +134,7 @@ for (const [label, value] of Object.entries(pairs(args.note))) configuration.pus
 
 // Everything a capture makes goes here first, and replaces the example only once all of it succeeded.
 const staging = mkdtempSync(join(tmpdir(), 'avenvail-capture-'))
-const shotFile = /^(after|search)(-dark)?\.webp$/
+const shotFile = /^(after(-dark)?|search(-dark)?|before)\.webp$/
 
 /**
  * The file's details panel in Avenvail after the run, as after.webp (and after-dark.webp in the dark theme), plus the
@@ -182,6 +184,11 @@ async function screenshotTheme(browser, theme, file, output) {
 	const inspector = page.locator('[id*="inspector"]').first()
 	await inspector.waitFor()
 	await page.waitForTimeout(800)
+	if (output.properties) {
+		await propertiesShot(page, inspector, file, suffix, themeNote)
+		await context.close()
+		return
+	}
 	if (output.transcript && !output.tags && !output.fields && !output.attachments) {
 		await transcriptShot(page, inspector, suffix, themeNote)
 		await searchShot(page, file, suffix, themeNote)
@@ -207,9 +214,15 @@ async function screenshotTheme(browser, theme, file, output) {
 			else if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click()
 		}
 	}, {
-		keep: [output.tags && 'tags', output.fields && 'fields', output.attachments && 'attachments'].filter(Boolean),
+		keep: [output.shared && 'shares', output.tags && 'tags', output.fields && 'fields', output.attachments && 'attachments'].filter(Boolean),
 		rows: [output.folder && 'Folder', output.size && 'Size'].filter(Boolean),
 	})
+	// Share links show the stand-in origin that result.json uses, not the throwaway instance's.
+	await inspector.evaluate((el, { from, to }) => {
+		const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) node.textContent = node.textContent.replaceAll(from, to)
+		for (const input of el.querySelectorAll('input')) input.value = input.value.replaceAll(from, to)
+	}, { from: base, to: 'https://files.example.com' })
 	await page.waitForTimeout(300)
 	const box = await inspector.boundingBox()
 	const bottom = await inspector.evaluate((el) => {
@@ -260,6 +273,20 @@ async function transcriptShot(page, inspector, suffix, themeNote) {
 	assets[`after${suffix}.webp`] = { source: `A screenshot of the file's transcript in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
 }
 
+/** The preview and Properties tab of a video or animation the run made or changed, as after.webp. */
+async function propertiesShot(page, inspector, file, suffix, themeNote) {
+	const kind = file.mimeType.startsWith('video/') ? 'video' : 'animation'
+	await inspector.getByRole('tab', { name: 'Properties' }).click()
+	const properties = inspector.getByTestId('file-properties')
+	await properties.waitFor()
+	await page.waitForTimeout(800)
+	const box = await inspector.boundingBox()
+	const bottom = await properties.evaluate(el => el.getBoundingClientRect().bottom)
+	const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, bottom - box.y + 16) } })
+	await sharp(png).webp({ quality: 90 }).toFile(join(staging, `after${suffix}.webp`))
+	assets[`after${suffix}.webp`] = { source: `A screenshot of the ${kind}'s preview and properties in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
+}
+
 /** The Quarantine page with the held upload, as after.webp. */
 async function quarantineShot(page, suffix, themeNote) {
 	await page.setViewportSize({ width: 1280, height: 720 })
@@ -281,6 +308,72 @@ function excerpt(text) {
 	return `${text.slice(0, cut > 1000 ? cut : 1500).trimEnd()}\n…`
 }
 
+const codecs = { h264: 'H.264', hevc: 'H.265', av1: 'AV1', vp9: 'VP9', gif: 'GIF', webp: 'WebP' }
+const containers = { 'video/mp4': 'MP4', 'video/quicktime': 'MOV', 'video/webm': 'WebM', 'video/x-matroska': 'MKV', 'image/gif': 'GIF', 'image/webp': 'WebP' }
+const locationTag = /location/i
+
+/** A video or animation read with ffprobe: what it is ("MP4, H.265, 1080 × 1920, 4 s, 412 KB") and its metadata tag names. */
+function probe(path, type) {
+	let info
+	try {
+		info = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', path], { encoding: 'utf8' }))
+	}
+	catch (e) {
+		throw new Error(`ffprobe couldn't read ${path}. Video examples need ffmpeg installed.`, { cause: e })
+	}
+	const video = info.streams.find(s => s.codec_type === 'video')
+	const rotated = Math.abs(Number(video?.side_data_list?.find(d => d.rotation !== undefined)?.rotation ?? video?.tags?.rotate ?? 0)) % 180 === 90
+	const [w, h] = rotated ? [video?.height, video?.width] : [video?.width, video?.height]
+	const seconds = Number(info.format.duration)
+	const animation = type.startsWith('image/')
+	const parts = [
+		containers[type] ?? type,
+		!animation && video && (codecs[video.codec_name] ?? video.codec_name.toUpperCase()),
+		w && h && `${w} × ${h}`,
+		Number.isFinite(seconds) && seconds > 0 && `${Math.round(seconds)} s`,
+		size(Number(info.format.size)),
+	]
+	const tags = [info.format.tags, ...info.streams.map(s => s.tags)].flatMap(t => Object.keys(t ?? {}))
+	return { details: parts.filter(Boolean).join(', '), tags }
+}
+
+function size(n) {
+	return n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+
+/** Downloads a file the run saved and probes it, once the media worker has looked at it. */
+async function probeSaved(id, type) {
+	const local = join(tmpdir(), `avenvail-probe-${id}`)
+	const res = await fetch(`${base}/api/v1/files/${id}/content`, { headers: { 'Cookie': cookie, 'X-Avenvail-Request': '1' } })
+	if (!res.ok) throw new Error(`GET content of ${id}: ${res.status}`)
+	writeFileSync(local, Buffer.from(await res.arrayBuffer()))
+	try {
+		return probe(local, type)
+	}
+	finally {
+		unlinkSync(local)
+	}
+}
+
+/** Video types every browser plays in a video element. */
+const playable = ['video/mp4', 'video/webm']
+
+const isMedia = type => type.startsWith('video/') || type === 'image/gif' || type === 'image/webp'
+
+/**
+ * The file once its media details are in and no processor is still queued on it (the poster is a job of its own, often
+ * done after the details), so the screenshot doesn't show them pending.
+ */
+async function processed(id) {
+	for (let attempt = 0; ; attempt++) {
+		const made = await call('GET', `/api/v1/files/${id}`)
+		const details = made.mimeType.startsWith('video/') ? made.media?.videoCodec : made.width
+		if (!isMedia(made.mimeType) || (details && !made.processing.some(p => p.state === 'queued'))) return made
+		if (attempt === 60) throw new Error(`${made.name} is still being processed after 2 minutes. Is the media worker running?`)
+		await new Promise(r => setTimeout(r, 2000))
+	}
+}
+
 let failing
 if (args['fails-in']) {
 	const intake = JSON.parse(readFileSync(resolve(dir, '..', args['fails-in'], 'template.json'), 'utf8'))
@@ -296,6 +389,7 @@ await call('POST', `/api/v1/workflows/${workflow.id}/enable`)
 
 let run
 let uploadedId
+const savedIds = []
 try {
 	const form = new FormData()
 	const bytes = readFileSync(join(exampleDir, args.file))
@@ -343,6 +437,15 @@ try {
 	if (file.tags.length) output.tags = file.tags.map(t => t.name).filter(t => t !== args.tag)
 	if (!output.tags?.length) delete output.tags
 	if (file.size !== bytes.length) output.size = { before: bytes.length, after: file.size }
+	const inputProbe = mimeType.startsWith('video/') && probe(join(exampleDir, args.file), mimeType)
+	if (inputProbe && file.size !== bytes.length) {
+		await processed(file.id)
+		// Only what changed, such as "H.264, 3840 × 2160" to "H.265, 1920 × 1080": the size has its own row.
+		const before = inputProbe.details.split(', ').slice(0, -1)
+		const after = (await probeSaved(file.id, file.mimeType)).details.split(', ').slice(0, -1)
+		const changed = { before: before.filter(p => !after.includes(p)).join(', '), after: after.filter(p => !before.includes(p)).join(', ') }
+		if (changed.before && changed.after) output.video = changed
+	}
 	const startField = args.field?.slice(0, args.field.indexOf('='))
 	const fields = file.fields.filter(f => f.label !== startField)
 	if (fields.length) output.fields = fields.map(f => ({ name: f.label, value: typeof f.value === 'string' ? f.value : JSON.stringify(f.value) }))
@@ -360,10 +463,20 @@ try {
 			text: excerpt((await call('GET', `/api/v1/files/${file.id}/transcript.txt`, undefined, true)).trim()),
 		}
 	}
-	const saved = detail.history.filter(h => /\.save-subtitles@/.test(h.nodeType) && h.state === 'succeeded' && h.outputs?.file?.id)
-	if (saved.length) {
-		output.files = []
-		for (const h of saved) output.files.push({ name: h.outputs.file.name, text: excerpt((await call('GET', `/api/v1/files/${h.outputs.file.id}/content`, undefined, true)).trim()) })
+	const saved = detail.history.filter(h => /\.(save-subtitles|core\.save-file)@/.test(h.nodeType) && h.state === 'succeeded' && h.outputs?.file?.id && h.outputs.file.id !== file.id)
+	const savedFiles = []
+	for (const h of saved) {
+		savedIds.push(h.outputs.file.id)
+		const made = await processed(h.outputs.file.id)
+		savedFiles.push(made)
+		output.files ??= []
+		if (!isMedia(made.mimeType)) {
+			output.files.push({ name: made.name, text: excerpt((await call('GET', `/api/v1/files/${made.id}/content`, undefined, true)).trim()) })
+			continue
+		}
+		const { details, tags } = await probeSaved(made.id, made.mimeType)
+		const dropped = inputProbe && inputProbe.tags.some(t => locationTag.test(t)) && !tags.some(t => locationTag.test(t))
+		output.files.push({ name: made.name, ...(made.folderId && { folder: path(made.folderId) }), details: dropped ? `${details}, no location` : details })
 	}
 	const copies = detail.history.filter(h => /\.(s3|webdav)\.(copy|move)@|\.paperless\.send@|\.immich\.upload@/.test(h.nodeType) && h.state === 'succeeded')
 	if (copies.length) {
@@ -403,7 +516,21 @@ try {
 		console.error(JSON.stringify(output, null, 2))
 		throw new Error(`This run's output (above) doesn't mention "${term}", so searching for "${args.search}" won't find it. Pick a word from it and pass it with --search.`)
 	}
-	await screenshot(file, output)
+	const shown = savedFiles.find(f => isMedia(f.mimeType)) && !output.tags && !output.fields && !output.attachments && !output.transcript
+		? savedFiles.find(f => isMedia(f.mimeType))
+		: file
+	// A shared copy shows its folder and share link; other new or changed videos show what they are.
+	const shared = shown !== file && output.messages?.some(m => m.link)
+	if (shown !== file) result.shown = shown.name
+	if (inputProbe && !playable.includes(mimeType) && !held) {
+		// Browsers can't all play a QuickTime or Matroska video, so the page shows Avenvail's poster of it instead.
+		const original = await processed(uploaded.id)
+		if (!original.thumbnailUrl) throw new Error(`${args.name} has no poster in Avenvail, and browsers can't all play ${mimeType}.`)
+		await sharp(await call('GET', original.thumbnailUrl, undefined, 'bytes')).webp({ quality: 90 }).toFile(join(staging, 'before.webp'))
+		assets['before.webp'] = { source: `Avenvail's poster of ${args.name}, the first frame, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
+		result.poster = 'before.webp'
+	}
+	await screenshot(shown, { ...output, ...(shared ? { folder: true, shared } : { properties: shown !== file || !!output.video }) })
 	result.hashes.screenshots = Object.fromEntries(readdirSync(staging).sort().map(f => [f, fileHash(join(staging, f))]))
 	replaceExample(result)
 	console.log(`Saved workflow-library/${slug}/example/result.json from run ${run.id}:`)
@@ -415,4 +542,5 @@ finally {
 	if (failing) await call('POST', `/api/v1/workflows/${failing.id}/disable`, { cancelRuns: false }).catch(() => {})
 	// Trashed, so the next capture's search and duplicate notes don't show it.
 	if (uploadedId) await call('DELETE', failing ? `/api/v1/quarantine/${uploadedId}` : `/api/v1/files/${uploadedId}`).catch(() => {})
+	for (const id of savedIds) await call('DELETE', `/api/v1/files/${id}`).catch(() => {})
 }

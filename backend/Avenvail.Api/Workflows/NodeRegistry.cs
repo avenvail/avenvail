@@ -34,7 +34,8 @@ public sealed record SettingSpec(
     Avenvail.Plugins.Connections.ConnectionAttribute? Connection = null,
     SettingPresentation? Presentation = null,
     IReadOnlyList<ConnectionWhen>? ConnectionsWhen = null,
-    IReadOnlyList<string>? Accepts = null)
+    IReadOnlyList<string>? Accepts = null,
+    bool Integer = false)
 {
     public bool HasDefault => Default is not null || !Required;
 
@@ -71,11 +72,12 @@ public sealed record SettingPresentation(
     IReadOnlyList<(JsonNode? Value, string Label, string? Help, string? WorkflowKind)>? Choices = null,
     IReadOnlyList<(string Setting, JsonNode? Value, string Text)>? PlaceholdersWhen = null,
     bool Summary = false,
-    TextFormatAttribute? Format = null)
+    TextFormatAttribute? Format = null,
+    string? Unit = null)
 {
     public static SettingPresentation? From(EditorAttribute? editor, GroupAttribute? group, VisibleWhenAttribute? visibleWhen, SettingAttribute? setting, IReadOnlyList<ChoiceAttribute> choices, IReadOnlyList<PlaceholderWhenAttribute> placeholders, bool summary = false, TextFormatAttribute? format = null)
     {
-        if (editor is null && group is null && visibleWhen is null && setting?.Placeholder is null && choices.Count == 0 && placeholders.Count == 0 && !summary && format is null)
+        if (editor is null && group is null && visibleWhen is null && setting?.Placeholder is null && setting?.Unit is null && choices.Count == 0 && placeholders.Count == 0 && !summary && format is null)
         {
             return null;
         }
@@ -89,7 +91,8 @@ public sealed record SettingPresentation(
             choices.Count == 0 ? null : [.. choices.Select(c => (Literal(c.Value), c.Label, c.Help, c.WorkflowKind))],
             placeholders.Count == 0 ? null : [.. placeholders.Select(p => (p.Setting, Literal(p.Value), p.Text))],
             summary,
-            format);
+            format,
+            setting?.Unit);
     }
 
     internal static JsonNode? Literal(object? value) => value switch
@@ -113,9 +116,13 @@ public static class NodeServiceCollectionExtensions
             }
             services.TryAddScoped(executor);
         }
-        if (registration.Descriptor.Timeout > TimeSpan.FromMinutes(10))
+        if (registration.Descriptor is { LongRunning: false, Timeout: var timeout } && timeout > NodeDescriptor.MaxTimeout)
         {
             throw new InvalidOperationException($"Node '{registration.Descriptor.Id}' may declare a timeout of at most 10 minutes.");
+        }
+        if (registration.Descriptor.Timeout > NodeDescriptor.MaxLongTimeout)
+        {
+            throw new InvalidOperationException($"Node '{registration.Descriptor.Id}' may declare a timeout of at most 6 hours.");
         }
         services.AddSingleton(registration);
         return services;
@@ -151,6 +158,10 @@ public sealed class NodeRegistry
         if (node.Descriptor.Groups.FirstOrDefault(g => g.Columns is < 1 or > 2) is { } wide)
         {
             throw new InvalidOperationException($"Group '{wide.Id}' of node '{node.TypeKey}' has {wide.Columns} columns. Use 1 or 2.");
+        }
+        if (node.Descriptor.SuggestedNext.ContainsKey(NodeDescriptor.ErrorPort))
+        {
+            throw new InvalidOperationException($"Node '{node.TypeKey}' suggests steps for its error port. Suggest steps only for ports a successful run takes.");
         }
         var names = settings.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var s in settings)
@@ -254,7 +265,8 @@ public static class SettingsSchema
                     Attr<SummaryAttribute>() is not null,
                     Attr<TextFormatAttribute>()),
                 ConnectionsWhen(kind, [.. property.GetCustomAttributes<Avenvail.Plugins.Connections.ConnectionWhenAttribute>(), .. parameter?.GetCustomAttributes<Avenvail.Plugins.Connections.ConnectionWhenAttribute>() ?? []]),
-                Accepts(kind, Attr<AcceptsAttribute>())));
+                Accepts(kind, Attr<AcceptsAttribute>()),
+                Integer: clr == typeof(int)));
         }
         return specs;
     }
@@ -518,6 +530,10 @@ public static class SettingsSchema
             if (view.PlaceholdersWhen is { } placeholders)
             {
                 p["x-placeholder-when"] = new JsonArray([.. placeholders.Select(w => (JsonNode)new JsonObject { ["setting"] = w.Setting, ["equals"] = w.Value?.DeepClone(), ["text"] = w.Text })]);
+            }
+            if (view.Unit is { } unit)
+            {
+                p["x-unit"] = unit;
             }
             if (view.Summary)
             {

@@ -20,4 +20,7 @@
     <ProjectReference Include="..\Avenvail.Media.Worker\Avenvail.Media.Worker.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="Avenvail.Workers.Shared" />
+  </ItemGroup>
 </Project>

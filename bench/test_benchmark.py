@@ -4,9 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from dataset import dataset, manifest
+from dataset import clips, dataset, manifest
 from observe import check_limits, limit_bytes
-from run import diagnostics, latency, report, resources, settle, window
+from run import diagnostics, encoding, isolation_failures, latency, report, resources, settle, window
 from stack import Client
 
 
@@ -21,7 +21,58 @@ class BenchmarkTests(unittest.TestCase):
         app = [[1, 80_000_000, 0], [2, 30_000_000, 1_000_000]]
         worker = [[1.1, 10_000_000, 0], [2.1, 30_000_000, 500_000]]
         result = resources([app, worker])
-        self.assertEqual(result, dict(peak_mb=90, final_mb=60, median_mb=75, cpu_pct=150, cpu_s=1.5))
+        self.assertEqual(result, dict(peak_mb=90, final_mb=60, median_mb=75, cpu_pct=150, cpu_s=1.5,
+                                      worker_peak_mb=30))
+
+    def test_written_bytes_add_up_across_containers(self):
+        app = [[1, 10, 0, 0, 1_000_000], [2, 10, 0, 0, 5_000_000]]
+        worker = [[1, 10, 0, 0, 0], [2, 10, 0, 0, 2_000_000]]
+        self.assertEqual(resources([app, worker])["written_mb"], 6)
+        self.assertNotIn("written_mb", resources([[r[:4] for r in app]]))
+
+    def test_video_isolation_gate(self):
+        good = dict(idle_video_ms=100, busy_video_ms=140, video_ratio=1.4, idle_photo_ms=50, busy_photo_ms=55,
+                    photo_ratio=1.1, encoding=True, scratch_mb=50, reclaim_s=0.2)
+        self.assertEqual(isolation_failures(good), [])
+        self.assertTrue(isolation_failures(dict(good, busy_video_ms=300, video_ratio=3.0)))
+        self.assertTrue(isolation_failures(dict(good, busy_photo_ms=80)))
+        self.assertTrue(isolation_failures(dict(good, idle_photo_ms=None, photo_ratio=None)))
+        self.assertTrue(isolation_failures(dict(good, reclaim_s=100)))
+        self.assertTrue(isolation_failures(dict(good, reclaim_s=None)))
+        self.assertTrue(isolation_failures(dict(good, encoding=False)))
+        self.assertTrue(isolation_failures(dict(good, scratch_mb=0)))
+
+    def test_only_the_workers_own_encoding_status_counts(self):
+        self.assertTrue(encoding(dict(state="encoding", progress=.1)))
+        self.assertFalse(encoding(dict(state="queued", progress=None)))
+        self.assertFalse(encoding(dict(state="completed", progress=1)))
+        self.assertFalse(encoding(None))
+
+    def test_the_gate_compares_the_unrounded_ratio(self):
+        good = dict(idle_video_ms=800, busy_video_ms=1200, video_ratio=1.5, idle_photo_ms=50, busy_photo_ms=55,
+                    photo_ratio=1.1, encoding=True, scratch_mb=50, reclaim_s=0.2)
+        self.assertEqual(isolation_failures(good), [])
+        self.assertTrue(isolation_failures(dict(good, busy_video_ms=1203, video_ratio=1.5)))
+
+    def test_clip_generation_runs_without_a_user_where_the_host_has_none(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("dataset.subprocess.run") as run, patch("dataset.os") as fake_os:
+            del fake_os.getuid
+            run.return_value.returncode = 0
+            clips(Path(tmp), "media", [3])
+            self.assertNotIn("-u", run.call_args.args[0])
+
+    def test_video_isolation_uploads_distinct_files_before_and_during_the_encode(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("dataset.clips") as clips:
+            folder = Path(tmp)
+            clips.return_value = [folder / f"clip{i}.mov" for i in range(13)]
+            paths = dataset(folder, "video-isolation", "media")
+            clips.assert_called_once_with(folder, "media", [60] + [3] * 12)
+            self.assertEqual(paths[0].name, "clip0.mov")
+            idle, busy = paths[1:13], paths[13:]
+            self.assertEqual([p.suffix for p in idle], [".mov"] * 6 + [".jpg"] * 6)
+            self.assertEqual([p.suffix for p in busy], [".mov"] * 6 + [".jpg"] * 6)
+            self.assertEqual(len(set(paths)), 25)
+            self.assertEqual(len(manifest([p for p in paths if p.suffix == ".jpg"])["sha256"]), 12)
 
     def test_window_keeps_the_samples_around_its_edges(self):
         rows = [[t, 0, t * 1e6] for t in (0.5, 1.5, 2.5, 3.5)]

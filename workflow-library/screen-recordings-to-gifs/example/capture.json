@@ -1,0 +1,12 @@
+{
+	"connections": {},
+	"notes": {
+		"Media worker": "Avenvail Media"
+	},
+	"input": {
+		"file": "input.mp4",
+		"name": "Screen recording 2026-12-19 141203.mp4",
+		"type": "video/mp4",
+		"folder": "Screen recordings"
+	}
+}

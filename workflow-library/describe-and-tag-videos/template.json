@@ -1,0 +1,157 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.ai.describe-videos",
+  "name": "Make videos searchable by what's in them",
+  "description": "Describes what each new video shows from a typical frame, saves the description as a searchable attachment, and tags the video.",
+  "icon": "scan-search",
+  "category": "video-and-audio",
+  "keywords": [
+    "video",
+    "describe",
+    "search",
+    "tags",
+    "frame",
+    "thumbnail",
+    "ai",
+    "vision",
+    "clips"
+  ],
+  "overview": [
+    "Avenvail finishes processing a new video.",
+    "The media worker takes a clear, typical frame from near the start.",
+    "AI describes what the frame shows, and the description is saved as a Description attachment, which search finds.",
+    "AI suggests tags from the description, and the video is tagged."
+  ],
+  "resources": [
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    }
+  ],
+  "inputs": [
+    {
+      "key": "language",
+      "type": "text",
+      "name": "Description language",
+      "description": "Leave empty for English.",
+      "required": false,
+      "maxLength": 50
+    },
+    {
+      "key": "max-tags",
+      "type": "number",
+      "name": "Most tags per video",
+      "description": "AI adds up to this many tags.",
+      "default": 5,
+      "min": 1,
+      "max": 10,
+      "integer": true
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-processed@1",
+      "settings": {
+        "mimeTypes": [
+          "video"
+        ]
+      }
+    },
+    "steps": [
+      {
+        "id": "frame",
+        "type": "avenvail.media.extract-video-frame@1",
+        "settings": {
+          "position": "best",
+          "format": "jpeg",
+          "maxSide": 1280
+        }
+      },
+      {
+        "id": "describe",
+        "type": "avenvail.ai.describe-image@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "image": {
+            "ref": "steps.frame.content"
+          },
+          "text": {
+            "template": "A frame from a video named {{ trigger.file.name }}."
+          },
+          "length": "short",
+          "language": {
+            "input": "language"
+          }
+        }
+      },
+      {
+        "id": "attach",
+        "type": "avenvail.core.add-attachment@1",
+        "settings": {
+          "name": "Description",
+          "content": {
+            "ref": "steps.describe.description"
+          },
+          "kind": "text"
+        }
+      },
+      {
+        "id": "suggest",
+        "type": "avenvail.ai.suggest-tags@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "text": {
+            "ref": "steps.describe.description"
+          },
+          "maxTags": {
+            "input": "max-tags"
+          },
+          "whenNoTagFits": "suggest-new"
+        }
+      },
+      {
+        "id": "tag",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "tags": {
+            "ref": "steps.suggest.tags"
+          },
+          "names": {
+            "ref": "steps.suggest.newTags"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "frame"
+      },
+      {
+        "from": "frame",
+        "to": "describe"
+      },
+      {
+        "from": "describe",
+        "to": "attach"
+      },
+      {
+        "from": "attach",
+        "to": "suggest"
+      },
+      {
+        "from": "suggest",
+        "to": "tag"
+      }
+    ]
+  }
+}

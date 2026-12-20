@@ -77,9 +77,7 @@ interface Group { id: string, label: string, entries: PickerEntry[] }
 
 const groups = computed<Group[]>(() => {
 	if (query.value.trim()) return [{ id: 'results', label: '', entries: picker.search(query.value).slice(0, 12) }]
-	const suggested = picker.suggested.value.slice(0, 5)
-	const taken = new Set(suggested.map(e => e.node.id))
-	const recent = picker.recent.value.filter(e => !taken.has(e.node.id)).slice(0, 5)
+	const { suggested, recent } = picker.featured(5)
 	const all: Group[] = []
 	if (suggested.length) all.push({ id: 'suggested', label: t('automations.picker.suggested'), entries: suggested })
 	if (recent.length) all.push({ id: 'recent', label: t('automations.picker.recent'), entries: recent })

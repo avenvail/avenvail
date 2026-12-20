@@ -112,6 +112,95 @@
     "layout": null
   },
   {
+    "id": "avenvail.ai.describe-videos",
+    "slug": "describe-and-tag-videos",
+    "pluginId": "avenvail.ai",
+    "name": "Make videos searchable by what\u0027s in them",
+    "description": "Describes what each new video shows from a typical frame, saves the description as a searchable attachment, and tags the video.",
+    "icon": "scan-search",
+    "category": "video-and-audio",
+    "keywords": [
+      "video",
+      "describe",
+      "search",
+      "tags",
+      "frame",
+      "thumbnail",
+      "ai",
+      "vision",
+      "clips"
+    ],
+    "capabilities": [
+      "ai"
+    ],
+    "overview": [
+      "Avenvail finishes processing a new video.",
+      "The media worker takes a clear, typical frame from near the start.",
+      "AI describes what the frame shows, and the description is saved as a Description attachment, which search finds.",
+      "AI suggests tags from the description, and the video is tagged."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-processed@1",
+    "stepTypes": [
+      "avenvail.media.extract-video-frame@1",
+      "avenvail.ai.describe-image@1",
+      "avenvail.core.add-attachment@1",
+      "avenvail.ai.suggest-tags@1",
+      "avenvail.core.add-tags@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [
+          "images"
+        ],
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [
+      {
+        "key": "language",
+        "type": "text",
+        "name": "Description language",
+        "description": "Leave empty for English.",
+        "required": false,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 50
+      },
+      {
+        "key": "max-tags",
+        "type": "number",
+        "name": "Most tags per video",
+        "description": "AI adds up to this many tags.",
+        "required": true,
+        "default": 5,
+        "options": null,
+        "min": 1,
+        "max": 10,
+        "integer": true,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
     "id": "avenvail.ai.receipts",
     "slug": "extract-receipt-details",
     "pluginId": "avenvail.ai",
@@ -1416,13 +1505,401 @@
     "layout": null
   },
   {
+    "id": "avenvail.media.playable-videos",
+    "slug": "make-videos-play-everywhere",
+    "pluginId": "avenvail.media",
+    "name": "Make phone videos play everywhere",
+    "description": "Saves an H.264 MP4 copy of each new video that isn\u0027t one already, such as an iPhone\u0027s HEVC or HDR recording, so it plays on any device and in any browser.",
+    "icon": "monitor-play",
+    "category": "video-and-audio",
+    "keywords": [
+      "video",
+      "iphone",
+      "hevc",
+      "h265",
+      "hdr",
+      "mov",
+      "mp4",
+      "h264",
+      "convert",
+      "compatible",
+      "share",
+      "windows"
+    ],
+    "capabilities": [],
+    "overview": [
+      "Avenvail finishes processing a new video.",
+      "Videos that are already H.264 MP4s are left alone.",
+      "Any other video is saved as an H.264 MP4 by the media worker: an H.264 MOV or MKV is copied into MP4 without encoding, others are converted, and HDR is turned into standard range.",
+      "The copy is saved in Playable videos; the original stays as it is."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-processed@1",
+    "stepTypes": [
+      "avenvail.media.read-metadata@1",
+      "avenvail.core.condition@1",
+      "avenvail.core.condition@1",
+      "avenvail.media.convert-video@1",
+      "avenvail.core.save-file@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "playable",
+        "type": "folder",
+        "name": "Playable videos",
+        "description": "Where the H.264 copies go.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [
+      {
+        "key": "quality",
+        "type": "choice",
+        "name": "Quality",
+        "description": null,
+        "required": true,
+        "default": "balanced",
+        "options": [
+          {
+            "value": "smaller",
+            "label": "Smaller file"
+          },
+          {
+            "value": "balanced",
+            "label": "Balanced"
+          },
+          {
+            "value": "higher",
+            "label": "Higher quality"
+          }
+        ],
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.media.recordings-to-gifs",
+    "slug": "screen-recordings-to-gifs",
+    "pluginId": "avenvail.media",
+    "name": "Turn screen recordings into GIFs",
+    "description": "Makes a looping GIF or animated WebP from each video you upload to Screen recordings, ready for a bug report, a pull request or a chat.",
+    "icon": "image-play",
+    "category": "video-and-audio",
+    "keywords": [
+      "gif",
+      "animated",
+      "webp",
+      "screen recording",
+      "sharex",
+      "bug report",
+      "github",
+      "docs",
+      "clip",
+      "loop"
+    ],
+    "capabilities": [],
+    "overview": [
+      "A video is uploaded to Screen recordings.",
+      "Its first 30 seconds become a looping animation on the media worker, without sound.",
+      "The animation is saved next to the recording, with the same name."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.media.make-gif@1",
+      "avenvail.core.save-file@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "recordings",
+        "type": "folder",
+        "name": "Screen recordings",
+        "description": "Videos uploaded here get an animation.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      }
+    ],
+    "inputs": [
+      {
+        "key": "format",
+        "type": "choice",
+        "name": "Format",
+        "description": null,
+        "required": true,
+        "default": "gif",
+        "options": [
+          {
+            "value": "gif",
+            "label": "GIF, plays everywhere"
+          },
+          {
+            "value": "animated-webp",
+            "label": "Animated WebP, many times smaller"
+          }
+        ],
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": null
+      },
+      {
+        "key": "max-side",
+        "type": "number",
+        "name": "Longest side, in pixels",
+        "description": "Smaller recordings keep their size.",
+        "required": true,
+        "default": 800,
+        "options": null,
+        "min": 16,
+        "max": 1920,
+        "integer": true,
+        "maxLength": null
+      },
+      {
+        "key": "frame-rate",
+        "type": "number",
+        "name": "Frames per second",
+        "description": "Fewer make a smaller file.",
+        "required": true,
+        "default": 12,
+        "options": null,
+        "min": 1,
+        "max": 30,
+        "integer": true,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.media.share-without-location",
+    "slug": "share-videos-without-location",
+    "pluginId": "avenvail.media",
+    "name": "Share videos without their location",
+    "description": "When you tag a video \u0022share video\u0022, saves a copy without its location and device tags, makes a week-long share link to the copy, and sends you the link.",
+    "icon": "map-pin-off",
+    "category": "video-and-audio",
+    "keywords": [
+      "video",
+      "share",
+      "link",
+      "location",
+      "gps",
+      "privacy",
+      "metadata",
+      "phone",
+      "audio"
+    ],
+    "capabilities": [
+      "notification"
+    ],
+    "overview": [
+      "You tag a video or audio file \u0022share video\u0022.",
+      "Its location and device tags are removed on the media worker; the picture and sound are copied as they are.",
+      "The copy is saved in Shared copies with a share link that expires after a week.",
+      "The link is sent to you. The original keeps its location."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.tag-added@1",
+    "stepTypes": [
+      "avenvail.media.read-metadata@1",
+      "avenvail.core.condition@1",
+      "avenvail.media.remove-metadata@1",
+      "avenvail.core.save-file@1",
+      "avenvail.core.notify@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "share",
+        "type": "tag",
+        "name": "share video",
+        "description": "Tag a video with this to share a copy.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      },
+      {
+        "key": "shared",
+        "type": "folder",
+        "name": "Shared copies",
+        "description": "Where the copies without location go.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      },
+      {
+        "key": "notify",
+        "type": "connection",
+        "name": "Notification connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "notify",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.media.shrink-videos",
+    "slug": "shrink-phone-videos",
+    "pluginId": "avenvail.media",
+    "name": "Shrink phone videos on upload",
+    "description": "Compresses each uploaded video before it\u0027s saved, as H.265 at most 1080p. A video that wouldn\u0027t get smaller is saved as it is.",
+    "icon": "file-video",
+    "category": "video-and-audio",
+    "keywords": [
+      "video",
+      "compress",
+      "shrink",
+      "smaller",
+      "storage",
+      "phone",
+      "4k",
+      "1080p",
+      "h265",
+      "hevc"
+    ],
+    "capabilities": [],
+    "overview": [
+      "A video is uploaded.",
+      "Larger than 1080p, it\u0027s scaled down to fit 1920 pixels on its longest side.",
+      "It\u0027s compressed as H.265 on the media worker, keeping its creation time and title.",
+      "The smaller video is saved in place of the upload. If the media worker can\u0027t compress it, the upload waits in Quarantine, where you can try again."
+    ],
+    "kind": "intake",
+    "triggerType": "avenvail.core.file-received@1",
+    "stepTypes": [
+      "avenvail.media.resize-video@1",
+      "avenvail.media.compress-video@1",
+      "avenvail.core.save-file@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [],
+    "inputs": [
+      {
+        "key": "longest-side",
+        "type": "number",
+        "name": "Longest side, in pixels",
+        "description": "Bigger videos are scaled down to fit. 1920 is 1080p.",
+        "required": true,
+        "default": 1920,
+        "options": null,
+        "min": 320,
+        "max": 7680,
+        "integer": true,
+        "maxLength": null
+      },
+      {
+        "key": "codec",
+        "type": "choice",
+        "name": "Codec",
+        "description": null,
+        "required": true,
+        "default": "h265",
+        "options": [
+          {
+            "value": "h264",
+            "label": "H.264, plays on every device"
+          },
+          {
+            "value": "h265",
+            "label": "H.265, about a third smaller"
+          },
+          {
+            "value": "av1",
+            "label": "AV1, about half the size, slow to encode"
+          }
+        ],
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": null
+      },
+      {
+        "key": "quality",
+        "type": "choice",
+        "name": "Quality",
+        "description": null,
+        "required": true,
+        "default": "balanced",
+        "options": [
+          {
+            "value": "smaller",
+            "label": "Smaller file"
+          },
+          {
+            "value": "balanced",
+            "label": "Balanced"
+          },
+          {
+            "value": "higher",
+            "label": "Higher quality"
+          }
+        ],
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
     "id": "avenvail.media.sort-videos",
     "slug": "sort-videos-by-length",
     "pluginId": "avenvail.media",
     "name": "Sort new videos by length",
     "description": "Files short videos in Clips with the tag \u0022clip\u0022, and longer recordings in Videos, using the length Avenvail reads from each video.",
     "icon": "clapperboard",
-    "category": "file-organization",
+    "category": "video-and-audio",
     "keywords": [
       "video",
       "clips",
@@ -2022,7 +2499,7 @@
     "name": "Subtitles for new videos",
     "description": "Transcribes each video you upload to Videos and saves an SRT subtitle file next to it, ready for a video editor, Plex or Jellyfin.",
     "icon": "captions",
-    "category": "file-organization",
+    "category": "video-and-audio",
     "keywords": [
       "subtitles",
       "captions",

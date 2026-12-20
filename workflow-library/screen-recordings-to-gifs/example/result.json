@@ -1,0 +1,47 @@
+{
+	"avenvail": "0.17.0-preview.e83beea",
+	"date": "2026-12-20",
+	"configuration": [
+		{
+			"label": "Format",
+			"value": "GIF, plays everywhere"
+		},
+		{
+			"label": "Longest side, in pixels",
+			"value": "800"
+		},
+		{
+			"label": "Frames per second",
+			"value": "12"
+		},
+		{
+			"label": "Media worker",
+			"value": "Avenvail Media, ffmpeg 8.0.1-3ubuntu2"
+		}
+	],
+	"input": {
+		"file": "input.mp4",
+		"name": "Screen recording 2026-12-19 141203.mp4",
+		"type": "video/mp4",
+		"folder": "Screen recordings"
+	},
+	"output": {
+		"files": [
+			{
+				"name": "Screen recording 2026-12-19 141203.gif",
+				"folder": "Screen recordings",
+				"details": "GIF, 800 × 450, 6 s, 58 KB"
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-8006dcb1726ec4c35e6921514076eaac8156fd0fa8a272b5ae036c2df3759032",
+		"input": "sha256-d12ea220587dc1e2b8780202ffe0b8b7f033436a4dd851f11b5520dd9e94c535",
+		"screenshots": {
+			"after-dark.webp": "sha256-c3d8e5ebef6410b81448b1024e5c2ed13dc53821052348d33308b1e3ff51030a",
+			"after.webp": "sha256-3c192252ee151480881be1d11ee1433720844d9d1e5d4099eb748469f237e053"
+		}
+	},
+	"shown": "Screen recording 2026-12-19 141203.gif"
+}

@@ -1931,13 +1931,14 @@
     },
     "categories": {
       "triggers": "Triggers",
-      "logic": "Logic",
-      "organize": "Organize",
-      "content": "Content",
-      "data": "Data",
-      "share-and-notify": "Share and notify",
-      "ai-and-text": "AI and text",
-      "flow": "Flow"
+      "files": "Files & folders",
+      "images": "Images",
+      "video-and-audio": "Video & audio",
+      "ai-and-text": "AI & text",
+      "data": "Data & fields",
+      "logic": "Logic & flow",
+      "share-and-notify": "Share & notify",
+      "storage": "Storage & libraries"
     },
     "picker": {
       "or": "or",
@@ -1950,7 +1951,7 @@
       "all": "All steps",
       "allTriggers": "All triggers",
       "recent": "Recently used",
-      "suggested": "Suggested",
+      "suggested": "Suggested next steps",
       "results": "Steps",
       "none": "Nothing matches “{query}”.",
       "noneHelp": "Try another word, or browse the categories.",
@@ -1965,14 +1966,16 @@
       "close": "Close",
       "count": "{n} steps | {n} step | {n} steps",
       "countTriggers": "{n} triggers | {n} trigger | {n} triggers",
-      "needsConnection": "Uses a connection with {capability}",
-      "needsConnectionSetup": "Uses a connection with {capability}. You can add the step now and set one up in Connections.",
       "onlyKind": "Only available in {kind} workflows.",
       "kindNames": {
         "library": "library",
         "intake": "upload intake"
       },
-      "adminOnly": "Only administrators can use this step."
+      "adminOnly": "Only administrators can use this step.",
+      "connectionReady": "Uses {capability}. You have a connection for it.",
+      "connectionMissing": "Uses {capability}. Setup required: you can add the step now and add a connection later.",
+      "connectionUnknown": "Uses {capability}.",
+      "setupRequired": "Setup required"
     },
     "canvas": {
       "label": "Workflow canvas",
@@ -2197,6 +2200,8 @@
     },
     "run": {
       "title": "Run",
+      "progress": "{step} progress",
+      "percent": "{value}%",
       "loadError": "Couldn't load the run",
       "cancel": "Cancel run",
       "cancelError": "Couldn't cancel the run",
@@ -2726,7 +2731,8 @@
       "copy": "Copy {ref}",
       "fromTest": "Values from the latest test run are shown with each output.",
       "mayBeEmpty": "May be empty",
-      "example": "Example: {value}"
+      "example": "Example: {value}",
+      "pending": "{name}: {edits}. Applied when a step reads it."
     },
     "configure": {
       "action": "Configure step",
@@ -2776,6 +2782,7 @@
         "file-organization": "File organization",
         "document-processing": "Document processing",
         "image-processing": "Image processing",
+        "video-and-audio": "Video & audio",
         "notifications": "Notifications",
         "search": "Search & indexing",
         "maintenance": "Maintenance"
@@ -3808,7 +3815,7 @@
           }
         },
         "already-in-library": {
-          "name": "Already in library",
+          "name": "Check if file exists",
           "description": "Continues on Yes when an exact copy of the file is already in your library.",
           "settings": {
             "target": {
@@ -3821,7 +3828,7 @@
             }
           },
           "keywords": "duplicate copy same identical checksum sha256 dedupe",
-          "aliases": "Is duplicate, Find duplicates, Skip duplicates",
+          "aliases": "Already in library, Is duplicate, Find duplicates, Skip duplicates",
           "groups": {
             "source": {
               "label": "Which file?",
@@ -3845,18 +3852,19 @@
       },
       "images": {
         "strip-metadata": {
-          "name": "Strip metadata",
-          "description": "Removes EXIF, location and other metadata from an image, turning it upright first.",
+          "name": "Remove image metadata",
+          "description": "Removes EXIF, location and other metadata from an image.",
+          "details": "The image is turned upright first, so it still shows the right way up without its orientation tag.",
           "settings": {
             "content": {
               "title": "Content"
             }
           },
           "keywords": "exif gps location privacy clean remove metadata",
-          "aliases": "Remove EXIF"
+          "aliases": "Strip metadata, Remove EXIF"
         },
         "auto-crop": {
-          "name": "Auto-crop",
+          "name": "Auto-crop image",
           "description": "Trims a solid border, such as the empty space around a screenshot.",
           "settings": {
             "content": {
@@ -3867,10 +3875,11 @@
               "description": "How far a pixel may differ from the border color and still be trimmed."
             }
           },
-          "keywords": "trim crop border whitespace screenshot"
+          "keywords": "trim crop border whitespace screenshot",
+          "aliases": "Auto-crop"
         },
         "resize": {
-          "name": "Resize",
+          "name": "Resize image",
           "description": "Scales an image to fit within a width and height, keeping its proportions.",
           "settings": {
             "content": {
@@ -3887,7 +3896,7 @@
             }
           },
           "keywords": "scale shrink smaller dimensions width height",
-          "aliases": "Scale"
+          "aliases": "Resize, Scale"
         },
         "convert": {
           "name": "Convert image",
@@ -3914,7 +3923,8 @@
         },
         "compress": {
           "name": "Compress image",
-          "description": "Makes an image smaller in the same format. Keeps the original when compressing doesn't help.",
+          "description": "Makes an image smaller in the same format.",
+          "details": "Keeps the original when compressing doesn't make it smaller.",
           "settings": {
             "content": {
               "title": "Content"

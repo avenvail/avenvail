@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Avenvail.Workers.Shared;
 
 namespace Avenvail.Transcribe.Worker;
 
@@ -253,7 +254,7 @@ public sealed class ModelStore : IDisposable
     /// <summary>Starts downloading a catalog model. One download runs at a time; its progress lives here, not with whoever asked.</summary>
     public void StartDownload(string id)
     {
-        var model = _catalog.Find(id) ?? throw new TranscribeException(404, "model_unknown", $"There's no model called '{id}' in this worker's catalog.");
+        var model = _catalog.Find(id) ?? throw new WorkerException(404, "model_unknown", $"There's no model called '{id}' in this worker's catalog.");
         lock (_gate)
         {
             if (_download is { } running)
@@ -262,19 +263,19 @@ public sealed class ModelStore : IDisposable
                 {
                     return;
                 }
-                throw new TranscribeException(409, "download_busy", $"The worker is downloading {running.Model.Id}. Models download one at a time.", retryable: true);
+                throw new WorkerException(409, "download_busy", $"The worker is downloading {running.Model.Id}. Models download one at a time.", retryable: true);
             }
             if (_verifying.Contains(model.FileName))
             {
-                throw new TranscribeException(409, "model_verifying", $"{model.Id} is being verified. Check its status again shortly.", retryable: true);
+                throw new WorkerException(409, "model_verifying", $"{model.Id} is being verified. Check its status again shortly.", retryable: true);
             }
             if (StatusOf(model).Status == ModelStatuses.Installed)
             {
-                throw new TranscribeException(409, "already_installed", $"{model.Id} is already installed.");
+                throw new WorkerException(409, "already_installed", $"{model.Id} is already installed.");
             }
             if (FreeBytes is { } free && free < model.Size + (64L << 20))
             {
-                throw new TranscribeException(507, "not_enough_space",
+                throw new WorkerException(507, "not_enough_space",
                     $"{model.Id} needs {Mib(model.Size)} and the models volume has {Mib(free)} free.");
             }
             _lastErrors.Remove(id);
@@ -300,17 +301,17 @@ public sealed class ModelStore : IDisposable
     /// <summary>Deletes a model's file, valid or not. Whether it's in use is for the caller to have checked.</summary>
     public void Remove(string id)
     {
-        var model = _catalog.Find(id) ?? throw new TranscribeException(404, "model_unknown", $"There's no model called '{id}' in this worker's catalog.");
+        var model = _catalog.Find(id) ?? throw new WorkerException(404, "model_unknown", $"There's no model called '{id}' in this worker's catalog.");
         lock (_gate)
         {
             if (_download?.Model.Id == id)
             {
-                throw new TranscribeException(409, "download_busy", $"{id} is downloading. Cancel the download instead.");
+                throw new WorkerException(409, "download_busy", $"{id} is downloading. Cancel the download instead.");
             }
             var path = Path.Combine(Directory, model.FileName);
             if (!File.Exists(path))
             {
-                throw new TranscribeException(404, "model_not_installed", $"{id} isn't installed.");
+                throw new WorkerException(404, "model_not_installed", $"{id} isn't installed.");
             }
             File.Delete(path);
             _verified.Remove(model.FileName);
@@ -333,7 +334,7 @@ public sealed class ModelStore : IDisposable
             using var response = await GetAsync(model.Url, ct);
             if (response.Content.Headers.ContentLength is { } length && length != model.Size)
             {
-                throw new TranscribeException(502, "download_size_mismatch", $"The download is {length:N0} bytes; the catalog's file is {model.Size:N0} bytes.");
+                throw new WorkerException(502, "download_size_mismatch", $"The download is {length:N0} bytes; the catalog's file is {model.Size:N0} bytes.");
             }
             await using var body = await response.Content.ReadAsStreamAsync(ct);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -352,7 +353,7 @@ public sealed class ModelStore : IDisposable
                     }
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                     {
-                        throw new TranscribeException(504, "download_stalled", $"The download stalled: nothing arrived for {ReadTimeout.TotalSeconds:0} seconds.", retryable: true);
+                        throw new WorkerException(504, "download_stalled", $"The download stalled: nothing arrived for {ReadTimeout.TotalSeconds:0} seconds.", retryable: true);
                     }
                     if (count == 0)
                     {
@@ -360,7 +361,7 @@ public sealed class ModelStore : IDisposable
                     }
                     if (Interlocked.Read(ref download.Bytes) + count > model.Size)
                     {
-                        throw new TranscribeException(502, "download_size_mismatch", $"The download is larger than the catalog's {model.Size:N0} bytes.");
+                        throw new WorkerException(502, "download_size_mismatch", $"The download is larger than the catalog's {model.Size:N0} bytes.");
                     }
                     hash.AppendData(buffer, 0, count);
                     await file.WriteAsync(buffer.AsMemory(0, count), ct);
@@ -375,12 +376,12 @@ public sealed class ModelStore : IDisposable
             }
             if (Interlocked.Read(ref download.Bytes) != model.Size)
             {
-                throw new TranscribeException(502, "download_size_mismatch", $"The download ended after {download.Bytes:N0} of {model.Size:N0} bytes.", retryable: true);
+                throw new WorkerException(502, "download_size_mismatch", $"The download ended after {download.Bytes:N0} of {model.Size:N0} bytes.", retryable: true);
             }
             var sha = Convert.ToHexStringLower(hash.GetHashAndReset());
             if (sha != model.Sha256)
             {
-                throw new TranscribeException(502, "checksum_mismatch", $"The downloaded file's SHA-256 doesn't match the catalog's, so it was discarded.");
+                throw new WorkerException(502, "checksum_mismatch", $"The downloaded file's SHA-256 doesn't match the catalog's, so it was discarded.");
             }
             var final = Path.Combine(Directory, model.FileName);
             File.Move(partial, final, overwrite: true);
@@ -400,7 +401,7 @@ public sealed class ModelStore : IDisposable
         {
             var error = e switch
             {
-                TranscribeException t => t.Detail,
+                WorkerException t => t.Detail,
                 HttpRequestException h => new ErrorDetail("download_failed", $"The download failed: {h.Message}", true),
                 IOException io => new ErrorDetail("download_failed", $"Couldn't write the model: {io.Message}", true),
                 _ => new ErrorDetail("download_failed", "The download failed.", true),
@@ -435,7 +436,7 @@ public sealed class ModelStore : IDisposable
         {
             if (!Catalog.IsDownloadHost(url))
             {
-                throw new TranscribeException(502, "download_redirect_refused", $"The download redirected to {url.Host}, which isn't a Hugging Face host.");
+                throw new WorkerException(502, "download_redirect_refused", $"The download redirected to {url.Host}, which isn't a Hugging Face host.");
             }
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.UserAgent.ParseAdd("avenvail-transcribe");
@@ -449,7 +450,7 @@ public sealed class ModelStore : IDisposable
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
-                    throw new TranscribeException(504, "download_stalled", $"Hugging Face didn't answer within {ReadTimeout.TotalSeconds:0} seconds.", retryable: true);
+                    throw new WorkerException(504, "download_stalled", $"Hugging Face didn't answer within {ReadTimeout.TotalSeconds:0} seconds.", retryable: true);
                 }
             }
             if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
@@ -462,11 +463,11 @@ public sealed class ModelStore : IDisposable
             {
                 var status = (int)response.StatusCode;
                 response.Dispose();
-                throw new TranscribeException(502, "download_failed", $"Hugging Face answered {status}.", retryable: status >= 500 || status == 429);
+                throw new WorkerException(502, "download_failed", $"Hugging Face answered {status}.", retryable: status >= 500 || status == 429);
             }
             return response;
         }
-        throw new TranscribeException(502, "download_failed", "The download redirected too many times.");
+        throw new WorkerException(502, "download_failed", "The download redirected too many times.");
     }
 
     private static async Task<string> HashAsync(string path, CancellationToken ct)

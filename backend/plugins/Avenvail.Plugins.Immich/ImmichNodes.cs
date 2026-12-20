@@ -28,7 +28,7 @@ public sealed class UploadToImmichNode : NodeDescriptor<UploadToImmichNode.Setti
     public override string Id => "avenvail.immich.upload";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.ShareAndNotify;
+    public override NodeCategory Category => NodeCategory.Storage;
     public override bool ExternalMutation => true;
     public override bool InternalMutation => true;
     public override DataTransmitted DataTransmitted => DataTransmitted.FileContent;
@@ -98,7 +98,7 @@ public sealed class AddToImmichAlbumNode : NodeDescriptor<AddToImmichAlbumNode.S
     public override string Id => "avenvail.immich.add-to-album";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.ShareAndNotify;
+    public override NodeCategory Category => NodeCategory.Storage;
     public override bool ExternalMutation => true;
     public override DataTransmitted DataTransmitted => DataTransmitted.Metadata;
     public override RetrySafety RetrySafety => RetrySafety.Keyed;

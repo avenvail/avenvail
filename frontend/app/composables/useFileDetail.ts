@@ -143,6 +143,7 @@ export function useFileDetail(o: FileDetailOptions) {
 	const mentions = (change: LiveChange) => change.fileIds?.includes(o.id()) ?? false
 	live.on('files.changed', (change) => { if (mentions(change)) liveRefresh() })
 	live.on('runs.changed', (change) => { if (mentions(change)) liveRefresh() })
+	live.on('runs.progress', (change) => { if (mentions(change)) liveRefresh() })
 	live.on('files.removed', (change) => {
 		if (!mentions(change) || file.value?.id !== o.id()) return
 		file.value = null

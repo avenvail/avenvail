@@ -4,10 +4,14 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
+using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
 using Avenvail.Api.Library;
+using Avenvail.Api.Processing;
 using Avenvail.Api.Security;
+using Avenvail.Api.Transcription;
+using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Workflows;
@@ -59,7 +63,7 @@ public static class WorkflowEndpoints
 
     public sealed record ReservationItem(Guid FileId, [property: ApiValues(typeof(ReservationStates))] string State, string OnFailure, string? CommittedByStepId, DateTime? QuarantinedAt, DateTime? ExpiresAt);
 
-    public sealed record StepItem(string StepId, string NodeType, [property: ApiValues(typeof(StepState))] string State, string? Port, int Attempts, string? ContinuationReason, DateTime? ResumeAt, string? ErrorCode, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorMessage = null);
+    public sealed record StepItem(string StepId, string NodeType, [property: ApiValues(typeof(StepState))] string State, string? Port, int Attempts, string? ContinuationReason, DateTime? ResumeAt, string? ErrorCode, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorMessage = null, double? Progress = null);
 
     public sealed record HistoryItem(string StepId, int RetryNumber, string NodeType, string? PluginRelease, [property: ApiValues(typeof(StepState))] string State, string? Port, int Attempts, JsonNode? Settings, JsonNode? Outputs, string? ErrorCode, string? ErrorMessage, string? Log, DateTime? StartedAt, DateTime CompletedAt);
 
@@ -69,12 +73,17 @@ public static class WorkflowEndpoints
 
     public sealed record RunFilesResponse(IReadOnlyList<StartedRun> Runs, IReadOnlyList<Guid> Skipped);
 
+    /// <param name="Key">A capability, such as <c>media@1</c>.</param>
+    /// <param name="Offers">The features of each instance connection the user's steps use when their connection is left empty. Empty when there's none.</param>
+    public sealed record InstanceConnectionItem(string Key, IReadOnlyList<IReadOnlyList<string>> Offers);
+
     public sealed record NodeItem(
-        string Type, string Id, int Version, [property: ApiValues(typeof(NodeKind))] string Kind, string Category, string Name, string Description, string Icon,
+        string Type, string Id, int Version, [property: ApiValues(typeof(NodeKind))] string Kind,
+        [property: ApiValues(typeof(NodeCategory), KebabCase = true)] string Category, string Name, string Description, string Details, string Icon,
         string PluginId, string PluginRelease, IReadOnlyList<NodeOutput> Outputs, IReadOnlyList<string> Ports, JsonObject Settings,
         bool InternalMutation, bool ExternalProcessing, [property: ApiValues(typeof(DataTransmitted), KebabCase = true)] string DataTransmitted, bool ExternalMutation, bool MayCost, [property: ApiValues(typeof(RetrySafety))] string RetrySafety,
         [property: ApiValues(typeof(ResourceClass))] string ResourceClass, bool AdminOnly, int TimeoutSeconds, int MaxAttempts, string? WorkflowKind, string? EventType, bool Latest,
-        IReadOnlyList<string>? WorkflowKinds, IReadOnlyList<string> Aliases, IReadOnlyList<string> Keywords, IReadOnlyList<SettingGroup> Groups,
+        IReadOnlyList<string>? WorkflowKinds, IReadOnlyList<string> Aliases, IReadOnlyList<string> Keywords, IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext, IReadOnlyList<SettingGroup> Groups,
         [property: ApiValues(typeof(ConfigurationSurface))] string Surface, JsonObject? InitialSettings, bool? RunsOnFiles);
 
     public static void MapWorkflowEndpoints(this IEndpointRouteBuilder app)
@@ -104,6 +113,8 @@ public static class WorkflowEndpoints
         runs.MapDelete("/{id:guid}/history", DeleteHistoryAsync).DisableAntiforgery().WithName("DeleteWorkflowRunHistory").WithSummary("Delete a run's history").Produces(StatusCodes.Status204NoContent);
 
         app.MapGet("/api/v1/workflow-nodes", Nodes).RequireAuthorization(AuthPolicies.Session).WithName("ListWorkflowNodes").WithSummary("List workflow steps").Produces<ItemList<NodeItem>>();
+        app.MapGet("/api/v1/workflow-nodes/instance-connections", InstanceConnectionsAsync).RequireAuthorization(AuthPolicies.Session).WithName("ListInstanceConnections")
+            .WithSummary("List instance connections steps can fall back on").Produces<ItemList<InstanceConnectionItem>>();
         app.MapGet("/api/v1/workflow-nodes/recent", RecentNodesAsync).RequireAuthorization(AuthPolicies.Session).WithName("ListRecentWorkflowNodes").WithSummary("List recently used steps").Produces<ItemList<string>>();
         app.MapPost("/api/v1/workflow-nodes/recent", UseNodeAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery().WithName("RecordRecentWorkflowNode").WithSummary("Record a used step").Produces<ItemList<string>>();
     }
@@ -458,7 +469,8 @@ public static class WorkflowEndpoints
             },
             JsonNode.Parse(revision.Revision.Definition)!,
             [.. steps.OrderBy(s => order.GetValueOrDefault(s.StepId, int.MaxValue)).Select(s => new StepItem(
-                s.StepId, $"{s.NodeType}@{s.NodeVersion}", StateName(s.State), s.Port, s.Attempts, s.ContinuationReason, s.ResumeAt, s.ErrorCode, s.StartedAt, s.CompletedAt, s.ErrorMessage))],
+                s.StepId, $"{s.NodeType}@{s.NodeVersion}", StateName(s.State), s.Port, s.Attempts, s.ContinuationReason, s.ResumeAt, s.ErrorCode, s.StartedAt, s.CompletedAt, s.ErrorMessage,
+                s.State is StepState.Running or StepState.Waiting ? s.Progress : null))],
             [.. history.Select(h => new HistoryItem(
                 h.StepId, h.RetryNumber, h.NodeType, h.PluginRelease, StateName(h.State), h.Port, h.Attempts,
                 h.Settings is null ? null : JsonNode.Parse(h.Settings), h.Outputs is null ? null : JsonNode.Parse(h.Outputs),
@@ -536,13 +548,34 @@ public static class WorkflowEndpoints
             var d = n.Descriptor;
             var trigger = d as IWorkflowTrigger;
             return new NodeItem(
-                n.TypeKey, d.Id, d.Version, Kebab(d.Kind), Kebab(d.Category), d.Name, d.Description, d.Icon, n.PluginId, n.PluginRelease,
+                n.TypeKey, d.Id, d.Version, Kebab(d.Kind), Kebab(d.Category), d.Name, d.Description, d.Details, d.Icon, n.PluginId, n.PluginRelease,
                 d.Outputs, d.PortsFor([]), SettingsSchema.ToJsonSchema(registry.Settings(n)), d.InternalMutation, d.ExternalProcessing,
                 Kebab(d.DataTransmitted), d.ExternalMutation, d.MayCost, Kebab(d.RetrySafety), Kebab(d.ResourceClass), d.AdminOnly,
                 (int)d.Timeout.TotalSeconds, d.Retry.MaxAttempts, trigger?.WorkflowKind, trigger?.EventType, registry.LatestVersion(d.Id) == d.Version,
-                trigger is not null ? [trigger.WorkflowKind] : d.WorkflowKinds, d.Aliases, d.Keywords, d.Groups,
+                trigger is not null ? [trigger.WorkflowKind] : d.WorkflowKinds, d.Aliases, d.Keywords, d.SuggestedNext, d.Groups,
                 Kebab(d.Surface), d.InitialSettings?.DeepClone().AsObject(), trigger?.RunsOnFiles);
         }).ToList();
+        return Results.Json(new { items }, WorkflowJson.Options);
+    }
+
+    /// <summary>
+    /// The capabilities whose steps fall back on an instance connection when their own is left empty, and what this user's
+    /// workflows can reach that way, so the step browser doesn't ask for setup that isn't needed.
+    /// </summary>
+    private static async Task<IResult> InstanceConnectionsAsync(ClaimsPrincipal user, AvenvailDbContext db, ProcessorConnections processors,
+        TranscriptionProcessing transcription, CancellationToken ct)
+    {
+        var instance = await transcription.InstanceAsync(ct);
+        IReadOnlyList<IReadOnlyList<string>> speech = instance is not null
+            && TranscriptionProcessing.MayUse(instance, TranscriptionOrigin.Workflow, AuthPolicies.IsAdmin(user))
+            && ConnectionService.FeaturesOf(instance.Connection).TryGetValue(SpeechTranscription.CapabilityKey, out var offered)
+            ? [offered]
+            : [];
+        List<InstanceConnectionItem> items =
+        [
+            new(MediaProcessing.CapabilityKey, await processors.OffersAsync(db, MediaProcessing.CapabilityKey, ct)),
+            new(SpeechTranscription.CapabilityKey, speech),
+        ];
         return Results.Json(new { items }, WorkflowJson.Options);
     }
 

@@ -300,8 +300,16 @@ public sealed class WorkflowFiles(
 
         var writer = sp.GetRequiredService<BlobWriter>();
         WrittenBlob blob;
-        await using (var input = sp.GetRequiredService<WorkingStorage>().OpenRead(item.Path))
+        var adopted = writer.CanAdopt && item is { Baseline: false, BlobId: null, Kind: WorkingItemKinds.Content, Pending: false };
+        if (adopted)
         {
+            var itemId = item.Id;
+            blob = await writer.AdoptAsync(sp.GetRequiredService<WorkingStorage>().Full(item.Path), item.Size, Convert.FromHexString(item.Sha256),
+                id => db.WorkingItems.Where(i => i.Id == itemId).ExecuteUpdateAsync(u => u.SetProperty(i => i.BlobId, id), ct), ct);
+        }
+        else
+        {
+            await using var input = await WorkingItems.OpenAsync(sp, item, ct);
             blob = await writer.WriteAsync(input, item.Size, ct);
         }
         try
@@ -310,7 +318,10 @@ public sealed class WorkflowFiles(
             if (await RecordedAsync<SaveRecord>(db, key, ct) is { } raced)
             {
                 await tx.RollbackAsync(ct);
-                await writer.ReleaseAsync(blob);
+                if (!adopted)
+                {
+                    await writer.ReleaseAsync(blob);
+                }
                 return await SavedAsync(sp, db, raced, ct);
             }
             if (!await BlobWriter.ActivateAsync(db, blob, ct))
@@ -384,7 +395,10 @@ public sealed class WorkflowFiles(
         catch
         {
             db.ChangeTracker.Clear();
-            await writer.ReleaseAsync(blob);
+            if (!adopted)
+            {
+                await writer.ReleaseAsync(blob);
+            }
             throw;
         }
     }

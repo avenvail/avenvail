@@ -1,3 +1,5 @@
+using Avenvail.Workers.Shared;
+
 namespace Avenvail.Transcribe.Worker;
 
 public static class Protocol
@@ -113,17 +115,4 @@ public static class ModelStatuses
     public const string Verifying = "verifying";
     public const string Installed = "installed";
     public const string Invalid = "invalid";
-}
-
-public sealed record ErrorBody(ErrorDetail Error);
-
-public sealed record ErrorDetail(string Code, string Message, bool Retryable);
-
-public sealed class TranscribeException(int status, string code, string message, bool retryable = false) : Exception(message)
-{
-    public int Status { get; } = status;
-    public string Code { get; } = code;
-    public bool Retryable { get; } = retryable;
-
-    public ErrorDetail Detail => new(Code, Message, Retryable);
 }

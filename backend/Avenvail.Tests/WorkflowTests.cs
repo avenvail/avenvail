@@ -1205,7 +1205,7 @@ public sealed class WorkflowTests : IDisposable
         var nodes = await ApiJsonAsync(HttpMethod.Get, "/api/v1/workflow-nodes");
         var items = nodes.GetProperty("items").EnumerateArray().ToDictionary(n => n.GetProperty("type").GetString()!);
         var rename = items["avenvail.core.rename@1"];
-        Assert.Equal("organize", rename.GetProperty("category").GetString());
+        Assert.Equal("files", rename.GetProperty("category").GetString());
         Assert.Equal("avenvail.core", rename.GetProperty("pluginId").GetString());
         var settings = rename.GetProperty("settings");
         Assert.Equal("name", settings.GetProperty("required")[0].GetString());
@@ -1225,6 +1225,18 @@ public sealed class WorkflowTests : IDisposable
         var props = save.GetProperty("settings").GetProperty("properties");
         Assert.Equal("destination", props.GetProperty("name").GetProperty("x-group").GetString());
         Assert.Equal("Keep the content's name", props.GetProperty("name").GetProperty("x-placeholder").GetString());
+        Assert.False(props.GetProperty("shareExpiresIn").TryGetProperty("x-unit", out _));
+        var trim = items["avenvail.media.trim-video@1"].GetProperty("settings").GetProperty("properties");
+        Assert.Equal("seconds", trim.GetProperty("start").GetProperty("x-unit").GetString());
+        Assert.Equal("seconds", trim.GetProperty("length").GetProperty("x-unit").GetString());
+        foreach (var id in new[] { "compress-video", "convert-video", "extract-audio", "extract-video-frame", "make-gif" })
+        {
+            Assert.Equal("expanded", items[$"avenvail.media.{id}@1"].GetProperty("surface").GetString());
+        }
+        foreach (var id in new[] { "trim-video", "resize-video", "change-frame-rate", "modify-audio", "remove-metadata" })
+        {
+            Assert.Equal("inline", items[$"avenvail.media.{id}@1"].GetProperty("surface").GetString());
+        }
         Assert.Equal("tags", props.GetProperty("tags").GetProperty("x-editor").GetString());
         Assert.Equal("tagNames", props.GetProperty("tags").GetProperty("x-editor-with")[0].GetString());
         var when = props.GetProperty("shareExpiresIn").GetProperty("x-visible-when");
@@ -1297,6 +1309,19 @@ public sealed class WorkflowTests : IDisposable
     {
         Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new BadGroupNode(), null)]));
         Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new BadVisibleNode(), null)]));
+        Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new ErrorSuggestionsNode(), null)]));
+    }
+
+    private sealed class ErrorSuggestionsNode : NodeDescriptor<ErrorSuggestionsNode.Settings>
+    {
+        public sealed record Settings(string? Name = null);
+
+        public override string Id => "tests.error-suggestions";
+        public override int Version => 1;
+        public override NodeKind Kind => NodeKind.Action;
+        public override string Name => "Error suggestions";
+        public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext =>
+            new Dictionary<string, IReadOnlyList<string>> { [ErrorPort] = ["avenvail.core.notify"] };
     }
 
     [Fact]

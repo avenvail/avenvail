@@ -27,7 +27,7 @@ public sealed class StorageReconciler(
         var cutoff = DateTime.UtcNow - options.Value.Cleanup.PendingUploadGrace;
 
         var abandoned = await db.Blobs
-            .Where(b => b.ProviderId == storage.Id && b.State == BlobState.Pending && b.CreatedAt < cutoff)
+            .Where(b => b.ProviderId == storage.Id && b.State == BlobState.Pending && b.CreatedAt < cutoff && !db.WorkingItems.Any(i => i.BlobId == b.Id))
             .OrderBy(b => b.Id)
             .Select(b => b.Id)
             .Take(BatchSize)
@@ -75,7 +75,7 @@ public sealed class StorageReconciler(
     }
 
     /// <summary>
-    /// Deletes the object of a PendingDelete blob once no active file references it, then marks
+    /// Deletes the object of a PendingDelete blob once no active file or workflow working item references it, then marks
     /// the blob Deleted. Returns false when the blob is not deletable or the object delete failed.
     /// </summary>
     public async Task<bool> TryPurgeAsync(Guid blobId, CancellationToken ct)
@@ -88,6 +88,10 @@ public sealed class StorageReconciler(
         if (await db.Files.AnyAsync(f => f.BlobId == blobId && f.State != FileState.Deleted, ct) || await db.Derivatives.AnyAsync(d => d.BlobId == blobId, ct))
         {
             logger.LogWarning("Blob {BlobId} is marked for deletion but a file still references it; keeping it", blobId);
+            return false;
+        }
+        if (await db.WorkingItems.AnyAsync(i => i.BlobId == blobId, ct))
+        {
             return false;
         }
 

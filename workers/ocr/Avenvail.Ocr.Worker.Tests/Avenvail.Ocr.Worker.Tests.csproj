@@ -24,4 +24,7 @@
     <ProjectReference Include="..\Avenvail.Ocr.Worker\Avenvail.Ocr.Worker.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="Avenvail.Workers.Shared" />
+  </ItemGroup>
 </Project>

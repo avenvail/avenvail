@@ -37,8 +37,13 @@ export interface ExampleOutput {
 	quarantined?: { workflow: string, error: string }
 	/** What a Transcribe step heard, as the spoken language and the transcript's text (long ones cut). */
 	transcript?: { language: string, text: string }
-	/** Files the run saved next to the input, such as subtitles, with the start of their text. */
-	files?: { name: string, text: string }[]
+	/** The upload's video before and after the run changed it, such as "MP4, H.264, 3840 × 2160, 4 s". */
+	video?: { before: string, after: string }
+	/**
+	 * Files the run saved next to the input: subtitles with the start of their text, or new videos and animations with
+	 * their folder and what they are (details, as in video).
+	 */
+	files?: { name: string, folder?: string, text?: string, details?: string }[]
 }
 export interface Example {
 	avenvail: string
@@ -52,6 +57,10 @@ export interface Example {
 	output: ExampleOutput
 	/** The file in Avenvail after the run. */
 	screenshot: string
+	/** The name of the file the screenshot shows when it's one the run saved, not the input. */
+	shown?: string
+	/** A still of a video input that browsers can't all play (QuickTime, Matroska), shown in its place. */
+	poster?: string
 	/** A library search that finds the file after the run. */
 	search?: { query: string, screenshot: string }
 	/** What the run started from (the template's definition, resources and inputs, and the input file), and each screenshot it took. */
@@ -234,7 +243,7 @@ export function shotProblem(shot: Shot | undefined, template: Parameters<typeof 
 export function screenshotsMatch(exampleDir: string, screenshots: Record<string, string> | undefined) {
 	if (!screenshots) return false
 	const files = readdirSync(exampleDir)
-	return files.filter(f => /^(after|search)(-dark)?\.webp$/.test(f)).every(f => f in screenshots)
+	return files.filter(f => /^(after(-dark)?|search(-dark)?|before)\.webp$/.test(f)).every(f => f in screenshots)
 		&& Object.entries(screenshots).every(([f, hash]) => files.includes(f) && fileHash(join(exampleDir, f)) === hash)
 }
 
@@ -255,7 +264,10 @@ const outputChecks: Record<keyof ExampleOutput, (v: unknown) => boolean> = {
 	sent: v => records(v, ['to', 'where']),
 	quarantined: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).workflow) && str((v as Record<string, unknown>).error),
 	transcript: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).language) && str((v as Record<string, unknown>).text),
-	files: v => records(v, ['name', 'text']),
+	video: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).before) && str((v as Record<string, unknown>).after),
+	files: v => Array.isArray(v) && v.length > 0 && v.every(f => f && typeof f === 'object' && str(f.name) && (str(f.text) || str(f.details))
+		&& ['folder', 'text', 'details'].every(k => f[k] === undefined || str(f[k]))
+		&& Object.keys(f).every(k => ['name', 'folder', 'text', 'details'].includes(k))),
 }
 
 /** Why the output can't be shown, or null when it can: every key known and well formed, and at least one. */
@@ -320,7 +332,8 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 	for (const file of Object.keys(assets ?? {})) {
 		if (!files.includes(file)) bad(`assets.json lists ${file}, which isn't in example/.`)
 	}
-	for (const shot of [result.screenshot, result.search?.screenshot].filter(str)) {
+	if (result.shown !== undefined && !str(result.shown)) bad('result.json "shown" needs the name of the file the screenshot shows.')
+	for (const shot of [result.screenshot, result.search?.screenshot, result.poster].filter(str)) {
 		if (!files.includes(shot!)) bad(`the screenshot ${shot} isn't in example/.`)
 	}
 	const inputFound = !!result.input?.file && files.includes(result.input.file)
@@ -415,7 +428,7 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 		if (!item.category || !categories[item.category]) problems.push({ slug, message: `Category "${item.category}" has no website label. Add it to website/workflows/labels.ts.`, blocking: true })
 		const aiNeeds = connections.filter(r => integrationOf(r.capability!) === 'ai')
 		const connected = new Set(connections.map(r => integrationOf(r.capability!)))
-		const needed = item.stepTypes.filter(t => workers[t]).map(t => workers[t]!)
+		const needed = [...new Set(item.stepTypes.filter(t => workers[t]).map(t => workers[t]!))]
 		pages.push({
 			slug,
 			id: item.id,

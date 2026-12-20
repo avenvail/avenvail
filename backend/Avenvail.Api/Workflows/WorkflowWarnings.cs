@@ -19,8 +19,9 @@ public static class WorkflowWarnings
 
     /// <summary>
     /// Warns when a step reads content that content steps before it changed, directly or through a chain of them, and the
-    /// last change is always there for it to read instead. Returns the steps warned about, each with the content step whose
-    /// result it skips.
+    /// last change is always there for it to read instead. A content step that makes something new from its input, such as
+    /// a frame or the sound of a video (see <see cref="Changes"/>), doesn't count. Returns the steps warned about, each with
+    /// the content step whose result it skips.
     /// </summary>
     private static Dictionary<string, string> CheckSupersededContent(List<StepDefinition> steps, WorkflowGraph graph, IReadOnlyDictionary<string, NodeRegistration> nodes, NodeRegistry registry, List<ValidationIssue> issues)
     {
@@ -36,10 +37,12 @@ public static class WorkflowWarnings
             }
         }
         var changers = reads.Where(r => nodes[r.Step.Id].Descriptor.Kind == NodeKind.Content).ToList();
+        var byId = steps.ToDictionary(s => s.Id);
         var found = new Dictionary<string, string>();
         foreach (var (step, spec, reference) in reads)
         {
-            var guaranteed = changers.Where(c => graph.IsAncestor(c.Step.Id, step.Id) && !WorkflowValidator.MayNotHaveRun(graph, c.Step, step.Id, readsOutput: true)).ToList();
+            var guaranteed = changers.Where(c => graph.IsAncestor(c.Step.Id, step.Id) && !WorkflowValidator.MayNotHaveRun(graph, c.Step, step.Id, readsOutput: true)
+                && Changes(c.Step, c.Spec, c.Reference, nodes, byId)).ToList();
             var derived = new HashSet<string> { reference };
             var reached = new List<StepDefinition>();
             for (var grew = true; grew;)
@@ -95,6 +98,25 @@ public static class WorkflowWarnings
 
     private static string? ContentFormat(NodeRegistration node, StepDefinition step) =>
         node.Descriptor.OutputsFor(step.Settings).FirstOrDefault(o => o.Type == WorkflowType.Content)?.Format;
+
+    /// <summary>
+    /// Whether a content step's result is its input changed, not something new made from it: its result has no declared
+    /// kind, or the same kind as what it reads. When what it reads has no declared kind, such as the upload, the result
+    /// must be the only kind the setting takes, so Extract audio, which takes video or audio, makes something new from
+    /// the upload, while Compress image changes it.
+    /// </summary>
+    private static bool Changes(StepDefinition step, SettingSpec spec, string reference, IReadOnlyDictionary<string, NodeRegistration> nodes,
+        IReadOnlyDictionary<string, StepDefinition> byId)
+    {
+        if (ContentFormat(nodes[step.Id], step) is not { } output)
+        {
+            return true;
+        }
+        var input = reference.Split('.') is ["steps", var from, "content"] && byId.TryGetValue(from, out var source) && nodes.TryGetValue(from, out var node)
+            ? ContentFormat(node, source)
+            : null;
+        return input is not null ? input == output : spec.Accepts is not { } accepts || accepts.All(a => a == output);
+    }
 
     /// <summary>
     /// Whether both steps can succeed in one run. When both succeed, neither takes its error path, so the check leaves

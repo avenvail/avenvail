@@ -464,6 +464,11 @@ public static class SettingsCheck
                 }
                 break;
             case WorkflowType.Number:
+                if (spec.Integer && !value.AsValue().TryGetValue<int>(out _))
+                {
+                    issues.Add(ValidationIssue.Error("setting_type_invalid", $"{spec.Label ?? spec.Name} must be a whole number.", stepId, path));
+                    break;
+                }
                 var n = JsonSerializer.Deserialize<double>(value);
                 if ((spec.Min is { } min && n < min) || (spec.Max is { } mx && n > mx))
                 {

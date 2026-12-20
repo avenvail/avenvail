@@ -1,0 +1,52 @@
+{
+	"avenvail": "0.17.0-preview.1770937",
+	"date": "2026-12-20",
+	"configuration": [
+		{
+			"label": "Notification connection",
+			"value": "ntfy"
+		},
+		{
+			"label": "Media worker",
+			"value": "Avenvail Media, ffmpeg 8.0.1-3ubuntu2"
+		},
+		{
+			"label": "ntfy",
+			"value": "2.38.4 (self-hosted)"
+		}
+	],
+	"input": {
+		"file": "input.mov",
+		"name": "IMG_4023.MOV",
+		"type": "video/quicktime",
+		"tag": "share video"
+	},
+	"output": {
+		"files": [
+			{
+				"name": "IMG_4023.MOV",
+				"folder": "Shared copies",
+				"details": "MOV, H.264, 1080 × 1920, 3 s, 75 KB, no location"
+			}
+		],
+		"messages": [
+			{
+				"to": "ntfy",
+				"text": "Share link for IMG_4023.MOV\nLocation and device tags removed. The link expires in a week.",
+				"link": "https://files.example.com/s/vLcXOWZU4alSlr3ogpbPBVjXQYdvXqY4pLcWKshgM98"
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-8e10ae92006439ea2cbca64179bed06930d7b0b75c215614beec916267310deb",
+		"input": "sha256-294ae0cc8a5f1711d6c20ea1b8c8145c95dae97b7bf2e7787dbc02921bd0b85d",
+		"screenshots": {
+			"after-dark.webp": "sha256-558a8b58c14975e2de03eeba25cd357ec2e051ead6769f53d6bdc5982a80625e",
+			"after.webp": "sha256-36d8975caa4e57eb12e02632e8a57ad14bae2eb8945eda6cab488aa6a7eb7096",
+			"before.webp": "sha256-53adb7162a9e3115cf08f6e75ce9c1eb12d8a96fd3da2076246fd51b4a5c2c72"
+		}
+	},
+	"shown": "IMG_4023.MOV",
+	"poster": "before.webp"
+}

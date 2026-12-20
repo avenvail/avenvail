@@ -15,6 +15,14 @@ const nodes = [
 	{ id: 'avenvail.core.file-processed', type: 'avenvail.core.file-processed@1', name: 'File processing completed' },
 	{ id: 'avenvail.core.paste-saved', type: 'avenvail.core.paste-saved@1', name: 'Paste saved' },
 	{ id: 'avenvail.core.tag-added', type: 'avenvail.core.tag-added@1', name: 'Tag added' },
+	{
+		id: 'avenvail.media.compress-video', type: 'avenvail.media.compress-video@1', name: 'Compress video',
+		settings: { properties: { quality: { 'x-summary': true, 'x-choices': [{ value: 'smaller', label: 'Smaller file' }, { value: 'higher', label: 'Higher quality' }] } } },
+	},
+	{
+		id: 'avenvail.media.trim-video', type: 'avenvail.media.trim-video@1', name: 'Trim video',
+		settings: { properties: { start: { 'x-summary': true, 'x-type': 'duration' }, end: { 'x-summary': true, 'x-type': 'duration' } } },
+	},
 ]
 
 function step(type: string, settings: Record<string, unknown>) {
@@ -46,6 +54,16 @@ describe('useStepSummary', () => {
 		folders.resolve({ data: { items: [{ id: 'f1', name: 'Receipts', parentId: null }, { id: 'f2', name: '2026', parentId: 'f1' }] } })
 		await flushPromises()
 		expect(summarize(move)).toBe('To Receipts/2026')
+	})
+
+	it('names a summarized choice by its label', async () => {
+		const summarize = await setup()
+		expect(summarize(step('avenvail.media.compress-video@1', { quality: 'higher' }))).toBe('Higher quality')
+	})
+
+	it('writes summarized durations out', async () => {
+		const summarize = await setup()
+		expect(summarize(step('avenvail.media.trim-video@1', { start: 'PT5S', end: 'PT1M30S' }))).toBe('5 seconds · 1 minute 30 seconds')
 	})
 
 	it('still says "All files" when no folder is chosen', async () => {

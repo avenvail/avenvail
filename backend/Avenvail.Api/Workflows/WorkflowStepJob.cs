@@ -55,8 +55,14 @@ public sealed class WorkflowStepJob(
 
     public static TimeSpan CancelPollInterval { get; set; } = TimeSpan.FromSeconds(1);
 
+    private string _jobType = WorkflowEngine.StepJobType;
+
+    /// <summary>The job type the job moves to when it's next rescheduled, or null to stay where it is.</summary>
+    private string? _moveTo;
+
     public async Task RunAsync(JobContext job, CancellationToken ct)
     {
+        _jobType = job.Type;
         var payload = JsonSerializer.Deserialize<StepPayload>(job.Payload)!;
         WorkflowRun run;
         WorkflowStepRun stepRun;
@@ -155,6 +161,10 @@ public sealed class WorkflowStepJob(
                     CompleteJob(db);
                     return Task.FromResult(JobState.Succeeded);
                 }
+                if (s.ContinuationReason != "throttled")
+                {
+                    s.Progress = null;
+                }
                 s.State = StepState.Running;
                 s.Attempts++;
                 s.StartedAt ??= DateTime.UtcNow;
@@ -172,7 +182,7 @@ public sealed class WorkflowStepJob(
             {
                 return;
             }
-            await ExecuteAsync(run, revision, step, node, executorType, specs, settings, resolved, ct);
+            await ExecuteAsync(run, revision, step, node, executorType, specs, settings, resolved, PendingReferences(step, values), ct);
         }
         finally
         {
@@ -180,7 +190,8 @@ public sealed class WorkflowStepJob(
         }
     }
 
-    private async Task ExecuteAsync(WorkflowRun run, LoadedRevision revision, StepDefinition step, NodeRegistration node, Type executorType, IReadOnlyList<SettingSpec> specs, object settings, JsonObject resolved, CancellationToken ct)
+    private async Task ExecuteAsync(WorkflowRun run, LoadedRevision revision, StepDefinition step, NodeRegistration node, Type executorType, IReadOnlyList<SettingSpec> specs, object settings, JsonObject resolved,
+        IReadOnlyCollection<Guid> referenced, CancellationToken ct)
     {
         var descriptor = node.Descriptor;
         var log = new StringBuilder();
@@ -225,6 +236,17 @@ public sealed class WorkflowStepJob(
             {
                 Log(reason);
                 result = NodeResult.ToPort(descriptor.PlaceholderPort(step.Settings), await PlaceholdersAsync(descriptor.OutputsFor(step.Settings), content, linked.Token));
+            }
+            else if (!descriptor.AcceptsPendingEdits && _jobType != WorkflowEngine.LongStepJobType
+                && await services.GetRequiredService<Media.WorkflowMediaEdits>().HasPendingAsync(settings, referenced, content, linked.Token))
+            {
+                _moveTo = WorkflowEngine.LongStepJobType;
+                error = new RetryLaterException("media_edits_pending", "Applying the media edits first.", DateTime.UtcNow);
+            }
+            else if (!descriptor.AcceptsPendingEdits && await ApplyEditsAsync(settings, referenced, content, ct, canceled.Token))
+            {
+                _moveTo = descriptor.LongRunning ? WorkflowEngine.LongStepJobType : WorkflowEngine.StepJobType;
+                error = new RetryLaterException("media_edits_applied", "Applied the media edits; the step starts now.", DateTime.UtcNow);
             }
             else
             {
@@ -274,7 +296,7 @@ public sealed class WorkflowStepJob(
         if (error is RetryLaterException later)
         {
             logger.LogInformation("Step {StepId} of run {RunId} waits until {RetryAt}: {Code}", step.Id, run.Id, later.RetryAt, later.Code);
-            await ThrottledAsync(run.Id, step.Id, later.Code, Redactor.Redact(later.Message, secrets), Later(later.RetryAt), resolved, logText);
+            await ThrottledAsync(run.Id, step.Id, later.Code, Redactor.Redact(later.Message, secrets), Later(later.RetryAt), resolved, logText, later.Progress is { } p && double.IsFinite(p) ? Math.Clamp(p, 0, 1) : null);
             return;
         }
         if (error is not null)
@@ -443,6 +465,24 @@ public sealed class WorkflowStepJob(
         return required;
     }
 
+    /// <summary>
+    /// Applies media edits waiting on the step's content, on the long-job lane and with time of its own rather than the
+    /// step's: sending a large video to the media service and taking the result back can outlast a quick step's timeout.
+    /// </summary>
+    private async Task<bool> ApplyEditsAsync(object settings, IReadOnlyCollection<Guid> referenced, WorkflowContentStore content, CancellationToken ct, CancellationToken canceled)
+    {
+        using var applying = CancellationTokenSource.CreateLinkedTokenSource(ct, canceled);
+        applying.CancelAfter(NodeDescriptor.MaxLongTimeout);
+        try
+        {
+            return await services.GetRequiredService<Media.WorkflowMediaEdits>().ApplyPendingAsync(settings, referenced, content, applying.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested && !canceled.IsCancellationRequested)
+        {
+            throw new NodeException("timeout", $"Applying the media edits took longer than {NodeDescriptor.MaxLongTimeout}.", retryable: true);
+        }
+    }
+
     /// <summary>Why a test step doesn't run, or null when it does.</summary>
     private static string? Placeholder(WorkflowRun run, NodeDescriptor descriptor)
     {
@@ -551,6 +591,7 @@ public sealed class WorkflowStepJob(
         {
             steps[s.StepId] = JsonNode.Parse(s.Outputs!);
         }
+        await RefreshAppliedAsync(db, run.Id, steps, ct);
         var root = new JsonObject
         {
             ["trigger"] = JsonNode.Parse(run.TriggerData),
@@ -563,6 +604,121 @@ public sealed class WorkflowStepJob(
             root["subject"] = subject;
         }
         return new RunValues(root);
+    }
+
+    /// <summary>
+    /// Content with media edits still waiting that the step's bindings and template placeholders read, such as
+    /// <c>steps.trim.content.size</c>. Literal text that only looks like a path is left alone.
+    /// </summary>
+    internal static List<Guid> PendingReferences(StepDefinition step, RunValues values)
+    {
+        List<Guid> ids = [];
+        foreach (var path in BoundPaths(step.Settings))
+        {
+            if (path.Split('.') is ["steps", var stepId, var output, ..] && values.Get($"steps.{stepId}.{output}") is { Found: true, Value: JsonObject value }
+                && value["pending"] is JsonValue && JsonIds.Read(value["id"]) is { } id && !ids.Contains(id))
+            {
+                ids.Add(id);
+            }
+        }
+        return ids;
+    }
+
+    /// <summary>
+    /// The steps whose outputs a step of the run that hasn't finished may still read, other than <paramref name="failedStepId"/>.
+    /// Steps on a branch the run won't take count until they're skipped.
+    /// </summary>
+    internal static HashSet<string> StepsStillRead(WorkflowDefinition definition, IEnumerable<WorkflowStepRun> steps, string failedStepId)
+    {
+        var open = steps.Where(s => s.StepId != failedStepId && s.State is StepState.Pending or StepState.Ready or StepState.Running or StepState.Retrying or StepState.Waiting)
+            .Select(s => s.StepId).ToHashSet();
+        var read = new HashSet<string>();
+        foreach (var step in definition.Steps.Where(s => open.Contains(s.Id)))
+        {
+            foreach (var path in BoundPaths(step.Settings))
+            {
+                if (path.Split('.') is ["steps", var stepId, ..])
+                {
+                    read.Add(stepId);
+                }
+            }
+        }
+        return read;
+    }
+
+    /// <summary>The value paths a step's settings read: binding references and template placeholders.</summary>
+    private static List<string> BoundPaths(JsonObject settings)
+    {
+        List<string> paths = [];
+        void Walk(JsonNode? node)
+        {
+            if (SettingsCheck.IsBinding(node, out var reference, out var template))
+            {
+                if (reference is not null)
+                {
+                    paths.Add(reference);
+                }
+                foreach (var placeholder in template is null ? [] : Templates.Parse(template, out _) ?? [])
+                {
+                    paths.Add(placeholder.Path);
+                }
+                return;
+            }
+            switch (node)
+            {
+                case JsonObject o:
+                    foreach (var (_, child) in o)
+                    {
+                        Walk(child);
+                    }
+                    break;
+                case JsonArray a:
+                    foreach (var child in a)
+                    {
+                        Walk(child);
+                    }
+                    break;
+            }
+        }
+        Walk(settings);
+        return paths;
+    }
+
+    /// <summary>
+    /// The run's values for a step. Content that had media edits waiting when its step finished is shown as it is now, so
+    /// a later step reads the size, name and checksum the applied edits gave it.
+    /// </summary>
+    private static async Task RefreshAppliedAsync(AvenvailDbContext db, Guid runId, JsonObject steps, CancellationToken ct)
+    {
+        var stale = new List<(JsonObject Outputs, string Name, Guid Id, JsonNode? ReceivedAt)>();
+        foreach (var (_, outputs) in steps)
+        {
+            if (outputs is not JsonObject o)
+            {
+                continue;
+            }
+            foreach (var (name, value) in o)
+            {
+                if (value is JsonObject c && c["pending"] is JsonValue && JsonIds.Read(c["id"]) is { } id)
+                {
+                    stale.Add((o, name, id, c["receivedAt"]?.DeepClone()));
+                }
+            }
+        }
+        if (stale.Count > 0)
+        {
+            var ids = stale.Select(s => s.Id).ToList();
+            var applied = await db.WorkingItems.AsNoTracking().Where(i => i.RunId == runId && ids.Contains(i.Id) && i.AppliedAt != null).ToDictionaryAsync(i => i.Id, ct);
+            foreach (var (outputs, name, id, receivedAt) in stale)
+            {
+                if (applied.TryGetValue(id, out var item))
+                {
+                    var fresh = JsonSerializer.SerializeToNode(WorkingItems.ToValue(item, DateTime.UnixEpoch), WorkflowJson.Options)!.AsObject();
+                    fresh["receivedAt"] = receivedAt;
+                    outputs[name] = fresh;
+                }
+            }
+        }
     }
 
     private static TimeZoneInfo Zone(WorkflowDefinition definition) =>
@@ -579,20 +735,22 @@ public sealed class WorkflowStepJob(
             s.ErrorMessage = null;
             s.ContinuationReason = null;
             s.ResumeAt = null;
+            s.Progress = null;
             s.CompletedAt = DateTime.UtcNow;
             db.WorkflowStepHistory.Add(WorkflowEngine.History(run, revision.Definition.Options.History, s, settings, node?.Descriptor, log));
             return Task.FromResult(Handover(db, run, revision, steps));
         });
 
     private Task FailStepAsync(Guid runId, LoadedRevision revision, StepDefinition step, NodeException failure, JsonObject? settings, string? log) =>
-        BookkeepAsync(runId, (db, run, steps) =>
+        BookkeepAsync(runId, async (db, run, steps) =>
         {
+            await Media.WorkflowMediaEncoding.ReleaseFailedStepAsync(db, runId, step.Id, StepsStillRead(revision.Definition, steps, step.Id), CancellationToken.None);
             if (engine.FailStep(db, run, revision, steps, step, failure.Code, failure.Message, settings, log))
             {
                 CompleteJob(db);
-                return Task.FromResult(JobState.Succeeded);
+                return JobState.Succeeded;
             }
-            return Task.FromResult(Handover(db, run, revision, steps));
+            return Handover(db, run, revision, steps);
         });
 
     /// <summary>The step may have made an outside change before failing. It waits for the owner instead of repeating it.</summary>
@@ -618,7 +776,7 @@ public sealed class WorkflowStepJob(
     }
 
     /// <summary>A limit or the service asked to wait. The step waits without using an attempt or counting toward the run's steps.</summary>
-    private Task ThrottledAsync(Guid runId, string stepId, string code, string message, DateTime retryAt, JsonObject? settings, string? log) =>
+    private Task ThrottledAsync(Guid runId, string stepId, string code, string message, DateTime retryAt, JsonObject? settings, string? log, double? progress = null) =>
         BookkeepAsync(runId, async (db, run, steps) =>
         {
             var s = steps.Single(x => x.StepId == stepId);
@@ -634,6 +792,7 @@ public sealed class WorkflowStepJob(
             s.State = StepState.Waiting;
             s.ContinuationReason = "throttled";
             s.ResumeAt = retryAt;
+            s.Progress = progress;
             s.ErrorCode = code;
             s.ErrorMessage = Trim(message);
             run.State = RunState.Waiting;
@@ -677,6 +836,7 @@ public sealed class WorkflowStepJob(
             if (reason == "retry")
             {
                 s.State = StepState.Retrying;
+                s.Progress = null;
                 s.ErrorCode = failure?.Code;
                 s.ErrorMessage = failure is null ? null : Trim(failure.Message);
                 run.State = RunState.Retrying;
@@ -729,8 +889,10 @@ public sealed class WorkflowStepJob(
 
     private async Task RescheduleJobAsync(AvenvailDbContext db, DateTime dueAt, bool refund)
     {
+        var type = _moveTo ?? _jobType;
         await db.Jobs.Where(j => j.Id == lease.JobId && j.LeaseToken == lease.LeaseToken && j.State == JobState.Running)
             .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.Type, type)
                 .SetProperty(j => j.State, JobState.Queued)
                 .SetProperty(j => j.DueAt, dueAt)
                 .SetProperty(j => j.Attempts, j => refund ? j.Attempts - 1 : j.Attempts)

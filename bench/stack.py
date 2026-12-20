@@ -53,7 +53,7 @@ class Client:
         finally:
             conn.close()
 
-    def setup(self, secret, ocr):
+    def setup(self, secret, ocr=None, media=None, case=None):
         for _ in range(120):
             try:
                 if self.api("setup")["required"]:
@@ -75,8 +75,48 @@ class Client:
             step = next(s for s in definition["steps"] if s["id"] == "ocr")
             step["settings"]["connection"] = {"id": connection["id"]}
             workflow = self.api("workflows", dict(name="bench", definition=definition))
-            for action in ["publish", "enable"]:
-                self.api(f"workflows/{workflow['id']}/{action}", {})
+            self.publish(workflow["id"])
+        if media:
+            connection = self.api("connections", dict(
+                name="bench", typeId="avenvail.media.worker", presetId="avenvail-media",
+                settings=dict(url="http://avenvail-media:8080", apiKey=media)))
+            compress = dict(id="compress", type="avenvail.media.compress-video@1",
+                            settings=dict(connection={"id": connection["id"]}))
+            if case == "video":
+                resize = dict(id="resize", type="avenvail.media.resize-video@1",
+                              settings=dict(content={"ref": "trigger.content"}, maxHeight=720))
+                rate = dict(id="rate", type="avenvail.media.change-frame-rate@1",
+                            settings=dict(content={"ref": "steps.resize.content"}, maxFrameRate=24))
+                compress["settings"]["content"] = {"ref": "steps.rate.content"}
+                definition = dict(schemaVersion=1, kind="intake", steps=[resize, rate, compress, dict(
+                    id="save", type="avenvail.core.save-file@1",
+                    settings=dict(content={"ref": "steps.compress.content"}, primary=True))],
+                    trigger=dict(type="avenvail.core.file-received@1", settings=dict(mimeTypes=["video/*"])),
+                    edges=[{"from": "trigger", "to": "resize"}, {"from": "resize", "to": "rate"},
+                           {"from": "rate", "to": "compress"}, {"from": "compress", "to": "save"}])
+            else:
+                compress["settings"].update(quality="higher", speed="slow")
+                definition = dict(schemaVersion=1, kind="library", steps=[compress],
+                                  trigger=dict(type="avenvail.core.manual@1"),
+                                  edges=[{"from": "trigger", "to": "compress"}])
+            self.workflow = self.api("workflows", dict(name="bench", definition=definition))["id"]
+            self.publish(self.workflow)
+
+    def encode_job(self, run_id):
+        """The media worker's own status of a run's Compress encode, found by its idempotency key."""
+        port, token = self.media
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        try:
+            conn.request("GET", f"/v1/jobs?key={run_id.replace('-', '')}:compress:g1", headers={"Authorization": "Bearer " + token})
+            response = conn.getresponse()
+            body = response.read()
+            return json.loads(body) if response.status == 200 else None
+        finally:
+            conn.close()
+
+    def publish(self, workflow):
+        for action in ["publish", "enable"]:
+            self.api(f"workflows/{workflow}/{action}", {})
 
     def upload(self, item):
         i, path = item
@@ -85,7 +125,7 @@ class Client:
         suffix = b"\r\n--bench--\r\n"
         size = path.stat().st_size
         start = time.perf_counter()
-        status, link = 0, False
+        status, link, file_id = 0, False, None
         try:
             if not getattr(self.local, "conn", None):
                 self.local.conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=300)
@@ -104,36 +144,42 @@ class Client:
             if status == 201:
                 data = json.loads(body)
                 link = bool(data.get("shareUrl") and data.get("url") == data["shareUrl"] + "/raw")
+                file_id = data.get("id")
                 if data.get("size") != size:
                     status = 0
         except (OSError, http.client.HTTPException, ValueError):
             self.local.conn = None
             status = 0
-        return dict(index=i, fixture=path.name, status=status, link=link,
+        return dict(index=i, fixture=path.name, status=status, link=link, id=file_id,
                     ms=round((time.perf_counter() - start) * 1000, 3))
 
 
 @contextlib.contextmanager
-def stack(image, worker, memory, diagnostics, cpus=4):
+def stack(image, worker, memory, diagnostics, cpus=4, media=None, case=None):
     with contextlib.ExitStack() as cleanup:
         network = docker("network", "create", "bench-" + secrets.token_hex(8))
         cleanup.callback(docker, "network", "rm", network)
         secret = secrets.token_hex(24)
         ocr_key = secrets.token_hex(24)
+        media_key = secrets.token_hex(24)
         ids = {}
-        for name, ref in (("ocr", worker), ("app", image)):
+        for name, ref in (("ocr", worker), ("media", media), ("app", image)):
             if not ref:
                 continue
             args = ["--network", network, "--cgroupns=private", f"--cpus={cpus}", "--memory", memory, "--memory-swap", memory]
             if name == "app":
                 args += ["-p", "127.0.0.1::8080", "-e", "Avenvail__BaseUrl=http://localhost:8080",
                          "-e", "Avenvail__BootstrapSecret", "-e", "Avenvail__MaxUploadBytes=1073741824",
-                         "-e", "Avenvail__Outbound__AllowedHosts__0=avenvail-ocr"]
+                         "-e", "Avenvail__Outbound__AllowedHosts__0=avenvail-ocr",
+                         "-e", "Avenvail__Outbound__AllowedHosts__1=avenvail-media"]
             else:
-                args += ["--network-alias", "avenvail-ocr", "-e", "OCR_TOKEN"]
+                args += ["--network-alias", "avenvail-" + name, "-e", name.upper() + "_TOKEN"]
+                if name == "media":
+                    args += ["-p", "127.0.0.1::8080"]
             if diagnostics:
                 args += ["-e", "DOTNET_STARTUP_HOOKS=/tmp/BenchHook.dll"]
-            cid = docker("create", *args, ref, env=dict(os.environ, Avenvail__BootstrapSecret=secret, OCR_TOKEN=ocr_key))
+            cid = docker("create", *args, ref, env=dict(os.environ, Avenvail__BootstrapSecret=secret,
+                                                          OCR_TOKEN=ocr_key, MEDIA_TOKEN=media_key))
             cleanup.callback(docker, "rm", "-fv", cid)
             if diagnostics:
                 docker("cp", str(ROOT / "bench/hook/bin/Release/net10.0/BenchHook.dll"), cid + ":/tmp/BenchHook.dll")
@@ -141,5 +187,7 @@ def stack(image, worker, memory, diagnostics, cpus=4):
             ids[name] = cid
         port = int(docker("port", ids["app"], "8080/tcp").split(":")[-1])
         client = Client(port)
-        client.setup(secret, ocr_key if worker else None)
+        if media:
+            client.media = (int(docker("port", ids["media"], "8080/tcp").split(":")[-1]), media_key)
+        client.setup(secret, ocr_key if worker else None, media_key if media else None, case)
         yield client, ids

@@ -285,6 +285,7 @@ public sealed class PruneWorkflowsJob(AvenvailDbContext db, WorkflowEngine engin
             await WorkflowFinalizeJob.CleanUpAsync(db, working, run, reservation, ct);
         }
         var quarantineExpired = await quarantine.ExpireAsync(engine, ct);
+        await Media.MediaEncodeReleaseJob.QueueStrandedAsync(db, ct);
 
         var historyGone = await db.WorkflowRuns.Where(r => r.HistoryExpiresAt < now && (r.DataDeletedAt != null || r.DataExpiresAt == null))
             .ExecuteDeleteAsync(ct);
@@ -358,6 +359,7 @@ public static class WorkflowServiceCollectionExtensions
         services.AddScoped<WorkflowStarter>();
         services.AddScoped<WorkflowListeners>();
         services.AddJob<WorkflowStepJob>(WorkflowEngine.StepJobType, maxAttempts: 20, timeout: TimeSpan.FromMinutes(15));
+        services.AddJob<WorkflowStepJob>(WorkflowEngine.LongStepJobType, maxAttempts: 20, timeout: NodeDescriptor.MaxLongTimeout + TimeSpan.FromMinutes(5), longRunning: true);
         services.AddJob<WorkflowDispatchJob>(WorkflowEngine.DispatchJobType, maxAttempts: 5);
         services.AddJob<PruneWorkflowsJob>(WorkflowEngine.PruneJobType, maxAttempts: 3);
         services.AddJob<WorkflowFinalizeJob>(WorkflowEngine.FinalizeJobType, maxAttempts: 10);

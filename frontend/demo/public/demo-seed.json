@@ -4588,7 +4588,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:06.8338636Z",
 							"completedAt": "2026-12-13T18:47:06.8338636Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "is-screenshot",
@@ -4601,7 +4602,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:06.841169Z",
 							"completedAt": "2026-12-13T18:47:06.8431554Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "other",
@@ -4614,7 +4616,8 @@
 							"errorCode": null,
 							"startedAt": null,
 							"completedAt": "2026-12-13T18:47:06.8434191Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "rename",
@@ -4627,7 +4630,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:06.8478844Z",
 							"completedAt": "2026-12-13T18:47:06.8527592Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -4640,7 +4644,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:06.8568072Z",
 							"completedAt": "2026-12-13T18:47:06.8612237Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -4858,7 +4863,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:05.2840205Z",
 							"completedAt": "2026-12-13T18:47:05.2840205Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "is-screenshot",
@@ -4871,7 +4877,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:05.2897642Z",
 							"completedAt": "2026-12-13T18:47:05.2920542Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "other",
@@ -4884,7 +4891,8 @@
 							"errorCode": null,
 							"startedAt": null,
 							"completedAt": "2026-12-13T18:47:05.2922727Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "rename",
@@ -4897,7 +4905,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:05.2973182Z",
 							"completedAt": "2026-12-13T18:47:05.3024878Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -4910,7 +4919,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:05.3070093Z",
 							"completedAt": "2026-12-13T18:47:05.3113317Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -5128,7 +5138,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:03.6118387Z",
 							"completedAt": "2026-12-13T18:47:03.6118387Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "is-screenshot",
@@ -5141,7 +5152,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:03.6187946Z",
 							"completedAt": "2026-12-13T18:47:03.6230981Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "other",
@@ -5154,7 +5166,8 @@
 							"errorCode": null,
 							"startedAt": null,
 							"completedAt": "2026-12-13T18:47:03.6234223Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "rename",
@@ -5167,7 +5180,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:03.6291898Z",
 							"completedAt": "2026-12-13T18:47:03.6367266Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -5180,7 +5194,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:03.6421118Z",
 							"completedAt": "2026-12-13T18:47:03.6469943Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -5398,7 +5413,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:01.7598757Z",
 							"completedAt": "2026-12-13T18:47:01.7598757Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "is-screenshot",
@@ -5411,7 +5427,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:01.7660926Z",
 							"completedAt": "2026-12-13T18:47:01.7690171Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "other",
@@ -5424,7 +5441,8 @@
 							"errorCode": null,
 							"startedAt": null,
 							"completedAt": "2026-12-13T18:47:01.7692787Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "rename",
@@ -5437,7 +5455,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:01.7732958Z",
 							"completedAt": "2026-12-13T18:47:01.7789708Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -5450,7 +5469,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:01.7831537Z",
 							"completedAt": "2026-12-13T18:47:01.7872133Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -5668,7 +5688,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:00.2129633Z",
 							"completedAt": "2026-12-13T18:47:00.2129633Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "is-screenshot",
@@ -5681,7 +5702,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:00.2428912Z",
 							"completedAt": "2026-12-13T18:47:00.2550334Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "other",
@@ -5694,7 +5716,8 @@
 							"errorCode": null,
 							"startedAt": null,
 							"completedAt": "2026-12-13T18:47:00.2554386Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "rename",
@@ -5707,7 +5730,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:00.2719979Z",
 							"completedAt": "2026-12-13T18:47:00.2914315Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -5720,7 +5744,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:47:00.2963308Z",
 							"completedAt": "2026-12-13T18:47:00.3095756Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -6204,7 +6229,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:46:39.7980606Z",
 							"completedAt": "2026-12-13T18:46:39.7980606Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "tag",
@@ -6217,7 +6243,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:46:39.8112322Z",
 							"completedAt": "2026-12-13T18:46:39.8220704Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -6230,7 +6257,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:46:39.8293235Z",
 							"completedAt": "2026-12-13T18:46:39.83684Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -6364,7 +6392,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:46:37.8860495Z",
 							"completedAt": "2026-12-13T18:46:37.8860495Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "tag",
@@ -6377,7 +6406,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:46:38.070712Z",
 							"completedAt": "2026-12-13T18:46:38.1771513Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						},
 						{
 							"stepId": "move",
@@ -6390,7 +6420,8 @@
 							"errorCode": null,
 							"startedAt": "2026-12-13T18:46:38.2170605Z",
 							"completedAt": "2026-12-13T18:46:38.2332814Z",
-							"errorMessage": null
+							"errorMessage": null,
+							"progress": null
 						}
 					],
 					"history": [
@@ -6795,6 +6826,7 @@
 				"category": "ai-and-text",
 				"name": "AI classify",
 				"description": "Chooses the best matching category for an image or text.",
+				"details": "",
 				"icon": "i-lucide-shapes",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -7174,6 +7206,13 @@
 					"triage",
 					"route"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.switch",
+						"avenvail.core.move-to-folder",
+						"avenvail.core.add-tags"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -7240,6 +7279,7 @@
 				"category": "ai-and-text",
 				"name": "AI describe image",
 				"description": "Writes a description or alt text for an image.",
+				"details": "",
 				"icon": "i-lucide-image",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -7476,6 +7516,12 @@
 					"accessibility",
 					"describe"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.set-field",
+						"avenvail.core.add-attachment"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -7540,6 +7586,7 @@
 				"category": "ai-and-text",
 				"name": "AI detect",
 				"description": "Answers a yes-or-no question about an image or text, and continues on Yes, No or Unsure.",
+				"details": "",
 				"icon": "i-lucide-scan-search",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -7847,6 +7894,13 @@
 					"branch",
 					"is this"
 				],
+				"suggestedNext": {
+					"yes": [
+						"avenvail.core.add-tags",
+						"avenvail.core.move-to-folder",
+						"avenvail.core.notify"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -7911,6 +7965,7 @@
 				"category": "ai-and-text",
 				"name": "AI extract",
 				"description": "Reads typed values, such as a receipt's total and date, from an image or text.",
+				"details": "",
 				"icon": "i-lucide-scan-text",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -8246,6 +8301,12 @@
 					"fields",
 					"metadata"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.set-field",
+						"avenvail.core.rename"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -8312,6 +8373,7 @@
 				"category": "ai-and-text",
 				"name": "AI generate text",
 				"description": "Writes text from your instructions, such as a file name or a message, optionally about text or an image.",
+				"details": "",
 				"icon": "i-lucide-pen-line",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -8527,6 +8589,12 @@
 					"message",
 					"chat"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.rename",
+						"avenvail.core.notify"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -8581,6 +8649,7 @@
 				"category": "ai-and-text",
 				"name": "AI suggest tags",
 				"description": "Picks fitting tags from yours for an image or text, and can suggest new ones when none fit.",
+				"details": "",
 				"icon": "i-lucide-tags",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -8980,6 +9049,11 @@
 					"keywords",
 					"organize"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.add-tags"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -9044,6 +9118,7 @@
 				"category": "ai-and-text",
 				"name": "AI summarize",
 				"description": "Summarizes text or an image in a sentence, a paragraph or bullet points.",
+				"details": "",
 				"icon": "i-lucide-text-quote",
 				"pluginId": "avenvail.ai",
 				"pluginRelease": "1.0.0",
@@ -9276,6 +9351,12 @@
 					"notification",
 					"ocr"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.add-attachment",
+						"avenvail.core.notify"
+					]
+				},
 				"groups": [
 					{
 						"id": "model",
@@ -9340,6 +9421,7 @@
 				"category": "data",
 				"name": "Add attachment",
 				"description": "Stores text with the file. Text and Markdown attachments are searchable.",
+				"details": "",
 				"icon": "i-lucide-paperclip",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -9448,6 +9530,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -9458,9 +9541,10 @@
 				"id": "avenvail.core.add-tags",
 				"version": 1,
 				"kind": "action",
-				"category": "organize",
+				"category": "files",
 				"name": "Add tags",
 				"description": "Tags the file. Tags it already has are left as they are.",
+				"details": "",
 				"icon": "i-lucide-tag",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -9561,6 +9645,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -9572,8 +9657,9 @@
 				"version": 1,
 				"kind": "condition",
 				"category": "logic",
-				"name": "Already in library",
+				"name": "Check if file exists",
 				"description": "Continues on Yes when an exact copy of the file is already in your library.",
+				"details": "",
 				"icon": "i-lucide-copy",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -9677,6 +9763,7 @@
 				"latest": true,
 				"workflowKinds": null,
 				"aliases": [
+					"Already in library",
 					"Is duplicate",
 					"Find duplicates",
 					"Skip duplicates"
@@ -9690,6 +9777,13 @@
 					"sha256",
 					"dedupe"
 				],
+				"suggestedNext": {
+					"yes": [
+						"avenvail.core.add-tags",
+						"avenvail.core.stop",
+						"avenvail.core.trash"
+					]
+				},
 				"groups": [
 					{
 						"id": "source",
@@ -9714,6 +9808,7 @@
 				"category": "logic",
 				"name": "Condition",
 				"description": "Control which path your workflow takes based on conditions.",
+				"details": "",
 				"icon": "i-lucide-split",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -9849,6 +9944,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "expanded",
 				"initialSettings": null,
@@ -9862,6 +9958,7 @@
 				"category": "share-and-notify",
 				"name": "Create share link",
 				"description": "Creates an unlisted link to the file.",
+				"details": "",
 				"icon": "i-lucide-link",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -9937,6 +10034,12 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.notify",
+						"avenvail.email.send"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -9950,6 +10053,7 @@
 				"category": "triggers",
 				"name": "Field changed",
 				"description": "Runs when a field's value on a file is set or changed.",
+				"details": "",
 				"icon": "i-lucide-text-cursor-input",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10065,6 +10169,7 @@
 				],
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10078,6 +10183,7 @@
 				"category": "triggers",
 				"name": "File processing completed",
 				"description": "Runs once a file's thumbnail, media details and other processing are done.",
+				"details": "",
 				"icon": "i-lucide-list-checks",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10204,6 +10310,7 @@
 					"ready",
 					"done"
 				],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10217,6 +10324,7 @@
 				"category": "triggers",
 				"name": "File received",
 				"description": "Runs when an upload arrives, before it's saved. Save file puts it in your library.",
+				"details": "",
 				"icon": "i-lucide-inbox",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10308,6 +10416,7 @@
 				],
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10321,6 +10430,7 @@
 				"category": "triggers",
 				"name": "File uploaded",
 				"description": "Runs when a file is saved, before processing.",
+				"details": "",
 				"icon": "i-lucide-upload",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10393,6 +10503,7 @@
 				],
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10406,6 +10517,7 @@
 				"category": "data",
 				"name": "Generate value",
 				"description": "Makes a random text, number or UUID, or picks one of a list.",
+				"details": "",
 				"icon": "i-lucide-dices",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10618,6 +10730,7 @@
 					"nonce",
 					"pick"
 				],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10628,9 +10741,10 @@
 				"id": "avenvail.core.load-content",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
+				"category": "files",
 				"name": "Load content",
 				"description": "Reads a saved file's content so content steps can change it. The file itself never changes.",
+				"details": "",
 				"icon": "i-lucide-file-down",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10687,6 +10801,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10700,6 +10815,7 @@
 				"category": "triggers",
 				"name": "Run manually",
 				"description": "Runs when you start it on files.",
+				"details": "",
 				"icon": "i-lucide-play",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10742,6 +10858,7 @@
 				],
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10752,9 +10869,10 @@
 				"id": "avenvail.core.move-to-folder",
 				"version": 1,
 				"kind": "action",
-				"category": "organize",
+				"category": "files",
 				"name": "Move to folder",
 				"description": "Moves the file into a folder, creating subfolders when asked. Links don't change.",
+				"details": "",
 				"icon": "i-lucide-folder-input",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10836,6 +10954,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -10849,6 +10968,7 @@
 				"category": "share-and-notify",
 				"name": "Send notification",
 				"description": "Posts a short message through a connection, such as ntfy, Gotify, Apprise, Discord, Telegram or Slack.",
+				"details": "",
 				"icon": "i-lucide-bell",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -10966,6 +11086,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "attachment",
@@ -11000,6 +11121,7 @@
 				"category": "triggers",
 				"name": "Paste saved",
 				"description": "Runs when text pasted into Avenvail is saved as a file.",
+				"details": "",
 				"icon": "i-lucide-clipboard-paste",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -11102,6 +11224,7 @@
 				],
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -11115,6 +11238,7 @@
 				"category": "share-and-notify",
 				"name": "Post file",
 				"description": "Posts the file itself to a chat, such as Telegram, Slack or Discord, with an optional caption.",
+				"details": "",
 				"icon": "i-lucide-file-up",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -11241,6 +11365,7 @@
 					"photo",
 					"screenshot"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "source",
@@ -11262,9 +11387,10 @@
 				"id": "avenvail.core.remove-tags",
 				"version": 1,
 				"kind": "action",
-				"category": "organize",
+				"category": "files",
 				"name": "Remove tags",
 				"description": "Takes tags off the file.",
+				"details": "",
 				"icon": "i-lucide-tag",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -11354,6 +11480,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -11364,9 +11491,10 @@
 				"id": "avenvail.core.rename",
 				"version": 1,
 				"kind": "action",
-				"category": "organize",
+				"category": "files",
 				"name": "Rename",
 				"description": "Gives the file a new name. Links don't change.",
+				"details": "",
 				"icon": "i-lucide-pencil",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -11443,6 +11571,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -11453,9 +11582,10 @@
 				"id": "avenvail.core.save-file",
 				"version": 1,
 				"kind": "action",
-				"category": "content",
+				"category": "files",
 				"name": "Save file",
 				"description": "Saves content to your library, with a folder, tags, fields, attachments and a share link.",
+				"details": "",
 				"icon": "i-lucide-save",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -11800,6 +11930,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "destination",
@@ -11864,6 +11995,7 @@
 				"category": "triggers",
 				"name": "Schedule",
 				"description": "Runs at set times, on its own or on each file a search finds.",
+				"details": "",
 				"icon": "i-lucide-calendar-clock",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12074,6 +12206,7 @@
 					"interval",
 					"time"
 				],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12087,6 +12220,7 @@
 				"category": "share-and-notify",
 				"name": "Send webhook",
 				"description": "Sends JSON or a file to an address you set up as a connection, such as a home automation hub.",
+				"details": "",
 				"icon": "i-lucide-webhook",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12257,6 +12391,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "expanded",
 				"initialSettings": null,
@@ -12270,6 +12405,7 @@
 				"category": "data",
 				"name": "Set field",
 				"description": "Sets one of your fields on the file. Values a person set are kept unless you choose otherwise.",
+				"details": "",
 				"icon": "i-lucide-text-cursor-input",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12376,6 +12512,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12389,6 +12526,7 @@
 				"category": "data",
 				"name": "Set values",
 				"description": "Names values so later steps can use them.",
+				"details": "",
 				"icon": "i-lucide-variable",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12456,6 +12594,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12466,9 +12605,10 @@
 				"id": "avenvail.core.stop",
 				"version": 1,
 				"kind": "control",
-				"category": "flow",
+				"category": "logic",
 				"name": "Stop",
 				"description": "Ends the run as succeeded; remaining steps are skipped.",
+				"details": "",
 				"icon": "i-lucide-octagon-x",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12506,6 +12646,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12519,6 +12660,7 @@
 				"category": "logic",
 				"name": "Switch",
 				"description": "Route your workflow based on the value of an input.",
+				"details": "",
 				"icon": "i-lucide-git-fork",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12623,6 +12765,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "expanded",
 				"initialSettings": null,
@@ -12636,6 +12779,7 @@
 				"category": "triggers",
 				"name": "Tag added",
 				"description": "Runs when a tag is added to a file.",
+				"details": "",
 				"icon": "i-lucide-tag",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12721,6 +12865,7 @@
 				],
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12731,9 +12876,10 @@
 				"id": "avenvail.core.trash",
 				"version": 1,
 				"kind": "action",
-				"category": "organize",
+				"category": "files",
 				"name": "Move to trash",
 				"description": "Moves the file to Trash and turns off its links.",
+				"details": "",
 				"icon": "i-lucide-trash-2",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12779,6 +12925,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12792,6 +12939,7 @@
 				"category": "triggers",
 				"name": "Upload quarantined",
 				"description": "Runs when an upload is held in quarantine because its intake workflow didn't save it.",
+				"details": "",
 				"icon": "i-lucide-shield-alert",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12925,6 +13073,7 @@
 					"error",
 					"alert"
 				],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12935,9 +13084,10 @@
 				"id": "avenvail.core.wait",
 				"version": 1,
 				"kind": "control",
-				"category": "flow",
+				"category": "logic",
 				"name": "Wait",
 				"description": "Pauses the run for a while or until a time, without holding a worker.",
+				"details": "",
 				"icon": "i-lucide-hourglass",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -12985,6 +13135,7 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -12998,6 +13149,7 @@
 				"category": "triggers",
 				"name": "Webhook",
 				"description": "Runs when another app calls the workflow's secret URL.",
+				"details": "",
 				"icon": "i-lucide-webhook",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -13167,6 +13319,7 @@
 					"api",
 					"callback"
 				],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13180,6 +13333,7 @@
 				"category": "ai-and-text",
 				"name": "Read document text",
 				"description": "Reads the text a PDF, Office file, e-book, email or web page already contains, without OCR.",
+				"details": "",
 				"icon": "i-lucide-file-text",
 				"pluginId": "avenvail.documents",
 				"pluginRelease": "1.0.0",
@@ -13290,6 +13444,13 @@
 					"eml",
 					"text"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.ai.extract",
+						"avenvail.ai.summarize",
+						"avenvail.ai.classify"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13303,6 +13464,7 @@
 				"category": "share-and-notify",
 				"name": "Send email",
 				"description": "Sends an email through an email connection, such as SMTP, Resend or SendGrid.",
+				"details": "",
 				"icon": "i-lucide-mail",
 				"pluginId": "avenvail.email",
 				"pluginRelease": "1.0.0",
@@ -13455,6 +13617,7 @@
 					"message",
 					"notify"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "recipients",
@@ -13486,9 +13649,10 @@
 				"id": "avenvail.images.auto-crop",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
-				"name": "Auto-crop",
+				"category": "images",
+				"name": "Auto-crop image",
 				"description": "Trims a solid border, such as the empty space around a screenshot.",
+				"details": "",
 				"icon": "i-lucide-crop",
 				"pluginId": "avenvail.images",
 				"pluginRelease": "1.0.0",
@@ -13561,6 +13725,11 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13571,9 +13740,10 @@
 				"id": "avenvail.images.compress",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
+				"category": "images",
 				"name": "Compress image",
-				"description": "Makes an image smaller in the same format. Keeps the original when compressing doesn't help.",
+				"description": "Makes an image smaller in the same format.",
+				"details": "Keeps the original when compressing doesn't make it smaller.",
 				"icon": "i-lucide-file-archive",
 				"pluginId": "avenvail.images",
 				"pluginRelease": "1.0.0",
@@ -13646,6 +13816,11 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13656,9 +13831,10 @@
 				"id": "avenvail.images.convert",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
+				"category": "images",
 				"name": "Convert image",
 				"description": "Saves an image as PNG, JPEG or WebP.",
+				"details": "",
 				"icon": "i-lucide-file-image",
 				"pluginId": "avenvail.images",
 				"pluginRelease": "1.0.0",
@@ -13745,6 +13921,11 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13755,9 +13936,10 @@
 				"id": "avenvail.images.resize",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
-				"name": "Resize",
+				"category": "images",
+				"name": "Resize image",
 				"description": "Scales an image to fit within a width and height, keeping its proportions.",
+				"details": "",
 				"icon": "i-lucide-scaling",
 				"pluginId": "avenvail.images",
 				"pluginRelease": "1.0.0",
@@ -13847,6 +14029,11 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13857,9 +14044,10 @@
 				"id": "avenvail.images.strip-metadata",
 				"version": 1,
 				"kind": "content",
-				"category": "content",
-				"name": "Strip metadata",
-				"description": "Removes EXIF, location and other metadata from an image, turning it upright first.",
+				"category": "images",
+				"name": "Remove image metadata",
+				"description": "Removes EXIF, location and other metadata from an image.",
+				"details": "The image is turned upright first, so it still shows the right way up without its orientation tag.",
 				"icon": "i-lucide-eraser",
 				"pluginId": "avenvail.images",
 				"pluginRelease": "1.0.0",
@@ -13920,6 +14108,11 @@
 				"workflowKinds": null,
 				"aliases": [],
 				"keywords": [],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -13930,9 +14123,10 @@
 				"id": "avenvail.immich.add-to-album",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Add to Immich album",
 				"description": "Adds a photo or video that's already in Immich to an album.",
+				"details": "",
 				"icon": "i-lucide-album",
 				"pluginId": "avenvail.immich",
 				"pluginRelease": "1.0.0",
@@ -14041,6 +14235,7 @@
 					"photos",
 					"collection"
 				],
+				"suggestedNext": {},
 				"groups": [],
 				"surface": "inline",
 				"initialSettings": null,
@@ -14051,9 +14246,10 @@
 				"id": "avenvail.immich.upload",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Upload to Immich",
 				"description": "Adds the photo or video to Immich, optionally in an album.",
+				"details": "",
 				"icon": "i-lucide-images",
 				"pluginId": "avenvail.immich",
 				"pluginRelease": "1.0.0",
@@ -14265,6 +14461,7 @@
 					"gallery",
 					"backup"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "immich",
@@ -14302,13 +14499,1979 @@
 				"runsOnFiles": null
 			},
 			{
+				"type": "avenvail.media.compress-video@1",
+				"id": "avenvail.media.compress-video",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Compress video",
+				"description": "Makes a video smaller by converting it to MP4 with H.264, H.265 or AV1.",
+				"details": "Edits from earlier steps are applied in the same encode. If the result isn't smaller and nothing was edited, the original is kept.",
+				"icon": "i-lucide-file-video",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The compressed video, or the original when it was kept.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "video"
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Kept the original",
+						"description": "True when the original was kept because compressing didn't make it smaller and no edit changed anything.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why it was kept",
+						"description": "Why the original was kept. Empty when the video was compressed.",
+						"mayBeEmpty": true,
+						"example": "Compressing didn't make it smaller.",
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"quality": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"smaller",
+								"balanced",
+								"higher"
+							],
+							"default": "balanced",
+							"title": "Quality",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "smaller",
+									"label": "Smaller file",
+									"help": "The smallest file that still looks good on a phone.",
+									"workflowKind": null
+								},
+								{
+									"value": "balanced",
+									"label": "Balanced",
+									"help": "Hard to tell from the original at a much smaller size.",
+									"workflowKind": null
+								},
+								{
+									"value": "higher",
+									"label": "Higher quality",
+									"help": "Closest to the original, with less saving.",
+									"workflowKind": null
+								}
+							]
+						},
+						"codec": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"h264",
+								"h265",
+								"av1",
+								"vp9"
+							],
+							"default": "h264",
+							"title": "Codec",
+							"description": "H.265 and AV1 make much smaller files at the same quality and keep HDR, but take longer to encode.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-choices": [
+								{
+									"value": "h264",
+									"label": "H.264",
+									"help": "Plays on every device.",
+									"workflowKind": null
+								},
+								{
+									"value": "h265",
+									"label": "H.265 (HEVC)",
+									"help": "About a third smaller than H.264. Plays on phones, Macs and most TVs.",
+									"workflowKind": null
+								},
+								{
+									"value": "av1",
+									"label": "AV1",
+									"help": "About half the size of H.264. Plays in browsers and on newer devices.",
+									"workflowKind": null
+								}
+							]
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Compress content from an earlier step instead of a library file, such as a trimmed video.",
+							"x-accepts": [
+								"video"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						},
+						"crf": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 0,
+							"maximum": 63,
+							"title": "Quality level (CRF)",
+							"description": "Lower is better and larger. Overrides Quality. Each codec has its own scale: H.264 and H.265 go up to 51, where about 18 looks like the original; AV1 and VP9 go up to 63.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "From the quality"
+						},
+						"speed": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"faster",
+								"fast",
+								"medium",
+								"slow",
+								"slower"
+							],
+							"default": "medium",
+							"title": "Encoding speed",
+							"description": "Slower encodes make smaller files at the same quality.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"keepAllMetadata": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Keep all metadata",
+							"description": "Keeps the tags MP4 can hold, such as a phone's make, model and location. Otherwise a new file keeps only its creation time and title. A Remove media metadata step before this one wins.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "media",
+							"x-capability-version": 1,
+							"x-features": [
+								"encode"
+							],
+							"title": "Connection",
+							"description": "The media worker that encodes. Leave empty to use the first one that can.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "The first media worker"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 21600,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Shrink video",
+					"Reduce video size",
+					"Transcode video"
+				],
+				"keywords": [
+					"video",
+					"compress",
+					"smaller",
+					"size",
+					"mp4",
+					"h264",
+					"h265",
+					"hevc",
+					"av1",
+					"ffmpeg",
+					"phone"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "expanded",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.convert-video@1",
+				"id": "avenvail.media.convert-video",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Convert video",
+				"description": "Changes a video to MP4, MOV, MKV or WebM, with an H.264, H.265, AV1 or VP9 picture.",
+				"details": "By default, video already in the chosen codec is copied unless edits require re-encoding.",
+				"icon": "i-lucide-arrow-right-left",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The converted video.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "video"
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"format": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"mp4",
+								"mov",
+								"mkv",
+								"webm"
+							],
+							"default": "mp4",
+							"title": "Format",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "mp4",
+									"label": "MP4",
+									"help": "Plays almost everywhere.",
+									"workflowKind": null
+								},
+								{
+									"value": "mov",
+									"label": "MOV",
+									"help": "QuickTime, as Apple devices record.",
+									"workflowKind": null
+								},
+								{
+									"value": "mkv",
+									"label": "MKV",
+									"help": "Matroska, which holds any sound track and subtitles.",
+									"workflowKind": null
+								},
+								{
+									"value": "webm",
+									"label": "WebM",
+									"help": "For the web, with a VP9 or AV1 picture and Opus sound.",
+									"workflowKind": null
+								}
+							]
+						},
+						"codec": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"h264",
+								"h265",
+								"av1",
+								"vp9"
+							],
+							"default": "h264",
+							"title": "Codec",
+							"description": "How the picture is compressed. MOV holds H.264 or H.265; WebM holds VP9 or AV1.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "h264",
+									"label": "H.264",
+									"help": "Plays on every device.",
+									"workflowKind": null
+								},
+								{
+									"value": "h265",
+									"label": "H.265 (HEVC)",
+									"help": "About a third smaller than H.264 at the same quality, and keeps HDR. Plays on phones, Macs and most TVs.",
+									"workflowKind": null
+								},
+								{
+									"value": "av1",
+									"label": "AV1",
+									"help": "About half the size of H.264, and keeps HDR. Plays in browsers and on newer devices.",
+									"workflowKind": null
+								},
+								{
+									"value": "vp9",
+									"label": "VP9",
+									"help": "About a quarter smaller than H.264, and keeps HDR. Plays in browsers and on Android.",
+									"workflowKind": null
+								}
+							]
+						},
+						"quality": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"smaller",
+								"balanced",
+								"higher"
+							],
+							"default": "balanced",
+							"title": "Quality",
+							"description": "Used when the picture is encoded again.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-choices": [
+								{
+									"value": "smaller",
+									"label": "Smaller file",
+									"help": "The smallest file that still looks good on a phone.",
+									"workflowKind": null
+								},
+								{
+									"value": "balanced",
+									"label": "Balanced",
+									"help": "Hard to tell from the original at a much smaller size.",
+									"workflowKind": null
+								},
+								{
+									"value": "higher",
+									"label": "Higher quality",
+									"help": "Closest to the original, with less saving.",
+									"workflowKind": null
+								}
+							]
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Convert content from an earlier step instead of a library file, such as a trimmed video.",
+							"x-accepts": [
+								"video"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						},
+						"encodeAlways": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Always encode the picture",
+							"description": "Otherwise a picture already in the codec chosen that no edit changes is copied as it is, which is quicker and loses nothing.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"crf": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 0,
+							"maximum": 63,
+							"title": "Quality level (CRF)",
+							"description": "Lower is better and larger. Overrides Quality. Each codec has its own scale: H.264 and H.265 go up to 51, where about 18 looks like the original; AV1 and VP9 go up to 63.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "From the quality"
+						},
+						"speed": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"faster",
+								"fast",
+								"medium",
+								"slow",
+								"slower"
+							],
+							"default": "medium",
+							"title": "Encoding speed",
+							"description": "Slower encodes make smaller files at the same quality.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"keepAllSoundTracks": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Keep every sound track",
+							"description": "Otherwise only the main sound track is kept, as most players play only that one.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"keepAllMetadata": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Keep all metadata",
+							"description": "Keeps the tags the format can hold, such as a phone's make, model and location. Otherwise the new file keeps only its creation time and title. A Remove media metadata step before this one wins.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "media",
+							"x-capability-version": 1,
+							"x-features": [
+								"encode"
+							],
+							"title": "Connection",
+							"description": "The media worker that converts. Leave empty to use the first one that can.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "The first media worker"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 21600,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Change video format",
+					"Remux video",
+					"MOV to MP4",
+					"MKV to MP4",
+					"Video to WebM",
+					"Convert to HEVC",
+					"Convert to AV1"
+				],
+				"keywords": [
+					"video",
+					"convert",
+					"format",
+					"mp4",
+					"mov",
+					"mkv",
+					"webm",
+					"h264",
+					"h265",
+					"hevc",
+					"av1",
+					"vp9",
+					"ffmpeg",
+					"remux"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "expanded",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.extract-audio@1",
+				"id": "avenvail.media.extract-audio",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Extract audio",
+				"description": "Takes the sound of a video or audio file as M4A, MP3, Opus, WAV or FLAC.",
+				"details": "Matching audio is copied unless it exceeds the selected bitrate. Files without audio fail.",
+				"icon": "i-lucide-music",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The sound, as an audio file.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "audio"
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"format": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"m4a",
+								"mp3",
+								"opus",
+								"wav",
+								"flac"
+							],
+							"default": "m4a",
+							"title": "Format",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "m4a",
+									"label": "M4A (AAC)",
+									"help": "Small, and plays almost everywhere.",
+									"workflowKind": null
+								},
+								{
+									"value": "mp3",
+									"label": "MP3",
+									"help": "Plays on anything, even old players.",
+									"workflowKind": null
+								},
+								{
+									"value": "opus",
+									"label": "Opus",
+									"help": "The smallest at the same quality, for newer players.",
+									"workflowKind": null
+								},
+								{
+									"value": "wav",
+									"label": "WAV",
+									"help": "Uncompressed and lossless, so large.",
+									"workflowKind": null
+								},
+								{
+									"value": "flac",
+									"label": "FLAC",
+									"help": "Lossless at about half the size of WAV.",
+									"workflowKind": null
+								}
+							]
+						},
+						"kilobits": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 320,
+							"title": "Bitrate",
+							"description": "Kilobits per second, for M4A, MP3 and Opus. Empty keeps sound already in the format as it is, and encodes other sound at 160 (M4A), 192 (MP3) or 128 (Opus).",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "Keep the original's"
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "File",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Take the sound of content from an earlier step instead of a library file, such as a trimmed video.",
+							"x-accepts": [
+								"video",
+								"audio"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						},
+						"keepAllMetadata": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Keep all metadata",
+							"description": "Keeps the tags the format can hold, such as an artist and album, or a phone's location. Otherwise the sound keeps only its creation time and title. A song's cover is kept either way.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "media",
+							"x-capability-version": 1,
+							"x-features": [
+								"encode"
+							],
+							"title": "Connection",
+							"description": "The media worker that extracts. Leave empty to use the first one that can.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "The first media worker"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 21600,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Video to audio",
+					"Video to MP3",
+					"Convert audio",
+					"Rip audio"
+				],
+				"keywords": [
+					"audio",
+					"sound",
+					"music",
+					"extract",
+					"mp3",
+					"m4a",
+					"aac",
+					"opus",
+					"wav",
+					"flac",
+					"convert",
+					"ffmpeg"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file",
+						"avenvail.transcription.transcribe"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which file?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "expanded",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.extract-video-frame@1",
+				"id": "avenvail.media.extract-video-frame",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Extract video frame",
+				"description": "Takes one frame of a video as a picture.",
+				"details": "The picture comes out upright, in standard range, and without metadata.",
+				"icon": "i-lucide-image-down",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The frame, as a picture.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "image"
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"position": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"best",
+								"time",
+								"percentage"
+							],
+							"default": "best",
+							"title": "Frame",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "best",
+									"label": "A good frame near the start",
+									"help": "A clear, typical frame a little way in, as for the video's thumbnail.",
+									"workflowKind": null
+								},
+								{
+									"value": "time",
+									"label": "At a time",
+									"help": null,
+									"workflowKind": null
+								},
+								{
+									"value": "percentage",
+									"label": "Part way through",
+									"help": null,
+									"workflowKind": null
+								}
+							]
+						},
+						"at": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Time",
+							"description": "From the start of the video, after any trim.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-visible-when": {
+								"setting": "position",
+								"equals": "time"
+							},
+							"x-placeholder": "The first frame",
+							"x-unit": "seconds"
+						},
+						"percent": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 0,
+							"maximum": 100,
+							"title": "Percentage",
+							"description": "How far through: 0 is the first frame and 100 the last.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-visible-when": {
+								"setting": "position",
+								"equals": "percentage"
+							},
+							"x-placeholder": "50"
+						},
+						"format": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"jpeg",
+								"png",
+								"webp"
+							],
+							"default": "jpeg",
+							"title": "Format",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "jpeg",
+									"label": "JPEG",
+									"help": "Small, and opens anywhere.",
+									"workflowKind": null
+								},
+								{
+									"value": "png",
+									"label": "PNG",
+									"help": "Lossless, so larger.",
+									"workflowKind": null
+								},
+								{
+									"value": "webp",
+									"label": "WebP",
+									"help": "Smaller than JPEG at the same quality.",
+									"workflowKind": null
+								}
+							]
+						},
+						"maxSide": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 16384,
+							"title": "Max side",
+							"description": "The longest side in pixels. Smaller frames keep their size.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "Full size"
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Take a frame of content from an earlier step instead of a library file, such as a trimmed video.",
+							"x-accepts": [
+								"video"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						},
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "media",
+							"x-capability-version": 1,
+							"x-features": [
+								"encode"
+							],
+							"title": "Connection",
+							"description": "The media worker that takes the frame. Leave empty to use the first one that can.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "The first media worker"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 3600,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Video screenshot",
+					"Video thumbnail",
+					"Video to image",
+					"Grab frame"
+				],
+				"keywords": [
+					"video",
+					"frame",
+					"still",
+					"screenshot",
+					"thumbnail",
+					"poster",
+					"image",
+					"jpeg",
+					"png",
+					"webp"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "expanded",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.change-frame-rate@1",
+				"id": "avenvail.media.change-frame-rate",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Change frame rate",
+				"description": "Lowers a video's frame rate to a maximum, such as 30 frames per second.",
+				"details": "Applied when a later step needs the file, together with the other edits in one encode.",
+				"icon": "i-lucide-gauge",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "video"
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"maxFrameRate": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 1,
+							"maximum": 240,
+							"title": "Max frame rate",
+							"description": "Frames per second. Videos at a lower rate keep theirs.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "30",
+							"x-summary": true
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Change content from an earlier step instead of a library file.",
+							"x-accepts": [
+								"video"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						}
+					},
+					"required": [
+						"maxFrameRate"
+					]
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Lower frame rate",
+					"Set fps",
+					"Cap frame rate"
+				],
+				"keywords": [
+					"video",
+					"frame rate",
+					"fps",
+					"60fps",
+					"30fps",
+					"smooth"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.modify-audio@1",
+				"id": "avenvail.media.modify-audio",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Edit audio",
+				"description": "Removes a video's sound, or re-encodes it at a lower bitrate.",
+				"details": "Applied when a later step needs the file, together with the other edits in one encode.",
+				"icon": "i-lucide-volume-x",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "video"
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"change": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"remove",
+								"reencode"
+							],
+							"default": "remove",
+							"title": "Sound",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "remove",
+									"label": "Remove it",
+									"help": "A silent video. With no other edits the picture is copied, not encoded again.",
+									"workflowKind": null
+								},
+								{
+									"value": "reencode",
+									"label": "Re-encode it",
+									"help": "AAC at the bitrate below, keeping the default sound track.",
+									"workflowKind": null
+								}
+							]
+						},
+						"kilobits": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 512,
+							"title": "Audio bitrate",
+							"description": "Kilobits per second.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-visible-when": {
+								"setting": "change",
+								"equals": "reencode"
+							},
+							"x-placeholder": "160 kbit/s"
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Change content from an earlier step instead of a library file.",
+							"x-accepts": [
+								"video"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Modify audio",
+					"Remove audio",
+					"Mute video",
+					"Remove sound",
+					"Change audio bitrate"
+				],
+				"keywords": [
+					"video",
+					"audio",
+					"sound",
+					"mute",
+					"silent",
+					"bitrate",
+					"aac"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.remove-metadata@1",
+				"id": "avenvail.media.remove-metadata",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Remove media metadata",
+				"description": "Removes location and device tags, or all metadata, from a video or audio file.",
+				"details": "With no other edits the streams are copied into the same format, or into MKV for formats such as AVI. Applied when a later step needs the file, together with the other edits in one encode.",
+				"icon": "i-lucide-map-pin-off",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"remove": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"location",
+								"all"
+							],
+							"default": "location",
+							"title": "Remove",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "location",
+									"label": "Location and device tags",
+									"help": "Where it was recorded and the phone or camera's make and model. The creation time and title stay.",
+									"workflowKind": null
+								},
+								{
+									"value": "all",
+									"label": "All metadata",
+									"help": "Every tag, the creation time, title, track languages and chapters included.",
+									"workflowKind": null
+								}
+							]
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video or audio",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Clean content from an earlier step instead of a library file.",
+							"x-accepts": [
+								"video",
+								"audio"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Remove metadata",
+					"Strip metadata",
+					"Remove location",
+					"Remove GPS"
+				],
+				"keywords": [
+					"video",
+					"audio",
+					"metadata",
+					"location",
+					"gps",
+					"privacy",
+					"tags",
+					"exif"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which file?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.resize-video@1",
+				"id": "avenvail.media.resize-video",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Resize video",
+				"description": "Makes a video's picture fit a maximum width and height, keeping its shape.",
+				"details": "Applied when a later step needs the file, together with the other edits in one encode.",
+				"icon": "i-lucide-scaling",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "video"
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"maxWidth": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 16384,
+							"title": "Max width",
+							"description": "Of the picture as it's shown, after turning it upright. The shape is kept.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "Any width",
+							"x-summary": true
+						},
+						"maxHeight": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 16384,
+							"title": "Max height",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "Any height",
+							"x-summary": true
+						},
+						"enlarge": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Enlarge smaller videos",
+							"description": "Scales videos smaller than the maximum up to it too.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Resize content from an earlier step instead of a library file.",
+							"x-accepts": [
+								"video"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Scale video",
+					"Shrink video resolution",
+					"Downscale video"
+				],
+				"keywords": [
+					"video",
+					"resize",
+					"scale",
+					"resolution",
+					"width",
+					"height",
+					"1080p",
+					"720p",
+					"4k"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.trim-video@1",
+				"id": "avenvail.media.trim-video",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Trim video",
+				"description": "Keeps part of a video or audio file.",
+				"details": "Applied when a later step needs the file, together with the other edits in one encode.",
+				"icon": "i-lucide-scissors",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"start": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Start",
+							"description": "Keep from this point.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "The beginning",
+							"x-unit": "seconds",
+							"x-summary": true
+						},
+						"end": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "End",
+							"description": "Keep up to this point.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "The end",
+							"x-unit": "seconds",
+							"x-summary": true
+						},
+						"length": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Length",
+							"description": "Keep this much from the start, instead of an end.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "To the end",
+							"x-unit": "seconds"
+						},
+						"mode": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"exact",
+								"fast"
+							],
+							"default": "exact",
+							"title": "Cut",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-choices": [
+								{
+									"value": "exact",
+									"label": "At the exact frame",
+									"help": "The picture is encoded again from the cut.",
+									"workflowKind": null
+								},
+								{
+									"value": "fast",
+									"label": "At the nearest keyframe",
+									"help": "Starts up to a few seconds early, but with no other edits the picture is copied, not encoded again.",
+									"workflowKind": null
+								}
+							]
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video or audio",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Trim content from an earlier step instead of a library file.",
+							"x-accepts": [
+								"video",
+								"audio"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Cut video",
+					"Shorten video",
+					"Trim audio",
+					"Clip video"
+				],
+				"keywords": [
+					"video",
+					"audio",
+					"trim",
+					"cut",
+					"clip",
+					"start",
+					"end",
+					"length",
+					"shorten"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which file?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
 				"type": "avenvail.media.read-metadata@1",
 				"id": "avenvail.media.read-metadata",
 				"version": 1,
 				"kind": "transform",
-				"category": "data",
+				"category": "video-and-audio",
 				"name": "Read media metadata",
 				"description": "Reads a video or audio file's duration, resolution and codecs, so later steps can branch on them.",
+				"details": "",
 				"icon": "i-lucide-clapperboard",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0",
@@ -14541,8 +16704,267 @@
 					"ffprobe",
 					"metadata"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.condition",
+						"avenvail.core.switch"
+					]
+				},
 				"groups": [],
 				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.make-gif@1",
+				"id": "avenvail.media.make-gif",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Make GIF",
+				"description": "Turns a short video into a looping GIF or animated WebP.",
+				"details": "Uses up to 30 seconds by default, starting at the beginning or an earlier trim's start. Sound is removed.",
+				"icon": "i-lucide-image-play",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The animation, as a picture.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "image"
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"format": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"gif",
+								"animated-webp"
+							],
+							"default": "gif",
+							"title": "Format",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "gif",
+									"label": "GIF",
+									"help": "Plays everywhere, even in old apps and email.",
+									"workflowKind": null
+								},
+								{
+									"value": "animated-webp",
+									"label": "Animated WebP",
+									"help": "Many times smaller with better colours. Plays in browsers and most chat apps.",
+									"workflowKind": null
+								}
+							]
+						},
+						"length": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Longest",
+							"description": "Only this much of the video is used, from its start or an earlier trim's start. At most 5 minutes.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "30 seconds",
+							"x-unit": "seconds",
+							"x-summary": true
+						},
+						"maxSide": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 1920,
+							"title": "Max side",
+							"description": "The longest side in pixels. Smaller videos keep their size.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "480"
+						},
+						"frameRate": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 1,
+							"maximum": 30,
+							"title": "Frames per second",
+							"description": "Fewer make a smaller file; 12 to 15 looks smooth enough for most clips.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "12"
+						},
+						"quality": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"smaller",
+								"balanced",
+								"higher"
+							],
+							"default": "balanced",
+							"title": "Quality",
+							"description": "For a GIF, how many colours and how they're blended; for WebP, how closely it matches the video.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-choices": [
+								{
+									"value": "smaller",
+									"label": "Smaller file",
+									"help": null,
+									"workflowKind": null
+								},
+								{
+									"value": "balanced",
+									"label": "Balanced",
+									"help": null,
+									"workflowKind": null
+								},
+								{
+									"value": "higher",
+									"label": "Higher quality",
+									"help": null,
+									"workflowKind": null
+								}
+							]
+						},
+						"maxMegabytes": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 1,
+							"maximum": 512,
+							"title": "Largest file (MB)",
+							"description": "A bigger result fails instead of being kept. At most 512 MB.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "256"
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Use content from an earlier step instead of a library file, such as a trimmed video.",
+							"x-accepts": [
+								"video"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						},
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "media",
+							"x-capability-version": 1,
+							"x-features": [
+								"encode"
+							],
+							"title": "Connection",
+							"description": "The media worker that makes it. Leave empty to use the first one that can.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "The first media worker"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 7200,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Video to GIF",
+					"Make animated GIF",
+					"Make animated WebP",
+					"Make animation"
+				],
+				"keywords": [
+					"video",
+					"gif",
+					"animated",
+					"animation",
+					"webp",
+					"loop",
+					"clip",
+					"meme",
+					"ffmpeg"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "expanded",
 				"initialSettings": null,
 				"runsOnFiles": null
 			},
@@ -14554,6 +16976,7 @@
 				"category": "ai-and-text",
 				"name": "Extract text",
 				"description": "Reads the text in an image or a scanned document with OCR.",
+				"details": "",
 				"icon": "i-lucide-scan-text",
 				"pluginId": "avenvail.ocr",
 				"pluginRelease": "1.0.0",
@@ -14820,6 +17243,13 @@
 					"scanned pdf",
 					"document"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.add-attachment",
+						"avenvail.ai.extract",
+						"avenvail.ai.summarize"
+					]
+				},
 				"groups": [
 					{
 						"id": "engine",
@@ -14871,9 +17301,10 @@
 				"id": "avenvail.paperless.send",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Send to Paperless",
 				"description": "Files the document in Paperless-ngx with a title, date, correspondent, type and tags.",
+				"details": "",
 				"icon": "i-lucide-file-text",
 				"pluginId": "avenvail.paperless",
 				"pluginRelease": "1.0.0",
@@ -15110,6 +17541,7 @@
 					"archive",
 					"dms"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "paperless",
@@ -15161,9 +17593,10 @@
 				"id": "avenvail.s3.copy",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Copy to S3",
 				"description": "Stores a copy of the file in an S3-compatible bucket, such as Cloudflare R2, Backblaze B2 or MinIO.",
+				"details": "",
 				"icon": "i-lucide-database",
 				"pluginId": "avenvail.s3",
 				"pluginRelease": "1.0.0",
@@ -15373,6 +17806,7 @@
 					"upload",
 					"cloud"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "destination",
@@ -15404,9 +17838,10 @@
 				"id": "avenvail.s3.move",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Move to S3",
 				"description": "Stores the file in an S3-compatible bucket, then moves it to the trash in Avenvail.",
+				"details": "",
 				"icon": "i-lucide-folder-output",
 				"pluginId": "avenvail.s3",
 				"pluginRelease": "1.0.0",
@@ -15601,6 +18036,7 @@
 					"upload",
 					"cloud"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "destination",
@@ -15632,9 +18068,10 @@
 				"id": "avenvail.transcription.save-subtitles",
 				"version": 1,
 				"kind": "action",
-				"category": "content",
+				"category": "video-and-audio",
 				"name": "Save subtitles",
-				"description": "Saves a transcript as an SRT or WebVTT subtitle file next to the recording.",
+				"description": "Saves a transcript as an SRT or WebVTT file.",
+				"details": "The subtitle file is saved next to the recording.",
 				"icon": "i-lucide-captions",
 				"pluginId": "avenvail.transcription",
 				"pluginRelease": "1.0.0",
@@ -15776,6 +18213,7 @@
 					"captions",
 					"transcript"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "inputs",
@@ -15807,9 +18245,10 @@
 				"id": "avenvail.transcription.transcribe",
 				"version": 1,
 				"kind": "transform",
-				"category": "ai-and-text",
+				"category": "video-and-audio",
 				"name": "Transcribe",
-				"description": "Turns speech in an audio or video file into text, with timestamps for subtitles.",
+				"description": "Turns speech in audio or video into timestamped text.",
+				"details": "",
 				"icon": "i-lucide-audio-lines",
 				"pluginId": "avenvail.transcription",
 				"pluginRelease": "1.0.0",
@@ -16020,7 +18459,7 @@
 				"latest": true,
 				"workflowKinds": null,
 				"aliases": [
-					"Transcription",
+					"Speech to text",
 					"Transcription",
 					"Whisper"
 				],
@@ -16037,6 +18476,13 @@
 					"captions",
 					"dictation"
 				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.transcription.save-subtitles",
+						"avenvail.ai.summarize",
+						"avenvail.core.add-attachment"
+					]
+				},
 				"groups": [
 					{
 						"id": "engine",
@@ -16068,9 +18514,10 @@
 				"id": "avenvail.webdav.copy",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Copy to WebDAV",
 				"description": "Stores a copy of the file on a WebDAV server, such as Nextcloud or a NAS.",
+				"details": "",
 				"icon": "i-lucide-hard-drive-upload",
 				"pluginId": "avenvail.webdav",
 				"pluginRelease": "1.0.0",
@@ -16264,6 +18711,7 @@
 					"upload",
 					"cloud"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "destination",
@@ -16295,9 +18743,10 @@
 				"id": "avenvail.webdav.move",
 				"version": 1,
 				"kind": "action",
-				"category": "share-and-notify",
+				"category": "storage",
 				"name": "Move to WebDAV",
 				"description": "Stores the file on a WebDAV server, then moves it to the trash in Avenvail.",
+				"details": "",
 				"icon": "i-lucide-folder-output",
 				"pluginId": "avenvail.webdav",
 				"pluginRelease": "1.0.0",
@@ -16476,6 +18925,7 @@
 					"upload",
 					"cloud"
 				],
+				"suggestedNext": {},
 				"groups": [
 					{
 						"id": "destination",
@@ -16867,7 +19317,7 @@
 				{
 					"id": "avenvail.media.worker",
 					"name": "Avenvail Media",
-					"description": "Video posters and media details, on your server",
+					"description": "Video posters, media details and video steps, on your server",
 					"icon": "i-lucide-clapperboard",
 					"pluginId": "avenvail.media",
 					"pluginRelease": "1.0.0",
@@ -16923,7 +19373,7 @@
 						{
 							"id": "avenvail-media",
 							"name": "Avenvail Media",
-							"description": "Video posters and media details, on your server",
+							"description": "Video posters, media details and video steps, on your server",
 							"icon": "i-lucide-clapperboard",
 							"settings": {
 								"url": "http://avenvail-media:8080"
@@ -16939,7 +19389,9 @@
 								"audio",
 								"ffmpeg",
 								"thumbnails",
-								"posters"
+								"posters",
+								"encode",
+								"convert"
 							],
 							"advanced": [],
 							"primary": [],
@@ -16960,7 +19412,9 @@
 						"audio",
 						"ffmpeg",
 						"thumbnails",
-						"posters"
+						"posters",
+						"encode",
+						"convert"
 					],
 					"listed": false,
 					"group": null

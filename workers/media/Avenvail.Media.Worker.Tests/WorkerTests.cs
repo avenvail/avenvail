@@ -32,7 +32,7 @@ public class WorkerFactory : WebApplicationFactory<Program>
     }
 
     public IEnumerable<string> WorkFiles() =>
-        Directory.EnumerateFiles(Path.Combine(Scratch, ScratchSpace.Folder)).Where(f => Path.GetFileName(f) != ".lock");
+        Directory.EnumerateFiles(Path.Combine(Scratch, MediaScratch.Folder)).Where(f => Path.GetFileName(f) != ".lock");
 
     public HttpClient Authorized()
     {
@@ -102,7 +102,7 @@ public sealed class WorkerTests(WorkerFactory factory)
         var manifest = await factory.Authorized().GetFromJsonAsync<Manifest>("/v1/manifest", Json);
         Assert.Equal(("avenvail.media", 1), (manifest!.Id, manifest.Protocol));
         Assert.StartsWith("ffmpeg ", manifest.Engine);
-        Assert.Equal(["probe", "poster", "audio"], manifest.Operations);
+        Assert.Equal(["probe", "poster", "audio", "encode"], manifest.Operations);
         Assert.Contains("mov", manifest.Formats);
         Assert.DoesNotContain("hls", manifest.Formats);
         Assert.DoesNotContain("concat", manifest.Formats);
@@ -192,9 +192,17 @@ public sealed class WorkerTests(WorkerFactory factory)
         Assert.InRange(facts.DurationMs!.Value, 1900, 2200);
         Assert.True(facts.Bitrate > 0);
         Assert.Equal(new DateTime(2024, 5, 6, 7, 8, 9, DateTimeKind.Utc), facts.CreatedAt);
-        Assert.Equal(new VideoFacts("h264", 320, 240, 25, 0, false), facts.Video);
+        Assert.Equal(new VideoFacts("h264", 320, 240, 25, 0, false, 25), facts.Video);
         Assert.Equal("aac", facts.Audio!.Codec);
         Assert.Equal(1, facts.Audio.Channels);
+    }
+
+    [FfmpegFact]
+    public async Task Probe_reads_the_busiest_second_of_a_variable_frame_rate_video()
+    {
+        var video = (await ProbeAsync("low-average-vfr.mp4")).Video!;
+        Assert.InRange(video.FrameRate!.Value, 1.5, 3);
+        Assert.Equal(60, video.PeakFrameRate);
     }
 
     [FfmpegFact]

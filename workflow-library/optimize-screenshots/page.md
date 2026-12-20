@@ -11,7 +11,7 @@ It runs while the upload is received, so the link ShareX copies already points t
 ## Make it yours
 
 - Keep the original format: replace **Convert image** with **Compress image**, which keeps PNGs lossless.
-- Make large images smaller too: add **Resize** before **Save file** with a **Max width** such as 2560.
+- Make large images smaller too: add **Resize image** before **Save file** with a **Max width** such as 2560.
 - Only optimize screenshots, not photos: set the trigger's **Tokens** to the API token ShareX uses.
 
 ## Set it up

@@ -11,7 +11,7 @@ using Avenvail.Api.Security;
 
 namespace Avenvail.Tests;
 
-/// <summary>Exact copies: the copies note on uploads and file details, the duplicates list and the Already in library step.</summary>
+/// <summary>Exact copies: the copies note on uploads and file details, the duplicates list and the Check if file exists step.</summary>
 public sealed class DuplicateTests : IDisposable
 {
     private readonly AvenvailFactory _factory;

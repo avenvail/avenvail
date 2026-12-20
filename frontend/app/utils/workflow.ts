@@ -26,6 +26,7 @@ export interface SettingSchema {
 	'x-group'?: string
 	'x-visible-when'?: { setting: string, equals: unknown }
 	'x-placeholder'?: string
+	'x-unit'?: string
 	'x-placeholder-when'?: { setting: string, equals: unknown, text: string }[]
 	'x-choices'?: { value: unknown, label: string, help?: string | null, workflowKind?: string | null }[]
 	'x-summary'?: boolean
@@ -103,7 +104,19 @@ export type RunDetail = Refine<Api.WorkflowRunDetail, { definition: WorkflowDefi
 export const triggerId = 'trigger'
 export const errorPort = 'error'
 
-export const nodeCategories = ['triggers', 'logic', 'organize', 'content', 'data', 'share-and-notify', 'ai-and-text', 'flow'] as const
+export const nodeCategories = ['triggers', 'files', 'images', 'video-and-audio', 'ai-and-text', 'data', 'logic', 'share-and-notify', 'storage'] as const
+
+export const nodeCategoryIcons: Record<string, string> = {
+	'triggers': 'i-lucide-zap',
+	'files': 'i-lucide-folder',
+	'images': 'i-lucide-image',
+	'video-and-audio': 'i-lucide-film',
+	'ai-and-text': 'i-lucide-sparkles',
+	'data': 'i-lucide-database',
+	'logic': 'i-lucide-git-branch',
+	'share-and-notify': 'i-lucide-send',
+	'storage': 'i-lucide-cloud',
+}
 
 export const openRunStates: RunState[] = ['queued', 'running', 'retrying', 'waiting', 'needs_attention', 'canceling']
 
@@ -142,7 +155,7 @@ export const valueFields: Partial<Record<ValueType, [string, ValueType][]>> = {
 	],
 	'content': [
 		['id', 'string'], ['name', 'string'], ['extension', 'string'], ['mimeType', 'string'], ['category', 'string'], ['size', 'number'],
-		['sha256', 'string'], ['width', 'number'], ['height', 'number'], ['takenAt', 'date-time'], ['receivedAt', 'date-time'],
+		['sha256', 'string'], ['width', 'number'], ['height', 'number'], ['takenAt', 'date-time'], ['receivedAt', 'date-time'], ['pending', 'string'],
 	],
 	'folder': [['id', 'string'], ['name', 'string'], ['path', 'string']],
 	'tag': [['id', 'string'], ['name', 'string']],

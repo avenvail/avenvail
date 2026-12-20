@@ -72,6 +72,14 @@ public sealed class ProcessorConnections(IServiceScopeFactory scopes, Connection
         return null;
     }
 
+    /// <summary>The connection processing would use for <paramref name="capabilityKey"/> and <paramref name="feature"/>, or null.</summary>
+    public async Task<Connection?> FirstAsync(AvenvailDbContext db, string capabilityKey, string? feature, CancellationToken ct) =>
+        (await CandidatesAsync(db, capabilityKey, feature, ct)).FirstOrDefault();
+
+    /// <summary>The features each connection a processor or a step left on its default could use for <paramref name="capabilityKey"/> offers.</summary>
+    public async Task<List<IReadOnlyList<string>>> OffersAsync(AvenvailDbContext db, string capabilityKey, CancellationToken ct) =>
+        [.. (await CandidatesAsync(db, capabilityKey, null, ct)).Select(c => ConnectionService.FeaturesOf(c)[capabilityKey])];
+
     /// <summary>Whether a processor needing <paramref name="capabilityKey"/> has a connection to use.</summary>
     public async Task<bool> AvailableAsync(AvenvailDbContext db, string capabilityKey, string? feature, CancellationToken ct) =>
         (await CandidatesAsync(db, capabilityKey, feature, ct)).Count > 0;

@@ -1,4 +1,5 @@
 import type * as Api from '~/api/generated'
+import { parseDuration } from '@internationalized/date'
 import type { DemoFile, DemoStore, EventOrigin } from './store'
 import { addTag, setField } from './library'
 import { fold, typeOf, words } from './search'
@@ -356,11 +357,114 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 		}
 		case 'avenvail.core.already-in-library':
 			return { port: 'no', outputs: { duplicate: false, count: 0, original: null } }
+		case 'avenvail.media.compress-video': {
+			const input = (settings.content ?? null) as { name?: string, size?: number } | null
+			const name = `${(input?.name ?? file?.detail.name ?? 'video').replace(/\.[^.]+$/, '')}.mp4`
+			const ratio = ({ h265: 0.65, av1: 0.5 } as Record<string, number>)[(settings.codec as string | undefined) ?? 'h264'] ?? 1
+			const size = Math.max(1, Math.round((input?.size || file?.detail.size || 1_000_000) * 0.35 * ratio))
+			return { port: 'next', outputs: { content: { type: 'content', name, mimeType: 'video/mp4', size }, skipped: false, skipReason: null } }
+		}
+		case 'avenvail.media.convert-video': {
+			const input = (settings.content ?? null) as { name?: string, size?: number } | null
+			const format = (settings.format as string | undefined) ?? 'mp4'
+			const name = `${(input?.name ?? file?.detail.name ?? 'video').replace(/\.[^.]+$/, '')}.${format}`
+			const mimeType = format === 'mov' ? 'video/quicktime' : format === 'mkv' ? 'video/x-matroska' : format === 'webm' ? 'video/webm' : 'video/mp4'
+			const ratio = ({ h265: 0.65, av1: 0.5, vp9: 0.75 } as Record<string, number>)[(settings.codec as string | undefined) ?? 'h264'] ?? 1
+			return { port: 'next', outputs: { content: { type: 'content', name, mimeType, size: Math.max(1, Math.round((input?.size || file?.detail.size || 1_000_000) * ratio)) } } }
+		}
+		case 'avenvail.media.extract-audio': {
+			const input = (settings.content ?? null) as { name?: string } | null
+			const [extension, mimeType] = audioFormats[(settings.format as string | undefined) ?? 'm4a'] ?? audioFormats.m4a!
+			const seconds = file?.detail.media?.durationMs != null ? file.detail.media.durationMs / 1000 : 60
+			const name = `${(input?.name ?? file?.detail.name ?? 'audio').replace(/\.[^.]+$/, '')}.${extension}`
+			return { port: 'next', outputs: { content: { type: 'content', name, mimeType, size: Math.round(seconds * 20_000) } } }
+		}
+		case 'avenvail.media.extract-video-frame': {
+			const input = (settings.content ?? null) as { name?: string } | null
+			const format = (settings.format as string | undefined) ?? 'jpeg'
+			const name = `${(input?.name ?? file?.detail.name ?? 'frame').replace(/\.[^.]+$/, '')}.${format === 'jpeg' ? 'jpg' : format}`
+			return { port: 'next', outputs: { content: { type: 'content', name, mimeType: `image/${format}`, size: 180_000 } } }
+		}
+		case 'avenvail.media.make-gif': {
+			const input = (settings.content ?? null) as { name?: string } | null
+			const webp = settings.format === 'animated-webp'
+			const name = `${(input?.name ?? file?.detail.name ?? 'clip').replace(/\.[^.]+$/, '')}.${webp ? 'webp' : 'gif'}`
+			return { port: 'next', outputs: { content: { type: 'content', name, mimeType: webp ? 'image/webp' : 'image/gif', size: webp ? 900_000 : 6_500_000 } } }
+		}
+		case 'avenvail.media.trim-video':
+		case 'avenvail.media.resize-video':
+		case 'avenvail.media.change-frame-rate':
+		case 'avenvail.media.modify-audio':
+		case 'avenvail.media.remove-metadata': {
+			const input = (settings.content ?? null) as { name?: string, mimeType?: string, pending?: string | null } | null
+			const before = input?.pending ? [input.pending.charAt(0).toLowerCase() + input.pending.slice(1)] : []
+			const pending = [...before, mediaEdit(node.id, settings)].join(', ')
+			const content = {
+				type: 'content',
+				name: input?.name ?? file?.detail.name ?? 'video.mp4',
+				mimeType: input?.mimeType ?? file?.detail.mimeType ?? 'video/mp4',
+				size: 0,
+				pending: pending.charAt(0).toUpperCase() + pending.slice(1),
+			}
+			return { port: 'next', outputs: { content, skipped: false, skipReason: null } }
+		}
 		default: {
 			const outputs: Record<string, unknown> = {}
 			for (const output of node.outputs) outputs[output.name] = placeholder(output.type, file)
 			return { port: node.ports[0] ?? 'next', outputs }
 		}
+	}
+}
+
+/** Extract audio's formats: the extension and type of what it makes. */
+const audioFormats: Record<string, [string, string]> = {
+	m4a: ['m4a', 'audio/mp4'],
+	mp3: ['mp3', 'audio/mpeg'],
+	opus: ['opus', 'audio/ogg'],
+	wav: ['wav', 'audio/wav'],
+	flac: ['flac', 'audio/flac'],
+}
+
+/** Seconds in an ISO 8601 duration setting such as PT1M30S, or null when it's empty or isn't one. */
+export function seconds(value: unknown) {
+	if (typeof value !== 'string' || !value.trim()) return null
+	try {
+		const d = parseDuration(value)
+		return d.days * 86400 + d.hours * 3600 + d.minutes * 60 + d.seconds
+	}
+	catch {
+		return null
+	}
+}
+
+function clockTime(total: number) {
+	const whole = Math.floor(total)
+	const h = Math.floor(whole / 3600)
+	const m = Math.floor(whole / 60) % 60
+	const s = String(whole % 60).padStart(2, '0')
+	return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
+}
+
+/** How an edit step describes the edit it adds, as the server's description of pending edits words it. */
+export function mediaEdit(type: string, settings: Record<string, unknown>) {
+	switch (type) {
+		case 'avenvail.media.trim-video': {
+			const start = seconds(settings.start) ?? 0
+			const end = seconds(settings.end) ?? (seconds(settings.length) != null ? start + seconds(settings.length)! : null)
+			if (end == null) return `trimmed from ${clockTime(start)}`
+			return start ? `trimmed ${clockTime(start)} to ${clockTime(end)}` : `trimmed to the first ${clockTime(end)}`
+		}
+		case 'avenvail.media.resize-video': {
+			const width = settings.maxWidth as number | undefined
+			const height = settings.maxHeight as number | undefined
+			return width && height ? `resized to fit ${width}×${height}` : width ? `resized to ${width} wide` : `resized to ${height ?? 720} high`
+		}
+		case 'avenvail.media.change-frame-rate':
+			return `frame rate capped at ${settings.maxFrameRate ?? 30}`
+		case 'avenvail.media.modify-audio':
+			return settings.change === 'reencode' ? `audio re-encoded at ${settings.kilobits ?? 160} kbit/s` : 'audio removed'
+		default:
+			return settings.remove === 'all' ? 'all metadata removed' : 'location and device tags removed'
 	}
 }
 
@@ -517,6 +621,32 @@ function clock(store: DemoStore, options: RunOptions) {
 	return () => new Date(ms += 700 + Math.floor(Math.random() * 900)).toISOString()
 }
 
+/** Steps that wait on the media worker in a real run. The demo shows their progress bar filling while it simulates them. */
+const encodingSteps: ReadonlySet<string> = new Set(['avenvail.media.compress-video', 'avenvail.media.convert-video', 'avenvail.media.extract-audio', 'avenvail.media.extract-video-frame', 'avenvail.media.make-gif'])
+
+/** Shows a waiting step's progress as an encode would, sending runs.progress as the server does. False when the demo was reset. */
+async function simulateEncode(store: DemoStore, run: Api.WorkflowRunDetail, step: Api.WorkflowRunDetail['steps'][number], delay: number, generation: number) {
+	const updates = 5
+	for (let i = 0; i < updates; i++) {
+		step.state = 'waiting'
+		step.errorCode = 'media_encoding'
+		step.errorMessage = 'Encoding.'
+		step.progress = i / updates
+		store.changed('runs.progress', { runIds: [run.run.id] })
+		if (delay) await new Promise(r => setTimeout(r, delay))
+		if (store.generation !== generation) {
+			run.run.state = 'canceled'
+			return false
+		}
+		if (run.run.cancelRequested) break
+	}
+	step.state = 'running'
+	step.errorCode = null
+	step.errorMessage = null
+	step.progress = null
+	return true
+}
+
 const terminal: Api.WorkflowRunItem['state'][] = ['succeeded', 'completed_with_errors', 'failed', 'canceled']
 
 function successors(definition: Definition, from: string, port: string) {
@@ -597,6 +727,7 @@ export function startRunAsync(store: DemoStore, workflow: Api.WorkflowDetail, de
 			startedAt: step === definition.trigger ? now : null,
 			completedAt: step === definition.trigger ? now : null,
 			errorMessage: null,
+			progress: null,
 		})),
 		history: [],
 		reservation: null,
@@ -668,6 +799,10 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 		}
 		if (run.run.cancelRequested) break
 		const node = nodeOf(store, def.type)
+		if (node && encodingSteps.has(node.id)) {
+			if (!await simulateEncode(store, run, step, delay, generation)) return
+			if (run.run.cancelRequested) break
+		}
 		let settings: Record<string, unknown> = {}
 		let port = 'next'
 		let outputs: Record<string, unknown> = {}
@@ -711,6 +846,11 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 	for (const step of run.steps) {
 		if (step.state === 'pending') {
 			step.state = 'skipped'
+			step.completedAt = tick()
+		}
+		else if (run.run.cancelRequested && (step.state === 'running' || step.state === 'waiting')) {
+			step.state = 'canceled'
+			step.progress = null
 			step.completedAt = tick()
 		}
 	}

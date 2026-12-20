@@ -308,6 +308,11 @@ public sealed class MediaProcessingTests : IDisposable
     [InlineData("#!AMR\n\u003C\u0091\u0017\u00F3\u00C2\u0091\u0017\u00F3\u00C2", "memo.amr", "audio/amr")]
     [InlineData("wvpk\u0010\0\0\0\u0007\u0004", "song.wv", "audio/x-wavpack")]
     [InlineData("MAC \u0096\u000F\u0034\0", "song.ape", "audio/x-ape")]
+    [InlineData("\0\0\0\u0018ftypisom\0\0\u0002\0", "sound.m4a", "audio/mp4")]
+    [InlineData("\0\0\0\u0018ftypisom\0\0\u0002\0", "clip.mp4", "video/mp4")]
+    [InlineData("\0\0\0\u0018ftypM4A \0\0\u0002\0", "sound.mp4", "audio/mp4")]
+    [InlineData("\u001A\u0045\u00DF\u00A3\u0093\u0042\u0082", "sound.mka", "audio/x-matroska")]
+    [InlineData("\u001A\u0045\u00DF\u00A3\u0093\u0042\u0082", "clip.mkv", "video/x-matroska")]
     public void Every_container_the_worker_reads_is_detected_as_video_or_audio(string start, string name, string expected)
     {
         var bytes = start.Select(c => (byte)c).ToArray();
@@ -629,6 +634,17 @@ public sealed class MediaProcessingTests : IDisposable
             """)!.AsObject());
         Assert.Equal(new MediaFacts("mov", TimeSpan.FromSeconds(2), 12345, new DateTime(2024, 5, 6, 7, 8, 9, DateTimeKind.Utc),
             new MediaVideo("h264", 320, 240, 25, 0, false), new MediaAudio("aac", 2, 44100)), facts);
+
+        var variable = AvenvailMediaConnectionType.Client.Facts(JsonNode.Parse("""
+            {"format":"mov","video":{"codec":"h264","width":320,"height":240,"frameRate":2.05,"peakFrameRate":60,"rotation":0,"coverArt":false}}
+            """)!.AsObject());
+        Assert.Equal(new MediaVideo("h264", 320, 240, 2.05, 0, false, 60), variable.Video);
+        Assert.Equal((2.05, 60.0), (MediaFactsProcessor.FactsOf(variable).Media!.FrameRate, MediaFactsProcessor.FactsOf(variable).Media!.PeakFrameRate));
+
+        var bursty = AvenvailMediaConnectionType.Client.Facts(JsonNode.Parse("""
+            {"format":"mov","video":{"codec":"h264","width":320,"height":240,"frameRate":25,"peakFrameRate":1500,"rotation":0,"coverArt":false}}
+            """)!.AsObject());
+        Assert.Equal(1500, bursty.Video!.PeakFrameRate);
 
         var odd = AvenvailMediaConnectionType.Client.Facts(JsonNode.Parse("""{"format":"wav","durationMs":-5,"video":{"width":0,"height":10}}""")!.AsObject());
         Assert.Equal(new MediaFacts("wav", null, null, null, null, null), odd);

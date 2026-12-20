@@ -868,6 +868,40 @@ public sealed class IntakeTests : IDisposable
             """, Edges)));
     }
 
+    [Theory]
+    [InlineData("avenvail.media.extract-video-frame@1")]
+    [InlineData("avenvail.media.extract-audio@1")]
+    [InlineData("avenvail.media.make-gif@1")]
+    public async Task Editor_does_not_count_content_made_from_a_video_as_a_change_of_it(string type)
+    {
+        Assert.Empty(await WarningsAsync(Intake(
+            $$"""
+            { "id": "f", "type": "{{type}}", "settings": { "content": { "ref": "trigger.content" } } },
+            { "id": "poster", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.f.content" } } },
+            { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }
+            """,
+            """{ "from": "trigger", "to": "f" }, { "from": "f", "to": "poster" }, { "from": "poster", "to": "s" }""", trigger: "{}")));
+    }
+
+    [Fact]
+    public async Task Editor_still_counts_a_video_or_its_sound_changed_in_place()
+    {
+        Assert.Equal(["content_superseded s/content"], await WarningsAsync(Intake(
+            """
+            { "id": "c", "type": "avenvail.media.convert-video@1", "settings": { "content": { "ref": "trigger.content" } } },
+            { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }
+            """,
+            """{ "from": "trigger", "to": "c" }, { "from": "c", "to": "s" }""", trigger: "{}")));
+
+        Assert.Equal(["content_superseded s/content"], await WarningsAsync(Intake(
+            """
+            { "id": "a", "type": "avenvail.media.extract-audio@1", "settings": { "content": { "ref": "trigger.content" } } },
+            { "id": "b", "type": "avenvail.media.extract-audio@1", "settings": { "content": { "ref": "steps.a.content" } } },
+            { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.a.content" }, "primary": true } }
+            """,
+            """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "b" }, { "from": "b", "to": "s" }""", trigger: "{}")));
+    }
+
     [Fact]
     public async Task Editor_warns_about_duplicate_saves_only_when_the_same_content_is_saved_twice()
     {

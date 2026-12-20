@@ -1,6 +1,6 @@
 import type { Definition } from '../../../demo/mock/engine'
 import { describe, expect, it } from 'vitest'
-import { evaluateRule, mediaOutputs, ruleResult, render, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
+import { evaluateRule, mediaEdit, mediaOutputs, ruleResult, render, seconds, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
 import { stateFromSnapshot, withOrigin } from '../../../demo/mock/store'
 import { backfill, parseDefinition, validate } from '../../../demo/mock/workflows'
 import { demoStore, fileNamed, snapshot } from './helpers'
@@ -157,6 +157,147 @@ describe('demo runs', () => {
 		expect(step.log ?? '').not.toMatch(/Simulated/)
 		expect(step.outputs).toMatchObject({ found: true, duration: 'PT92.5S', seconds: 92.5, orientation: 'portrait', hasVideo: true, videoCodec: 'h264' })
 		expect(run.history.find(h => h.stepId === 'values')?.outputs).toMatchObject({ outcome: 'false false' })
+	})
+
+	it('fills a Compress video step\'s progress bar before its sample result', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const compress: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.manual@1', settings: {} },
+			steps: [{ id: 'compress', type: 'avenvail.media.compress-video@1', settings: {} }],
+			edges: [{ from: 'trigger', to: 'compress' }],
+		}
+		const seen: (number | null | undefined)[] = []
+		const changed = store.changed.bind(store)
+		const watched: { run?: ReturnType<typeof startRunAsync>['run'] } = {}
+		store.changed = (event, change) => {
+			if (event === 'runs.progress') seen.push(watched.run?.steps.find(s => s.stepId === 'compress')?.progress)
+			changed(event, change)
+		}
+		const started = startRunAsync(store, store.state.workflows[0]!, compress, file, { test: false, delayMs: 1 })
+		watched.run = started.run
+		await started.done
+		expect(started.run.run.state).toBe('succeeded')
+		expect(seen).toEqual([0, 0.2, 0.4, 0.6, 0.8])
+		expect(started.run.steps.find(s => s.stepId === 'compress')).toMatchObject({ state: 'succeeded', progress: null, errorMessage: null })
+		expect(started.run.history.find(h => h.stepId === 'compress')?.outputs).toMatchObject({ skipped: false, content: { name: 'Tea with lemon.mp4', mimeType: 'video/mp4' } })
+	})
+
+	it('lets edit steps finish at once with their edits waiting on the content', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const edits: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.manual@1', settings: {} },
+			steps: [
+				{ id: 'trim', type: 'avenvail.media.trim-video@1', settings: { start: 'PT5S', length: 'PT10S' } },
+				{ id: 'resize', type: 'avenvail.media.resize-video@1', settings: { content: { ref: 'steps.trim.content' }, maxHeight: 720 } },
+				{ id: 'audio', type: 'avenvail.media.modify-audio@1', settings: { content: { ref: 'steps.resize.content' }, change: 'remove' } },
+			],
+			edges: [{ from: 'trigger', to: 'trim' }, { from: 'trim', to: 'resize' }, { from: 'resize', to: 'audio' }],
+		}
+		const { run, done } = startRunAsync(store, store.state.workflows[0]!, edits, file, { test: false, delayMs: 0 })
+		await done
+		expect(run.run.state).toBe('succeeded')
+		expect(run.history.find(h => h.stepId === 'trim')?.outputs).toMatchObject({ skipped: false, content: { name: 'Tea with lemon.jpg', pending: 'Trimmed 0:05 to 0:15' } })
+		expect(run.history.find(h => h.stepId === 'audio')?.outputs).toMatchObject({ content: { pending: 'Trimmed 0:05 to 0:15, resized to 720 high, audio removed' } })
+	})
+
+	it('names the results of Convert video, Extract audio and Extract video frame by the format chosen', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const steps: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.manual@1', settings: {} },
+			steps: [
+				{ id: 'trim', type: 'avenvail.media.trim-video@1', settings: { length: 'PT10S' } },
+				{ id: 'convert', type: 'avenvail.media.convert-video@1', settings: { content: { ref: 'steps.trim.content' }, format: 'mkv' } },
+				{ id: 'audio', type: 'avenvail.media.extract-audio@1', settings: { format: 'opus' } },
+				{ id: 'frame', type: 'avenvail.media.extract-video-frame@1', settings: { format: 'webp' } },
+			],
+			edges: [{ from: 'trigger', to: 'trim' }, { from: 'trim', to: 'convert' }, { from: 'convert', to: 'audio' }, { from: 'audio', to: 'frame' }],
+		}
+		const { run, done } = startRunAsync(store, store.state.workflows[0]!, steps, file, { test: false, delayMs: 0 })
+		await done
+		expect(run.run.state).toBe('succeeded')
+		expect(run.history.find(h => h.stepId === 'convert')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.mkv', mimeType: 'video/x-matroska' } })
+		expect(run.history.find(h => h.stepId === 'audio')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.opus', mimeType: 'audio/ogg' } })
+		expect(run.history.find(h => h.stepId === 'frame')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.webp', mimeType: 'image/webp' } })
+	})
+
+	it('reads trim durations as the editor writes them', () => {
+		expect(seconds('PT4M16.2S')).toBeCloseTo(256.2)
+		expect(seconds('')).toBeNull()
+		expect(seconds('soon')).toBeNull()
+		expect(mediaEdit('avenvail.media.trim-video', { start: 'PT5S', end: 'PT1M' })).toBe('trimmed 0:05 to 1:00')
+		expect(mediaEdit('avenvail.media.trim-video', { start: 'PT5S', end: '' })).toBe('trimmed from 0:05')
+		expect(mediaEdit('avenvail.media.trim-video', { length: 'PT30S' })).toBe('trimmed to the first 0:30')
+	})
+
+	it('names Convert video results in WebM and Make GIF results by the format chosen', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const steps: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.manual@1', settings: {} },
+			steps: [
+				{ id: 'convert', type: 'avenvail.media.convert-video@1', settings: { format: 'webm', codec: 'vp9' } },
+				{ id: 'gif', type: 'avenvail.media.make-gif@1', settings: {} },
+				{ id: 'webp', type: 'avenvail.media.make-gif@1', settings: { format: 'animated-webp' } },
+			],
+			edges: [{ from: 'trigger', to: 'convert' }, { from: 'convert', to: 'gif' }, { from: 'gif', to: 'webp' }],
+		}
+		const { run, done } = startRunAsync(store, store.state.workflows[0]!, steps, file, { test: false, delayMs: 0 })
+		await done
+		expect(run.run.state).toBe('succeeded')
+		expect(run.history.find(h => h.stepId === 'convert')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.webm', mimeType: 'video/webm' } })
+		expect(run.history.find(h => h.stepId === 'gif')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.gif', mimeType: 'image/gif' } })
+		expect(run.history.find(h => h.stepId === 'webp')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.webp', mimeType: 'image/webp' } })
+	})
+
+	it('settles a step that was starting when the run was canceled', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const compress: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.manual@1', settings: {} },
+			steps: [{ id: 'compress', type: 'avenvail.media.compress-video@1', settings: {} }],
+			edges: [{ from: 'trigger', to: 'compress' }],
+		}
+		const started = startRunAsync(store, store.state.workflows[0]!, compress, file, { test: false, delayMs: 5 })
+		started.run.run.cancelRequested = true
+		await started.done
+		expect(started.run.run.state).toBe('canceled')
+		expect(started.run.steps.find(s => s.stepId === 'compress')).toMatchObject({ state: 'canceled', progress: null })
+	})
+
+	it('settles a Compress video step that was encoding when the run was canceled', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const compress: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.manual@1', settings: {} },
+			steps: [{ id: 'compress', type: 'avenvail.media.compress-video@1', settings: {} }],
+			edges: [{ from: 'trigger', to: 'compress' }],
+		}
+		const changed = store.changed.bind(store)
+		const watched: { run?: ReturnType<typeof startRunAsync>['run'] } = {}
+		store.changed = (event, change) => {
+			if (event === 'runs.progress' && watched.run) watched.run.run.cancelRequested = true
+			changed(event, change)
+		}
+		const started = startRunAsync(store, store.state.workflows[0]!, compress, file, { test: false, delayMs: 1 })
+		watched.run = started.run
+		await started.done
+		expect(started.run.run.state).toBe('canceled')
+		expect(started.run.steps.find(s => s.stepId === 'compress')).toMatchObject({ state: 'canceled', progress: null, errorMessage: null })
 	})
 
 	it('validates drafts with the catalog', () => {

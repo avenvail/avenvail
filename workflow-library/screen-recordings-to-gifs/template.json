@@ -1,0 +1,126 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.media.recordings-to-gifs",
+  "name": "Turn screen recordings into GIFs",
+  "description": "Makes a looping GIF or animated WebP from each video you upload to Screen recordings, ready for a bug report, a pull request or a chat.",
+  "icon": "image-play",
+  "category": "video-and-audio",
+  "keywords": [
+    "gif",
+    "animated",
+    "webp",
+    "screen recording",
+    "sharex",
+    "bug report",
+    "github",
+    "docs",
+    "clip",
+    "loop"
+  ],
+  "overview": [
+    "A video is uploaded to Screen recordings.",
+    "Its first 30 seconds become a looping animation on the media worker, without sound.",
+    "The animation is saved next to the recording, with the same name."
+  ],
+  "resources": [
+    {
+      "key": "recordings",
+      "type": "folder",
+      "name": "Screen recordings",
+      "description": "Videos uploaded here get an animation."
+    }
+  ],
+  "inputs": [
+    {
+      "key": "format",
+      "type": "choice",
+      "name": "Format",
+      "default": "gif",
+      "options": [
+        {
+          "value": "gif",
+          "label": "GIF, plays everywhere"
+        },
+        {
+          "value": "animated-webp",
+          "label": "Animated WebP, many times smaller"
+        }
+      ]
+    },
+    {
+      "key": "max-side",
+      "type": "number",
+      "name": "Longest side, in pixels",
+      "description": "Smaller recordings keep their size.",
+      "default": 800,
+      "min": 16,
+      "max": 1920,
+      "integer": true
+    },
+    {
+      "key": "frame-rate",
+      "type": "number",
+      "name": "Frames per second",
+      "description": "Fewer make a smaller file.",
+      "default": 12,
+      "min": 1,
+      "max": 30,
+      "integer": true
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "video"
+        ],
+        "folder": {
+          "resource": "recordings"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "animate",
+        "type": "avenvail.media.make-gif@1",
+        "settings": {
+          "format": {
+            "input": "format"
+          },
+          "maxSide": {
+            "input": "max-side"
+          },
+          "frameRate": {
+            "input": "frame-rate"
+          }
+        }
+      },
+      {
+        "id": "save",
+        "type": "avenvail.core.save-file@1",
+        "settings": {
+          "content": {
+            "ref": "steps.animate.content"
+          },
+          "folder": {
+            "resource": "recordings"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "animate"
+      },
+      {
+        "from": "animate",
+        "to": "save"
+      }
+    ]
+  }
+}

@@ -294,6 +294,20 @@ public abstract partial class TranscriptionJobHandler(
             return null;
         }
         var path = item.Path;
+        if (item.BlobId is { } blobId && await db.Blobs.AsNoTracking().Where(b => b.Id == blobId).Select(b => b.ObjectKey).SingleOrDefaultAsync(ct) is { } stored)
+        {
+            return new OutboundFile(item.Name, item.MimeType, item.Size, async c =>
+            {
+                try
+                {
+                    return await storage.OpenReadAsync(stored, null, c);
+                }
+                catch (StorageObjectNotFoundException)
+                {
+                    return working.OpenRead(path);
+                }
+            });
+        }
         return new OutboundFile(item.Name, item.MimeType, item.Size, _ => Task.FromResult(working.OpenRead(path)));
     }
 }

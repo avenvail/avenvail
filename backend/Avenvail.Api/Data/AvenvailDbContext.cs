@@ -308,6 +308,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
         Ai.AiModelCatalog.Configure(model);
         FileData.FileDataModel.Configure(model);
         Transcription.TranscriptionModel.Configure(model);
+        Media.MediaEncodeModel.Configure(model);
         Imports.ImportModel.Configure(model);
         Watching.WatchedFolderModel.Configure(model);
     }

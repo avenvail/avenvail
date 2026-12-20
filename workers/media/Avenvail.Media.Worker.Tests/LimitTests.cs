@@ -106,14 +106,14 @@ public sealed class UnitTests
     [Fact]
     public void Scratch_budget_refuses_what_does_not_fit_and_frees_on_release()
     {
-        var budget = new ScratchBudget(Settings);
-        var first = budget.Reserve(60);
-        Assert.Equal(507, Assert.Throws<MediaException>(() => budget.Reserve(50)).Status);
-        Assert.Equal(413, Assert.Throws<MediaException>(() => budget.Reserve(101)).Status);
+        var budget = new ScratchBudget(Settings.ScratchBytes);
+        var first = budget.Reserve(60, "too large");
+        Assert.Equal(507, Assert.Throws<WorkerException>(() => budget.Reserve(50, "too large")).Status);
+        Assert.Equal(413, Assert.Throws<WorkerException>(() => budget.Reserve(101, "too large")).Status);
         first.Dispose();
         first.Dispose();
         Assert.Equal(0, budget.Used);
-        using var second = budget.Reserve(100);
+        using var second = budget.Reserve(100, "too large");
         Assert.Equal(100, budget.Used);
     }
 
@@ -121,10 +121,10 @@ public sealed class UnitTests
     public async Task Receiving_stops_at_the_declared_size()
     {
         var path = Path.Combine(Path.GetTempPath(), $"receive-{Guid.NewGuid():N}");
-        var longer = await Assert.ThrowsAsync<MediaException>(() => Work.ReceiveAsync(new MemoryStream(new byte[200_000]), path, 100_000, default));
+        var longer = await Assert.ThrowsAsync<WorkerException>(() => BodyReceiver.ReceiveAsync(new MemoryStream(new byte[200_000]), path, 100_000, default));
         Assert.Equal(413, longer.Status);
         File.Delete(path);
-        var shorter = await Assert.ThrowsAsync<MediaException>(() => Work.ReceiveAsync(new MemoryStream(new byte[10]), path, 20, default));
+        var shorter = await Assert.ThrowsAsync<WorkerException>(() => BodyReceiver.ReceiveAsync(new MemoryStream(new byte[10]), path, 20, default));
         Assert.Equal(400, shorter.Status);
         File.Delete(path);
     }
@@ -169,7 +169,7 @@ public sealed class UnitTests
         Assert.Equal("0:1", After(poster, "-map"));
         Assert.DoesNotContain("thumbnail", After(poster, "-vf"));
         var silent = new Probed(new ProbeResponse("wav", 2000, null, null, null, null), "wav", 2, null, null);
-        Assert.Equal("no_picture", Assert.Throws<MediaException>(() => Ffmpeg.PosterArguments(silent, "/s/a.in", "/s/a.out", 640, 2, 0)).Code);
+        Assert.Equal("no_picture", Assert.Throws<WorkerException>(() => Ffmpeg.PosterArguments(silent, "/s/a.in", "/s/a.out", 640, 2, 0)).Code);
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public sealed class UnitTests
             new VideoFacts("hevc", 1080, 1920, 29.97, 90, false), new AudioFacts("aac", 2, 48000)), probed.Facts);
         Assert.DoesNotContain("secret", JsonSerializer.Serialize(probed.Facts));
 
-        Assert.Equal("format_not_allowed", Assert.Throws<MediaException>(() => Ffmpeg.Parse("""{"format":{"format_name":"hls"}}""")).Code);
+        Assert.Equal("format_not_allowed", Assert.Throws<WorkerException>(() => Ffmpeg.Parse("""{"format":{"format_name":"hls"}}""")).Code);
         Assert.Null(Ffmpeg.FrameRate("0/0"));
     }
 
@@ -207,7 +207,7 @@ public sealed class UnitTests
         var ffmpeg = new Ffmpeg(Settings with { MaxOutputBytes = 4096 }, NullLogger<Ffmpeg>.Instance);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var clock = Stopwatch.StartNew();
-        var error = await Assert.ThrowsAsync<MediaException>(() => ffmpeg.RunAsync("yes", [], "", deadline.Token));
+        var error = await Assert.ThrowsAsync<WorkerException>(() => ffmpeg.RunAsync("yes", [], "", deadline.Token));
         Assert.Equal("output_too_large", error.Code);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"Took {clock.Elapsed}.");
         Assert.False(deadline.IsCancellationRequested);
@@ -270,26 +270,52 @@ public sealed class UnitTests
     public void Scratch_space_cleans_only_its_own_leftovers_and_is_not_shared()
     {
         var root = Path.Combine(Path.GetTempPath(), $"avenvail-media-scratch-{Guid.NewGuid():N}");
-        var mine = Path.Combine(root, ScratchSpace.Folder);
+        var mine = Path.Combine(root, MediaScratch.Folder);
         Directory.CreateDirectory(mine);
         var unrelated = Path.Combine(root, "holiday.mp4");
         var lookalike = Path.Combine(mine, "notes.in");
         var stale = Path.Combine(mine, Guid.NewGuid().ToString("N") + ".in");
-        foreach (var file in new[] { unrelated, lookalike, stale })
+        var report = Path.Combine(mine, Guid.NewGuid().ToString("N") + ".in.report");
+        foreach (var file in new[] { unrelated, lookalike, stale, report })
         {
             File.WriteAllText(file, "x");
         }
         try
         {
-            using (var space = ScratchSpace.Open(root))
+            using (var space = MediaScratch.Open(root))
             {
                 Assert.True(File.Exists(unrelated));
                 Assert.True(File.Exists(lookalike));
                 Assert.False(File.Exists(stale));
+                Assert.False(File.Exists(report));
                 Assert.Equal(mine, space.Path);
-                Assert.Throws<InvalidOperationException>(() => ScratchSpace.Open(root));
+                Assert.Throws<InvalidOperationException>(() => MediaScratch.Open(root));
             }
-            ScratchSpace.Open(root).Dispose();
+            MediaScratch.Open(root).Dispose();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Only_reserved_work_files_count_as_written_against_the_free_space()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"avenvail-media-scratch-{Guid.NewGuid():N}");
+        try
+        {
+            using var space = MediaScratch.Open(root);
+            var scratch = new ScratchBudget(10_000);
+            var disk = new ScratchDisk(space, scratch, new EncodeBudget(new ScratchBudget(10_000)), _ => (Free: 1000 + WorkerSettings.DiskMargin, Total: long.MaxValue / 2));
+            using var held = scratch.Reserve(900, "too large");
+            File.WriteAllBytes(Path.Combine(space.Path, "notes.in"), new byte[800]);
+            File.WriteAllBytes(Path.Combine(space.Path, Guid.NewGuid().ToString("N") + ".in.report"), new byte[800]);
+
+            Assert.Equal("scratch_full", Assert.Throws<WorkerException>(() => disk.Reserve(scratch, 200, "too large")).Code);
+
+            File.WriteAllBytes(Path.Combine(space.Path, Guid.NewGuid().ToString("N") + ".in"), new byte[800]);
+            disk.Reserve(scratch, 200, "too large").Dispose();
         }
         finally
         {
@@ -308,6 +334,8 @@ public sealed class UnitTests
         Assert.Null(WorkerSettings.From(Config(("MEDIA_AUTH", "off"))).Token);
         var settings = WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_SCRATCH_BYTES", "1000")));
         Assert.Equal(1000, settings.ScratchBytes);
+        Assert.Equal(Math.Max(1, Environment.ProcessorCount - 1), settings.EncodeThreads);
+        Assert.Equal(3, WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_ENCODE_THREADS", "3"))).EncodeThreads);
         Assert.Throws<InvalidOperationException>(() => WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_THREADS", "-1"))));
         foreach (var (key, value) in new[] { ("MEDIA_MAX_POSTER_SIDE", "8"), ("MEDIA_MAX_POSTER_SIDE", "99999"), ("MEDIA_TIMEOUT_SECONDS", "86400"),
             ("MEDIA_CONCURRENCY", "4294967297"), ("MEDIA_THREADS", "two") })
