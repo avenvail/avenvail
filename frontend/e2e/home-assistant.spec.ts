@@ -50,15 +50,18 @@ test('Run Home Assistant action lists the actions and the entities each action t
 
 		await page.goto(`/automations/${id}`)
 		await page.getByTestId('node-ha').click()
-		await page.getByRole('button', { name: /^Action \*?$/ }).click()
+		await page.getByTestId('inspector').getByTestId('step-configure').click()
+		const dialog = page.getByTestId('step-configure-dialog')
+		await dialog.getByRole('button', { name: /^Action \*?$/ }).click()
 		await page.getByRole('option', { name: /light\.turn_on/ }).click()
 		await expect(page.getByTestId('save-state')).toHaveText('Draft saved')
 
-		await page.getByRole('button', { name: 'Entities', exact: true }).click()
+		await dialog.getByRole('button', { name: 'Entities', exact: true }).click()
 		await expect(page.getByRole('option', { name: /Kitchen/ })).toBeVisible()
 		await expect(page.getByRole('option', { name: /Fan/ })).toHaveCount(0)
 		await page.getByRole('option', { name: /Kitchen/ }).click()
 		await page.keyboard.press('Escape')
+		await dialog.getByTestId('configure-done').click()
 
 		await expect.poll(async () => {
 			const detail = await (await page.request.get(`/api/v1/workflows/${id}`)).json() as { draft: { steps: { settings: Record<string, unknown> }[] } }
