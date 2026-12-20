@@ -12,7 +12,8 @@ export interface PickerIntegration {
  * only holds steps that match them; `entries` always holds them all.
  */
 export function useNodePicker(context: MaybeRefOrGetter<PickerContext>, filters: MaybeRefOrGetter<NodePickerFilters> = noFilters) {
-	const { t, te } = useI18n()
+	const { t, te, locale } = useI18n()
+	const collator = computed(() => nameCollator(locale.value))
 	const catalogue = useWorkflowNodes()
 	const connectionStore = useConnections()
 	const recent = useRecentNodes()
@@ -104,20 +105,19 @@ export function useNodePicker(context: MaybeRefOrGetter<PickerContext>, filters:
 		return anyFilters(f) ? entries.value.filter(e => matchesFilters(e, f)) : entries.value
 	})
 
-	/** Every category with any step, in the browser order, counting the steps that match the filters and `query`. */
+	/** Every category with any step, by name, counting the steps that match the filters and `query`. */
 	function categoriesFor(query = '') {
-		const used = new Set(entries.value.map(e => e.category))
-		const known = (nodeCategories as readonly string[]).filter(c => used.has(c))
 		const matching = query.trim() ? search(query) : visible.value
-		return [...known, ...[...used].filter(c => !known.includes(c)).sort()]
+		return [...new Set(entries.value.map(e => e.category))]
 			.map(id => ({ id, label: categoryLabel(id), icon: nodeCategoryIcons[id] ?? 'i-lucide-puzzle', count: matching.filter(e => e.category === id).length }))
+			.sort((a, b) => collator.value.compare(a.label, b.label))
 	}
 
 	const categories = computed(() => categoriesFor())
 
 	function byCategory(category: string) {
 		return visible.value.filter(e => e.category === category)
-			.sort((a, b) => Number(!!a.unavailable) - Number(!!b.unavailable) || a.name.localeCompare(b.name))
+			.sort((a, b) => Number(!!a.unavailable) - Number(!!b.unavailable) || collator.value.compare(a.name, b.name))
 	}
 
 	const recentEntries = computed(() => recent.ids.value
@@ -166,7 +166,7 @@ export function useNodePicker(context: MaybeRefOrGetter<PickerContext>, filters:
 			name: integrationInfo.value.get(key)?.name ?? key,
 			logo: integrationInfo.value.get(key)?.logo ?? 'i-lucide-plug',
 			count: matching.filter(e => matchesFilters(e, { availability: f.availability, integrations: [key] })).length,
-		})).sort((a, b) => a.name.localeCompare(b.name))
+		})).sort((a, b) => collator.value.compare(a.name, b.name))
 	}
 
 	function integrationName(key: string) {

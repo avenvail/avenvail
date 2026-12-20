@@ -51,9 +51,11 @@ const ids = (entries: PickerEntry[]) => entries.map(e => e.node.id)
 const statusOf = (p: Awaited<ReturnType<typeof picker>>, id: string) => p.entries.value.find(e => e.node.id === id)!.needs.map(n => n.status)
 
 describe('useNodePicker', () => {
-	it('groups steps by what they are for, in the browser order', async () => {
+	it('groups steps by what they are for, categories and steps by name', async () => {
 		const p = await picker()
-		expect(p.categories.value.map(c => c.id)).toEqual(['files', 'images', 'video-and-audio', 'ai-and-text', 'data', 'logic', 'share-and-notify', 'storage'])
+		expect(p.categories.value.map(c => c.id)).toEqual(['ai-and-text', 'data', 'files', 'images', 'logic', 'share-and-notify', 'storage', 'video-and-audio'])
+		const names = p.byCategory('images').map(e => e.name)
+		expect(names).toEqual([...names].sort((a, b) => nameCollator('en').compare(a, b)))
 		expect(p.categories.value.every(c => c.icon.startsWith('i-lucide-'))).toBe(true)
 		expect(ids(p.byCategory('video-and-audio'))).toContain('avenvail.transcription.save-subtitles')
 	})
@@ -259,10 +261,23 @@ describe('useNodePicker filters', () => {
 		const restricted = p.entries.value.filter(e => e.unavailable).map(e => e.node.id)
 		expect(restricted.length).toBeGreaterThan(0)
 		expect(ids(p.visible.value)).toEqual(expect.arrayContaining(restricted))
+		for (const c of p.categories.value) {
+			const list = p.byCategory(c.id)
+			const blocked = list.findIndex(e => e.unavailable)
+			if (blocked >= 0) expect(list.slice(blocked).every(e => e.unavailable)).toBe(true)
+			const usable = list.filter(e => !e.unavailable).map(e => e.name)
+			expect(usable).toEqual([...usable].sort(nameCollator('en').compare))
+		}
 		filters.value = { availability: 'ready', integrations: [] }
 		expect(ids(p.visible.value).filter(id => restricted.includes(id))).toEqual([])
 		filters.value = { availability: 'setup', integrations: [] }
 		expect(ids(p.visible.value).filter(id => restricted.includes(id))).toEqual([])
+	})
+})
+
+describe('nameCollator', () => {
+	it('sorts by locale, ignoring case, with numbers in order', () => {
+		expect(['Step 10', 'step 2', 'Écho', 'apple', 'Banana'].sort(nameCollator('en').compare)).toEqual(['apple', 'Banana', 'Écho', 'step 2', 'Step 10'])
 	})
 })
 

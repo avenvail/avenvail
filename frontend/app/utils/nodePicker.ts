@@ -135,6 +135,11 @@ export function needIntegrations(need: ConnectionNeed, services: IntegrationServ
 	})).map(s => s.key)
 }
 
+/** Compares names the way people read lists: by locale, ignoring case, with numbers in numeric order. */
+export function nameCollator(locale: string) {
+	return new Intl.Collator(locale, { sensitivity: 'base', numeric: true })
+}
+
 export function isFirstParty(pluginId: string) {
 	return pluginId === 'avenvail' || pluginId.startsWith('avenvail.')
 }
