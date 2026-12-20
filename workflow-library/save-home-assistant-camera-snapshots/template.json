@@ -37,7 +37,7 @@
           "content": { "ref": "steps.snapshot.image" },
           "name": { "template": "{{ steps.snapshot.cameraName }} {{ steps.snapshot.takenAt | date: 'yyyy-MM-dd HH.mm.ss' }}" },
           "folder": { "resource": "cameras" },
-          "createPath": { "template": "{{ steps.snapshot.cameraName }}/{{ steps.snapshot.takenAt | date: 'yyyy-MM' }}" },
+          "createPath": { "template": "{{ steps.snapshot.cameraName | replace: '/', '-' }}/{{ steps.snapshot.takenAt | date: 'yyyy-MM' }}" },
           "tags": [{ "resource": "snapshot" }]
         }
       }
