@@ -69,6 +69,7 @@
           "phone": { "input": "notify" },
           "title": { "template": "Package at {{ steps.snapshot.cameraName }}" },
           "message": { "template": "{{ steps.detect.reason | default: 'A package was left.' }}" },
+          "attachFile": true,
           "file": { "ref": "steps.save.file" },
           "linkExpiresIn": "P7D"
         }
