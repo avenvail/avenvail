@@ -104,7 +104,7 @@ public sealed class SendToHomeAssistantAppNode : NodeDescriptor<SendToHomeAssist
     public override string Id => "avenvail.homeassistant.notify";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.SmartHome;
+    public override NodeCategory Category => NodeCategory.ShareAndNotify;
     public override bool ExternalMutation => true;
     public override bool InternalMutation => true;
     public override DataTransmitted DataTransmitted => DataTransmitted.Metadata;

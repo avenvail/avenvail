@@ -1191,7 +1191,7 @@
   "avenvail.homeassistant.notify@1": {
     "name": "Send to the Home Assistant app",
     "kind": "action",
-    "category": "smart-home",
+    "category": "share-and-notify",
     "workflowKinds": null,
     "connection": "avenvail.homeassistant.api",
     "internalMutation": true,
