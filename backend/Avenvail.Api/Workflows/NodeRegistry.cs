@@ -35,7 +35,8 @@ public sealed record SettingSpec(
     SettingPresentation? Presentation = null,
     IReadOnlyList<ConnectionWhen>? ConnectionsWhen = null,
     IReadOnlyList<string>? Accepts = null,
-    bool Integer = false)
+    bool Integer = false,
+    Avenvail.Plugins.Connections.ConnectionOptionsAttribute? Suggestions = null)
 {
     public bool HasDefault => Default is not null || !Required;
 
@@ -266,7 +267,8 @@ public static class SettingsSchema
                     Attr<TextFormatAttribute>()),
                 ConnectionsWhen(kind, [.. property.GetCustomAttributes<Avenvail.Plugins.Connections.ConnectionWhenAttribute>(), .. parameter?.GetCustomAttributes<Avenvail.Plugins.Connections.ConnectionWhenAttribute>() ?? []]),
                 Accepts(kind, Attr<AcceptsAttribute>()),
-                Integer: clr == typeof(int)));
+                Integer: clr == typeof(int),
+                Suggestions: Suggestions(kind, Attr<Avenvail.Plugins.Connections.ConnectionOptionsAttribute>())));
         }
         return specs;
     }
@@ -283,6 +285,11 @@ public static class SettingsSchema
         }
         return accepts.Formats;
     }
+
+    private static Avenvail.Plugins.Connections.ConnectionOptionsAttribute? Suggestions(WorkflowType kind, Avenvail.Plugins.Connections.ConnectionOptionsAttribute? options) =>
+        options is null || kind is WorkflowType.String or WorkflowType.StringList
+            ? options
+            : throw new InvalidOperationException("[ConnectionOptions] only applies to string and string list settings.");
 
     private static IReadOnlyList<ConnectionWhen>? ConnectionsWhen(WorkflowType kind, IReadOnlyList<Avenvail.Plugins.Connections.ConnectionWhenAttribute> attributes)
     {
@@ -440,6 +447,10 @@ public static class SettingsSchema
                 p["type"] = "object";
                 p["properties"] = new JsonObject { ["id"] = new JsonObject { ["type"] = "string", ["format"] = "uuid" } };
                 break;
+        }
+        if (s.Suggestions is { } suggest)
+        {
+            p["x-connection-options"] = new JsonObject { ["list"] = suggest.List, ["connection"] = suggest.Connection, ["filterBy"] = suggest.FilterBy };
         }
         if (s.Connection is { } connection)
         {

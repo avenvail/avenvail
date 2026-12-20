@@ -78,6 +78,9 @@ public static class ConnectionEndpoints
         connections.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery().WithName("DeleteConnection").WithSummary("Delete a connection").Produces(StatusCodes.Status204NoContent);
         connections.MapPost("/{id:guid}/test", TestAsync).DisableAntiforgery().WithName("TestConnection").WithSummary("Test a connection").Produces<ConnectionItem>();
         connections.MapPost("/{id:guid}/send-test", SendTestAsync).DisableAntiforgery().WithName("SendConnectionTest").WithSummary("Send a test message").Produces<SendTestResponse>();
+        connections.MapGet("/{id:guid}/options/{list}", OptionsAsync).WithName("ListConnectionOptions").WithSummary("List values a connection offers for a setting")
+            .WithDescription("For step settings with x-connection-options: the values the connection suggests, such as a Home Assistant server's entities. Any other value can still be typed.")
+            .Produces<ItemList<ConnectionOption>>().ProducesProblem(StatusCodes.Status502BadGateway);
         connections.MapGet("/{id:guid}/usage", UsageAsync).WithName("GetConnectionUsage").WithSummary("Get a connection's usage").Produces<ItemList<UsageItem>>();
         connections.MapPost("/draft/test", TestDraftAsync).DisableAntiforgery().WithName("TestDraftConnection").WithSummary("Test an unsaved connection").Produces<TestItem>();
     }
@@ -411,6 +414,46 @@ public static class ConnectionEndpoints
 
     private static bool CanSendTest(ConnectionRegistry registry, ConnectionTypeDescriptor type) =>
         type.Provides.Any(p => registry.Capability(p.Key)?.CanSendTest == true);
+
+    public const int MaxOptions = 2000;
+    private static readonly TimeSpan OptionsTimeout = TimeSpan.FromSeconds(20);
+
+    private static async Task<IResult> OptionsAsync(Guid id, string list, string? filter, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, CancellationToken ct)
+    {
+        if (await FindAsync(db, id, user, ct) is not { } connection)
+        {
+            return NotFound();
+        }
+        if (await service.ResolveAsync(connection, ct) is not { } resolved)
+        {
+            return Unusable(registry, connection);
+        }
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(OptionsTimeout);
+        foreach (var provided in resolved.Type.Descriptor.Provides)
+        {
+            if (registry.Capability(provided.Key) is not { } capability)
+            {
+                continue;
+            }
+            await using var lease = ConnectionClientLease.Create(service, resolved, capability);
+            if (lease.Client is not IConnectionOptions options)
+            {
+                continue;
+            }
+            try
+            {
+                var items = await options.ListOptionsAsync(list, string.IsNullOrWhiteSpace(filter) ? null : filter.Trim(), limit.Token);
+                return Results.Json(new ItemList<ConnectionOption>([.. items.Take(MaxOptions)]), WorkflowJson.Options);
+            }
+            catch (Exception e) when ((e as NodeException ?? Outbound.Failure(e, limit.Token)) is { } failure)
+            {
+                var described = Redactor.Describe(failure, resolved.Secrets);
+                return ApiProblems.Result(StatusCodes.Status502BadGateway, described.Code, described.Message);
+            }
+        }
+        return ApiProblems.Result(StatusCodes.Status400BadRequest, "connection_no_options", "This connection doesn't suggest values.");
+    }
 
     private static IResult Unusable(ConnectionRegistry registry, Connection connection) =>
         registry.Type(connection.TypeId) is null

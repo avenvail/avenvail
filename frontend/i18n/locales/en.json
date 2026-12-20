@@ -2888,6 +2888,11 @@
       "fieldCollision": "Your field “{name}” uses this field’s key with another type or other options, so a new field is created.",
       "setupLoadError": "Couldn't load your connections, folders, tags and fields"
     },
+    "connectionOptions": {
+      "chooseConnection": "Choose a connection to list what it offers, or type a value.",
+      "unavailable": "Couldn't load the list from the connection. Type a value instead.",
+      "use": "Use {value}"
+    },
     "ocr": {
       "languagesDefault": "Connection default ({languages})",
       "languagesConnectionDefault": "Connection default",

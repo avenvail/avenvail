@@ -40,6 +40,21 @@ public sealed partial class AiWorkflowTests
                 case "/api/config":
                     await ctx.Response.WriteAsJsonAsync(new { version = "2026.12.3", location_name = "Home" });
                     return;
+                case "/api/services":
+                    await ctx.Response.WriteAsJsonAsync(new object[]
+                    {
+                        new { domain = "light", services = new { turn_on = new { name = "Turn on", target = new { entity = new[] { new { domain = new[] { "light" } } } } } } },
+                        new { domain = "notify", services = new { persistent_notification = new { name = (string?)null } } },
+                    });
+                    return;
+                case "/api/states":
+                    await ctx.Response.WriteAsJsonAsync(new object[]
+                    {
+                        new { entity_id = "light.kitchen", state = "on", attributes = new { friendly_name = "Kitchen" } },
+                        new { entity_id = "camera.front_door", state = "idle", attributes = new { friendly_name = "Front door" } },
+                        new { entity_id = "sensor.temperature", state = "21", attributes = new { } },
+                    });
+                    return;
                 case "/api/states/camera.front_door":
                     await ctx.Response.WriteAsJsonAsync(new { entity_id = "camera.front_door", state = "idle", attributes = new { friendly_name = "Front door" } });
                     return;
@@ -217,5 +232,30 @@ public sealed partial class AiWorkflowTests
 
         Assert.Equal("homeassistant_not_found", Step(await SnapshotAsync("camera.garage")).GetProperty("errorCode").GetString());
         Assert.Equal("input_invalid", Step(await SnapshotAsync("light.kitchen")).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task Home_Assistant_suggests_actions_entities_and_cameras()
+    {
+        var connection = await HomeAssistantConnectionAsync();
+        async Task<List<(string Value, string Label, string? Group)>> OptionsAsync(string query) =>
+            [.. (await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{connection}/options/{query}")).GetProperty("items").EnumerateArray()
+                .Select(o => (o.GetProperty("value").GetString()!, o.GetProperty("label").GetString()!, o.TryGetProperty("group", out var g) ? g.GetString() : null))];
+
+        Assert.Equal(["light.turn_on", "notify.persistent_notification"], (await OptionsAsync("actions")).Select(o => o.Value));
+        Assert.Equal(("light.kitchen", "Kitchen", "light"), Assert.Single(await OptionsAsync("entities?filter=light.turn_on")));
+        Assert.Equal(3, (await OptionsAsync("entities?filter=notify.persistent_notification")).Count);
+        Assert.Equal(3, (await OptionsAsync("entities")).Count);
+        Assert.Equal("camera.front_door", Assert.Single(await OptionsAsync("cameras")).Value);
+
+        var bad = await HomeAssistantConnectionAsync("wrong-token-0123456789");
+        var refused = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{bad}/options/cameras", expected: HttpStatusCode.BadGateway);
+        Assert.Equal("connection_auth_failed", refused.GetProperty("code").GetString());
+
+        var nodes = await ApiAsync(HttpMethod.Get, "/api/v1/workflow-nodes");
+        var call = nodes.GetProperty("items").EnumerateArray().Single(n => n.GetProperty("type").GetString() == "avenvail.homeassistant.call@1");
+        var entities = call.GetProperty("settings").GetProperty("properties").GetProperty("entities").GetProperty("x-connection-options");
+        Assert.Equal("entities", entities.GetProperty("list").GetString());
+        Assert.Equal("action", entities.GetProperty("filterBy").GetString());
     }
 }

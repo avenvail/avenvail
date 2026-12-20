@@ -22,6 +22,7 @@ export interface SettingSchema {
 	'x-accepts'?: string[]
 	'x-capability-when'?: { setting: string, equals: unknown, capability: string, version: number, features: string[] }[]
 	'x-editor'?: string
+	'x-connection-options'?: { list: string, connection: string, filterBy?: string | null }
 	'x-editor-with'?: string[]
 	'x-group'?: string
 	'x-visible-when'?: { setting: string, equals: unknown }
