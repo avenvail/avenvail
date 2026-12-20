@@ -46,6 +46,24 @@ public sealed class FileProcessedTrigger : TriggerDescriptor<FileProcessedTrigge
         new("hasTranscript", WorkflowType.Boolean, Label: "Has transcript", Description: "The file has a current transcript, such as from automatic transcription."),
     ];
 
+    /// <summary>
+    /// Whether a workflow with these trigger settings would take a file of this type in this folder once it's processed,
+    /// whatever the outcome. Settings that don't read take every file.
+    /// </summary>
+    public static bool MayTake(JsonObject? settings, string mimeType, Guid? folderId)
+    {
+        Settings? typed;
+        try
+        {
+            typed = settings?.Deserialize<Settings>(WorkflowJson.Options);
+        }
+        catch (JsonException)
+        {
+            return true;
+        }
+        return typed is null || (MimeMatches(typed.MimeTypes, mimeType) && (typed.Folder is not { } folder || folder.Id == folderId));
+    }
+
     protected override async Task<JsonObject?> PayloadForFileAsync(AvenvailDbContext db, JsonObject payload, Settings settings, CancellationToken ct)
     {
         var fileId = JsonIds.Read(payload["fileId"])!.Value;

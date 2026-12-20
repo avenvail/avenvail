@@ -760,7 +760,7 @@ export type FileAutomationStatus = {
      */
     processing: null | Array<string>;
     /**
-     * Whether an active workflow of the owner starts when file processing finishes, so it may be waiting on Processing.
+     * Whether an active workflow of the owner with the File processing completed trigger takes files like this one, so it may start once Processing is done; its other conditions, such as Only when complete, aren't known yet.
      */
     startsWhenProcessed: boolean;
 };

@@ -42,4 +42,10 @@ describe('isBusy', () => {
 	it('changes the status key when processing finishes', () => {
 		expect(automationKey(status({ state: 'processing', processing: ['Transcript'] }))).not.toBe(automationKey(status({ state: 'processing', processing: null })))
 	})
+
+	it('keeps only what workflow runs decide in the workflow key', () => {
+		expect(workflowKey(status({ state: 'processing', processing: ['Transcript'] }))).toBe('')
+		expect(workflowKey(status({ state: 'processing', runId: 'r1', processing: ['Transcript'] }))).toBe(workflowKey(status({ state: 'failed', runId: 'r1' })))
+		expect(workflowKey(status({ state: 'running', running: 1, processing: ['Transcript'], startsWhenProcessed: true }))).toBe(workflowKey(status({ state: 'running', running: 1 })))
+	})
 })

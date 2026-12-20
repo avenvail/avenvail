@@ -1473,8 +1473,24 @@ public sealed class WorkflowTests : IDisposable
         var item = (await ApiJsonAsync(HttpMethod.Get, "/api/v1/files")).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == file);
         Assert.Equal("processing", item.GetProperty("automation").GetProperty("state").GetString());
 
-        await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-processed@1" }, "steps": [{ "id": "e", "type": "example.test.echo@1", "settings": { "text": "x" } }], "edges": [{ "from": "trigger", "to": "e" }] }""");
+        await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-processed@1", "settings": { "mimeTypes": ["video/*"] } }, "steps": [{ "id": "e", "type": "example.test.echo@1", "settings": { "text": "x" } }], "edges": [{ "from": "trigger", "to": "e" }] }""");
+        Assert.False((await AutomationAsync(file))!.Value.GetProperty("startsWhenProcessed").GetBoolean());
+        await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-processed@1", "settings": { "mimeTypes": ["text/*"] } }, "steps": [{ "id": "e", "type": "example.test.echo@1", "settings": { "text": "x" } }], "edges": [{ "from": "trigger", "to": "e" }] }""");
         Assert.True((await AutomationAsync(file))!.Value.GetProperty("startsWhenProcessed").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Processing_a_file_again_tells_open_pages_it_started()
+    {
+        var file = await UploadAsync("hello"u8.ToArray(), "again.txt");
+        await DrainAsync();
+        using var stream = _factory.Services.GetRequiredService<Avenvail.Api.Live.LiveEvents>().TryOpen(_factory.AdminId(), null, out _)!;
+        stream.Drain();
+
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/files/{file}/reprocess");
+
+        var changes = stream.Drain().Where(e => e.Event == Avenvail.Api.Live.LiveEventNames.FilesChanged).Select(e => e.Data).ToList();
+        Assert.Contains(changes, data => data.Contains("processing") && data.Contains(file.ToString()));
     }
 
     [Fact]

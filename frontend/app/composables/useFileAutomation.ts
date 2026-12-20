@@ -4,6 +4,13 @@ export function automationKey(status?: FileAutomationStatus | null) {
 	return status ? `${status.state}:${status.running}:${status.runId ?? ''}:${status.processing?.join('|') ?? ''}:${status.startsWhenProcessed}` : ''
 }
 
+/** The part of a status that comes from workflow runs, to compare with one made from a file's runs by {@link automationOf}. */
+export function workflowKey(status?: FileAutomationStatus | null) {
+	if (!status) return ''
+	const state = status.state === 'processing' ? (status.runId ? 'failed' : null) : status.state
+	return state ? `${state}:${status.running}:${status.runId ?? ''}` : ''
+}
+
 /** Whether the file has a workflow running or file processing at work, so its status will change by itself. */
 export function isBusy(status?: FileAutomationStatus | null) {
 	return status?.state === 'running' || !!status?.processing?.length

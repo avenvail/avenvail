@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json.Nodes;
 using Avenvail.Plugins;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Data;
@@ -9,7 +10,7 @@ namespace Avenvail.Api.Files;
 /// <param name="State">running, attention, processing or failed: a workflow running on the file comes first, then one that needs attention, then file processing still at work, then a failed run.</param>
 /// <param name="RunId">The run to open: the one that needs attention or failed most recently.</param>
 /// <param name="Processing">The names of the processors still at work on the file, such as Transcript, whatever the state.</param>
-/// <param name="StartsWhenProcessed">Whether an active workflow of the owner starts when file processing finishes, so it may be waiting on <paramref name="Processing"/>.</param>
+/// <param name="StartsWhenProcessed">Whether an active workflow of the owner with the File processing completed trigger takes files like this one, so it may start once <paramref name="Processing"/> is done; its other conditions, such as Only when complete, aren't known yet.</param>
 public sealed record FileAutomationStatus(
     [property: ApiValues("running", "attention", "processing", "failed")] string State,
     int Running,
@@ -72,19 +73,49 @@ public static class FileAutomation
     {
         var runs = await RunsAsync(db, ownerId, fileIds, ct);
         var processing = await ProcessingAsync(db, ownerId, fileIds, processors, ct);
-        var startsWhenProcessed = processing.Count > 0 && await db.Workflows
-            .Where(w => w.OwnerId == ownerId && w.Enabled && w.DeletedAt == null && w.PublishedRevisionId != null)
-            .Join(db.WorkflowRevisions, w => w.PublishedRevisionId, r => r.Id, (w, r) => r.EventType)
-            .AnyAsync(t => t == AvenvailEvents.FileProcessed, ct);
+        var waiting = await WaitingForProcessingAsync(db, ownerId, processing.Keys, ct);
         var result = new Dictionary<Guid, FileAutomationStatus>();
         foreach (var id in runs.Keys.Union(processing.Keys))
         {
-            if (Status(runs.GetValueOrDefault(id), processing.GetValueOrDefault(id), startsWhenProcessed) is { } status)
+            if (Status(runs.GetValueOrDefault(id), processing.GetValueOrDefault(id), waiting.Contains(id)) is { } status)
             {
                 result[id] = status;
             }
         }
         return result;
+    }
+
+    /// <summary>
+    /// The files an active workflow of the owner may start for once their processing finishes: one with the File processing
+    /// completed trigger whose file types and folder fit. Imported files never start one.
+    /// </summary>
+    private static async Task<HashSet<Guid>> WaitingForProcessingAsync(AvenvailDbContext db, Guid ownerId, IReadOnlyCollection<Guid> fileIds, CancellationToken ct)
+    {
+        if (fileIds.Count == 0)
+        {
+            return [];
+        }
+        var definitions = await db.Workflows
+            .Where(w => w.OwnerId == ownerId && w.Enabled && w.DeletedAt == null && w.PublishedRevisionId != null)
+            .Join(db.WorkflowRevisions, w => w.PublishedRevisionId, r => r.Id, (w, r) => r)
+            .Where(r => r.EventType == AvenvailEvents.FileProcessed)
+            .Select(r => r.Definition)
+            .ToListAsync(ct);
+        if (definitions.Count == 0)
+        {
+            return [];
+        }
+        var triggers = definitions.Select(d => JsonNode.Parse(d)?["trigger"]?["settings"] as JsonObject).ToList();
+        var ids = fileIds.ToList();
+        var imported = await db.ImportedRecords
+            .Where(r => r.Kind == Imports.ImportItemKind.File && ids.Contains(r.TargetId))
+            .Select(r => r.TargetId)
+            .ToListAsync(ct);
+        var files = await db.Files
+            .Where(f => f.OwnerId == ownerId && ids.Contains(f.Id) && !imported.Contains(f.Id))
+            .Select(f => new { f.Id, f.MimeType, f.FolderId })
+            .ToListAsync(ct);
+        return [.. files.Where(f => triggers.Any(t => FileProcessedTrigger.MayTake(t, f.MimeType, f.FolderId))).Select(f => f.Id)];
     }
 
     public static FileAutomationStatus? Status(IReadOnlyList<FileRunItem>? runs, IReadOnlyList<string>? processing = null, bool startsWhenProcessed = false)

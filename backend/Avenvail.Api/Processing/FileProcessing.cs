@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Live;
 using Avenvail.Plugins;
 
 namespace Avenvail.Api.Processing;
@@ -137,7 +138,8 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         attempt is { } a ? $"{DedupKey(processorId, fileId)}:{a:N}" : DedupKey(processorId, fileId);
 
     /// <summary>
-    /// Adds jobs and run records to the context; the caller saves. An automatic request joins the attempt already queued
+    /// Adds jobs and run records to the context, with a live notice that the file changed when a processor starts, so Files
+    /// shows the processing; the caller saves. An automatic request joins the attempt already queued
     /// or running for the file, which reads the file and settings as they are when it gets to them. A manual request
     /// always starts a new attempt, so it can't be lost to a job that has already decided.
     /// </summary>
@@ -159,6 +161,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         }
         var input = Describe(file);
         await LoadRunsAsync(file, only is null, ct);
+        var started = false;
         try
         {
             foreach (var processor in only ?? processors)
@@ -180,6 +183,11 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
                     continue;
                 }
                 StartAttempt(file.Id, processor, run, mode == ProcessingMode.Manual);
+                started = true;
+            }
+            if (started)
+            {
+                db.Invalidate(new LiveNotice(file.OwnerId, LiveEventNames.FilesChanged, "processing", FileId: file.Id));
             }
             if (only is null && announce && file.State == FileState.Active)
             {
