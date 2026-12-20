@@ -50,7 +50,7 @@ test('Run Home Assistant action lists the actions and the entities each action t
 
 		await page.goto(`/automations/${id}`)
 		await page.getByTestId('node-ha').click()
-		await page.getByRole('button', { name: 'Action', exact: true }).click()
+		await page.getByRole('button', { name: /^Action \*?$/ }).click()
 		await page.getByRole('option', { name: /light\.turn_on/ }).click()
 		await expect(page.getByTestId('save-state')).toHaveText('Draft saved')
 
