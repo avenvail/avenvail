@@ -6,7 +6,7 @@ related: [put-bills-on-your-home-assistant-calendar, sort-and-tag-documents]
 
 Home Assistant knows what your meters measured, but only the bill knows what you paid. Drop an electricity bill into Utility bills and Avenvail reads the kWh billed and the total, then sets two number helpers in Home Assistant.
 
-From there, show them on a dashboard, compare them with what your energy sensors measured, or work out what a kWh really costs you with a template sensor. Each value is only sent when the bill has one.
+From there, show them on a dashboard, compare them with what your energy sensors measured, or work out what a kWh really costs you with a template sensor. Bills without a kWh figure, such as a water bill in the same folder, are skipped, and the cost is only sent when the bill shows one.
 
 ## Make it yours
 
