@@ -443,16 +443,18 @@ public sealed class WorkflowMediaEncoding(
 
     /// <summary>
     /// Queues the deletion of what a step that failed for good still holds on the service, in the caller's transaction: its
-    /// own encode, and an encode applying edits for it whose item didn't get its bytes, which is given up. A run's steps run
-    /// one at a time, so such an encode is the failed step's. Without this, a step whose status checks kept failing
-    /// would hold its place on the worker while the run goes on along its error route.
+    /// own encode, and an encode applying edits for it whose item didn't get its bytes, which is given up unless a step of
+    /// the run that hasn't finished reads the edit step that made the item (<paramref name="stillRead"/>): that step reuses
+    /// the encode, and the run's end releases it otherwise. Without this, a step whose status checks kept failing would
+    /// hold its place on the worker while the run goes on along its error route.
     /// </summary>
-    internal static async Task ReleaseFailedStepAsync(AvenvailDbContext db, Guid runId, string stepId, CancellationToken ct)
+    internal static async Task ReleaseFailedStepAsync(AvenvailDbContext db, Guid runId, string stepId, IReadOnlyCollection<string> stillRead, CancellationToken ct)
     {
         var held = await db.Set<MediaEncodeJob>()
             .Where(j => j.RunId == runId && j.ReleasedAt == null
                 && (j.StepId == stepId || (j.StepId.StartsWith(WorkflowMediaEdits.StepKeyPrefix)
-                    && (j.State != MediaEncodeJobState.Finished || db.WorkingItems.Any(i => i.Id == j.WorkingItemId && i.AppliedAt == null)))))
+                    && (j.State != MediaEncodeJobState.Finished || db.WorkingItems.Any(i => i.Id == j.WorkingItemId && i.AppliedAt == null))
+                    && !db.WorkingItems.Any(i => i.Id == j.WorkingItemId && i.StepId != null && stillRead.Contains(i.StepId)))))
             .ToListAsync(ct);
         foreach (var job in held)
         {

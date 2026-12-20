@@ -613,7 +613,7 @@ public sealed class WorkflowStepJob(
     internal static List<Guid> PendingReferences(StepDefinition step, RunValues values)
     {
         List<Guid> ids = [];
-        void Add(string path)
+        foreach (var path in BoundPaths(step.Settings))
         {
             if (path.Split('.') is ["steps", var stepId, var output, ..] && values.Get($"steps.{stepId}.{output}") is { Found: true, Value: JsonObject value }
                 && value["pending"] is JsonValue && JsonIds.Read(value["id"]) is { } id && !ids.Contains(id))
@@ -621,17 +621,46 @@ public sealed class WorkflowStepJob(
                 ids.Add(id);
             }
         }
+        return ids;
+    }
+
+    /// <summary>
+    /// The steps whose outputs a step of the run that hasn't finished may still read, other than <paramref name="failedStepId"/>.
+    /// Steps on a branch the run won't take count until they're skipped.
+    /// </summary>
+    internal static HashSet<string> StepsStillRead(WorkflowDefinition definition, IEnumerable<WorkflowStepRun> steps, string failedStepId)
+    {
+        var open = steps.Where(s => s.StepId != failedStepId && s.State is StepState.Pending or StepState.Ready or StepState.Running or StepState.Retrying or StepState.Waiting)
+            .Select(s => s.StepId).ToHashSet();
+        var read = new HashSet<string>();
+        foreach (var step in definition.Steps.Where(s => open.Contains(s.Id)))
+        {
+            foreach (var path in BoundPaths(step.Settings))
+            {
+                if (path.Split('.') is ["steps", var stepId, ..])
+                {
+                    read.Add(stepId);
+                }
+            }
+        }
+        return read;
+    }
+
+    /// <summary>The value paths a step's settings read: binding references and template placeholders.</summary>
+    private static List<string> BoundPaths(JsonObject settings)
+    {
+        List<string> paths = [];
         void Walk(JsonNode? node)
         {
             if (SettingsCheck.IsBinding(node, out var reference, out var template))
             {
                 if (reference is not null)
                 {
-                    Add(reference);
+                    paths.Add(reference);
                 }
                 foreach (var placeholder in template is null ? [] : Templates.Parse(template, out _) ?? [])
                 {
-                    Add(placeholder.Path);
+                    paths.Add(placeholder.Path);
                 }
                 return;
             }
@@ -651,8 +680,8 @@ public sealed class WorkflowStepJob(
                     break;
             }
         }
-        Walk(step.Settings);
-        return ids;
+        Walk(settings);
+        return paths;
     }
 
     /// <summary>
@@ -715,7 +744,7 @@ public sealed class WorkflowStepJob(
     private Task FailStepAsync(Guid runId, LoadedRevision revision, StepDefinition step, NodeException failure, JsonObject? settings, string? log) =>
         BookkeepAsync(runId, async (db, run, steps) =>
         {
-            await Media.WorkflowMediaEncoding.ReleaseFailedStepAsync(db, runId, step.Id, CancellationToken.None);
+            await Media.WorkflowMediaEncoding.ReleaseFailedStepAsync(db, runId, step.Id, StepsStillRead(revision.Definition, steps, step.Id), CancellationToken.None);
             if (engine.FailStep(db, run, revision, steps, step, failure.Code, failure.Message, settings, log))
             {
                 CompleteJob(db);

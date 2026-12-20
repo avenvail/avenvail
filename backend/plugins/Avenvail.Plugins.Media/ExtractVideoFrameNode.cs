@@ -42,7 +42,9 @@ public sealed class ExtractVideoFrameNode : NodeDescriptor<ExtractVideoFrameNode
     public static readonly TimeSpan LatestTime = TimeSpan.FromSeconds(1e7);
 
     public override IReadOnlyList<SettingProblem> Check(System.Text.Json.Nodes.JsonObject settings) =>
-        ConvertVideoNode.Duration(settings, "at") is { } at && at >= LatestTime
+        settings["position"] is System.Text.Json.Nodes.JsonValue position && position.TryGetValue<string>(out var chosen)
+            && string.Equals(chosen, "time", StringComparison.OrdinalIgnoreCase)
+            && ConvertVideoNode.Duration(settings, "at") is { } at && (at < TimeSpan.Zero || at >= LatestTime)
             ? [new SettingProblem("at", "time_invalid", "Choose a time within the video.")]
             : [];
 

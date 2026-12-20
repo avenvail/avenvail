@@ -627,6 +627,45 @@ public sealed partial class MediaEncodeTests : IDisposable
         Assert.NotNull((await JobsAsync(runId)).Single(j => j.StepId == "encode").ReleasedAt);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Edits_a_failed_step_was_applying_are_kept_only_for_a_step_that_still_reads_them(bool readLater)
+    {
+        var later = readLater
+            ? """{ "id": "later", "type": "example.content.inspect@1", "settings": { "content": { "ref": "steps.trim.content" } } }"""
+            : """{ "id": "later", "type": "avenvail.core.rename@1", "settings": { "name": "later" } }""";
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT2S" } },
+            { "id": "inspect", "type": "example.content.inspect@1", "settings": { "content": { "ref": "steps.trim.content" } }, "onError": "route" },
+            """ + later, "trigger>trim", "trim>inspect", "inspect:error>later");
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+
+        var checks = 0;
+        FakeEncoderConnectionType.StatusFails = () => ++checks <= 3 ? new NodeException("media_unreachable", "The media worker didn't answer.", retryable: true) : null;
+        for (var i = 0; i < 10 && (await StepAsync(runId, "inspect")).GetProperty("state").GetString() != "failed"; i++)
+        {
+            await ResumeAsync();
+        }
+        Assert.Equal("failed", (await StepAsync(runId, "inspect")).GetProperty("state").GetString());
+
+        if (readLater)
+        {
+            Assert.DoesNotContain(remote.Id, FakeEncoderConnectionType.Deleted);
+            remote.State = MediaEncodeStates.Completed;
+            remote.Result = Encoding.UTF8.GetBytes("trimmed");
+            await ResumeAsync();
+            Assert.Equal("trimmed", Assert.Single(InspectNode.Records).Text);
+            Assert.Single(FakeEncoderConnectionType.Submitted);
+        }
+        else
+        {
+            Assert.Contains(remote.Id, FakeEncoderConnectionType.Deleted);
+            Assert.Equal(MediaEncodeJobState.Superseded, Assert.Single(await JobsAsync(runId)).State);
+        }
+        Assert.Equal("completed_with_errors", await RunStateAsync(runId));
+    }
+
     [Fact]
     public async Task A_skipped_encode_makes_no_content()
     {
@@ -1275,6 +1314,7 @@ public sealed partial class MediaEncodeTests : IDisposable
     [InlineData("avenvail.media.make-gif", """{ "length": "PT0S" }""", "length")]
     [InlineData("avenvail.media.make-gif", """{ "length": "PT10M" }""", "length")]
     [InlineData("avenvail.media.extract-video-frame", """{ "position": "time", "at": "P200D" }""", "at")]
+    [InlineData("avenvail.media.extract-video-frame", """{ "position": "time", "at": "-PT5S" }""", "at")]
     public void Times_that_cant_work_are_refused_when_the_workflow_is_saved(string type, string settings, string path)
     {
         NodeDescriptor node = type switch
@@ -1292,7 +1332,9 @@ public sealed partial class MediaEncodeTests : IDisposable
         Assert.Empty(new Avenvail.Plugins.Media.TrimVideoNode().Check(JsonNode.Parse("""{ "start": "PT5S", "end": "PT10S" }""")!.AsObject()));
         Assert.Empty(new Avenvail.Plugins.Media.TrimVideoNode().Check(JsonNode.Parse("""{ "start": "PT5S", "end": { "ref": "steps.a.value" } }""")!.AsObject()));
         Assert.Empty(new Avenvail.Plugins.Media.MakeGifNode().Check(JsonNode.Parse("""{ "length": "PT5M" }""")!.AsObject()));
-        Assert.Empty(new Avenvail.Plugins.Media.ExtractVideoFrameNode().Check(JsonNode.Parse("""{ "at": "PT1H" }""")!.AsObject()));
+        Assert.Empty(new Avenvail.Plugins.Media.ExtractVideoFrameNode().Check(JsonNode.Parse("""{ "position": "time", "at": "PT1H" }""")!.AsObject()));
+        Assert.Empty(new Avenvail.Plugins.Media.ExtractVideoFrameNode().Check(JsonNode.Parse("""{ "position": "percentage", "at": "-PT5S" }""")!.AsObject()));
+        Assert.Empty(new Avenvail.Plugins.Media.ExtractVideoFrameNode().Check(JsonNode.Parse("""{ "at": "P200D" }""")!.AsObject()));
     }
 
     [Theory]

@@ -267,7 +267,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
                 db.WorkflowStepHistory.Add(History(run, revision.Definition.Options.History, s, null, null, "Marked as done after the outside change was confirmed."));
                 break;
             default:
-                await Media.WorkflowMediaEncoding.ReleaseFailedStepAsync(db, run.Id, step.Id, ct);
+                await Media.WorkflowMediaEncoding.ReleaseFailedStepAsync(db, run.Id, step.Id, WorkflowStepJob.StepsStillRead(revision.Definition, steps, step.Id), ct);
                 if (FailStep(db, run, revision, steps, step, s.ErrorCode ?? "needs_confirmation", s.ErrorMessage ?? "The outside change wasn't confirmed.", null, null))
                 {
                     await db.SaveChangesAsync(ct);
