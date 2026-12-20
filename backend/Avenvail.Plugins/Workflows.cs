@@ -34,6 +34,8 @@ public enum NodeCategory
     ShareAndNotify,
     /// <summary>Other storage and libraries, such as S3, WebDAV, Immich and Paperless.</summary>
     Storage,
+    /// <summary>Smart home hubs and devices, such as Home Assistant.</summary>
+    SmartHome,
 }
 
 public enum RetrySafety
