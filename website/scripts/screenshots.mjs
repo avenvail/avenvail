@@ -17,7 +17,7 @@ const cacheDir = join(shotsDir, '.cache')
 const outDir = join(root, 'public', 'screenshots')
 const local = 'http://localhost:8090'
 const base = 'http://files.home.arpa'
-const launch = { args: ['--host-resolver-rules=MAP files.home.arpa:80 127.0.0.1:8090'] }
+const launch = { ...(process.env.CHROMIUM_PATH && { executablePath: process.env.CHROMIUM_PATH }), args: ['--host-resolver-rules=MAP files.home.arpa:80 127.0.0.1:8090'] }
 const user = { userName: 'maya', password: 'website screenshots password' }
 const reuse = process.argv.includes('--reuse')
 const keep = reuse || process.argv.includes('--keep')

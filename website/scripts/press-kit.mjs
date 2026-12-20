@@ -39,7 +39,7 @@ mkdirSync(shotsDir, { recursive: true })
 
 writeFileSync(join(logoDir, 'avenvail-mark.svg'), favicon.replace('viewBox="0 0 64 64"', 'viewBox="2.5 0.5 66 66"'))
 
-const browser = await chromium.launch()
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
 const page = await browser.newPage({ viewport: { width: 1600, height: 1200 } })
 for (const [name, theme] of Object.entries(themes)) {
 	writeFileSync(join(logoDir, `avenvail-mark-${name}.svg`), `${mark(theme.mark)}\n`)

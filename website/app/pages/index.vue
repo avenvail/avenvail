@@ -206,7 +206,7 @@
 						</p>
 					</div>
 					<ShotFrame class="self-start lg:col-span-8">
-						<ProductShot name="run" theme="dark" alt="A finished run of Back up photos: Trigger, Load content, Compress image, Strip metadata and Copy to WebDAV all succeeded, with timings, and the last step's outputs show the path of the copy on the Home NAS." :width="runSize.width" :height="runSize.height" :small="{ name: 'run-small', width: 440, height: 408 }" sizes="(min-width: 85rem) 56rem, 100vw" />
+						<ProductShot name="run" theme="dark" alt="A finished run of Back up photos: Trigger, Load content, Compress image, Remove image metadata and Copy to WebDAV all succeeded, with timings, and the last step's outputs show the path of the copy on the Home NAS." :width="runSize.width" :height="runSize.height" :small="{ name: 'run-small', width: 440, height: 408 }" sizes="(min-width: 85rem) 56rem, 100vw" />
 					</ShotFrame>
 				</div>
 			</div>
