@@ -3,5 +3,25 @@
 		"source": "The first 8 seconds of Howling Husky Dog.webm from Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Howling_Husky_Dog.webm, re-encoded as H.264 MP4.",
 		"author": "Klaudya Teodora",
 		"license": "CC0-1.0"
+	},
+	"after.webp": {
+		"source": "A screenshot of the file in Avenvail after the run, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	},
+	"search.webp": {
+		"source": "A screenshot of a library search for \"dog\" in Avenvail after the run, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	},
+	"after-dark.webp": {
+		"source": "A screenshot of the file in Avenvail after the run in the dark theme, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	},
+	"search-dark.webp": {
+		"source": "A screenshot of a library search for \"dog\" in Avenvail after the run in the dark theme, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
 	}
 }
