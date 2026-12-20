@@ -47,7 +47,7 @@ async function photo(entry) {
 	}
 	const buffer = readFileSync(path)
 	const hash = createHash('sha256').update(buffer).digest('hex')
-	if (hash !== entry.sha256) throw new Error(`${entry.file}: checksum ${hash} does not match photos.json`)
+	if (![entry.sha256].flat().includes(hash)) throw new Error(`${entry.file}: checksum ${hash} does not match photos.json`)
 	return buffer
 }
 
