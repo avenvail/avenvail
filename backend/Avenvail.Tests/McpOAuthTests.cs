@@ -236,6 +236,38 @@ public sealed class McpOAuthTests : IDisposable
     }
 
     [Fact]
+    public async Task Apps_that_send_a_client_secret_like_home_assistant_still_sign_in()
+    {
+        await _factory.SetAssistantsAsync(true);
+        var cookie = await _factory.ConfirmedLoginAsync();
+        const string redirect = "https://my.home-assistant.io/redirect/oauth";
+        var clientId = await RegisterAsync(redirect, "Home Assistant");
+
+        var back = await ApproveAsync(AuthorizeQuery(clientId, redirect), cookie, AvenvailClaims.FilesRead);
+        var tokens = await TokenAsync(new()
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = QueryHelpers.ParseQuery(back.Query)["code"].ToString(),
+            ["redirect_uri"] = redirect,
+            ["client_id"] = clientId,
+            ["client_secret"] = "typed into Home Assistant",
+            ["code_verifier"] = Verifier,
+            ["resource"] = Resource,
+        });
+        Assert.Equal(HttpStatusCode.OK, (await ListToolsAsync(tokens.GetProperty("access_token").GetString()!)).StatusCode);
+
+        var rotated = await TokenAsync(new()
+        {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = tokens.GetProperty("refresh_token").GetString()!,
+            ["client_id"] = clientId,
+            ["client_secret"] = "typed into Home Assistant",
+            ["resource"] = Resource,
+        });
+        Assert.Equal(HttpStatusCode.OK, (await ListToolsAsync(rotated.GetProperty("access_token").GetString()!)).StatusCode);
+    }
+
+    [Fact]
     public async Task Connecting_again_replaces_the_earlier_connection()
     {
         await _factory.SetAssistantsAsync(true);
