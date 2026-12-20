@@ -5556,17 +5556,19 @@
               "description": "The phone's notify action. The Home Assistant app adds one for each phone, such as notify.mobile_app_pixel_9.",
               "placeholder": "notify.mobile_app_pixel_9"
             },
+            "message": {
+              "title": "Message"
+            },
             "title": {
               "title": "Title",
               "placeholder": "None"
             },
-            "message": {
-              "title": "Message"
+            "attachFile": {
+              "title": "Attach a file",
+              "description": "Avenvail makes a share link for it, which the notification opens when tapped. A photo also shows in the notification. Your phone must be able to reach Avenvail."
             },
             "file": {
-              "title": "Attach a file",
-              "description": "Shown in the notification when it's a photo, and opened when the notification is tapped. Avenvail makes a share link for it, so your phone must be able to reach Avenvail.",
-              "placeholder": "None"
+              "title": "File"
             },
             "linkExpiresIn": {
               "title": "Link expires after",
@@ -5584,7 +5586,7 @@
             },
             "file": {
               "label": "File",
-              "empty": "None"
+              "empty": "Not attached"
             }
           },
           "outputs": {
