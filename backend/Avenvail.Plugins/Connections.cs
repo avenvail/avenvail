@@ -198,6 +198,7 @@ public static class ConnectionCategories
     public const string Email = "email";
     public const string Storage = "storage";
     public const string Libraries = "libraries";
+    public const string SmartHome = "smart-home";
     public const string Webhooks = "webhooks";
     public const string Other = "other";
 }

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>Home Assistant connections, a step that runs actions and fires events, and a step that takes camera snapshots.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Avenvail.Plugins/Avenvail.Plugins.csproj" />
+  </ItemGroup>
+
+</Project>
