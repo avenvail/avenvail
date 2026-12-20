@@ -747,14 +747,22 @@ export type FieldItem = {
 
 export type FileAutomationStatus = {
     /**
-     * running, attention or failed.
+     * running, attention, processing or failed: a workflow running on the file comes first, then one that needs attention, then file processing still at work, then a failed run.
      */
-    state: 'running' | 'attention' | 'failed';
+    state: 'running' | 'attention' | 'processing' | 'failed';
     running: number;
     /**
      * The run to open: the one that needs attention or failed most recently.
      */
     runId: null | string;
+    /**
+     * The names of the processors still at work on the file, such as Transcript, whatever the state.
+     */
+    processing: null | Array<string>;
+    /**
+     * Whether an active workflow of the owner with the File processing completed trigger takes files like this one, so it may start once Processing is done; its other conditions, such as Only when complete, aren't known yet.
+     */
+    startsWhenProcessed: boolean;
 };
 
 export type FileBulkRequest = {

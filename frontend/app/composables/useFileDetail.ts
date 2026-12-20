@@ -84,7 +84,7 @@ export function useFileDetail(o: FileDetailOptions) {
 	onBeforeUnmount(() => clearTimeout(pollTimer))
 
 	const runs = computed(() => file.value?.runs ?? [])
-	const runsKey = computed(() => automationKey(automationOf(runs.value)))
+	const runsKey = computed(() => workflowKey(automationOf(runs.value)))
 
 	async function refresh(notify: boolean) {
 		const id = o.id()
@@ -97,7 +97,7 @@ export function useFileDetail(o: FileDetailOptions) {
 		catch { /* the next load shows the error */ }
 	}
 
-	watch(() => automationKey(o.automation()), (key) => {
+	watch(() => workflowKey(o.automation()), (key) => {
 		if (file.value?.id === o.id() && key !== runsKey.value) refresh(false)
 	})
 
@@ -112,7 +112,7 @@ export function useFileDetail(o: FileDetailOptions) {
 			try {
 				const status = (await fetchAutomation([id])).get(id)
 				if (o.id() !== id) return
-				if (automationKey(status) !== runsKey.value) await refresh(true)
+				if (workflowKey(status) !== runsKey.value) await refresh(true)
 			}
 			catch { /* try again on the next poll */ }
 			runDelay = Math.min(runDelay * 1.5, 5000)

@@ -215,7 +215,7 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
                     : m)],
             };
         }
-        var runs = await FileAutomation.RunsAsync(db, ownerId, [.. page.Select(r => r.Id)], ct);
+        var automation = await FileAutomation.StatusesAsync(db, ownerId, [.. page.Select(r => r.Id)], processors, ct);
         var next = rows.Count <= take ? null
             : ranked is not null ? FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, ranked[take - 1].Score)
             : FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, page[^1].Size);
@@ -229,7 +229,7 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
                 r.Height,
                 r.TakenAt,
                 matches.GetValueOrDefault(r.Id)?.Top,
-                FileAutomation.Status(runs.GetValueOrDefault(r.Id)),
+                automation.GetValueOrDefault(r.Id),
                 r.Text is { } text ? AttachmentEndpoints.ContentPath(r.Id, text) : null,
                 r.DurationMs,
                 MatchedIn(matches.GetValueOrDefault(r.Id)?.Kinds, r.DisplayName, search.Text),

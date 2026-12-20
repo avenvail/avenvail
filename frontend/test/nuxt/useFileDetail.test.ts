@@ -195,7 +195,7 @@ describe('useFileDetail', () => {
 		getFile.mockResolvedValueOnce(detail('a')).mockResolvedValueOnce(detail('a', { runs: [{ runId: 'r1', state: 'running', createdAt: '' }] as FileRunItem[] }))
 		const { detail: d, state, onChanged } = await setup()
 
-		state.automation = { state: 'running', running: 1, runId: null }
+		state.automation = { state: 'running', running: 1, runId: null, processing: null, startsWhenProcessed: false }
 		await vi.waitFor(() => expect(d.runs.value).toHaveLength(1))
 		expect(onChanged).not.toHaveBeenCalled()
 	})
@@ -245,6 +245,20 @@ describe('useFileDetail', () => {
 		expect(getAutomation).toHaveBeenCalledTimes(1)
 		expect(d.runs.value[0]?.state).toBe('succeeded')
 		expect(onChanged).toHaveBeenCalledTimes(1)
+	})
+
+	it('doesn\'t reload a running workflow\'s file while processing is at work on it too', async () => {
+		live.connected.value = false
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+		getFile.mockResolvedValueOnce(detail('a', { runs: [{ runId: 'r1', state: 'running', createdAt: '' }] as FileRunItem[] }))
+		const { onChanged } = await setup()
+
+		getAutomation.mockResolvedValue({ data: { items: [{ fileId: 'a', status: { state: 'running', running: 1, runId: null, processing: ['Transcript'], startsWhenProcessed: true } }] } })
+		await vi.advanceTimersByTimeAsync(2000 + 3000 + 4500)
+
+		expect(getAutomation).toHaveBeenCalledTimes(3)
+		expect(getFile).toHaveBeenCalledTimes(1)
+		expect(onChanged).not.toHaveBeenCalled()
 	})
 
 	it('leaves transcription out of the preview\'s progress and failures', async () => {

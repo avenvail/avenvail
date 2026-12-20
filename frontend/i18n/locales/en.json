@@ -468,9 +468,11 @@
     "matchTag": "Tagged {name}",
     "matchField": "Found in the {name} field",
     "automation": {
-      "running": "Running an automation | Running {n} automations",
-      "attention": "An automation needs attention",
-      "failed": "An automation failed",
+      "running": "Running an automation. | Running {n} automations.",
+      "attention": "An automation needs attention.",
+      "failed": "An automation failed.",
+      "processing": "Processing: {names}.",
+      "startsWhenProcessed": "Workflows that wait for file processing start when it's done.",
       "viewRun": "View automation run"
     },
     "newPaste": "New paste"
