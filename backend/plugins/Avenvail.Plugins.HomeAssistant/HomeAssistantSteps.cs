@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Avenvail.Plugins.Connections;
 using Avenvail.Plugins.Workflows;
 
@@ -32,7 +33,7 @@ internal static class HomeAssistantSteps
     }
 
     public static IReadOnlyList<SettingProblem> CheckEntity(JsonObject settings, string name, string what, string example, params string[] domains) =>
-        Text(settings, name) is { Length: > 0 } id && !id.Contains("{{", StringComparison.Ordinal)
+        Text(settings, name) is { Length: > 0 } id
             && (!HomeAssistantIds.IsEntity(id) || !domains.Contains(id[..id.IndexOf('.')], StringComparer.Ordinal))
             ? [new SettingProblem($"/{name}", "setting_pattern_invalid", $"Use a {what} id, such as {example}.")]
             : [];
@@ -52,6 +53,10 @@ internal readonly record struct HomeAssistantWhen(bool AllDay, DateTime Value, T
 {
     private static readonly string[] DateTimeFormats = ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF"];
 
+    private static readonly string[] OffsetFormats = ["yyyy-MM-dd'T'HH:mmzzz", "yyyy-MM-dd'T'HH:mm:sszzz", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz"];
+
+    private static readonly string[] UtcFormats = ["yyyy-MM-dd'T'HH:mm'Z'", "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'"];
+
     public static HomeAssistantWhen Parse(string? text, string what)
     {
         var value = HomeAssistantSteps.Clean(text) ?? throw new NodeException("input_invalid", $"{what} is empty.");
@@ -63,7 +68,8 @@ internal readonly record struct HomeAssistantWhen(bool AllDay, DateTime Value, T
         {
             return new(false, local, null);
         }
-        if (DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var zoned) && value.Contains('T', StringComparison.Ordinal))
+        if (DateTimeOffset.TryParseExact(value, OffsetFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var zoned)
+            || DateTimeOffset.TryParseExact(value, UtcFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out zoned))
         {
             return new(false, zoned.DateTime, zoned.Offset);
         }
@@ -71,6 +77,11 @@ internal readonly record struct HomeAssistantWhen(bool AllDay, DateTime Value, T
     }
 
     public HomeAssistantWhen Add(TimeSpan by) => this with { Value = Value + by };
+
+    /// <summary>Whether this is after <paramref name="other"/>, comparing instants when both have an offset.</summary>
+    public bool IsAfter(HomeAssistantWhen other) => Offset is { } mine && other.Offset is { } theirs
+        ? new DateTimeOffset(Value, mine) > new DateTimeOffset(other.Value, theirs)
+        : Value > other.Value;
 
     public override string ToString() => AllDay
         ? Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
@@ -84,10 +95,11 @@ public sealed class SendToHomeAssistantAppNode : NodeDescriptor<SendToHomeAssist
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = HomeAssistantSteps.ConnectionPlaceholder), Required, Connection(HomeAssistantApi.CapabilityId, HomeAssistantApi.CapabilityVersion), Group("homeassistant")] ConnectionRef Connection,
         [property: Setting("Phone", Help = "The phone's notify action. The Home Assistant app adds one for each phone, such as notify.mobile_app_pixel_9.", Placeholder = "notify.mobile_app_pixel_9"), Required, ConnectionOptions(HomeAssistantLists.Phones), Summary, MaxLength(200), Group("message")] string Phone,
+        [property: Setting("Message"), Required, Bindable, MaxLength(4000), Group("message")] string Message,
         [property: Setting("Title", Placeholder = "None"), Bindable, MaxLength(500), Group("message")] string? Title = null,
-        [property: Setting("Message"), Required, Bindable, MaxLength(4000), Group("message")] string Message = "",
-        [property: Setting("Attach a file", Help = "Shown in the notification when it's a photo, and opened when the notification is tapped. Avenvail makes a share link for it, so your phone must be able to reach Avenvail.", Placeholder = "None"), Bindable, Group("file")] FileRef? File = null,
-        [property: Setting("Link expires after", Placeholder = "Never expires"), Group("file")] TimeSpan? LinkExpiresIn = null);
+        [property: Setting("Attach a file", Help = "Avenvail makes a share link for it, which the notification opens when tapped. A photo also shows in the notification. Your phone must be able to reach Avenvail."), Group("file")] bool AttachFile = false,
+        [property: Setting("File"), Bindable, VisibleWhen("attachFile", true), Group("file")] FileRef? File = null,
+        [property: Setting("Link expires after", Placeholder = "Never expires"), VisibleWhen("attachFile", true), Group("file")] TimeSpan? LinkExpiresIn = null);
 
     public override string Id => "avenvail.homeassistant.notify";
     public override int Version => 1;
@@ -109,7 +121,7 @@ public sealed class SendToHomeAssistantAppNode : NodeDescriptor<SendToHomeAssist
     [
         HomeAssistantSteps.ConnectionGroup,
         new("message", "Notification", Collapsible: false),
-        new("file", "File", EmptySummary: "None"),
+        new("file", "File", EmptySummary: "Not attached"),
     ];
 
     public override IReadOnlyList<NodeOutput> Outputs =>
@@ -120,7 +132,7 @@ public sealed class SendToHomeAssistantAppNode : NodeDescriptor<SendToHomeAssist
     public const string PhoneHelp = "Phones use their notify action, such as notify.mobile_app_pixel_9.";
 
     public override IReadOnlyList<SettingProblem> Check(JsonObject settings) =>
-        HomeAssistantSteps.Text(settings, "phone") is { Length: > 0 } phone && !phone.Contains("{{", StringComparison.Ordinal) && !IsPhone(phone)
+        HomeAssistantSteps.Text(settings, "phone") is { Length: > 0 } phone && !IsPhone(phone)
             ? [new SettingProblem("/phone", "setting_pattern_invalid", PhoneHelp)]
             : [];
 
@@ -144,10 +156,17 @@ public sealed class SendToHomeAssistantAppExecutor : INodeExecutor<SendToHomeAss
             data["title"] = title;
         }
         string? link = null;
-        if (s.File is { } file)
+        if (s.AttachFile)
         {
+            var file = s.File ?? step.Subject ?? throw new NodeException("target_missing", "This run has no file to attach. Choose a file, or turn off Attach a file.");
+            var info = await step.Files.GetAsync(file, ct);
             link = (await step.Files.CreateShareAsync(file, s.LinkExpiresIn, ct)).Url;
-            data["data"] = new JsonObject { ["image"] = link + "/raw", ["url"] = link, ["clickAction"] = link };
+            var extra = new JsonObject { ["url"] = link, ["clickAction"] = link };
+            if (info.Category == "image")
+            {
+                extra["image"] = link + "/raw";
+            }
+            data["data"] = extra;
         }
         await HomeAssistantSteps.RunAsync(step, s.Connection, phone, data, ct);
         return NodeResult.Next(link is null ? new JsonObject() : new JsonObject { ["link"] = link });
@@ -159,8 +178,8 @@ public sealed class AddHomeAssistantEventNode : NodeDescriptor<AddHomeAssistantE
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = HomeAssistantSteps.ConnectionPlaceholder), Required, Connection(HomeAssistantApi.CapabilityId, HomeAssistantApi.CapabilityVersion), Group("homeassistant")] ConnectionRef Connection,
         [property: Setting("Calendar", Help = "A calendar that takes new events, such as a Local calendar.", Placeholder = "calendar.family"), Required, ConnectionOptions(HomeAssistantLists.Calendars), Bindable, Summary, MaxLength(255), Group("event")] string Calendar,
-        [property: Setting("Title"), Required, Bindable, MaxLength(500), Group("event")] string Title = "",
-        [property: Setting("Starts", Help = "A date such as 2027-01-15 for an all-day event, or a date and time such as 2027-01-15T09:00 in Home Assistant's time zone."), Required, Bindable, MaxLength(100), Group("event")] string Starts = "",
+        [property: Setting("Title"), Required, Bindable, MaxLength(500), Group("event")] string Title,
+        [property: Setting("Starts", Help = "A date such as 2027-01-15 for an all-day event, or a date and time such as 2027-01-15T09:00 in Home Assistant's time zone."), Required, Bindable, MaxLength(100), Group("event")] string Starts,
         [property: Setting("Ends", Help = "Empty means an hour later, or the end of the day for an all-day event.", Placeholder = "An hour after it starts"), Bindable, MaxLength(100), Group("event")] string? Ends = null,
         [property: Setting("Description", Placeholder = "None"), Bindable, MaxLength(4000), Group("event")] string? Description = null);
 
@@ -209,9 +228,13 @@ public sealed class AddHomeAssistantEventExecutor : INodeExecutor<AddHomeAssista
         {
             end = end.Add(TimeSpan.FromDays(1));
         }
-        if (end.Value < start.Value)
+        if (end.Offset.HasValue != start.Offset.HasValue)
         {
-            throw new NodeException("input_invalid", "The event ends before it starts.");
+            throw new NodeException("input_invalid", "Starts and Ends must both have a time zone offset, or neither.");
+        }
+        if (!end.IsAfter(start))
+        {
+            throw new NodeException("input_invalid", "The event must end after it starts.");
         }
         var data = new JsonObject { ["entity_id"] = calendar, ["summary"] = title };
         data[start.AllDay ? "start_date" : "start_date_time"] = start.ToString();
@@ -230,7 +253,7 @@ public sealed class AddHomeAssistantToDoNode : NodeDescriptor<AddHomeAssistantTo
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = HomeAssistantSteps.ConnectionPlaceholder), Required, Connection(HomeAssistantApi.CapabilityId, HomeAssistantApi.CapabilityVersion), Group("homeassistant")] ConnectionRef Connection,
         [property: Setting("To-do list", Help = "A list that takes new items, such as a Local to-do list or Shopping list.", Placeholder = "todo.household"), Required, ConnectionOptions(HomeAssistantLists.ToDoLists), Bindable, Summary, MaxLength(255), Group("item")] string List,
-        [property: Setting("Item"), Required, Bindable, MaxLength(500), Group("item")] string Item = "",
+        [property: Setting("Item"), Required, Bindable, MaxLength(500), Group("item")] string Item,
         [property: Setting("Due", Help = "A date such as 2027-01-15, or a date and time such as 2027-01-15T09:00. Empty means no due date.", Placeholder = "No due date"), Bindable, MaxLength(100), Group("item")] string? Due = null,
         [property: Setting("Description", Placeholder = "None"), Bindable, MaxLength(4000), Group("item")] string? Description = null);
 
@@ -290,7 +313,7 @@ public sealed class SetHomeAssistantValueNode : NodeDescriptor<SetHomeAssistantV
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = HomeAssistantSteps.ConnectionPlaceholder), Required, Connection(HomeAssistantApi.CapabilityId, HomeAssistantApi.CapabilityVersion), Group("homeassistant")] ConnectionRef Connection,
         [property: Setting("Helper", Help = "A Number, Text or Dropdown helper, such as input_number.electricity_billed_kwh.", Placeholder = "input_number.electricity_billed_kwh"), Required, ConnectionOptions(HomeAssistantLists.Helpers), Bindable, Summary, MaxLength(255), Group("value")] string Helper,
-        [property: Setting("Value", Help = "A number for a Number helper, text for a Text helper, or one of a Dropdown helper's options."), Required, Bindable, MaxLength(255), Group("value")] string Value = "");
+        [property: Setting("Value", Help = "A number for a Number helper, text for a Text helper, or one of a Dropdown helper's options."), Required, Bindable, MaxLength(255), Group("value")] string Value);
 
     public override string Id => "avenvail.homeassistant.set-value";
     public override int Version => 1;
@@ -321,8 +344,26 @@ public sealed class SetHomeAssistantValueNode : NodeDescriptor<SetHomeAssistantV
         HomeAssistantSteps.CheckEntity(settings, "helper", "Number, Text or Dropdown helper", "input_number.electricity_billed_kwh", Domains);
 }
 
-public sealed class SetHomeAssistantValueExecutor : INodeExecutor<SetHomeAssistantValueNode.Settings>
+public sealed partial class SetHomeAssistantValueExecutor : INodeExecutor<SetHomeAssistantValueNode.Settings>
 {
+    [GeneratedRegex(@"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")]
+    private static partial Regex Grouped();
+
+    /// <summary>Reads a number, allowing commas only as thousands separators, so a decimal comma such as 12,50 isn't read as 1250.</summary>
+    internal static bool TryNumber(string text, out double number)
+    {
+        number = 0;
+        if (text.Contains(',', StringComparison.Ordinal))
+        {
+            if (!Grouped().IsMatch(text))
+            {
+                return false;
+            }
+            text = text.Replace(",", "", StringComparison.Ordinal);
+        }
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number) && double.IsFinite(number);
+    }
+
     public async Task<NodeResult> ExecuteAsync(NodeContext<SetHomeAssistantValueNode.Settings> step, CancellationToken ct)
     {
         var s = step.Settings;
@@ -334,7 +375,7 @@ public sealed class SetHomeAssistantValueExecutor : INodeExecutor<SetHomeAssista
         switch (domain)
         {
             case "input_number":
-                if (!double.TryParse(text.Replace(",", "", StringComparison.Ordinal), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) || !double.IsFinite(number))
+                if (!SetHomeAssistantValueExecutor.TryNumber(text, out var number))
                 {
                     throw new NodeException("input_invalid", $"“{Outbound.Sanitize(text)}” isn't a number, so {helper} can't be set to it.");
                 }
