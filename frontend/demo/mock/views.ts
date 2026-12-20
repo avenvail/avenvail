@@ -43,8 +43,8 @@ export function automation(store: DemoStore, id: string): Api.FileAutomationStat
 	const runs = store.state.runs.filter(r => r.run.subjectFileId === id && !r.run.test)
 	const running = runs.filter(r => ['queued', 'running', 'retrying', 'waiting'].includes(r.run.state)).length
 	const attention = runs.find(r => r.run.state === 'needs_attention')
-	if (attention) return { state: 'attention', running, runId: attention.run.id }
-	if (running) return { state: 'running', running, runId: null }
+	if (attention) return { state: 'attention', running, runId: attention.run.id, processing: null, startsWhenProcessed: false }
+	if (running) return { state: 'running', running, runId: null, processing: null, startsWhenProcessed: false }
 	return null
 }
 

@@ -5272,7 +5272,7 @@
           "Files"
         ],
         "summary": "Get files' automation status",
-        "description": "What workflows are doing with the given files. Files with nothing to show are left out.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "description": "What workflows and file processing are doing with the given files. Files with nothing to show are left out.\n\nAPI token with the `files:read` scope, or a dashboard session.",
         "operationId": "GetFilesAutomation",
         "parameters": [
           {
@@ -18285,7 +18285,9 @@
         "required": [
           "state",
           "running",
-          "runId"
+          "runId",
+          "processing",
+          "startsWhenProcessed"
         ],
         "type": "object",
         "properties": {
@@ -18293,10 +18295,11 @@
             "enum": [
               "running",
               "attention",
+              "processing",
               "failed"
             ],
             "type": "string",
-            "description": "running, attention or failed."
+            "description": "running, attention, processing or failed: a workflow running on the file comes first, then one that needs attention, then file processing still at work, then a failed run."
           },
           "running": {
             "type": "integer",
@@ -18309,6 +18312,21 @@
             ],
             "description": "The run to open: the one that needs attention or failed most recently.",
             "format": "uuid"
+          },
+          "processing": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the processors still at work on the file, such as Transcript, whatever the state."
+          },
+          "startsWhenProcessed": {
+            "type": "boolean",
+            "description": "Whether an active workflow of the owner starts when file processing finishes, so it may be waiting on Processing.",
+            "default": false
           }
         }
       },

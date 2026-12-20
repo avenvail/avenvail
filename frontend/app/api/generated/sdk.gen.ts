@@ -1323,7 +1323,7 @@ export const parseSearchQuery = <ThrowOnError extends boolean = true>(options?: 
 /**
  * Get files' automation status
  *
- * What workflows are doing with the given files. Files with nothing to show are left out.
+ * What workflows and file processing are doing with the given files. Files with nothing to show are left out.
  *
  * API token with the `files:read` scope, or a dashboard session.
  */

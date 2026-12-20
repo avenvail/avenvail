@@ -1,7 +1,12 @@
 import * as Api from '~/api/generated'
 
 export function automationKey(status?: FileAutomationStatus | null) {
-	return status ? `${status.state}:${status.running}:${status.runId ?? ''}` : ''
+	return status ? `${status.state}:${status.running}:${status.runId ?? ''}:${status.processing?.join('|') ?? ''}:${status.startsWhenProcessed}` : ''
+}
+
+/** Whether the file has a workflow running or file processing at work, so its status will change by itself. */
+export function isBusy(status?: FileAutomationStatus | null) {
+	return status?.state === 'running' || !!status?.processing?.length
 }
 
 export function isRunningState(state: RunState) {
@@ -11,12 +16,12 @@ export function isRunningState(state: RunState) {
 export function automationOf(runs: FileRunItem[]): FileAutomationStatus | null {
 	const running = runs.filter(r => isRunningState(r.state)).length
 	const attention = runs.find(r => r.state === 'needs_attention')
-	if (running) return { state: 'running', running, runId: attention?.runId ?? null }
-	if (attention) return { state: 'attention', running: 0, runId: attention.runId }
+	if (running) return { state: 'running', running, runId: attention?.runId ?? null, processing: null, startsWhenProcessed: false }
+	if (attention) return { state: 'attention', running: 0, runId: attention.runId, processing: null, startsWhenProcessed: false }
 	const failed = runs
 		.filter(r => r.state === 'failed' || r.state === 'completed_with_errors')
 		.sort((a, b) => (b.completedAt ?? b.createdAt).localeCompare(a.completedAt ?? a.createdAt))[0]
-	return failed ? { state: 'failed', running: 0, runId: failed.runId } : null
+	return failed ? { state: 'failed', running: 0, runId: failed.runId, processing: null, startsWhenProcessed: false } : null
 }
 
 export async function fetchAutomation(ids: string[]) {
@@ -27,12 +32,12 @@ export async function fetchAutomation(ids: string[]) {
 const firstDelay = 2000
 const maxDelay = 5000
 
-/** While the live stream is down, polls files whose workflows are running and reports each one whose status changes. */
+/** While the live stream is down, polls files whose workflows are running or whose processing is at work, and reports each one whose status changes. */
 export function useFileAutomation(files: () => FileItem[], onChanged: (id: string) => void) {
 	const { connected } = useLiveEvents()
 	let timer: ReturnType<typeof setTimeout> | undefined
 	let delay = firstDelay
-	const running = computed(() => files().filter(f => f.automation?.state === 'running').map(f => f.id))
+	const running = computed(() => files().filter(f => isBusy(f.automation)).map(f => f.id))
 
 	function schedule() {
 		clearTimeout(timer)
@@ -65,7 +70,7 @@ export function useFileAutomation(files: () => FileItem[], onChanged: (id: strin
 	function markRunning(ids: string[]) {
 		for (const file of files()) {
 			if (!ids.includes(file.id) || file.automation?.state === 'running') continue
-			file.automation = { state: 'running', running: 1, runId: file.automation?.runId ?? null }
+			file.automation = { state: 'running', running: 1, runId: file.automation?.runId ?? null, processing: file.automation?.processing ?? null, startsWhenProcessed: file.automation?.startsWhenProcessed ?? false }
 		}
 	}
 

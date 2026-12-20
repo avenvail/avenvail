@@ -323,12 +323,12 @@ public static class FileEndpoints
         return new CreatedBy(workflowId, name, run, source?.Id, source?.DisplayName);
     }
 
-    /// <summary>What workflows are doing with the given files. Files with nothing to show are left out.</summary>
-    private static async Task<IResult> AutomationAsync([FromQuery] Guid[]? id, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    /// <summary>What workflows and file processing are doing with the given files. Files with nothing to show are left out.</summary>
+    private static async Task<IResult> AutomationAsync([FromQuery] Guid[]? id, ClaimsPrincipal user, AvenvailDbContext db, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
     {
         var ids = (id ?? []).Distinct().Take(200).ToList();
-        var runs = await FileAutomation.RunsAsync(db, OwnerId(user), ids, ct);
-        return Results.Ok(new { items = runs.Select(r => FileAutomation.Status(r.Value) is { } status ? new AutomationItem(r.Key, status) : null).OfType<AutomationItem>().ToList() });
+        var statuses = await FileAutomation.StatusesAsync(db, OwnerId(user), ids, processors, ct);
+        return Results.Ok(new { items = statuses.Select(s => new AutomationItem(s.Key, s.Value)).ToList() });
     }
 
     /// <summary>Null when the file has no thumbnail. The blob id changes when the thumbnail does, so the URL can be cached.</summary>

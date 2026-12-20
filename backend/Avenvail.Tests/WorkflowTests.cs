@@ -1444,6 +1444,40 @@ public sealed class WorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_show_processing_still_at_work_and_whether_a_workflow_waits_for_it()
+    {
+        var file = await UploadAsync("hello"u8.ToArray(), "slow-processing.txt");
+        await DrainAsync();
+        Assert.Null(await AutomationAsync(file));
+        string name;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var processor = scope.ServiceProvider.GetServices<IFileProcessor>().OrderBy(p => p.Id, StringComparer.Ordinal).First();
+            name = processor.Info.Name;
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            if (await db.ProcessorRuns.FindAsync(file, processor.Id) is { } run)
+            {
+                run.State = ProcessorRunState.Queued;
+            }
+            else
+            {
+                db.ProcessorRuns.Add(new ProcessorRun { FileId = file, Processor = processor.Id, State = ProcessorRunState.Queued });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        var status = (await AutomationAsync(file))!.Value;
+        Assert.Equal("processing", status.GetProperty("state").GetString());
+        Assert.Equal([name], status.GetProperty("processing").EnumerateArray().Select(n => n.GetString()));
+        Assert.False(status.GetProperty("startsWhenProcessed").GetBoolean());
+        var item = (await ApiJsonAsync(HttpMethod.Get, "/api/v1/files")).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == file);
+        Assert.Equal("processing", item.GetProperty("automation").GetProperty("state").GetString());
+
+        await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-processed@1" }, "steps": [{ "id": "e", "type": "example.test.echo@1", "settings": { "text": "x" } }], "edges": [{ "from": "trigger", "to": "e" }] }""");
+        Assert.True((await AutomationAsync(file))!.Value.GetProperty("startsWhenProcessed").GetBoolean());
+    }
+
+    [Fact]
     public async Task The_editor_layout_is_kept_with_the_draft_but_not_published()
     {
         var definition = Manual("""{ "id": "stop", "type": "avenvail.core.stop@1" }""", """{ "from": "trigger", "to": "stop" }""");

@@ -195,7 +195,7 @@ describe('useFileDetail', () => {
 		getFile.mockResolvedValueOnce(detail('a')).mockResolvedValueOnce(detail('a', { runs: [{ runId: 'r1', state: 'running', createdAt: '' }] as FileRunItem[] }))
 		const { detail: d, state, onChanged } = await setup()
 
-		state.automation = { state: 'running', running: 1, runId: null }
+		state.automation = { state: 'running', running: 1, runId: null, processing: null, startsWhenProcessed: false }
 		await vi.waitFor(() => expect(d.runs.value).toHaveLength(1))
 		expect(onChanged).not.toHaveBeenCalled()
 	})
