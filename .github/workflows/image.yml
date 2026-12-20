@@ -213,3 +213,13 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Avenvail $version" \
             --generate-notes --notes "$notes" "${prerelease[@]}" \
             "docs-site/public/openapi.json#OpenAPI description (openapi.json)"
+
+  sites:
+    name: Publish sites
+    if: needs.promote.outputs.latest == 'true' && needs.release.result == 'success'
+    needs: [promote, release]
+    uses: ./.github/workflows/sites.yml
+    with:
+      ref: ${{ github.ref_name }}
+    secrets:
+      LIVE_DEPLOY_KEY: ${{ secrets.LIVE_DEPLOY_KEY }}
