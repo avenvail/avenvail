@@ -1965,11 +1965,13 @@
       "searchAll": "Search all categories",
       "scoped": "Searching in {category}.",
       "empty": "There are no steps here yet.",
+      "loading": "Checking your connections…",
       "browseAll": "Browse all steps",
       "move": "Move",
       "add": "Add",
       "close": "Close",
       "count": "{n} steps | {n} step | {n} steps",
+      "countOf": "{shown} of {total} steps | {shown} of {total} step | {shown} of {total} steps",
       "countTriggers": "{n} triggers | {n} trigger | {n} triggers",
       "onlyKind": "Only available in {kind} workflows.",
       "kindNames": {
@@ -1980,7 +1982,28 @@
       "connectionReady": "Uses {capability}. You have a connection for it.",
       "connectionMissing": "Uses {capability}. Setup required: you can add the step now and add a connection later.",
       "connectionUnknown": "Uses {capability}.",
-      "setupRequired": "Setup required"
+      "setupRequired": "Setup required",
+      "filters": {
+        "title": "Filters",
+        "buttonActive": "Filters, {n} active",
+        "resetAll": "Reset all",
+        "clearAll": "Clear all",
+        "clear": "Clear filters",
+        "availability": "Availability",
+        "allSteps": "All steps",
+        "ready": "Ready to use",
+        "readyHint": "Only show steps you can use with your current connections and available capabilities.",
+        "setup": "Requires setup",
+        "integration": "Integration",
+        "searchIntegrations": "Search integrations…",
+        "noIntegrations": "No integrations match.",
+        "remove": "Remove filter {name}",
+        "none": "No matching steps",
+        "noneHelp": "Try changing your filters or search.",
+        "noneReady": "No steps ready to use",
+        "noneReadyHelp": "These steps require a connection you haven’t set up.",
+        "showAll": "Show all steps"
+      }
     },
     "canvas": {
       "label": "Workflow canvas",
