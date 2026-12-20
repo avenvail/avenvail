@@ -43,7 +43,7 @@ public sealed class ExtractAudioNode : NodeDescriptor<ExtractAudioNode.Settings>
     public override TimeSpan Timeout => TimeSpan.FromHours(6);
     public override string Name => "Extract audio";
     public override string Description => "Takes the sound of a video or audio file as M4A, MP3, Opus, WAV or FLAC.";
-    public override string Details => "Sound already in the format chosen is copied, not encoded again. A file with no sound fails.";
+    public override string Details => "Matching audio is copied unless it exceeds the selected bitrate. Files without audio fail.";
     public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.save-file", "avenvail.transcription.transcribe");
     public override string Icon => "i-lucide-music";
     public override IReadOnlyList<string> Aliases => ["Video to audio", "Video to MP3", "Convert audio", "Rip audio"];

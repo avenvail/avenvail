@@ -48,7 +48,7 @@ public sealed class MakeGifNode : NodeDescriptor<MakeGifNode.Settings>
     public override TimeSpan Timeout => TimeSpan.FromHours(2);
     public override string Name => "Make GIF";
     public override string Description => "Turns a short video into a looping GIF or animated WebP.";
-    public override string Details => "Made from the first 30 seconds, or the part Trim video keeps, without sound.";
+    public override string Details => "Uses up to 30 seconds by default, starting at the beginning or an earlier trim's start. Sound is removed.";
     public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.save-file");
     public override string Icon => "i-lucide-image-play";
     public override IReadOnlyList<string> Aliases => ["Video to GIF", "Make animated GIF", "Make animated WebP", "Make animation"];
