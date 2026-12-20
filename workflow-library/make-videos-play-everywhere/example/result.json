@@ -1,0 +1,37 @@
+{
+	"avenvail": "0.17.0-preview.1770937",
+	"date": "2026-12-20",
+	"configuration": [
+		{
+			"label": "Quality",
+			"value": "Balanced"
+		},
+		{
+			"label": "Media worker",
+			"value": "Avenvail Media, ffmpeg 8.0.1-3ubuntu2"
+		}
+	],
+	"input": {
+		"file": "input.mov",
+		"name": "IMG_4021.MOV",
+		"type": "video/quicktime"
+	},
+	"output": {
+		"files": [
+			{
+				"name": "IMG_4021.mp4",
+				"folder": "Playable videos",
+				"details": "MP4, H.264, 1080 × 1920, 4 s, 248 KB"
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-18168ccd9bc9e1345acf1c8c2429e113d364c894cdf187cd84a4c61f45ede9c1",
+		"input": "sha256-2da54b01adea37d3c03e4a84bfbc426adf68e205270e72e9803069e7d77de14a",
+		"screenshots": {
+			"after-dark.webp": "sha256-af6c8aa540d8c7453fcda2176aed153eb665bb6db8beb3d80347439af8623d11",
+			"after.webp": "sha256-c9cb7dca0949ef7ece3a908116347ea6552f26d40ad072429f84f9692ec2ce47"
+		}
+	}
+}

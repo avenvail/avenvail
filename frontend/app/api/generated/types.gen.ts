@@ -2058,7 +2058,7 @@ export type TemplateItem = {
     name: string;
     description: null | string;
     icon: null | string;
-    category: 'file-organization' | 'document-processing' | 'image-processing' | 'notifications' | 'search' | 'maintenance' | null;
+    category: 'file-organization' | 'document-processing' | 'image-processing' | 'video-and-audio' | 'notifications' | 'search' | 'maintenance' | null;
     keywords: Array<string>;
     capabilities: Array<string>;
     overview: Array<string>;

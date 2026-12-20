@@ -1,0 +1,141 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.media.share-without-location",
+  "name": "Share videos without their location",
+  "description": "When you tag a video \"share video\", saves a copy without its location and device tags, makes a week-long share link to the copy, and sends you the link.",
+  "icon": "map-pin-off",
+  "category": "video-and-audio",
+  "keywords": [
+    "video",
+    "share",
+    "link",
+    "location",
+    "gps",
+    "privacy",
+    "metadata",
+    "phone",
+    "audio"
+  ],
+  "overview": [
+    "You tag a video or audio file \"share video\".",
+    "Its location and device tags are removed on the media worker; the picture and sound are copied as they are.",
+    "The copy is saved in Shared copies with a share link that expires after a week.",
+    "The link is sent to you. The original keeps its location."
+  ],
+  "resources": [
+    {
+      "key": "share",
+      "type": "tag",
+      "name": "share video",
+      "description": "Tag a video with this to share a copy."
+    },
+    {
+      "key": "shared",
+      "type": "folder",
+      "name": "Shared copies",
+      "description": "Where the copies without location go."
+    },
+    {
+      "key": "notify",
+      "type": "connection",
+      "name": "Notification connection"
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.tag-added@1",
+      "settings": {
+        "tags": [
+          {
+            "resource": "share"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "id": "media",
+        "type": "avenvail.media.read-metadata@1",
+        "settings": {}
+      },
+      {
+        "id": "is-media",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.media.found"
+              },
+              "operator": "equals",
+              "operand": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "clean",
+        "type": "avenvail.media.remove-metadata@1",
+        "settings": {
+          "remove": "location"
+        }
+      },
+      {
+        "id": "save",
+        "type": "avenvail.core.save-file@1",
+        "settings": {
+          "content": {
+            "ref": "steps.clean.content"
+          },
+          "folder": {
+            "resource": "shared"
+          },
+          "share": true,
+          "shareExpiresIn": "P7D"
+        }
+      },
+      {
+        "id": "send",
+        "type": "avenvail.core.notify@1",
+        "settings": {
+          "connection": {
+            "resource": "notify"
+          },
+          "title": {
+            "template": "Share link for {{ trigger.file.name }}"
+          },
+          "text": "Location and device tags removed. The link expires in a week.",
+          "link": {
+            "ref": "steps.save.shareUrl"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "media"
+      },
+      {
+        "from": "media",
+        "to": "is-media"
+      },
+      {
+        "from": "is-media",
+        "port": "true",
+        "to": "clean"
+      },
+      {
+        "from": "clean",
+        "to": "save"
+      },
+      {
+        "from": "save",
+        "to": "send"
+      }
+    ]
+  }
+}

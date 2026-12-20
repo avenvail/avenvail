@@ -1,0 +1,15 @@
+{
+	"connections": {
+		"notify": "ntfy"
+	},
+	"notes": {
+		"Media worker": "Avenvail Media",
+		"ntfy": "ntfy"
+	},
+	"input": {
+		"file": "input.mov",
+		"name": "IMG_4023.MOV",
+		"type": "video/quicktime",
+		"tag": "share video"
+	}
+}

@@ -10,6 +10,7 @@ export const templateCategories: { id: TemplateCategory, icon: string }[] = [
 	{ id: 'file-organization', icon: 'i-lucide-folder-tree' },
 	{ id: 'document-processing', icon: 'i-lucide-file-text' },
 	{ id: 'image-processing', icon: 'i-lucide-image' },
+	{ id: 'video-and-audio', icon: 'i-lucide-clapperboard' },
 	{ id: 'notifications', icon: 'i-lucide-bell' },
 	{ id: 'search', icon: 'i-lucide-search' },
 	{ id: 'maintenance', icon: 'i-lucide-wrench' },

@@ -26,6 +26,15 @@
 		},
 		"template": "sha256-c920598d461118e1f53e9d6db68c1bae5b468eb8965bc99970ca01e2c513f032"
 	},
+	"describe-and-tag-videos": {
+		"width": 2020,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 800
+		},
+		"template": "sha256-9e28b13540129ce9254038283b8b6a9545b0171d5095fd06f34c6fd8de5e50e1"
+	},
 	"extract-receipt-details": {
 		"width": 2700,
 		"height": 164,
@@ -61,6 +70,15 @@
 			"height": 536
 		},
 		"template": "sha256-f4eeb2583845a3788befe519343d74c0b317f1c0bd6613cbc7bb8087c0f532b1"
+	},
+	"make-videos-play-everywhere": {
+		"width": 1680,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 668
+		},
+		"template": "sha256-18168ccd9bc9e1345acf1c8c2429e113d364c894cdf187cd84a4c61f45ede9c1"
 	},
 	"meeting-notes-from-recordings": {
 		"width": 2360,
@@ -143,6 +161,15 @@
 		},
 		"template": "sha256-6d920aa9a156acda2784e1bd3c956169630327ef040775ebf633fc91b9c90330"
 	},
+	"screen-recordings-to-gifs": {
+		"width": 1000,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 404
+		},
+		"template": "sha256-8006dcb1726ec4c35e6921514076eaac8156fd0fa8a272b5ae036c2df3759032"
+	},
 	"send-photos-to-immich": {
 		"width": 660,
 		"height": 140,
@@ -178,6 +205,24 @@
 			"height": 404
 		},
 		"template": "sha256-b3ba6d2cd10589737f2403e3259df84249dd96b358bcb894c8106445a7726006"
+	},
+	"share-videos-without-location": {
+		"width": 2020,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 800
+		},
+		"template": "sha256-8e10ae92006439ea2cbca64179bed06930d7b0b75c215614beec916267310deb"
+	},
+	"shrink-phone-videos": {
+		"width": 1340,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 536
+		},
+		"template": "sha256-2809708882d1a026553042f0ad3cec800f1fe4524c8a539ace7fce87d96723c4"
 	},
 	"sort-and-tag-documents": {
 		"width": 2360,

@@ -94,7 +94,7 @@ public sealed record TemplateTextOverride(string? Name, string? Description, IRe
 
 public static class TemplateCategories
 {
-    public static readonly string[] All = ["file-organization", "document-processing", "image-processing", "notifications", "search", "maintenance"];
+    public static readonly string[] All = ["file-organization", "document-processing", "image-processing", "video-and-audio", "notifications", "search", "maintenance"];
 }
 
 /// <summary>What a connection resource has to offer, from the steps that use it.</summary>

@@ -238,7 +238,7 @@ public sealed class EncodeTestExecutor(IWorkflowMediaEncoding encoding) : INodeE
 
 /// <summary>Not run alongside other tests: they share the fake encoder, and one measures what this process writes.</summary>
 [Collection(AllocationCollection.Name)]
-public sealed class MediaEncodeTests : IDisposable
+public sealed partial class MediaEncodeTests : IDisposable
 {
     private readonly AvenvailFactory _factory;
     private string? _cookie;
@@ -249,7 +249,7 @@ public sealed class MediaEncodeTests : IDisposable
         _factory = new AvenvailFactory
         {
             Settings = new Dictionary<string, string> { ["Avenvail:Jobs:RetryDelay"] = "00:00:00", ["Avenvail:Workflows:MinRetryDelay"] = "00:00:00" },
-            ExtraServices = s => s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(FakeEncoderPlugin), typeof(FakeMediaPlugin), typeof(ContentTestNodesPlugin)),
+            ExtraServices = s => s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(FakeEncoderPlugin), typeof(FakeMediaPlugin), typeof(ContentTestNodesPlugin), typeof(TestConnectionsPlugin)),
             MaxUploadBytes = 100L * 1024 * 1024,
         };
         lock (InspectNode.Records)
@@ -262,6 +262,8 @@ public sealed class MediaEncodeTests : IDisposable
     {
         _factory.Dispose();
         FakeEncoderConnectionType.Reset();
+        FakeMediaConnectionType.Facts = null;
+        FakeMediaConnectionType.Poster = null;
     }
 
     private JobRunner Runner => _factory.Services.GetRequiredService<JobRunner>();

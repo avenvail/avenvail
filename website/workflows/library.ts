@@ -37,8 +37,13 @@ export interface ExampleOutput {
 	quarantined?: { workflow: string, error: string }
 	/** What a Transcribe step heard, as the spoken language and the transcript's text (long ones cut). */
 	transcript?: { language: string, text: string }
-	/** Files the run saved next to the input, such as subtitles, with the start of their text. */
-	files?: { name: string, text: string }[]
+	/** The upload's video before and after the run changed it, such as "MP4, H.264, 3840 × 2160, 4 s". */
+	video?: { before: string, after: string }
+	/**
+	 * Files the run saved next to the input: subtitles with the start of their text, or new videos and animations with
+	 * their folder and what they are (details, as in video).
+	 */
+	files?: { name: string, folder?: string, text?: string, details?: string }[]
 }
 export interface Example {
 	avenvail: string
@@ -255,7 +260,10 @@ const outputChecks: Record<keyof ExampleOutput, (v: unknown) => boolean> = {
 	sent: v => records(v, ['to', 'where']),
 	quarantined: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).workflow) && str((v as Record<string, unknown>).error),
 	transcript: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).language) && str((v as Record<string, unknown>).text),
-	files: v => records(v, ['name', 'text']),
+	video: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).before) && str((v as Record<string, unknown>).after),
+	files: v => Array.isArray(v) && v.length > 0 && v.every(f => f && typeof f === 'object' && str(f.name) && (str(f.text) || str(f.details))
+		&& ['folder', 'text', 'details'].every(k => f[k] === undefined || str(f[k]))
+		&& Object.keys(f).every(k => ['name', 'folder', 'text', 'details'].includes(k))),
 }
 
 /** Why the output can't be shown, or null when it can: every key known and well formed, and at least one. */
@@ -415,7 +423,7 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 		if (!item.category || !categories[item.category]) problems.push({ slug, message: `Category "${item.category}" has no website label. Add it to website/workflows/labels.ts.`, blocking: true })
 		const aiNeeds = connections.filter(r => integrationOf(r.capability!) === 'ai')
 		const connected = new Set(connections.map(r => integrationOf(r.capability!)))
-		const needed = item.stepTypes.filter(t => workers[t]).map(t => workers[t]!)
+		const needed = [...new Set(item.stepTypes.filter(t => workers[t]).map(t => workers[t]!))]
 		pages.push({
 			slug,
 			id: item.id,

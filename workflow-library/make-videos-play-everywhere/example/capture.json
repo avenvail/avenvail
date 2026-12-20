@@ -1,0 +1,11 @@
+{
+	"connections": {},
+	"notes": {
+		"Media worker": "Avenvail Media"
+	},
+	"input": {
+		"file": "input.mov",
+		"name": "IMG_4021.MOV",
+		"type": "video/quicktime"
+	}
+}

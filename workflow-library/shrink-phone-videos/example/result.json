@@ -1,0 +1,46 @@
+{
+	"avenvail": "0.17.0-preview.1770937",
+	"date": "2026-12-20",
+	"configuration": [
+		{
+			"label": "Longest side, in pixels",
+			"value": "1920"
+		},
+		{
+			"label": "Codec",
+			"value": "H.265, about a third smaller"
+		},
+		{
+			"label": "Quality",
+			"value": "Balanced"
+		},
+		{
+			"label": "Media worker",
+			"value": "Avenvail Media, ffmpeg 8.0.1-3ubuntu2"
+		}
+	],
+	"input": {
+		"file": "input.mp4",
+		"name": "PXL_20261207_094110.mp4",
+		"type": "video/mp4"
+	},
+	"output": {
+		"size": {
+			"before": 429547,
+			"after": 60146
+		},
+		"video": {
+			"before": "H.264, 3840 × 2160",
+			"after": "H.265, 1920 × 1080"
+		}
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-2809708882d1a026553042f0ad3cec800f1fe4524c8a539ace7fce87d96723c4",
+		"input": "sha256-b293b8bcd78a9ae60b2df6fbee951c0d2f0c15571b9535b4f877f1ab45a865d7",
+		"screenshots": {
+			"after-dark.webp": "sha256-e76bb5423050b2b4039783d8515e7d964acf6a005583fff564ad37f55fe9e0a7",
+			"after.webp": "sha256-d79d12f45b6e08fe368a4b5079dc06ac28f2c23bfdfd3599af8adca360f6d884"
+		}
+	}
+}
