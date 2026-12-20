@@ -45,27 +45,16 @@ public sealed class CameraSnapshotExecutor : INodeExecutor<CameraSnapshotNode.Se
         var entity = await client.GetEntityAsync(camera, ct)
             ?? throw new NodeException("homeassistant_not_found", $"Home Assistant has no camera {camera}.");
         var takenAt = DateTime.UtcNow;
-        string? type = null;
         var name = camera["camera.".Length..];
-        var image = await step.Content.CreateAsync($"{name}.jpg", async (stream, token) => type = await client.SnapshotAsync(camera, stream, token), ct);
-        if (Extension(type) is { } extension && extension != "jpg")
-        {
-            var first = new ContentRef(image.Id);
-            image = await step.Content.CreateAsync($"{name}.{extension}", async (stream, token) =>
-            {
-                await using var read = await step.Content.OpenReadAsync(first, token);
-                await read.CopyToAsync(stream, token);
-            }, ct);
-        }
+        var image = await client.SnapshotAsync(camera, (type, write) => step.Content.CreateAsync($"{name}.{Extension(type)}", write, ct), ct);
         return NodeResult.Next(new { image = new ContentRef(image.Id), camera, cameraName = entity.Name, takenAt });
     }
 
-    private static string? Extension(string? mediaType) => mediaType?.ToLowerInvariant() switch
+    private static string Extension(string mediaType) => mediaType switch
     {
-        "image/jpeg" or "image/jpg" => "jpg",
         "image/png" => "png",
         "image/webp" => "webp",
         "image/gif" => "gif",
-        _ => null,
+        _ => "jpg",
     };
 }

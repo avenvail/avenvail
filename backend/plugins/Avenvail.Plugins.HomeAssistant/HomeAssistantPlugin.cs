@@ -53,17 +53,27 @@ public interface IHomeAssistantClient
     /// <summary>The entity's current state, or null when Home Assistant doesn't have it.</summary>
     Task<HomeAssistantEntity?> GetEntityAsync(string entityId, CancellationToken ct);
 
-    /// <summary>Writes the camera's current image to <paramref name="destination"/> and returns its media type.</summary>
-    Task<string?> SnapshotAsync(string entityId, Stream destination, CancellationToken ct);
+    /// <summary>
+    /// Reads the camera's current image. <paramref name="save"/> gets its media type, known before the image is read,
+    /// and a function that writes the image to a stream.
+    /// </summary>
+    Task<T> SnapshotAsync<T>(string entityId, Func<string, Func<Stream, CancellationToken, Task>, Task<T>> save, CancellationToken ct);
 }
 
 public static class HomeAssistantIds
 {
     public const string EntityPattern = @"^[a-z0-9_]+\.[a-z0-9_]+$";
     public const string ActionPattern = @"^[a-z0-9_]+\.[a-z0-9_]+$";
-    public const string EventPattern = @"^[A-Za-z0-9_.\-]+$";
+    public const string EventPattern = @"^[A-Za-z0-9_][A-Za-z0-9_.\-]*$";
+
+    /// <summary>Home Assistant's own limit on event types.</summary>
+    public const int MaxEventLength = 64;
 
     public static bool IsEntity(string value) => System.Text.RegularExpressions.Regex.IsMatch(value, EntityPattern);
+
+    public static bool IsAction(string value) => System.Text.RegularExpressions.Regex.IsMatch(value, ActionPattern);
+
+    public static bool IsEvent(string value) => value.Length <= MaxEventLength && System.Text.RegularExpressions.Regex.IsMatch(value, EventPattern);
 }
 
 public sealed class HomeAssistantConnection : ConnectionTypeDescriptor<HomeAssistantConnection.Settings>
@@ -90,6 +100,13 @@ public sealed class HomeAssistantConnection : ConnectionTypeDescriptor<HomeAssis
 
     protected override Uri? EndpointOf(Settings settings) => new(settings.Url);
 
+    protected override string? ProblemOf(Settings settings) =>
+        Token(settings) is { Length: > 0 } token && token.All(c => c is > ' ' and < (char)127)
+            ? null
+            : "Paste the whole long-lived access token, without spaces or line breaks.";
+
+    public static string Token(Settings settings) => settings.Token.Trim();
+
     public static Uri Base(Settings settings) => new(settings.Url.TrimEnd('/') + "/");
 }
 
@@ -104,7 +121,8 @@ public sealed class HomeAssistantConnectionType : IConnectionType<HomeAssistantC
     public async Task<ConnectionTestResult> TestAsync(ConnectionContext<HomeAssistantConnection.Settings> connection, CancellationToken ct)
     {
         var client = new Client(connection);
-        var (response, failure) = await Outbound.ProbeAsync(connection.Http, client.Request(HttpMethod.Get, "api/"), ct);
+        using var status = client.Request(HttpMethod.Get, "api/");
+        var (response, failure) = await Outbound.ProbeAsync(connection.Http, status, ct);
         if (response is null)
         {
             return new ConnectionTestResult([new ConnectionCheck(ConnectionChecks.Reachable, "Reachable", CheckStatus.Failed, failure)]);
@@ -119,33 +137,46 @@ public sealed class HomeAssistantConnectionType : IConnectionType<HomeAssistantC
             }
             if (!response.IsSuccessStatusCode || !Outbound.IsJson(response.Content.Headers.ContentType))
             {
-                return new ConnectionTestResult([new ConnectionCheck(ConnectionChecks.Reachable, "Reachable", CheckStatus.Failed,
-                    string.Create(CultureInfo.InvariantCulture, $"This address doesn't look like Home Assistant ({(int)response.StatusCode}). Use the address you open Home Assistant at, without /api."))]);
+                return NotHomeAssistant(string.Create(CultureInfo.InvariantCulture, $" ({(int)response.StatusCode})"));
             }
         }
-        string? version = null;
-        var (config, _) = await Outbound.ProbeAsync(connection.Http, client.Request(HttpMethod.Get, "api/config"), ct);
-        if (config is not null)
+        using var configRequest = client.Request(HttpMethod.Get, "api/config");
+        var (config, configFailure) = await Outbound.ProbeAsync(connection.Http, configRequest, ct);
+        if (config is null)
         {
-            using (config)
+            return new ConnectionTestResult([new ConnectionCheck(ConnectionChecks.Reachable, "Reachable", CheckStatus.Failed, configFailure)]);
+        }
+        string? version = null;
+        using (config)
+        {
+            if (config.IsSuccessStatusCode && Outbound.IsJson(config.Content.Headers.ContentType))
             {
-                if (config.IsSuccessStatusCode && Outbound.IsJson(config.Content.Headers.ContentType))
+                try
                 {
-                    try
-                    {
-                        version = (string?)(await Outbound.ReadJsonAsync(config, 256 * 1024, ct))?["version"];
-                    }
-                    catch (NodeException)
-                    {
-                    }
+                    version = StringOf((await Outbound.ReadJsonAsync(config, 256 * 1024, ct)) as JsonObject, "version");
+                }
+                catch (NodeException)
+                {
                 }
             }
         }
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            return NotHomeAssistant("");
+        }
         return new ConnectionTestResult([
             new ConnectionCheck(ConnectionChecks.Reachable, "Reachable", CheckStatus.Passed, "Home Assistant answered."),
-            new ConnectionCheck(ConnectionChecks.Auth, "Access token", CheckStatus.Passed, version is null ? "Home Assistant accepted the access token." : $"Home Assistant {version} accepted the access token."),
+            new ConnectionCheck(ConnectionChecks.Auth, "Access token", CheckStatus.Passed, $"Home Assistant {Outbound.Sanitize(version)} accepted the access token."),
         ]);
     }
+
+    private static ConnectionTestResult NotHomeAssistant(string status) =>
+        new([new ConnectionCheck(ConnectionChecks.Reachable, "Reachable", CheckStatus.Failed,
+            $"This address doesn't look like Home Assistant{status}. Use the address you open Home Assistant at, without /api.")]);
+
+    /// <summary>A string property of a JSON object, or null when it's missing or not a string.</summary>
+    internal static string? StringOf(JsonObject? o, string name) =>
+        o?[name] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
 
     internal sealed class Client(ConnectionContext<HomeAssistantConnection.Settings> connection) : IHomeAssistantClient
     {
@@ -167,9 +198,9 @@ public sealed class HomeAssistantConnectionType : IConnectionType<HomeAssistantC
             }
             using var _ = response;
             var body = await Outbound.ReadJsonAsync(response, 1024 * 1024, ct);
-            var states = body as JsonArray ?? body?["changed_states"] as JsonArray ?? [];
-            var changed = states.OfType<JsonObject>().Select(s => (string?)s["entity_id"]).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-            return new HomeAssistantActionResult(changed, returnResponse ? body?["service_response"]?.DeepClone() : null);
+            var states = body as JsonArray ?? (body as JsonObject)?["changed_states"] as JsonArray ?? [];
+            var changed = states.OfType<JsonObject>().Select(s => StringOf(s, "entity_id")).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+            return new HomeAssistantActionResult(changed, returnResponse ? (body as JsonObject)?["service_response"]?.DeepClone() : null);
         }
 
         public async Task FireEventAsync(string eventType, JsonObject data, CancellationToken ct)
@@ -181,39 +212,59 @@ public sealed class HomeAssistantConnectionType : IConnectionType<HomeAssistantC
 
         public async Task<HomeAssistantEntity?> GetEntityAsync(string entityId, CancellationToken ct)
         {
-            using var request = Request(HttpMethod.Get, $"api/states/{entityId}");
-            HttpResponseMessage response;
-            try
-            {
-                response = await connection.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-            }
-            catch (Exception e) when (Outbound.Failure(e, ct) is { } failure)
-            {
-                throw failure;
-            }
-            using (response)
+            using (var response = await GetAsync($"api/states/{entityId}", ct))
             {
                 if (response.StatusCode == HttpStatusCode.NotFound)
                 {
                     return null;
                 }
                 await Outbound.EnsureSuccessAsync(response, ct, NotActed);
-                var state = await Outbound.ReadJsonAsync(response, 256 * 1024, ct);
-                var name = (string?)state?["attributes"]?["friendly_name"];
-                return new HomeAssistantEntity(entityId, string.IsNullOrWhiteSpace(name) ? entityId : name.Trim(), (string?)state?["state"] ?? "unknown");
+                if (await Outbound.ReadJsonAsync(response, 256 * 1024, ct) is not JsonObject state)
+                {
+                    throw Outbound.Classified("provider_invalid_response", "Home Assistant sent something other than an entity's state.", ExternalOutcome.Uncertain, retryable: false);
+                }
+                var name = StringOf(state["attributes"] as JsonObject, "friendly_name");
+                return new HomeAssistantEntity(entityId, string.IsNullOrWhiteSpace(name) ? entityId : name.Trim(), StringOf(state, "state") ?? "unknown");
             }
         }
 
-        public async Task<string?> SnapshotAsync(string entityId, Stream destination, CancellationToken ct)
+        public async Task<T> SnapshotAsync<T>(string entityId, Func<string, Func<Stream, CancellationToken, Task>, Task<T>> save, CancellationToken ct)
         {
-            using var response = await SendAsync(Request(HttpMethod.Get, $"api/camera_proxy/{entityId}"), ct);
+            using var response = await GetAsync($"api/camera_proxy/{entityId}", ct);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                throw new NodeException("homeassistant_not_found", $"Home Assistant has no image for {entityId}.");
+            }
+            await Outbound.EnsureSuccessAsync(response, ct, NotActed);
             var type = response.Content.Headers.ContentType?.MediaType;
             if (type is null || !type.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
             {
-                throw Outbound.Classified("provider_invalid_response", "Home Assistant didn't send an image for this camera.", ExternalOutcome.Uncertain, retryable: false);
+                throw NoImage();
             }
-            await Outbound.CopyToAsync(response, destination, HomeAssistantConnection.MaxSnapshotBytes, ct);
-            return type;
+            return await save(type.ToLowerInvariant(), async (destination, token) =>
+            {
+                if (await Outbound.CopyToAsync(response, destination, HomeAssistantConnection.MaxSnapshotBytes, token) == 0)
+                {
+                    throw NoImage();
+                }
+            });
+        }
+
+        private static NodeException NoImage() =>
+            Outbound.Classified("provider_invalid_response", "Home Assistant didn't send an image for this camera.", ExternalOutcome.Uncertain, retryable: false);
+
+        /// <summary>Sends a GET and returns the response whatever its status, for callers that read 404 as missing.</summary>
+        private async Task<HttpResponseMessage> GetAsync(string path, CancellationToken ct)
+        {
+            using var request = Request(HttpMethod.Get, path);
+            try
+            {
+                return await connection.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            }
+            catch (Exception e) when (Outbound.Failure(e, ct) is { } failure)
+            {
+                throw failure;
+            }
         }
 
         private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -227,7 +278,7 @@ public sealed class HomeAssistantConnectionType : IConnectionType<HomeAssistantC
         internal HttpRequestMessage Request(HttpMethod method, string path)
         {
             var request = new HttpRequestMessage(method, new Uri(_base, path));
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", connection.Settings.Token);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", HomeAssistantConnection.Token(connection.Settings));
             return request;
         }
     }

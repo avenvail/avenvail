@@ -15,6 +15,11 @@ public sealed partial class AiWorkflowTests
     /// <summary>The status the fake answers action calls with, and its message.</summary>
     private (int Status, string Message) _homeAssistantAction = (200, "");
 
+    /// <summary>When false, the fake answers like another app: JSON on /api/ but no Home Assistant configuration.</summary>
+    private bool _homeAssistantConfig = true;
+
+    private static readonly string[] FakeCameras = ["front_door", "porch", "empty", "broken"];
+
     private async Task<Receiver> HomeAssistantAsync()
     {
         if (_homeAssistant is not null)
@@ -37,15 +42,26 @@ public sealed partial class AiWorkflowTests
                 case "/api/":
                     await ctx.Response.WriteAsJsonAsync(new { message = "API running." });
                     return;
-                case "/api/config":
+                case "/api/config" when _homeAssistantConfig:
                     await ctx.Response.WriteAsJsonAsync(new { version = "2026.12.3", location_name = "Home" });
                     return;
-                case "/api/states/camera.front_door":
-                    await ctx.Response.WriteAsJsonAsync(new { entity_id = "camera.front_door", state = "idle", attributes = new { friendly_name = "Front door" } });
+                case var state when state.StartsWith("/api/states/camera.", StringComparison.Ordinal) && FakeCameras.Contains(state["/api/states/camera.".Length..]):
+                    var id = state["/api/states/".Length..];
+                    await ctx.Response.WriteAsJsonAsync(new { entity_id = id, state = "idle", attributes = new { friendly_name = id == "camera.front_door" ? "Front door" : null } });
                     return;
                 case "/api/camera_proxy/camera.front_door":
                     ctx.Response.ContentType = "image/png";
                     await ctx.Response.Body.WriteAsync(Pixel);
+                    return;
+                case "/api/camera_proxy/camera.porch":
+                    ctx.Response.ContentType = "image/jpg";
+                    await ctx.Response.Body.WriteAsync(Pixel);
+                    return;
+                case "/api/camera_proxy/camera.empty":
+                    ctx.Response.ContentType = "image/jpeg";
+                    return;
+                case "/api/camera_proxy/camera.broken":
+                    await ctx.Response.WriteAsJsonAsync(new { message = "No image" });
                     return;
                 case var events when events.StartsWith("/api/events/", StringComparison.Ordinal):
                     await ctx.Response.WriteAsJsonAsync(new { message = $"Event {events["/api/events/".Length..]} fired." });
@@ -167,6 +183,71 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task Testing_a_connection_to_another_app_fails()
+    {
+        _homeAssistantConfig = false;
+        var other = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{await HomeAssistantConnectionAsync()}/test");
+        Assert.Equal("failed", other.GetProperty("lastTest").GetProperty("status").GetString());
+        Assert.Contains("doesn't look like Home Assistant", other.GetProperty("lastTest").GetProperty("checks")[0].GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task Home_Assistant_tokens_are_trimmed_and_checked()
+    {
+        var run = await HomeAssistantRunAsync(new { connection = new { id = await HomeAssistantConnectionAsync($" {HomeAssistantToken}\n") }, call = "event" });
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+
+        var refused = await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
+        {
+            typeId = "avenvail.homeassistant.server",
+            name = "Broken token",
+            settings = new { url = (await HomeAssistantAsync()).Url, token = "two words" },
+        }, HttpStatusCode.UnprocessableEntity);
+        Assert.Contains("without spaces", refused.ToString());
+    }
+
+    [Fact]
+    public async Task Call_Home_Assistant_asks_before_repeating_an_unclear_call()
+    {
+        var connection = await HomeAssistantConnectionAsync();
+        _homeAssistantAction = (500, "500 Internal Server Error");
+        var run = await HomeAssistantRunAsync(new { connection = new { id = connection }, action = "light.turn_on" });
+        Assert.Equal("needs_confirmation", Step(run).GetProperty("state").GetString());
+        Assert.Single(_homeAssistant!.Requests, r => r.Path.StartsWith("/api/services/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Call_Home_Assistant_reads_data_only_as_a_json_object()
+    {
+        var connection = await HomeAssistantConnectionAsync();
+        foreach (var data in new object[] { new { template = "{ not json" }, new { template = "[1, 2]" }, new { template = "42" }, new[] { 1, 2 } })
+        {
+            var run = await HomeAssistantRunAsync(new { connection = new { id = connection }, call = "event", data });
+            Assert.Equal("input_invalid", Step(run).GetProperty("errorCode").GetString());
+        }
+        var empty = await HomeAssistantRunAsync(new { connection = new { id = connection }, call = "event", data = new { template = " " } });
+        Assert.Equal("succeeded", empty.GetProperty("run").GetProperty("state").GetString());
+        Assert.All(_homeAssistant!.Requests.Where(r => r.Path.StartsWith("/api/events/", StringComparison.Ordinal)), r => Assert.Equal("{}", r.Body));
+    }
+
+    [Fact]
+    public async Task Call_Home_Assistant_checks_only_the_chosen_kind_of_call()
+    {
+        var connection = await HomeAssistantConnectionAsync();
+        const string Type = "avenvail.homeassistant.call@1";
+        Assert.DoesNotContain("setting_pattern_invalid", await ValidateAsync(new { connection = new { id = connection }, call = "event", action = "light" }, Type));
+        Assert.DoesNotContain("setting_pattern_invalid", await ValidateAsync(new { connection = new { id = connection }, action = "light.turn_on", @event = "..", }, Type));
+        Assert.Contains("setting_pattern_invalid", await ValidateAsync(new { connection = new { id = connection }, action = "light" }, Type));
+        Assert.Contains("setting_pattern_invalid", await ValidateAsync(new { connection = new { id = connection }, call = "event", @event = ".." }, Type));
+        Assert.Contains("setting_pattern_invalid", await ValidateAsync(new { connection = new { id = connection }, call = "event", @event = new string('a', 65) }, Type));
+
+        var leftover = await HomeAssistantRunAsync(new { connection = new { id = connection }, call = "event", action = "light" });
+        Assert.Equal("succeeded", leftover.GetProperty("run").GetProperty("state").GetString());
+        Assert.All(new[] { ".", "..", "", "a/b", new string('a', 65) }, e => Assert.False(Avenvail.Plugins.HomeAssistant.HomeAssistantIds.IsEvent(e)));
+        Assert.True(Avenvail.Plugins.HomeAssistant.HomeAssistantIds.IsEvent("avenvail.bill-due_1"));
+    }
+
+    [Fact]
     public async Task Call_Home_Assistant_needs_an_action_to_publish()
     {
         var connection = await HomeAssistantConnectionAsync();
@@ -206,6 +287,40 @@ public sealed partial class AiWorkflowTests
         Assert.Equal("front_door.png", saved.GetProperty("name").GetString());
         Assert.Equal("Front door", saved.GetProperty("folder").GetProperty("name").GetString());
         Assert.Contains(saved.GetProperty("tags").EnumerateArray(), t => t.GetProperty("name").GetString() == "Camera");
+    }
+
+    [Fact]
+    public async Task Camera_snapshots_take_the_extension_of_their_type_and_need_an_image()
+    {
+        var connection = await HomeAssistantConnectionAsync();
+        async Task<JsonElement> SnapshotAsync(string camera) => await StartAsync(await WorkflowAsync($"Cam {Guid.NewGuid():N}"[..12],
+            new { connection = new { id = connection }, camera }, "avenvail.homeassistant.camera-snapshot@1"), await UploadAsync());
+
+        async Task<string?> SavedNameAsync(string camera)
+        {
+            var workflow = await WorkflowAsync($"Cam {Guid.NewGuid():N}"[..12], new JsonArray(
+                new JsonObject
+                {
+                    ["id"] = "ai",
+                    ["type"] = "avenvail.homeassistant.camera-snapshot@1",
+                    ["settings"] = new JsonObject { ["connection"] = new JsonObject { ["id"] = connection }, ["camera"] = camera },
+                },
+                new JsonObject
+                {
+                    ["id"] = "save",
+                    ["type"] = "avenvail.core.save-file@1",
+                    ["settings"] = new JsonObject { ["content"] = new JsonObject { ["ref"] = "steps.ai.image" } },
+                }), new JsonArray(new JsonObject { ["from"] = "ai", ["to"] = "save" }));
+            var run = await StartAsync(workflow, await UploadAsync());
+            Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+            return run.GetProperty("history").EnumerateArray().Single(h => h.GetProperty("stepId").GetString() == "save").GetProperty("outputs").GetProperty("file").GetProperty("name").GetString();
+        }
+
+        Assert.Equal("porch.jpg", await SavedNameAsync("camera.porch"));
+        Assert.Equal("front_door.png", await SavedNameAsync("camera.front_door"));
+        Assert.Equal("camera.porch", Outputs(await SnapshotAsync("camera.porch")).GetProperty("cameraName").GetString());
+        Assert.Equal("provider_invalid_response", Step(await SnapshotAsync("camera.empty")).GetProperty("errorCode").GetString());
+        Assert.Equal("provider_invalid_response", Step(await SnapshotAsync("camera.broken")).GetProperty("errorCode").GetString());
     }
 
     [Fact]

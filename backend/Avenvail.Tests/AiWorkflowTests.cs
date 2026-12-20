@@ -201,6 +201,10 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
         {
             await _s3.DisposeAsync();
         }
+        if (_homeAssistant is not null)
+        {
+            await _homeAssistant.DisposeAsync();
+        }
         _factory.Dispose();
     }
 
