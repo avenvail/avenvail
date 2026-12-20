@@ -83,6 +83,8 @@ public static class Fixtures
         Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=15:duration=2", "-f", "lavfi", "-i", "sine=duration=2",
             "-c:v", "libtheora", "-c:a", "libvorbis", "-shortest", "-f", "ogg", "clip.ogg");
         Run("-i", "clip.mp4", "-c", "copy", "-brand", "M4A ", "-f", "mp4", "clip.m4a");
+        Run("-f", "lavfi", "-i", "gradients=size=320x240:rate=25:duration=3:speed=0.00001:c0=0x203040:c1=0xf0e0d0:c2=0x40a0f0:nb_colors=3,drawbox=x='20+t*60':y=150:w=30:h=30:color=black:t=fill",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "still-background.mp4");
         Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=1", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=1:duration=59",
             "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", "low-average-vfr.mp4");
         Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=60:duration=2", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=1:duration=2",

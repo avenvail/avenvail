@@ -111,6 +111,19 @@ public class EncodeWorkerFactory : WorkerFactory
         return int.Parse(text.Trim().TrimEnd(','), System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    /// <summary>The colours in a GIF's global colour table, which holds its one palette.</summary>
+    public static IReadOnlyList<(byte R, byte G, byte B)> GlobalColours(string path)
+    {
+        var gif = File.ReadAllBytes(path);
+        var flags = gif[10];
+        if ((flags & 0x80) == 0)
+        {
+            return [];
+        }
+        var count = 2 << (flags & 7);
+        return [.. Enumerable.Range(0, count).Select(i => (gif[13 + 3 * i], gif[14 + 3 * i], gif[15 + 3 * i]))];
+    }
+
     /// <summary>The picture's packet sizes, which a copy keeps exactly.</summary>
     public static string Packets(string path)
     {
@@ -262,6 +275,48 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
             var header = File.ReadAllBytes(path).AsSpan(0, 64);
             Assert.True(header[12..16].SequenceEqual("VP8X"u8) && header.IndexOf("ANIM"u8) > 0, "An animated WebP starts with VP8X and an ANIM chunk.");
         }
+    }
+
+    [FfmpegFact]
+    public async Task A_gif_with_one_palette_stores_only_what_changes_and_leaves_no_palette_behind()
+    {
+        var recipe = new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "gif",
+            video = new { codec = "gif", maxWidth = 320, maxHeight = 320, maxFrameRate = 10 },
+            audio = new { mode = "remove" },
+            trim = new { end = 3 },
+        };
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("still-background.mp4", Key(), recipe));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var path = await factory.ResultAsync(status.Id);
+        Assert.Equal(30, EncodeWorkerFactory.Frames(path));
+        // A palette for each frame made this 1.1 MB: every frame's colours differed, so none could reuse the one before.
+        Assert.InRange(new FileInfo(path).Length, 1, 200_000);
+        Assert.DoesNotContain(factory.WorkFiles(), f => f.EndsWith(EncodePlanner.PaletteSuffix, StringComparison.Ordinal));
+    }
+
+    [FfmpegFact]
+    public async Task A_trimmed_gifs_palette_has_only_the_colours_of_what_it_keeps()
+    {
+        var recipe = new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "gif",
+            video = new { codec = "gif", maxWidth = 160, maxHeight = 160, maxFrameRate = 12 },
+            audio = new { mode = "remove" },
+            trim = new { end = 0.25 },
+        };
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("red-then-blue.mp4", Key(), recipe));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var colours = EncodeWorkerFactory.GlobalColours(await factory.ResultAsync(status.Id));
+        Assert.NotEmpty(colours);
+        Assert.DoesNotContain(colours, c => c.B > 128 && c.R < 100);
     }
 
     [FfmpegFact]
@@ -1137,18 +1192,64 @@ public sealed class EncodePlanTests
         Assert.Equal("copy", After(opus.Arguments, "-c:a:0"));
     }
 
+    [FfmpegFact]
+    public void A_gifs_palette_counts_one_colour_across_all_alpha_levels()
+    {
+        var start = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, UseShellExecute = false };
+        foreach (var arg in (string[])["-v", "error", "-f", "lavfi", "-i", "nullsrc=s=256x2,format=rgba,geq=r=100:g=100:b=100:a=X",
+            "-vf", EncodePlanner.PaletteStatistics, "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"])
+        {
+            start.ArgumentList.Add(arg);
+        }
+        using var process = Process.Start(start)!;
+        using var pixels = new MemoryStream();
+        process.StandardOutput.BaseStream.CopyTo(pixels);
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+        Assert.Equal(256 * 2 * 4, pixels.Length);
+        Assert.All(pixels.ToArray().Chunk(4), pixel => Assert.Equal(new byte[] { 102, 102, 102, 255 }, pixel));
+    }
+
     [Fact]
-    public void A_gif_makes_a_palette_for_each_frame_loops_and_has_no_sound()
+    public void A_gif_makes_one_palette_in_a_first_pass_loops_and_has_no_sound()
     {
         var plan = EncodePlanner.Plan(Gif, Video(color: Pq), "/s/in", "/s/out", 5000, 1_000_000, 2);
-        var filters = After(plan.Arguments, "-vf");
+        var picture = EncodePlanner.ToneMap + ",fps=12,scale=480:270:flags=lanczos";
 
-        Assert.Equal(EncodePlanner.ToneMap + ",fps=12,scale=480:270:flags=lanczos,split[a][b];[a]palettegen=stats_mode=single:max_colors=256[p];[b][p]paletteuse=new=1:dither=bayer:bayer_scale=3", filters);
+        Assert.Equal("/s/out.palette", plan.Palette);
+        var first = plan.PaletteArguments!;
+        Assert.Equal((picture + "," + EncodePlanner.PaletteStatistics + ",palettegen=max_colors=256", "1", "5", "file:/s/out.palette"),
+            (After(first, "-vf"), After(first, "-frames:v"), After(first, "-t"), first[^1]));
+        Assert.True(first.ToList().IndexOf("-t") < first.ToList().IndexOf("-i"), "The palette pass stops reading at the trim's end: palettegen only writes at the end of its input.");
+        Assert.Equal(("rawvideo", "bgra"), (first[first.ToList().LastIndexOf("-f") + 1], After(first, "-pix_fmt")));
+        Assert.Equal("pipe:1", After(first, "-progress"));
+        Assert.Equal($"[0:0]{picture}[picture];[picture][1:v]paletteuse=new=1:diff_mode=rectangle:dither=bayer:bayer_scale=3[animation]", After(plan.Arguments, "-filter_complex"));
+        var inputs = plan.Arguments.Select((a, i) => (a, i)).Where(x => x.a == "-i").Select(x => plan.Arguments[x.i + 1]).ToList();
+        Assert.Equal(["file:/s/in", "file:/s/out.palette"], inputs);
+        Assert.Equal("[animation]", After(plan.Arguments, "-map"));
+        Assert.DoesNotContain("-vf", plan.Arguments);
         Assert.Equal(("gif", "0", "5"), (plan.Arguments[^3], After(plan.Arguments, "-loop"), After(plan.Arguments, "-t")));
         Assert.DoesNotContain("-c:a:0", plan.Arguments);
         Assert.DoesNotContain("-map_chapters", plan.Arguments);
         Assert.Equal(("image/gif", 60L), (plan.ContentType, plan.Frames));
         Assert.True(plan.IsImage);
+    }
+
+    [Theory]
+    [InlineData(640, 360, 640, 360, 1, 70)]
+    [InlineData(640, 360, 640, 360, 16, 105)]
+    [InlineData(1920, 1080, 640, 360, 1, 134)]
+    [InlineData(1920, 1080, 640, 360, 4, 163)]
+    [InlineData(1920, 1080, 640, 360, 16, 281)]
+    [InlineData(1920, 1080, 1920, 1080, 1, 194)]
+    [InlineData(1920, 1080, 1920, 1080, 16, 345)]
+    [InlineData(3840, 2160, 480, 270, 1, 209)]
+    [InlineData(3840, 2160, 480, 270, 4, 352)]
+    public void A_gifs_memory_covers_its_peak_on_random_colours(int width, int height, int outputWidth, int outputHeight, int threads, int peakMib)
+    {
+        var needed = EncodePlanner.Memory(Gif.Video!, width * (long)height, outputWidth * (long)outputHeight, threads, EncodePlanner.Depth.Standard);
+
+        Assert.InRange(needed, peakMib * 1024L * 1024, peakMib * 1024L * 1024 * 5 / 2);
     }
 
     [Fact]
@@ -1662,6 +1763,52 @@ public sealed class OutOfMemoryWorkerFactory : EncodeWorkerFactory
     }
 
     protected override Dictionary<string, string> Settings => new(base.Settings) { ["MEDIA_FFMPEG"] = Script, ["MEDIA_ENCODE_THREADS"] = "4" };
+}
+
+/// <summary>An encode worker whose ffmpeg holds about 150 MB in a GIF's palette pass, and only there.</summary>
+public sealed class PaletteMemoryWorkerFactory : EncodeWorkerFactory
+{
+    public string Script { get; } = Path.Combine(Path.GetTempPath(), $"palette-ffmpeg-{Guid.NewGuid():N}.sh");
+
+    public PaletteMemoryWorkerFactory()
+    {
+        File.WriteAllText(Script, """
+            #!/bin/bash
+            case " $* " in
+              *"palettegen="*) ;;
+              *) exec ffmpeg "$@" ;;
+            esac
+            held=$(head -c 150000000 /dev/zero | tr '\0' a)
+            echo progress=continue
+            ffmpeg "$@"
+            """);
+        if (OperatingSystem.IsLinux())
+        {
+            File.SetUnixFileMode(Script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    protected override Dictionary<string, string> Settings => new(base.Settings) { ["MEDIA_FFMPEG"] = Script };
+}
+
+public sealed class PaletteMemoryTests(PaletteMemoryWorkerFactory factory) : IClassFixture<PaletteMemoryWorkerFactory>
+{
+    [FfmpegFact]
+    public async Task A_gifs_peak_memory_counts_its_palette_pass()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("clip.mp4", Guid.NewGuid().ToString("N"), new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "gif",
+            video = new { codec = "gif", maxWidth = 160, maxHeight = 160, maxFrameRate = 10 },
+            audio = new { mode = "remove" },
+            trim = new { end = 1 },
+        }));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        Assert.True(status.PeakMemoryBytes > 140_000_000, $"The palette pass's peak is kept, not only the encode's: {status.PeakMemoryBytes}.");
+    }
 }
 
 public sealed class OutOfMemoryTests(OutOfMemoryWorkerFactory factory) : IClassFixture<OutOfMemoryWorkerFactory>

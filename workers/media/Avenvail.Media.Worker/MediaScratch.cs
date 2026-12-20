@@ -14,6 +14,6 @@ internal static partial class MediaScratch
             $"Another media worker is using {path}. Give each worker its own MEDIA_SCRATCH_DIRECTORY.");
     }
 
-    [GeneratedRegex("^[0-9a-f]{32}\\.(in|out|in\\.report)$")]
+    [GeneratedRegex("^[0-9a-f]{32}\\.(in|out|in\\.report|out\\.palette)$")]
     internal static partial Regex WorkFile();
 }
