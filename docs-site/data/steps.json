@@ -1077,7 +1077,7 @@
   "avenvail.homeassistant.calendar-event@1": {
     "name": "Add to Home Assistant calendar",
     "kind": "action",
-    "category": "smart-home",
+    "category": "calendars-and-tasks",
     "workflowKinds": null,
     "connection": "avenvail.homeassistant.api",
     "internalMutation": false,
@@ -1238,7 +1238,7 @@
   "avenvail.homeassistant.todo-item@1": {
     "name": "Add Home Assistant to-do",
     "kind": "action",
-    "category": "smart-home",
+    "category": "calendars-and-tasks",
     "workflowKinds": null,
     "connection": "avenvail.homeassistant.api",
     "internalMutation": false,
