@@ -247,6 +247,40 @@ public sealed class StorageContractTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Local_storage_copies_a_file_from_another_mount_and_deletes_it_only_once_its_stored()
+    {
+        var outside = Directory.CreateTempSubdirectory("avenvail-adopt-").FullName;
+        var storage = new LocalStorageProvider(_localRoot, p => p.StartsWith(outside, StringComparison.Ordinal) ? "other" : "storage");
+        try
+        {
+            var first = Path.Combine(outside, "first");
+            var second = Path.Combine(outside, "second");
+            File.WriteAllBytes(first, Bytes(10));
+            File.WriteAllBytes(second, Bytes(20));
+
+            Assert.Equal(10, (await storage.AdoptAsync("blobs/copied", first, CancellationToken.None)).Size);
+            await Assert.ThrowsAsync<StorageObjectExistsException>(() => storage.AdoptAsync("blobs/copied", second, CancellationToken.None));
+
+            Assert.False(File.Exists(first));
+            Assert.Equal(20, new FileInfo(second).Length);
+            Assert.Equal(Bytes(10), File.ReadAllBytes(Path.Combine(_localRoot, "blobs", "copied")));
+            Assert.Empty(Directory.EnumerateFiles(Path.Combine(_localRoot, ".staging")));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_path_is_on_the_longest_mount_it_starts_with()
+    {
+        var root = Path.GetPathRoot(Path.GetTempPath())!;
+        Assert.Equal(Path.TrimEndingDirectorySeparator(root), Path.TrimEndingDirectorySeparator(LocalStorageProvider.MountOf(root)!));
+        Assert.NotNull(LocalStorageProvider.MountOf(Path.GetTempPath()));
+    }
+
+    [Fact]
     public async Task Local_storage_adopts_a_file_or_leaves_it_where_it_was()
     {
         var storage = new LocalStorageProvider(_localRoot);

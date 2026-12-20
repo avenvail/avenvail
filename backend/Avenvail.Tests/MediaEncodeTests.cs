@@ -1104,6 +1104,20 @@ public sealed partial class MediaEncodeTests : IDisposable
     }
 
     [Fact]
+    public async Task Literal_text_that_looks_like_a_path_doesnt_apply_the_edits()
+    {
+        var fileId = await UploadVideoAsync("original video");
+        var runId = await RunStepsAsync(fileId, """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT2S" } },
+            { "id": "rename", "type": "avenvail.core.rename@1", "settings": { "name": "steps.trim.content.size" } }
+            """, "trigger>trim", "trim>rename");
+
+        Assert.Empty(FakeEncoderConnectionType.Submitted);
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        Assert.Equal("steps.trim.content.size.mov", await WithDb(db => db.Files.Where(f => f.Id == fileId).Select(f => f.DisplayName).SingleAsync()));
+    }
+
+    [Fact]
     public async Task An_exact_trim_on_its_own_is_applied_as_an_mp4_close_to_the_original_quality()
     {
         var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """

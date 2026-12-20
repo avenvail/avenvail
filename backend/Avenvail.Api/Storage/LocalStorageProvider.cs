@@ -9,9 +9,15 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity, I
     private const int BufferSize = 81920;
     private readonly string _root;
     private readonly string _staging;
+    private readonly Func<string, string?> _mountOf;
 
-    public LocalStorageProvider(string root)
+    public LocalStorageProvider(string root) : this(root, MountOf)
     {
+    }
+
+    internal LocalStorageProvider(string root, Func<string, string?> mountOf)
+    {
+        _mountOf = mountOf;
         _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
         _staging = Path.Combine(_root, ".staging");
         Directory.CreateDirectory(_staging);
@@ -59,47 +65,65 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity, I
     }
 
     /// <summary>
-    /// Moves the file into the staging folder first and renames it once it's flushed, so a move from another volume, which
-    /// copies, never leaves part of a file under the final name; one cut short is purged with other abandoned writes. When
-    /// the move can't finish, the file goes back.
+    /// Renames the file into place when it's on the same mount as the root, so it's always under one of the two names. From
+    /// another mount it's copied to the staging folder, flushed, renamed into place and only then deleted, so a crash at any
+    /// point leaves the original where it was.
     /// </summary>
-    public Task<StoredObject> AdoptAsync(string key, string path, CancellationToken ct)
+    public async Task<StoredObject> AdoptAsync(string key, string path, CancellationToken ct)
     {
         var final = Resolve(key);
         if (File.Exists(final))
         {
             throw new StorageObjectExistsException(key);
         }
-        long size;
-        using (var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.None))
-        {
-            using (new PerformanceMetrics.Timing(PerformanceMetrics.Flush))
-            {
-                fs.Flush(flushToDisk: true);
-            }
-            size = fs.Length;
-        }
+        path = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(final)!);
-        var staging = Path.Combine(_staging, Guid.NewGuid().ToString("N"));
-        File.Move(path, staging);
-        try
+        if (_mountOf(path) is { } mount && mount == _mountOf(final))
         {
-            using (var fs = new FileStream(staging, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.None))
+            long size;
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.None))
             {
-                fs.Flush(flushToDisk: true);
+                using (new PerformanceMetrics.Timing(PerformanceMetrics.Flush))
+                {
+                    fs.Flush(flushToDisk: true);
+                }
+                size = fs.Length;
             }
-            File.Move(staging, final, overwrite: false);
-        }
-        catch (IOException)
-        {
-            File.Move(staging, path);
-            if (File.Exists(final))
+            try
+            {
+                File.Move(path, final, overwrite: false);
+            }
+            catch (IOException) when (File.Exists(final))
             {
                 throw new StorageObjectExistsException(key);
             }
-            throw;
+            return new StoredObject(key, size);
         }
-        return Task.FromResult(new StoredObject(key, size));
+
+        StoredObject stored;
+        await using (var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
+        {
+            stored = await PutAsync(key, source, ct);
+        }
+        TryDelete(path);
+        return stored;
+    }
+
+    /// <summary>The mount point a path is on: the longest mounted root it starts with, or null when none matches.</summary>
+    internal static string? MountOf(string path)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string? best = null;
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            var root = Path.TrimEndingDirectorySeparator(drive.RootDirectory.FullName);
+            var within = path.Equals(root, comparison) || path.StartsWith(root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar, comparison);
+            if (within && (best is null || root.Length > best.Length))
+            {
+                best = root;
+            }
+        }
+        return best;
     }
 
     public Task<Stream> OpenReadAsync(string key, ReadRange? range, CancellationToken ct)

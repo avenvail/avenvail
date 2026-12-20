@@ -2,7 +2,6 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Avenvail.Api.Configuration;
@@ -37,7 +36,7 @@ public sealed class ResourceGate
 /// key over to the next step, reschedules the same job (wait, retry, busy), or finishes the run, each in one fenced
 /// bookkeeping transaction.
 /// </summary>
-public sealed partial class WorkflowStepJob(
+public sealed class WorkflowStepJob(
     IServiceScopeFactory scopes,
     IServiceProvider services,
     JobLease lease,
@@ -607,22 +606,54 @@ public sealed partial class WorkflowStepJob(
         return new RunValues(root);
     }
 
-    /// <summary>Content with media edits still waiting that the step's settings read through a path, such as <c>steps.trim.content.size</c>.</summary>
+    /// <summary>
+    /// Content with media edits still waiting that the step's bindings and template placeholders read, such as
+    /// <c>steps.trim.content.size</c>. Literal text that only looks like a path is left alone.
+    /// </summary>
     internal static List<Guid> PendingReferences(StepDefinition step, RunValues values)
     {
         List<Guid> ids = [];
-        foreach (Match match in StepOutputPath().Matches(step.Settings.ToJsonString()))
+        void Add(string path)
         {
-            if (values.Get(match.Value) is { Found: true, Value: JsonObject value } && value["pending"] is JsonValue && JsonIds.Read(value["id"]) is { } id && !ids.Contains(id))
+            if (path.Split('.') is ["steps", var stepId, var output, ..] && values.Get($"steps.{stepId}.{output}") is { Found: true, Value: JsonObject value }
+                && value["pending"] is JsonValue && JsonIds.Read(value["id"]) is { } id && !ids.Contains(id))
             {
                 ids.Add(id);
             }
         }
+        void Walk(JsonNode? node)
+        {
+            if (SettingsCheck.IsBinding(node, out var reference, out var template))
+            {
+                if (reference is not null)
+                {
+                    Add(reference);
+                }
+                foreach (var placeholder in template is null ? [] : Templates.Parse(template, out _) ?? [])
+                {
+                    Add(placeholder.Path);
+                }
+                return;
+            }
+            switch (node)
+            {
+                case JsonObject o:
+                    foreach (var (_, child) in o)
+                    {
+                        Walk(child);
+                    }
+                    break;
+                case JsonArray a:
+                    foreach (var child in a)
+                    {
+                        Walk(child);
+                    }
+                    break;
+            }
+        }
+        Walk(step.Settings);
         return ids;
     }
-
-    [GeneratedRegex("steps\\.[a-z0-9][a-z0-9-]*\\.[A-Za-z0-9_]+")]
-    private static partial Regex StepOutputPath();
 
     /// <summary>
     /// The run's values for a step. Content that had media edits waiting when its step finished is shown as it is now, so
