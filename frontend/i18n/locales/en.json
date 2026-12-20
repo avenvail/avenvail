@@ -137,6 +137,7 @@
     "run_busy": "Wait until the run's other steps have finished.",
     "step_not_awaiting_confirmation": "That step isn't waiting for confirmation.",
     "connection_needs_setup": "This connection's settings can't be used any more. Enter them again.",
+    "connection_no_options": "This connection doesn't suggest values.",
     "connection_test_message_unsupported": "This kind of connection can't send a test message.",
     "request_too_large": "The request was larger than this connection allows.",
     "provider_invalid_response": "The service's answer couldn't be read.",

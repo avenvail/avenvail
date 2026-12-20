@@ -2,6 +2,9 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.Connections;
+using Avenvail.Api.Data;
 
 namespace Avenvail.Tests;
 
@@ -50,6 +53,9 @@ public sealed partial class AiWorkflowTests
                     {
                         new { domain = "light", services = new { turn_on = new { name = "Turn on", target = new { entity = new[] { new { domain = new[] { "light" } } } } } } },
                         new { domain = "notify", services = new { persistent_notification = new { name = (string?)null } } },
+                        new { domain = "switch", services = new { anything = new { name = "Anything", target = new { entity = new object[] { new { domain = new[] { "light" } }, new { } } } } } },
+                        new { domain = "camera", services = new { snapshot = new { name = "Snapshot", target = new { entity = new { domain = "camera" } } } } },
+                        new { domain = "Not An Action", services = new { x = new { name = "Broken" } } },
                     });
                     return;
                 case "/api/states":
@@ -106,7 +112,7 @@ public sealed partial class AiWorkflowTests
         return _homeAssistant;
     }
 
-    private async Task<Guid> HomeAssistantConnectionAsync(string token = HomeAssistantToken)
+    private async Task<Guid> HomeAssistantConnectionAsync(string token = HomeAssistantToken, object? limits = null)
     {
         var server = await HomeAssistantAsync();
         var created = await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
@@ -114,6 +120,7 @@ public sealed partial class AiWorkflowTests
             typeId = "avenvail.homeassistant.server",
             name = $"HA {Guid.NewGuid():N}"[..12],
             settings = new { url = server.Url, token },
+            limits,
         }, HttpStatusCode.Created);
         return created.GetProperty("id").GetGuid();
     }
@@ -357,15 +364,39 @@ public sealed partial class AiWorkflowTests
             [.. (await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{connection}/options/{query}")).GetProperty("items").EnumerateArray()
                 .Select(o => (o.GetProperty("value").GetString()!, o.GetProperty("label").GetString()!, o.TryGetProperty("group", out var g) ? g.GetString() : null))];
 
-        Assert.Equal(["light.turn_on", "notify.persistent_notification"], (await OptionsAsync("actions")).Select(o => o.Value));
+        Assert.Equal(["camera.snapshot", "light.turn_on", "notify.persistent_notification", "switch.anything"], (await OptionsAsync("actions")).Select(o => o.Value));
         Assert.Equal(("light.kitchen", "Kitchen", "light"), Assert.Single(await OptionsAsync("entities?filter=light.turn_on")));
+        Assert.Equal("camera.front_door", Assert.Single(await OptionsAsync("entities?filter=camera.snapshot")).Value);
+        Assert.Equal(3, (await OptionsAsync("entities?filter=switch.anything")).Count);
         Assert.Equal(3, (await OptionsAsync("entities?filter=notify.persistent_notification")).Count);
         Assert.Equal(3, (await OptionsAsync("entities")).Count);
+        var servicesBefore = _homeAssistant!.Requests.Count(r => r.Path == "/api/services");
+        Assert.Equal(3, (await OptionsAsync("entities?filter=not-an-action")).Count);
+        Assert.Equal(servicesBefore, _homeAssistant.Requests.Count(r => r.Path == "/api/services"));
+        Assert.Empty(await OptionsAsync("unknown"));
         Assert.Equal("camera.front_door", Assert.Single(await OptionsAsync("cameras")).Value);
 
         var bad = await HomeAssistantConnectionAsync("wrong-token-0123456789");
         var refused = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{bad}/options/cameras", expected: HttpStatusCode.BadGateway);
         Assert.Equal("connection_auth_failed", refused.GetProperty("code").GetString());
+
+        var limited = await HomeAssistantConnectionAsync(limits: new { perMinute = 1 });
+        await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{limited}/options/cameras");
+        var waiting = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{limited}/options/cameras", expected: HttpStatusCode.TooManyRequests);
+        Assert.Equal("connection_limit_reached", waiting.GetProperty("code").GetString());
+
+        var noOptions = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{await ConnectionAsync()}/options/actions", expected: HttpStatusCode.BadRequest);
+        Assert.Equal("connection_no_options", noOptions.GetProperty("code").GetString());
+
+        var someoneElse = await HomeAssistantConnectionAsync();
+        await WithDbAsync(async db =>
+        {
+            var other = new User { UserName = $"other-{Guid.NewGuid():N}"[..14] };
+            db.Users.Add(other);
+            await db.SaveChangesAsync();
+            return await db.Set<Connection>().Where(c => c.Id == someoneElse).ExecuteUpdateAsync(c => c.SetProperty(x => x.OwnerId, other.Id));
+        });
+        await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{someoneElse}/options/cameras", expected: HttpStatusCode.NotFound);
 
         var nodes = await ApiAsync(HttpMethod.Get, "/api/v1/workflow-nodes");
         var call = nodes.GetProperty("items").EnumerateArray().Single(n => n.GetProperty("type").GetString() == "avenvail.homeassistant.call@1");

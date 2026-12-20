@@ -220,12 +220,19 @@ public sealed class HomeAssistantConnectionType : IConnectionType<HomeAssistantC
                 case HomeAssistantLists.Actions:
                     return [.. (await ServicesAsync(ct))
                         .OfType<JsonObject>().SelectMany(d => ((d["services"] as JsonObject) ?? []).Select(s => (Domain: StringOf(d, "domain"), Service: s.Key, Info: s.Value as JsonObject)))
-                        .Where(s => s.Domain is not null)
+                        .Where(s => s.Domain is not null && HomeAssistantIds.IsAction($"{s.Domain}.{s.Service}"))
                         .Select(s => new ConnectionOption($"{s.Domain}.{s.Service}", $"{s.Domain}.{s.Service}", Name(s.Info), s.Domain))
                         .OrderBy(o => o.Group, StringComparer.Ordinal).ThenBy(o => o.Value, StringComparer.Ordinal)];
                 case HomeAssistantLists.Entities:
-                    var domains = filter is null ? null : TargetDomains(await ServicesAsync(ct), filter);
-                    return [.. (await StatesAsync(ct)).Where(e => domains is null || domains.Contains(e.Group!))];
+                    if (filter is null || !HomeAssistantIds.IsAction(filter))
+                    {
+                        return await StatesAsync(ct);
+                    }
+                    var services = ServicesAsync(ct);
+                    var states = StatesAsync(ct);
+                    await Task.WhenAll(services, states);
+                    var domains = TargetDomains(await services, filter);
+                    return [.. (await states).Where(e => domains is null || domains.Contains(e.Group!))];
                 case HomeAssistantLists.Cameras:
                     return [.. (await StatesAsync(ct)).Where(e => e.Group == "camera")];
                 default:
@@ -244,11 +251,31 @@ public sealed class HomeAssistantConnectionType : IConnectionType<HomeAssistantC
                 return null;
             }
             var service = (services.OfType<JsonObject>().FirstOrDefault(d => StringOf(d, "domain") == action[..dot])?["services"] as JsonObject)?[action[(dot + 1)..]] as JsonObject;
-            var domains = ((service?["target"] as JsonObject)?["entity"] as JsonArray)?.OfType<JsonObject>()
-                .SelectMany(e => (e["domain"] as JsonArray)?.OfType<JsonValue>().Select(d => d.TryGetValue<string>(out var text) ? text : null).OfType<string>() ?? [])
-                .ToHashSet(StringComparer.Ordinal);
-            return domains is { Count: > 0 } ? domains : null;
+            var filters = (service?["target"] as JsonObject)?["entity"] switch
+            {
+                JsonArray many => [.. many.OfType<JsonObject>()],
+                JsonObject one => [one],
+                _ => new List<JsonObject>(),
+            };
+            var domains = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entityFilter in filters)
+            {
+                var allowed = DomainsOf(entityFilter["domain"]);
+                if (allowed.Count == 0)
+                {
+                    return null;
+                }
+                domains.UnionWith(allowed);
+            }
+            return domains.Count > 0 ? domains : null;
         }
+
+        private static List<string> DomainsOf(JsonNode? domain) => domain switch
+        {
+            JsonArray many => [.. many.OfType<JsonValue>().Select(d => d.TryGetValue<string>(out var text) ? text : null).OfType<string>()],
+            JsonValue one when one.TryGetValue<string>(out var text) => [text],
+            _ => [],
+        };
 
         private async Task<JsonArray> ServicesAsync(CancellationToken ct)
         {
