@@ -17,4 +17,18 @@ public sealed class TemplateFilterTests
         var bad = Assert.Throws<NodeException>(() => Render("{{ steps.x.date | date: 'yyyy' }}", """{ "steps": { "x": { "date": "soon" } } }"""));
         Assert.Equal("template_value_invalid", bad.Code);
     }
+
+    [Fact]
+    public void The_json_filter_writes_values_that_stay_valid_json()
+    {
+        const string Values = """{ "trigger": { "file": { "name": "Café \"notes\"\nline 2.txt", "size": 1024, "tags": ["a", "b \"c\""], "meta": { "x": 1 } } }, "steps": { "x": { "none": null } } }""";
+        var rendered = Render("""{ "name": {{ trigger.file.name | json }}, "size": {{ trigger.file.size | json }}, "tags": {{ trigger.file.tags | json }}, "meta": {{ trigger.file.meta | json }}, "none": {{ steps.x.none | optional | json }} }""", Values);
+        var parsed = JsonNode.Parse(rendered)!;
+        Assert.Equal("Café \"notes\"\nline 2.txt", (string?)parsed["name"]);
+        Assert.Equal(1024, (int)parsed["size"]!);
+        Assert.Equal(["a", "b \"c\""], parsed["tags"]!.AsArray().Select(t => (string?)t));
+        Assert.Equal(1, (int)parsed["meta"]!["x"]!);
+        Assert.Equal("", (string?)parsed["none"]);
+        Assert.Contains("Café", rendered);
+    }
 }

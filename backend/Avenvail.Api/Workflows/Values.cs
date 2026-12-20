@@ -130,7 +130,7 @@ public sealed partial class RunValues(JsonObject root)
 public static partial class Templates
 {
     public const int MaxOutput = 4096;
-    public static readonly string[] Filters = ["date", "lower", "upper", "slug", "truncate", "replace", "default", "optional", "size", "join"];
+    public static readonly string[] Filters = ["date", "lower", "upper", "slug", "truncate", "replace", "default", "optional", "size", "join", "json"];
 
     public sealed record Placeholder(string Path, IReadOnlyList<(string Name, IReadOnlyList<string> Args)> Filters);
 
@@ -238,6 +238,9 @@ public static partial class Templates
         return output;
     }
 
+    /// <summary>Writes values for the <c>json</c> filter: valid JSON, with only what JSON requires escaped, so names stay readable.</summary>
+    private static readonly JsonSerializerOptions JsonLiteral = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     private static JsonNode Apply(string name, List<string> args, JsonNode value, TimeZoneInfo zone)
     {
         var s = Text(value);
@@ -254,6 +257,7 @@ public static partial class Templates
                 : throw new NodeException("template_value_invalid", $"'{s}' isn't a date."),
             "size" => value is JsonValue v && v.TryGetValue<double>(out var bytes) ? Size(bytes) : s,
             "join" => value is JsonArray a ? string.Join(args.FirstOrDefault() ?? ", ", a.Select(i => i is null ? "" : Text(i))) : s,
+            "json" => value.ToJsonString(JsonLiteral),
             _ => s,
         };
     }
