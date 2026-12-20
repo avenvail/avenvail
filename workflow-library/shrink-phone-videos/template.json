@@ -1,0 +1,148 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.media.shrink-videos",
+  "name": "Shrink phone videos on upload",
+  "description": "Compresses each uploaded video before it's saved, as H.265 at most 1080p. A video that wouldn't get smaller is saved as it is.",
+  "icon": "file-video",
+  "category": "video-and-audio",
+  "keywords": [
+    "video",
+    "compress",
+    "shrink",
+    "smaller",
+    "storage",
+    "phone",
+    "4k",
+    "1080p",
+    "h265",
+    "hevc"
+  ],
+  "overview": [
+    "A video is uploaded.",
+    "Larger than 1080p, it's scaled down to fit 1920 pixels on its longest side.",
+    "It's compressed as H.265 on the media worker, keeping its creation time and title.",
+    "The smaller video is saved in place of the upload. If the media worker can't compress it, the upload waits in Quarantine, where you can try again."
+  ],
+  "resources": [],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "intake",
+    "trigger": {
+      "type": "avenvail.core.file-received@1",
+      "settings": {
+        "mimeTypes": [
+          "video"
+        ]
+      }
+    },
+    "steps": [
+      {
+        "id": "resize",
+        "type": "avenvail.media.resize-video@1",
+        "settings": {
+          "content": {
+            "ref": "trigger.content"
+          },
+          "maxWidth": {
+            "input": "longest-side"
+          },
+          "maxHeight": {
+            "input": "longest-side"
+          }
+        }
+      },
+      {
+        "id": "compress",
+        "type": "avenvail.media.compress-video@1",
+        "settings": {
+          "content": {
+            "ref": "steps.resize.content"
+          },
+          "codec": {
+            "input": "codec"
+          },
+          "quality": {
+            "input": "quality"
+          }
+        }
+      },
+      {
+        "id": "save",
+        "type": "avenvail.core.save-file@1",
+        "settings": {
+          "content": {
+            "ref": "steps.compress.content"
+          },
+          "primary": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "resize"
+      },
+      {
+        "from": "resize",
+        "to": "compress"
+      },
+      {
+        "from": "compress",
+        "to": "save"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "key": "longest-side",
+      "type": "number",
+      "name": "Longest side, in pixels",
+      "description": "Bigger videos are scaled down to fit. 1920 is 1080p.",
+      "default": 1920,
+      "min": 320,
+      "max": 7680,
+      "integer": true
+    },
+    {
+      "key": "codec",
+      "type": "choice",
+      "name": "Codec",
+      "default": "h265",
+      "options": [
+        {
+          "value": "h264",
+          "label": "H.264, plays on every device"
+        },
+        {
+          "value": "h265",
+          "label": "H.265, about a third smaller"
+        },
+        {
+          "value": "av1",
+          "label": "AV1, about half the size, slow to encode"
+        }
+      ]
+    },
+    {
+      "key": "quality",
+      "type": "choice",
+      "name": "Quality",
+      "default": "balanced",
+      "options": [
+        {
+          "value": "smaller",
+          "label": "Smaller file"
+        },
+        {
+          "value": "balanced",
+          "label": "Balanced"
+        },
+        {
+          "value": "higher",
+          "label": "Higher quality"
+        }
+      ]
+    }
+  ]
+}

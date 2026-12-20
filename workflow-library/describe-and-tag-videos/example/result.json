@@ -1,0 +1,54 @@
+{
+	"avenvail": "0.17.0-preview.e6b2c71d",
+	"date": "2026-12-20",
+	"configuration": [
+		{
+			"label": "AI connection",
+			"value": "OpenRouter"
+		},
+		{
+			"label": "Model",
+			"value": "qwen/qwen4-35b-a3b"
+		},
+		{
+			"label": "Most tags per video",
+			"value": "5"
+		},
+		{
+			"label": "Media worker",
+			"value": "Avenvail Media, ffmpeg 8.0.1-3ubuntu2"
+		}
+	],
+	"input": {
+		"file": "input.mp4",
+		"name": "VID_20261207_164233.mp4",
+		"type": "video/mp4"
+	},
+	"output": {
+		"tags": [
+			"car interior",
+			"dog"
+		],
+		"attachments": [
+			{
+				"name": "Description",
+				"text": "A gray and white husky dog sits in the passenger seat of a car with its mouth wide open, appearing to yawn or pant. The dog wears a collar with several tags hanging from it. Behind the dog, a person's arm and torso are partially visible, and a white plastic bag rests nearby on the seat. The car interior features beige upholstery, and sunlight illuminates the dog's fur."
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"search": {
+		"query": "dog",
+		"screenshot": "search.webp"
+	},
+	"hashes": {
+		"template": "sha256-39856430889f9601f6d59f8abaf5d9d611f55c3f2c3dfbc672314d6f21391f72",
+		"input": "sha256-951f2ba92105d6049bc54786f9ad6f294a13c7fe50db05696006fd0ef6076568",
+		"screenshots": {
+			"after-dark.webp": "sha256-d760d912aa68657d8f825cdd6138e5b73c89f5e7fb0bd3eb4edb589446570f7e",
+			"after.webp": "sha256-49362ae925f54e7f9c55201314db439ddb339c431ebf4488bfdc0779bbf00a18",
+			"search-dark.webp": "sha256-9ffac988b96295299af1f9fc68e42323edd056c1fd0951e1ec90313f9d545ceb",
+			"search.webp": "sha256-620484d18522216e14af48cb5faf70b396fb09487fc3ec47a5d00926687567d5"
+		}
+	}
+}

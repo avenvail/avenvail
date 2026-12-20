@@ -122,6 +122,8 @@ describe('loadLibrary', () => {
 		assert.deepEqual(summaries.workers, [])
 		const videos = pages.find(p => p.slug === 'sort-videos-by-length')!
 		assert.deepEqual(videos.workers.map(w => w.label), ['Avenvail Media worker'])
+		const shrink = pages.find(p => p.slug === 'shrink-phone-videos')!
+		assert.deepEqual(shrink.workers.map(w => w.label), ['Avenvail Media worker'], 'listed once for several media steps')
 	})
 
 	it('lists transcription once, as a connection or as the worker the template needs', () => {
@@ -227,6 +229,11 @@ describe('outputProblem', () => {
 		assert.match(outputProblem({ attachments: [{ name: 'a', text: 'b', extra: 'c' }] })!, /attachments/)
 		assert.match(outputProblem({ transcript: { language: 'en', text: '' } })!, /transcript/)
 		assert.match(outputProblem({ files: [{ name: 'call.srt' }] })!, /files/)
+		assert.equal(outputProblem({ files: [{ name: 'IMG_4021.mp4', folder: 'Playable videos', details: 'MP4, H.264, 1080 × 1920, 4 s, 248 KB' }] }), null)
+		assert.match(outputProblem({ files: [{ name: 'IMG_4021.mp4', folder: 'Playable videos' }] })!, /files/)
+		assert.match(outputProblem({ files: [{ name: 'IMG_4021.mp4', details: 'MP4', codec: 'h264' }] })!, /files/)
+		assert.equal(outputProblem({ size: { before: 2000, after: 900 }, video: { before: 'MP4, H.264, 3840 × 2160, 4 s', after: 'MP4, H.265, 1920 × 1080, 4 s' } }), null)
+		assert.match(outputProblem({ video: { before: 'MP4' } })!, /video/)
 		assert.match(outputProblem(null)!, /output/)
 		assert.match(outputProblem({ size: { before: 'big', after: 1 } })!, /size/)
 		assert.match(outputProblem({ sent: [{ to: 'S3' }] })!, /sent/)
