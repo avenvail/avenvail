@@ -72,13 +72,13 @@
 		"template": "sha256-f4eeb2583845a3788befe519343d74c0b317f1c0bd6613cbc7bb8087c0f532b1"
 	},
 	"make-videos-play-everywhere": {
-		"width": 1680,
+		"width": 2020,
 		"height": 140,
 		"vertical": {
 			"width": 320,
-			"height": 668
+			"height": 800
 		},
-		"template": "sha256-18168ccd9bc9e1345acf1c8c2429e113d364c894cdf187cd84a4c61f45ede9c1"
+		"template": "sha256-411a3d0d1f3dfa88325b7a493f8ba14b2f51c4dd344b850a4e5668ab8e6832d3"
 	},
 	"meeting-notes-from-recordings": {
 		"width": 2360,

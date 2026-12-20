@@ -69,6 +69,7 @@ async function call(method, path, body, raw = false) {
 	const set = res.headers.getSetCookie?.() ?? []
 	if (set.length) cookie = set.map(c => c.split(';')[0]).join('; ')
 	if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`)
+	if (raw === 'bytes') return Buffer.from(await res.arrayBuffer())
 	if (raw) return res.text()
 	return res.status === 204 ? null : res.json()
 }
@@ -133,7 +134,7 @@ for (const [label, value] of Object.entries(pairs(args.note))) configuration.pus
 
 // Everything a capture makes goes here first, and replaces the example only once all of it succeeded.
 const staging = mkdtempSync(join(tmpdir(), 'avenvail-capture-'))
-const shotFile = /^(after|search)(-dark)?\.webp$/
+const shotFile = /^(after(-dark)?|search(-dark)?|before)\.webp$/
 
 /**
  * The file's details panel in Avenvail after the run, as after.webp (and after-dark.webp in the dark theme), plus the
@@ -184,7 +185,7 @@ async function screenshotTheme(browser, theme, file, output) {
 	await inspector.waitFor()
 	await page.waitForTimeout(800)
 	if (output.properties) {
-		await propertiesShot(page, inspector, suffix, themeNote)
+		await propertiesShot(page, inspector, file, suffix, themeNote)
 		await context.close()
 		return
 	}
@@ -272,8 +273,9 @@ async function transcriptShot(page, inspector, suffix, themeNote) {
 	assets[`after${suffix}.webp`] = { source: `A screenshot of the file's transcript in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
 }
 
-/** The preview and Properties tab of a video the run made or changed, as after.webp. */
-async function propertiesShot(page, inspector, suffix, themeNote) {
+/** The preview and Properties tab of a video or animation the run made or changed, as after.webp. */
+async function propertiesShot(page, inspector, file, suffix, themeNote) {
+	const kind = file.mimeType.startsWith('video/') ? 'video' : 'animation'
 	await inspector.getByRole('tab', { name: 'Properties' }).click()
 	const properties = inspector.getByTestId('file-properties')
 	await properties.waitFor()
@@ -282,7 +284,7 @@ async function propertiesShot(page, inspector, suffix, themeNote) {
 	const bottom = await properties.evaluate(el => el.getBoundingClientRect().bottom)
 	const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, bottom - box.y + 16) } })
 	await sharp(png).webp({ quality: 90 }).toFile(join(staging, `after${suffix}.webp`))
-	assets[`after${suffix}.webp`] = { source: `A screenshot of the video's properties in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
+	assets[`after${suffix}.webp`] = { source: `A screenshot of the ${kind}'s preview and properties in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
 }
 
 /** The Quarantine page with the held upload, as after.webp. */
@@ -353,14 +355,21 @@ async function probeSaved(id, type) {
 	}
 }
 
+/** Video types every browser plays in a video element. */
+const playable = ['video/mp4', 'video/webm']
+
 const isMedia = type => type.startsWith('video/') || type === 'image/gif' || type === 'image/webp'
 
-/** The file once its preview and media details are in, so the screenshot doesn't show them pending. */
+/**
+ * The file once its media details are in and no processor is still queued on it (the poster is a job of its own, often
+ * done after the details), so the screenshot doesn't show them pending.
+ */
 async function processed(id) {
 	for (let attempt = 0; ; attempt++) {
 		const made = await call('GET', `/api/v1/files/${id}`)
-		if (!isMedia(made.mimeType) || (made.mimeType.startsWith('video/') ? made.media?.videoCodec : made.width)) return made
-		if (attempt === 60) throw new Error(`${made.name} has no media details after 2 minutes. Is the media worker running?`)
+		const details = made.mimeType.startsWith('video/') ? made.media?.videoCodec : made.width
+		if (!isMedia(made.mimeType) || (details && !made.processing.some(p => p.state === 'queued'))) return made
+		if (attempt === 60) throw new Error(`${made.name} is still being processed after 2 minutes. Is the media worker running?`)
 		await new Promise(r => setTimeout(r, 2000))
 	}
 }
@@ -380,6 +389,7 @@ await call('POST', `/api/v1/workflows/${workflow.id}/enable`)
 
 let run
 let uploadedId
+const savedIds = []
 try {
 	const form = new FormData()
 	const bytes = readFileSync(join(exampleDir, args.file))
@@ -456,6 +466,7 @@ try {
 	const saved = detail.history.filter(h => /\.(save-subtitles|core\.save-file)@/.test(h.nodeType) && h.state === 'succeeded' && h.outputs?.file?.id && h.outputs.file.id !== file.id)
 	const savedFiles = []
 	for (const h of saved) {
+		savedIds.push(h.outputs.file.id)
 		const made = await processed(h.outputs.file.id)
 		savedFiles.push(made)
 		output.files ??= []
@@ -510,6 +521,15 @@ try {
 		: file
 	// A shared copy shows its folder and share link; other new or changed videos show what they are.
 	const shared = shown !== file && output.messages?.some(m => m.link)
+	if (shown !== file) result.shown = shown.name
+	if (inputProbe && !playable.includes(mimeType) && !held) {
+		// Browsers can't all play a QuickTime or Matroska video, so the page shows Avenvail's poster of it instead.
+		const original = await processed(uploaded.id)
+		if (!original.thumbnailUrl) throw new Error(`${args.name} has no poster in Avenvail, and browsers can't all play ${mimeType}.`)
+		await sharp(await call('GET', original.thumbnailUrl, undefined, 'bytes')).webp({ quality: 90 }).toFile(join(staging, 'before.webp'))
+		assets['before.webp'] = { source: `Avenvail's poster of ${args.name}, the first frame, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
+		result.poster = 'before.webp'
+	}
 	await screenshot(shown, { ...output, ...(shared ? { folder: true, shared } : { properties: shown !== file || !!output.video }) })
 	result.hashes.screenshots = Object.fromEntries(readdirSync(staging).sort().map(f => [f, fileHash(join(staging, f))]))
 	replaceExample(result)
@@ -522,4 +542,5 @@ finally {
 	if (failing) await call('POST', `/api/v1/workflows/${failing.id}/disable`, { cancelRuns: false }).catch(() => {})
 	// Trashed, so the next capture's search and duplicate notes don't show it.
 	if (uploadedId) await call('DELETE', failing ? `/api/v1/quarantine/${uploadedId}` : `/api/v1/files/${uploadedId}`).catch(() => {})
+	for (const id of savedIds) await call('DELETE', `/api/v1/files/${id}`).catch(() => {})
 }

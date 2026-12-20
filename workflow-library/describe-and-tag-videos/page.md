@@ -12,7 +12,7 @@ A video's name rarely says what's in it. This takes a clear, typical frame from 
 
 - Use a local model: pick an Ollama connection with a vision model, and the frame never leaves your network.
 - Describe a later moment: in **Extract video frame**, set **Frame** to **Part way through** and a **Percentage**, such as 50.
-- Only suggest your own tags: in **Suggest tags**, set **When no tag fits** to leave the video untagged, and choose the tags it may use.
+- Only suggest your own tags: in **AI suggest tags**, set **When no tag fits** to leave the video untagged, and choose the tags it may use.
 
 ## Set it up
 

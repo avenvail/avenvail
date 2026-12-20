@@ -10,7 +10,7 @@ A minute of 4K video from a phone is around 400 MB. At 1080p and H.265 it usuall
 
 ## Make it yours
 
-- Keep 4K: set **Longest side, in pixels** to 3840, and it only compresses.
+- Keep 4K: set **Longest side, in pixels** to 3840, and it only compresses. Keeping 4K HDR as H.265 needs more memory than the media worker has by default: set `AVENVAIL_MEDIA_MEMORY=3g` (see [memory per codec](https://docs.avenvail.dev/media/setup#memory-per-codec)).
 - Pick **H.264** under **Codec** when the videos must play on old devices, or **AV1** for the smallest files when encoding time doesn't matter.
 - Trim long recordings: add **Trim video** before **Resize video** with a **Length**, such as 5 minutes, and point **Resize video** at its result.
 

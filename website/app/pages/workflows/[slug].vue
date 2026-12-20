@@ -64,6 +64,20 @@
 							decoding="async"
 							class="block h-auto w-full rounded-xl border border-default"
 						>
+						<template v-else-if="page.example.poster">
+							<img
+								:src="`/workflows/${page.slug}/${page.example.poster}`"
+								:width="page.example.sizes[page.example.poster]?.width"
+								:height="page.example.sizes[page.example.poster]?.height"
+								:alt="`The first frame of ${page.example.input.name}.`"
+								decoding="async"
+								class="block h-auto max-h-[32rem] w-auto max-w-full rounded-xl border border-default bg-black"
+							>
+							<p class="mt-2 text-sm text-muted">
+								Not every browser plays this kind of video, so this is its first frame.
+								<a :href="`/workflows/${page.slug}/${page.example.input.file}`" :download="page.example.input.name" class="font-medium text-primary hover:underline">Download the video</a>
+							</p>
+						</template>
 						<video
 							v-else-if="page.example.input.type.startsWith('video/')"
 							:src="`/workflows/${page.slug}/${page.example.input.file}`"
@@ -88,14 +102,14 @@
 					<figure class="min-w-0">
 						<figcaption class="mb-3">
 							<span class="text-sm font-semibold tracking-wide text-primary uppercase">After</span>
-							<span class="mt-1 block text-toned">{{ onlyMessages ? (page.example.output.messages?.some(m => m.attachment) ? 'What it posted: the file, with its name as the caption.' : 'The message it sent, word for word.') : page.example.output.quarantined ? 'The upload on the Quarantine page.' : 'The same file in Avenvail.' }}</span>
+							<span class="mt-1 block text-toned">{{ onlyMessages ? (page.example.output.messages?.some(m => m.attachment) ? 'What it posted: the file, with its name as the caption.' : 'The message it sent, word for word.') : page.example.output.quarantined ? 'The upload on the Quarantine page.' : page.example.shown ? `What it saved, ${page.example.shown}, in Avenvail.` : 'The same file in Avenvail.' }}</span>
 						</figcaption>
 						<ShotFrame v-if="!onlyMessages" class="w-fit max-w-full bg-default">
 							<WorkflowsThemedImage
 								:slug="page.slug"
 								:file="page.example.screenshot"
 								:sizes="page.example.sizes"
-								:alt="`${page.example.input.name} in Avenvail after the workflow ran.`"
+								:alt="`${page.example.shown ?? page.example.input.name} in Avenvail after the workflow ran.`"
 								:scale="0.6"
 							/>
 						</ShotFrame>

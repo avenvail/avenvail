@@ -11,7 +11,7 @@ GIFs play inline almost everywhere a video doesn't: GitHub issues and pull reque
 ## Make it yours
 
 - Pick **Animated WebP** under **Format** for a file many times smaller with better colours. GitHub, Discord, Slack and browsers play it; old email apps don't.
-- Use more than the first 30 seconds: in **Make GIF**, set **Longest**, up to 5 minutes, or add **Trim video** before it to pick the part.
+- Use more than the first 30 seconds: in **Make GIF**, set **Longest**, up to 5 minutes, or add **Trim video** before it to pick the part and point **Make GIF** at its result.
 - Post it straight away: add **Post file** after **Save file**, reading the **Saved file**, to send the animation to Discord, Slack or Telegram.
 
 ## Set it up

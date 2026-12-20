@@ -27,11 +27,14 @@
 	},
 	"screenshot": "after.webp",
 	"hashes": {
-		"template": "sha256-18168ccd9bc9e1345acf1c8c2429e113d364c894cdf187cd84a4c61f45ede9c1",
+		"template": "sha256-411a3d0d1f3dfa88325b7a493f8ba14b2f51c4dd344b850a4e5668ab8e6832d3",
 		"input": "sha256-2da54b01adea37d3c03e4a84bfbc426adf68e205270e72e9803069e7d77de14a",
 		"screenshots": {
 			"after-dark.webp": "sha256-af6c8aa540d8c7453fcda2176aed153eb665bb6db8beb3d80347439af8623d11",
-			"after.webp": "sha256-c9cb7dca0949ef7ece3a908116347ea6552f26d40ad072429f84f9692ec2ce47"
+			"after.webp": "sha256-c9cb7dca0949ef7ece3a908116347ea6552f26d40ad072429f84f9692ec2ce47",
+			"before.webp": "sha256-8ff6ccb721c883280a77bb3d7402a7cf238e14d0ab45804d261066188c095b81"
 		}
-	}
+	},
+	"shown": "IMG_4021.mp4",
+	"poster": "before.webp"
 }

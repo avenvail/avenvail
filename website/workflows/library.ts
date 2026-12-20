@@ -57,6 +57,10 @@ export interface Example {
 	output: ExampleOutput
 	/** The file in Avenvail after the run. */
 	screenshot: string
+	/** The name of the file the screenshot shows when it's one the run saved, not the input. */
+	shown?: string
+	/** A still of a video input that browsers can't all play (QuickTime, Matroska), shown in its place. */
+	poster?: string
 	/** A library search that finds the file after the run. */
 	search?: { query: string, screenshot: string }
 	/** What the run started from (the template's definition, resources and inputs, and the input file), and each screenshot it took. */
@@ -239,7 +243,7 @@ export function shotProblem(shot: Shot | undefined, template: Parameters<typeof 
 export function screenshotsMatch(exampleDir: string, screenshots: Record<string, string> | undefined) {
 	if (!screenshots) return false
 	const files = readdirSync(exampleDir)
-	return files.filter(f => /^(after|search)(-dark)?\.webp$/.test(f)).every(f => f in screenshots)
+	return files.filter(f => /^(after(-dark)?|search(-dark)?|before)\.webp$/.test(f)).every(f => f in screenshots)
 		&& Object.entries(screenshots).every(([f, hash]) => files.includes(f) && fileHash(join(exampleDir, f)) === hash)
 }
 
@@ -328,7 +332,8 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 	for (const file of Object.keys(assets ?? {})) {
 		if (!files.includes(file)) bad(`assets.json lists ${file}, which isn't in example/.`)
 	}
-	for (const shot of [result.screenshot, result.search?.screenshot].filter(str)) {
+	if (result.shown !== undefined && !str(result.shown)) bad('result.json "shown" needs the name of the file the screenshot shows.')
+	for (const shot of [result.screenshot, result.search?.screenshot, result.poster].filter(str)) {
 		if (!files.includes(shot!)) bad(`the screenshot ${shot} isn't in example/.`)
 	}
 	const inputFound = !!result.input?.file && files.includes(result.input.file)

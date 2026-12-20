@@ -118,7 +118,7 @@
     "name": "Make videos searchable by what\u0027s in them",
     "description": "Describes what each new video shows from a typical frame, saves the description as a searchable attachment, and tags the video.",
     "icon": "scan-search",
-    "category": "search",
+    "category": "video-and-audio",
     "keywords": [
       "video",
       "describe",
@@ -1529,14 +1529,15 @@
     "capabilities": [],
     "overview": [
       "Avenvail finishes processing a new video.",
-      "Videos already in H.264 are left alone.",
-      "Any other video is converted to an H.264 MP4 on the media worker, and HDR is turned into standard range.",
+      "Videos that are already H.264 MP4s are left alone.",
+      "Any other video is saved as an H.264 MP4 by the media worker: an H.264 MOV or MKV is copied into MP4 without encoding, others are converted, and HDR is turned into standard range.",
       "The copy is saved in Playable videos; the original stays as it is."
     ],
     "kind": "library",
     "triggerType": "avenvail.core.file-processed@1",
     "stepTypes": [
       "avenvail.media.read-metadata@1",
+      "avenvail.core.condition@1",
       "avenvail.core.condition@1",
       "avenvail.media.convert-video@1",
       "avenvail.core.save-file@1"

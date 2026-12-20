@@ -246,6 +246,8 @@ public sealed partial class MediaEncodeTests : IDisposable
     public MediaEncodeTests()
     {
         FakeEncoderConnectionType.Reset();
+        FakeMediaConnectionType.Facts = null;
+        FakeMediaConnectionType.Poster = null;
         _factory = new AvenvailFactory
         {
             Settings = new Dictionary<string, string> { ["Avenvail:Jobs:RetryDelay"] = "00:00:00", ["Avenvail:Workflows:MinRetryDelay"] = "00:00:00" },

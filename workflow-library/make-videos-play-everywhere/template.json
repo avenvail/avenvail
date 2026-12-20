@@ -22,8 +22,8 @@
   ],
   "overview": [
     "Avenvail finishes processing a new video.",
-    "Videos already in H.264 are left alone.",
-    "Any other video is converted to an H.264 MP4 on the media worker, and HDR is turned into standard range.",
+    "Videos that are already H.264 MP4s are left alone.",
+    "Any other video is saved as an H.264 MP4 by the media worker: an H.264 MOV or MKV is copied into MP4 without encoding, others are converted, and HDR is turned into standard range.",
     "The copy is saved in Playable videos; the original stays as it is."
   ],
   "resources": [
@@ -74,7 +74,7 @@
         "settings": {}
       },
       {
-        "id": "needs-copy",
+        "id": "is-video",
         "type": "avenvail.core.condition@1",
         "settings": {
           "rules": [
@@ -84,15 +84,31 @@
               },
               "operator": "equals",
               "operand": true
-            },
+            }
+          ]
+        }
+      },
+      {
+        "id": "needs-copy",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
             {
               "value": {
                 "ref": "steps.media.videoCodec"
               },
               "operator": "not-equals",
               "operand": "h264"
+            },
+            {
+              "value": {
+                "ref": "trigger.file.mimeType"
+              },
+              "operator": "not-equals",
+              "operand": "video/mp4"
             }
-          ]
+          ],
+          "match": "any"
         }
       },
       {
@@ -126,6 +142,11 @@
       },
       {
         "from": "media",
+        "to": "is-video"
+      },
+      {
+        "from": "is-video",
+        "port": "true",
         "to": "needs-copy"
       },
       {

@@ -5,7 +5,7 @@
   "name": "Make videos searchable by what's in them",
   "description": "Describes what each new video shows from a typical frame, saves the description as a searchable attachment, and tags the video.",
   "icon": "scan-search",
-  "category": "search",
+  "category": "video-and-audio",
   "keywords": [
     "video",
     "describe",

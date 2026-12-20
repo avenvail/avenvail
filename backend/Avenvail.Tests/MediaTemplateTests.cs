@@ -30,9 +30,9 @@ public sealed partial class MediaEncodeTests
         await ApiAsync(HttpMethod.Post, "/api/v1/connections", new { typeId = "example.encoder.fake", name = "Encoder", settings = new { } }, HttpStatusCode.Created);
     }
 
-    private async Task<Guid> UploadVideoIntoAsync(string text, string name, Guid? folderId = null)
+    private async Task<Guid> UploadVideoIntoAsync(string text, string name, Guid? folderId = null, byte[]? bytes = null)
     {
-        var content = new MultipartFormDataContent { { new ByteArrayContent(Video(text)), "file", name } };
+        var content = new MultipartFormDataContent { { new ByteArrayContent(bytes ?? Video(text)), "file", name } };
         using var client = _factory.TokenClient();
         var response = await client.PostAsync($"/api/v1/uploads{(folderId is { } folder ? $"?folderId={folder}" : "")}", content);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -81,7 +81,7 @@ public sealed partial class MediaEncodeTests
     }
 
     [Fact]
-    public async Task The_playable_videos_template_saves_an_h264_copy_of_videos_in_other_codecs_only()
+    public async Task The_playable_videos_template_saves_an_h264_mp4_copy_of_videos_that_arent_one_only()
     {
         await ConnectMediaAsync("hevc");
         var workflow = await ImportTemplateAsync("avenvail.media.playable-videos", new { playable = new { create = true } });
@@ -98,10 +98,18 @@ public sealed partial class MediaEncodeTests
         Assert.Equal(VideoText("hevc video"), await ContentAsync(hevc));
 
         FakeMediaConnectionType.Facts = () => PhoneVideo("h264");
-        await UploadVideoIntoAsync("h264 video", "IMG_4022.mov");
+        await UploadVideoIntoAsync("h264 mov", "IMG_4022.mov");
         await DrainAsync();
-        Assert.Single(FakeEncoderConnectionType.Submitted);
-        Assert.Single(await FilesMadeByAsync(workflow));
+        Assert.Equal(2, FakeEncoderConnectionType.Submitted.Count);
+        var mov = FakeEncoderConnectionType.Submitted[1];
+        Assert.Equal(("mp4", "h264", true), (mov.Recipe.Container, mov.Recipe.Video!.Codec, mov.Recipe.Video.CopyWhenSame));
+        await FinishEncodeAsync(mov, "h264 mp4");
+        Assert.Contains(await FilesMadeByAsync(workflow), f => f.Name == "IMG_4022.mp4");
+
+        await UploadVideoIntoAsync("", "IMG_4024.mp4", bytes: [0, 0, 0, 20, .. "ftypisom"u8, 0, 0, 2, 0, .. "isom"u8, .. "h264 mp4"u8]);
+        await DrainAsync();
+        Assert.Equal(2, FakeEncoderConnectionType.Submitted.Count);
+        Assert.Equal(2, (await FilesMadeByAsync(workflow)).Count);
     }
 
     [Fact]
@@ -137,6 +145,16 @@ public sealed partial class MediaEncodeTests
             new { share = new { create = true }, shared = new { create = true }, notify = new { id = notify } });
         var id = await UploadVideoIntoAsync("video with gps", "IMG_4023.mov");
         await DrainAsync();
+        var note = await UploadAsync(Encoding.UTF8.GetBytes("not a video"), "notes.txt");
+        await ApiAsync(HttpMethod.Post, $"/api/v1/files/{note}/tags", new { name = "share video" });
+        await DrainAsync();
+        Assert.Empty(FakeEncoderConnectionType.Submitted);
+        Assert.Empty(await FilesMadeByAsync(workflow));
+        var noteRun = (await ApiAsync(HttpMethod.Get, $"/api/v1/workflows/{workflow}/runs")).GetProperty("items")[0].GetProperty("id").GetGuid();
+        var steps = (await ApiAsync(HttpMethod.Get, $"/api/v1/workflow-runs/{noteRun}")).GetProperty("history").EnumerateArray()
+            .ToDictionary(h => h.GetProperty("stepId").GetString()!, h => (h.GetProperty("state").GetString(), h.GetProperty("port").GetString()));
+        Assert.Equal(("succeeded", "false"), steps["is-media"]);
+        Assert.Equal(("skipped", null), steps["send"]);
 
         await ApiAsync(HttpMethod.Post, $"/api/v1/files/{id}/tags", new { name = "share video" });
         await DrainAsync();
