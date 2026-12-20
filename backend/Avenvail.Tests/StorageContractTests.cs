@@ -247,6 +247,32 @@ public sealed class StorageContractTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Local_storage_adopts_a_file_or_leaves_it_where_it_was()
+    {
+        var storage = new LocalStorageProvider(_localRoot);
+        var outside = Directory.CreateTempSubdirectory("avenvail-adopt-").FullName;
+        try
+        {
+            var first = Path.Combine(outside, "first");
+            var second = Path.Combine(outside, "second");
+            File.WriteAllBytes(first, Bytes(10));
+            File.WriteAllBytes(second, Bytes(20));
+
+            Assert.Equal(10, (await storage.AdoptAsync("blobs/adopted", first, CancellationToken.None)).Size);
+            await Assert.ThrowsAsync<StorageObjectExistsException>(() => storage.AdoptAsync("blobs/adopted", second, CancellationToken.None));
+
+            Assert.False(File.Exists(first));
+            Assert.Equal(20, new FileInfo(second).Length);
+            Assert.Equal(10, new FileInfo(Path.Combine(_localRoot, "blobs", "adopted")).Length);
+            Assert.Empty(Directory.EnumerateFiles(Path.Combine(_localRoot, ".staging")));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Local_storage_reports_free_space()
     {
         Assert.True(new LocalStorageProvider(_localRoot).GetAvailableBytes() > 0);

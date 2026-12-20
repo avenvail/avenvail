@@ -300,7 +300,7 @@ public sealed class WorkflowFiles(
 
         var writer = sp.GetRequiredService<BlobWriter>();
         WrittenBlob blob;
-        var adopted = writer.CanAdopt && item is { Baseline: false, BlobId: null, Kind: WorkingItemKinds.Content };
+        var adopted = writer.CanAdopt && item is { Baseline: false, BlobId: null, Kind: WorkingItemKinds.Content, Pending: false };
         if (adopted)
         {
             var itemId = item.Id;

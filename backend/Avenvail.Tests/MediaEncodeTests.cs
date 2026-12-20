@@ -62,6 +62,9 @@ public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConne
     public static string Instance { get; set; } = "first";
     public static int MaxJobs { get; set; } = 4;
     public static Func<NodeException?>? SubmitFails { get; set; }
+
+    /// <summary>When set, asking how a job is going fails with what it returns, as an unreachable worker would.</summary>
+    public static Func<NodeException?>? StatusFails { get; set; }
     public static List<RemoteJob> Jobs { get; } = [];
     public static List<RemoteJob> Submitted { get; } = [];
     public static List<string> Deleted { get; } = [];
@@ -71,6 +74,9 @@ public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConne
 
     /// <summary>When set, asking for the encoder waits until this many callers ask at once, to line concurrent steps up.</summary>
     public static Barrier? EncoderBarrier { get; set; }
+
+    /// <summary>The next result download finds the job gone, as a worker restarting between the status and the download would.</summary>
+    public static bool LoseNextResult { get; set; }
 
     /// <summary>The next result download sends only this many bytes, as a cut connection would.</summary>
     public static int? CutNextResultAt { get; set; }
@@ -84,6 +90,7 @@ public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConne
     {
         HoldBeforeRegistering = null;
         CutNextResultAt = null;
+        LoseNextResult = false;
         EncoderBarrier = null;
         NextDeleteHangs = false;
         SubmitReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -91,6 +98,7 @@ public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConne
         Instance = "first";
         MaxJobs = 4;
         SubmitFails = null;
+        StatusFails = null;
         Jobs.Clear();
         Submitted.Clear();
         Deleted.Clear();
@@ -168,6 +176,10 @@ public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConne
 
         public Task<MediaEncodeStatus?> EncodeStatusAsync(string id, CancellationToken ct)
         {
+            if (StatusFails?.Invoke() is { } failure)
+            {
+                throw failure;
+            }
             lock (Jobs)
             {
                 return Task.FromResult(Jobs.FirstOrDefault(j => j.Id == id) is { } job ? Status(job) : null);
@@ -179,6 +191,11 @@ public sealed class FakeEncoderConnectionType : IConnectionType<FakeEncoderConne
             RemoteJob job;
             lock (Jobs)
             {
+                if (LoseNextResult)
+                {
+                    LoseNextResult = false;
+                    Jobs.RemoveAll(j => j.Id == id);
+                }
                 job = Jobs.FirstOrDefault(j => j.Id == id) ?? throw new NodeException("media_job_not_found", "Gone.");
             }
             if (job.Result!.Length > maxBytes)
@@ -269,6 +286,9 @@ public sealed partial class MediaEncodeTests : IDisposable
     }
 
     private JobRunner Runner => _factory.Services.GetRequiredService<JobRunner>();
+
+    /// <summary>Sets a server setting for this test; only before the first request starts the server.</summary>
+    private void Configure(string key, string value) => ((Dictionary<string, string>)_factory.Settings)[key] = value;
 
     private async Task<JsonElement> ApiAsync(HttpMethod method, string path, object? body = null, HttpStatusCode expected = HttpStatusCode.OK)
     {
@@ -462,10 +482,62 @@ public sealed partial class MediaEncodeTests : IDisposable
         Assert.Equal("media_busy", step.GetProperty("errorCode").GetString());
         Assert.Equal(0, step.GetProperty("attempts").GetInt32());
 
+        var refused = await JobsAsync(runId);
+        Assert.All(refused, j => Assert.Equal(MediaEncodeJobState.Failed, j.State));
+        Assert.All(refused, j => Assert.NotNull(j.ReleasedAt));
+
         FakeEncoderConnectionType.SubmitFails = null;
         await ResumeAsync();
         var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
-        Assert.Equal($"{runId:N}:encode:g1", remote.Key);
+        Assert.Equal($"{runId:N}:encode:g{refused.Count + 1}", remote.Key);
+    }
+
+    [Fact]
+    public async Task A_step_the_worker_refused_doesnt_keep_another_run_from_encoding()
+    {
+        FakeEncoderConnectionType.MaxJobs = 1;
+        FakeEncoderConnectionType.SubmitFails = () => Outbound.Classified("media_scratch_full", "The scratch volume is full.", ExternalOutcome.Uncertain, TimeSpan.FromSeconds(20));
+        var first = await StartAsync(await UploadAsync("first video"));
+        FakeEncoderConnectionType.SubmitFails = null;
+        var workflow = await WithDb(db => db.WorkflowRuns.Where(r => r.Id == first).Select(r => r.WorkflowId).SingleAsync());
+        var second = (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/runs", new { fileIds = new[] { await UploadAsync("second video") } }))
+            .GetProperty("runs")[0].GetProperty("runId").GetGuid();
+        await DrainAsync();
+
+        Assert.Equal($"{second:N}:encode:g1", Assert.Single(FakeEncoderConnectionType.Submitted).Key);
+        Assert.Equal("media_busy", (await StepAsync(first)).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task A_result_the_worker_lost_before_it_was_taken_is_encoded_again()
+    {
+        var runId = await StartAsync(await UploadAsync("original video"));
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("small");
+        FakeEncoderConnectionType.LoseNextResult = true;
+
+        await ResumeAsync();
+
+        Assert.Equal(2, FakeEncoderConnectionType.Submitted.Count);
+        Assert.Equal($"{runId:N}:encode:g2", FakeEncoderConnectionType.Submitted[1].Key);
+        Assert.Equal("media_encoding", (await StepAsync(runId)).GetProperty("errorCode").GetString());
+        Assert.Equal([MediaEncodeJobState.Lost, MediaEncodeJobState.Running], (await JobsAsync(runId)).Select(j => j.State));
+    }
+
+    [Fact]
+    public async Task A_run_that_runs_out_of_time_mid_encode_frees_the_worker()
+    {
+        var runId = await StartAsync(await UploadAsync("original video"));
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        await WithDb(db => db.WorkflowRuns.Where(r => r.Id == runId).ExecuteUpdateAsync(s => s.SetProperty(r => r.ExecutionExpiresAt, DateTime.UtcNow.AddMinutes(-1))));
+
+        await ResumeAsync();
+        await ResumeAsync();
+
+        Assert.Equal("failed", await RunStateAsync(runId));
+        Assert.Contains(remote.Id, FakeEncoderConnectionType.Deleted);
+        Assert.NotNull(Assert.Single(await JobsAsync(runId)).ReleasedAt);
     }
 
     [Fact]
@@ -528,6 +600,31 @@ public sealed partial class MediaEncodeTests : IDisposable
         Assert.Equal("failed", await RunStateAsync(runId));
         Assert.Equal("media_too_long", (await StepAsync(runId)).GetProperty("errorCode").GetString());
         Assert.Equal([remote.Id], FakeEncoderConnectionType.Deleted);
+    }
+
+    [Fact]
+    public async Task A_step_whose_status_checks_keep_failing_frees_its_place_for_an_encode_on_its_error_route()
+    {
+        FakeEncoderConnectionType.MaxJobs = 1;
+        var runId = await RunStepsAsync(await UploadAsync("original video"), """
+            { "id": "encode", "type": "example.encoder.encode@1", "settings": {}, "onError": "route" },
+            { "id": "again", "type": "example.encoder.encode@1", "settings": {} }
+            """, "trigger>encode", "encode:error>again");
+        var first = Assert.Single(FakeEncoderConnectionType.Submitted);
+
+        FakeEncoderConnectionType.StatusFails = () => new NodeException("media_unreachable", "The media worker didn't answer.", retryable: true);
+        for (var i = 0; i < 10 && FakeEncoderConnectionType.Submitted.Count == 1; i++)
+        {
+            await ResumeAsync();
+        }
+        FakeEncoderConnectionType.StatusFails = null;
+
+        Assert.Equal("failed", (await StepAsync(runId, "encode")).GetProperty("state").GetString());
+        Assert.Contains(first.Id, FakeEncoderConnectionType.Deleted);
+        Assert.Equal(2, FakeEncoderConnectionType.Submitted.Count);
+        Assert.Equal($"{runId:N}:again:g1", FakeEncoderConnectionType.Submitted[1].Key);
+        Assert.Equal("media_encoding", (await StepAsync(runId, "again")).GetProperty("errorCode").GetString());
+        Assert.NotNull((await JobsAsync(runId)).Single(j => j.StepId == "encode").ReleasedAt);
     }
 
     [Fact]
@@ -638,9 +735,6 @@ public sealed partial class MediaEncodeTests : IDisposable
         await draining.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Equal("canceled", await RunStateAsync(runId));
         var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
-        Assert.Empty(FakeEncoderConnectionType.Deleted);
-
-        await ResumeAsync();
         Assert.Equal([remote.Id], FakeEncoderConnectionType.Deleted);
         Assert.NotNull(Assert.Single(await JobsAsync(runId)).ReleasedAt);
     }
@@ -833,11 +927,16 @@ public sealed partial class MediaEncodeTests : IDisposable
         Assert.Equal(0, await WithDb(db => MediaEncodeReleaseJob.QueueStrandedAsync(db, CancellationToken.None)));
     }
 
-    /// <summary>Runs <paramref name="steps"/> on the file, after the trigger, joined by <paramref name="edges"/> (<c>from&gt;to</c>).</summary>
+    /// <summary>
+    /// Runs <paramref name="steps"/> on the file, after the trigger, joined by <paramref name="edges"/> (<c>from&gt;to</c>, or
+    /// <c>from:port&gt;to</c>).
+    /// </summary>
     private async Task<Guid> RunStepsAsync(Guid fileId, string steps, params string[] edges)
     {
         await ApiAsync(HttpMethod.Post, "/api/v1/connections", new { typeId = "example.encoder.fake", name = "Encoder", settings = new { } }, HttpStatusCode.Created);
-        var joined = string.Join(", ", edges.Select(e => e.Split('>')).Select(e => $$"""{ "from": "{{e[0]}}", "to": "{{e[1]}}" }"""));
+        var joined = string.Join(", ", edges.Select(e => e.Split('>')).Select(e => (From: e[0].Split(':'), To: e[1])).Select(e => e.From.Length == 2
+            ? $$"""{ "from": "{{e.From[0]}}", "port": "{{e.From[1]}}", "to": "{{e.To}}" }"""
+            : $$"""{ "from": "{{e.From[0]}}", "to": "{{e.To}}" }"""));
         var definition = $$"""
             { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" }, "steps": [{{steps}}], "edges": [{{joined}}] }
             """;
@@ -853,6 +952,53 @@ public sealed partial class MediaEncodeTests : IDisposable
 
     private static string InspectOf(string step, string id = "inspect") =>
         $$"""{ "id": "{{id}}", "type": "example.content.inspect@1", "settings": { "content": { "ref": "steps.{{step}}.content" } } }""";
+
+    [Fact]
+    public async Task A_library_video_encoded_in_place_counts_toward_the_runs_working_room_once_for_every_later_step()
+    {
+        Configure("Avenvail:Workflows:MinWorkingBaselineBytes", "1000");
+        var runId = await RunStepsAsync(await UploadAsync(new byte[3000]), """
+            { "id": "encode", "type": "example.encoder.encode@1", "settings": {} },
+            { "id": "again", "type": "example.encoder.encode@1", "settings": { "content": { "ref": "steps.encode.content" } } },
+            { "id": "third", "type": "example.encoder.encode@1", "settings": {} }
+            """, "trigger>encode", "encode>again", "again>third");
+
+        var first = Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Equal(4 * 3000, first.Recipe.MaxOutputBytes);
+        first.State = MediaEncodeStates.Completed;
+        first.Result = new byte[2000];
+        await ResumeAsync();
+
+        var second = FakeEncoderConnectionType.Submitted[1];
+        Assert.Equal($"{runId:N}:again:g1", second.Key);
+        Assert.Equal((4 * 3000) - 2000, second.Recipe.MaxOutputBytes);
+        second.State = MediaEncodeStates.Completed;
+        second.Result = new byte[1000];
+        await ResumeAsync();
+
+        var third = FakeEncoderConnectionType.Submitted[2];
+        Assert.Equal($"{runId:N}:third:g1", third.Key);
+        Assert.Equal((4 * 3000) - 2000 - 1000, third.Recipe.MaxOutputBytes);
+    }
+
+    [Fact]
+    public async Task Applying_edits_fills_their_item_so_a_run_at_its_most_working_files_can_still_apply_them()
+    {
+        Configure("Avenvail:Workflows:MaxWorkingFiles", "2");
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT1S" } },
+            """ + InspectOf("trim"), "trigger>trim", "trim>inspect");
+
+        Assert.Equal(2, await WithDb(db => db.WorkingItems.CountAsync(i => i.RunId == runId)));
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Equal("media_encoding", (await StepAsync(runId, "inspect")).GetProperty("errorCode").GetString());
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("trimmed");
+        await ResumeAsync();
+
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        Assert.Equal("trimmed", Assert.Single(InspectNode.Records).Text);
+    }
 
     [Fact]
     public async Task Edit_steps_finish_at_once_and_compress_applies_their_edits_in_its_one_encode()
@@ -899,6 +1045,7 @@ public sealed partial class MediaEncodeTests : IDisposable
         var inspect = await StepAsync(runId, "inspect");
         Assert.Equal("waiting", inspect.GetProperty("state").GetString());
         Assert.StartsWith("Applying the edits to clip.mov.", inspect.GetProperty("errorMessage").GetString());
+        Assert.Equal(WorkflowEngine.LongStepJobType, await RunJobTypeAsync(runId));
 
         remote.State = MediaEncodeStates.Encoding;
         remote.Progress = 0.5;
@@ -914,6 +1061,46 @@ public sealed partial class MediaEncodeTests : IDisposable
         await ResumeAsync();
         Assert.Equal([remote.Id], FakeEncoderConnectionType.Deleted);
         Assert.Equal(item, Assert.Single(await JobsAsync(runId)).WorkingItemId);
+    }
+
+    private Task<string> RunJobTypeAsync(Guid runId) =>
+        WithDb(db => db.Jobs.Where(j => j.DedupKey == WorkflowEngine.RunKey(runId) && j.State == JobState.Queued).Select(j => j.Type).SingleAsync());
+
+    [Fact]
+    public async Task A_quick_step_after_edits_applies_them_on_the_long_lane_without_using_an_attempt()
+    {
+        var runId = await RunStepsAsync(await UploadVideoAsync("original video"), """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT2S" } },
+            """ + InspectOf("trim"), "trigger>trim", "trim>inspect");
+
+        Assert.Equal(WorkflowEngine.LongStepJobType, await RunJobTypeAsync(runId));
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("trimmed");
+        await ResumeAsync();
+
+        Assert.Equal("trimmed", Assert.Single(InspectNode.Records).Text);
+        Assert.Equal(1, (await StepAsync(runId, "inspect")).GetProperty("attempts").GetInt32());
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+    }
+
+    [Fact]
+    public async Task A_step_that_reads_an_edited_videos_details_gets_them_once_the_edits_are_applied()
+    {
+        var fileId = await UploadVideoAsync("original video");
+        var runId = await RunStepsAsync(fileId, """
+            { "id": "trim", "type": "avenvail.media.trim-video@1", "settings": { "start": "PT2S" } },
+            { "id": "rename", "type": "avenvail.core.rename@1", "settings": { "name": { "template": "{{ steps.trim.content.size }}-{{ steps.trim.content.name }}" } } }
+            """, "trigger>trim", "trim>rename");
+
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        Assert.Equal("waiting", (await StepAsync(runId, "rename")).GetProperty("state").GetString());
+        remote.State = MediaEncodeStates.Completed;
+        remote.Result = Encoding.UTF8.GetBytes("trimmed");
+        await ResumeAsync();
+
+        Assert.Equal("succeeded", await RunStateAsync(runId));
+        Assert.Equal("7-clip.mp4.mov", await WithDb(db => db.Files.Where(f => f.Id == fileId).Select(f => f.DisplayName).SingleAsync()));
     }
 
     [Fact]
@@ -1065,6 +1252,33 @@ public sealed partial class MediaEncodeTests : IDisposable
         Assert.Equal("codec_unsupported", Assert.Single(compress.Check(JsonNode.Parse("""{ "codec": "vp9" }""")!.AsObject())).Code);
         Assert.Equal("crf", Assert.Single(compress.Check(JsonNode.Parse("""{ "codec": "h264", "crf": 55 }""")!.AsObject())).Path);
         Assert.Empty(compress.Check(JsonNode.Parse("""{ "codec": "av1", "crf": 55 }""")!.AsObject()));
+    }
+
+    [Theory]
+    [InlineData("avenvail.media.trim-video", """{ "start": "PT10S", "end": "PT5S" }""", "end")]
+    [InlineData("avenvail.media.trim-video", """{ "start": "PT10S", "end": "PT10S" }""", "end")]
+    [InlineData("avenvail.media.trim-video", """{ "length": "PT0S" }""", "length")]
+    [InlineData("avenvail.media.make-gif", """{ "length": "PT0S" }""", "length")]
+    [InlineData("avenvail.media.make-gif", """{ "length": "PT10M" }""", "length")]
+    [InlineData("avenvail.media.extract-video-frame", """{ "position": "time", "at": "P200D" }""", "at")]
+    public void Times_that_cant_work_are_refused_when_the_workflow_is_saved(string type, string settings, string path)
+    {
+        NodeDescriptor node = type switch
+        {
+            "avenvail.media.trim-video" => new Avenvail.Plugins.Media.TrimVideoNode(),
+            "avenvail.media.make-gif" => new Avenvail.Plugins.Media.MakeGifNode(),
+            _ => new Avenvail.Plugins.Media.ExtractVideoFrameNode(),
+        };
+        Assert.Equal(path, Assert.Single(node.Check(JsonNode.Parse(settings)!.AsObject())).Path);
+    }
+
+    [Fact]
+    public void Times_that_work_or_come_from_earlier_steps_are_saved()
+    {
+        Assert.Empty(new Avenvail.Plugins.Media.TrimVideoNode().Check(JsonNode.Parse("""{ "start": "PT5S", "end": "PT10S" }""")!.AsObject()));
+        Assert.Empty(new Avenvail.Plugins.Media.TrimVideoNode().Check(JsonNode.Parse("""{ "start": "PT5S", "end": { "ref": "steps.a.value" } }""")!.AsObject()));
+        Assert.Empty(new Avenvail.Plugins.Media.MakeGifNode().Check(JsonNode.Parse("""{ "length": "PT5M" }""")!.AsObject()));
+        Assert.Empty(new Avenvail.Plugins.Media.ExtractVideoFrameNode().Check(JsonNode.Parse("""{ "at": "PT1H" }""")!.AsObject()));
     }
 
     [Theory]

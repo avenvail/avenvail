@@ -38,6 +38,14 @@ public sealed class ExtractVideoFrameNode : NodeDescriptor<ExtractVideoFrameNode
         [property: Setting("Connection", Placeholder = "The first media worker", Help = "The media worker that takes the frame. Leave empty to use the first one that can."),
             Connection(MediaProcessing.CapabilityId, MediaProcessing.CapabilityVersion, Features = [MediaProcessing.Encode]), Advanced] ConnectionRef? Connection = null);
 
+    /// <summary>The latest time a frame can be asked for, as the media worker takes it.</summary>
+    public static readonly TimeSpan LatestTime = TimeSpan.FromSeconds(1e7);
+
+    public override IReadOnlyList<SettingProblem> Check(System.Text.Json.Nodes.JsonObject settings) =>
+        ConvertVideoNode.Duration(settings, "at") is { } at && at >= LatestTime
+            ? [new SettingProblem("at", "time_invalid", "Choose a time within the video.")]
+            : [];
+
     public override string Id => "avenvail.media.extract-video-frame";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Content;
@@ -80,6 +88,10 @@ public sealed class ExtractVideoFrameExecutor(IWorkflowMediaEncoding encoding, I
         if (source.IsAudio)
         {
             throw new NodeException("input_invalid", $"{source.Name} is audio, not a video.");
+        }
+        if (s.Position == FramePosition.Time && s.At is { } late && (late < TimeSpan.Zero || late >= ExtractVideoFrameNode.LatestTime))
+        {
+            throw new NodeException("settings_invalid", "Choose a time within the video.");
         }
         if (s.Position == FramePosition.Time && s.At is { } at && source.Media?.Duration is { } length && at >= length)
         {

@@ -35,7 +35,7 @@
 				<div class="flex flex-1 min-h-0 max-sm:flex-col">
 					<nav
 						v-if="picker.categories.value.length > 1"
-						class="shrink-0 sm:w-[204px] sm:border-e border-default p-2 flex sm:flex-col gap-0.5 max-sm:overflow-x-auto max-sm:border-b"
+						class="shrink-0 sm:w-[204px] sm:border-e border-default p-2 flex sm:flex-col gap-0.5 max-sm:overflow-x-auto sm:overflow-y-auto max-sm:border-b"
 						:aria-label="t('automations.picker.categories')"
 						data-testid="node-categories"
 					>

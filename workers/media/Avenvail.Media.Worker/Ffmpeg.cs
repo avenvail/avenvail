@@ -268,6 +268,7 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
                 {
                     peak = PeakMemory(pid) ?? peak;
                     report(peak);
+                    KeepReportSmall(reportFile);
                 }
                 else
                 {
@@ -312,19 +313,49 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         path.Replace("\\", "\\\\", StringComparison.Ordinal).Replace(":", "\\:", StringComparison.Ordinal)
             .Replace("'", "\\'", StringComparison.Ordinal).Replace("%", "%%", StringComparison.Ordinal);
 
-    /// <summary>The peak memory ffmpeg's -benchmark wrote to its report as it exited, or null if it didn't get that far.</summary>
+    /// <summary>The most of ffmpeg's report kept on disk, and read back for the peak memory it prints as it exits.</summary>
+    internal const int MaxReportBytes = 1 << 20;
+
+    /// <summary>
+    /// Empties the report once it holds more than <see cref="MaxReportBytes"/>, as a damaged file's warnings can make it
+    /// grow outside the scratch budget. ffmpeg goes on writing at its own offset, so the emptied start takes no disk space.
+    /// </summary>
+    internal static void KeepReportSmall(string report)
+    {
+        try
+        {
+            if (new FileInfo(report).Length > MaxReportBytes)
+            {
+                using var file = new FileStream(report, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+                file.SetLength(0);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// The peak memory ffmpeg's -benchmark wrote at the end of its report as it exited, or null if it didn't get that far.
+    /// Only the report's last <see cref="MaxReportBytes"/> are read.
+    /// </summary>
     internal static long? ReportedPeak(string report)
     {
         try
         {
-            foreach (var line in File.ReadLines(report))
+            using var file = new FileStream(report, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            file.Seek(Math.Max(0, file.Length - MaxReportBytes), SeekOrigin.Begin);
+            using var reader = new StreamReader(file);
+            long? peak = null;
+            while (reader.ReadLine() is { } line)
             {
                 var match = MaxRss().Match(line);
                 if (match.Success && long.TryParse(match.Groups[1].ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var kb))
                 {
-                    return kb * 1024;
+                    peak = kb * 1024;
                 }
             }
+            return peak;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

@@ -161,6 +161,17 @@ public sealed class MediaEncodeClientTests
     }
 
     [Fact]
+    public async Task Testing_a_worker_that_neither_extracts_audio_nor_encodes_warns_about_both()
+    {
+        var manifest = new JsonObject { ["id"] = "avenvail.media", ["protocol"] = 1, ["version"] = "0.14.0", ["operations"] = new JsonArray("probe", "poster") };
+        var result = await new AvenvailMediaConnectionType().TestAsync(
+            ConnectionFakes.Context(new AvenvailMediaConnection.Settings("http://avenvail-media:8080", "secret-token-0123"), new FakeService((_, _) => ConnectionFakes.Json(manifest))),
+            CancellationToken.None);
+
+        Assert.Equal(["Audio extraction", "Encoding"], result.Checks.Where(c => c.Status == CheckStatus.Warning).Select(c => c.Name));
+    }
+
+    [Fact]
     public async Task The_encoder_reads_its_instance_and_limits_from_the_manifest()
     {
         var manifest = new JsonObject

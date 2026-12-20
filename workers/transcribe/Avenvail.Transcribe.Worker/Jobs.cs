@@ -599,6 +599,8 @@ public sealed class Jobs : IHostedService, IDisposable
         lock (_gate)
         {
             _sweeper?.Dispose();
+            _sweeper = null;
+            _sweeping = false;
             if (!_stopping.IsCancellationRequested)
             {
                 _stopping.Cancel();

@@ -1,4 +1,5 @@
 import type * as Api from '~/api/generated'
+import { parseDuration } from '@internationalized/date'
 import type { DemoFile, DemoStore, EventOrigin } from './store'
 import { addTag, setField } from './library'
 import { fold, typeOf, words } from './search'
@@ -357,9 +358,10 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 		case 'avenvail.core.already-in-library':
 			return { port: 'no', outputs: { duplicate: false, count: 0, original: null } }
 		case 'avenvail.media.compress-video': {
-			const name = `${(file?.detail.name ?? 'video').replace(/\.[^.]+$/, '')}.mp4`
+			const input = (settings.content ?? null) as { name?: string, size?: number } | null
+			const name = `${(input?.name ?? file?.detail.name ?? 'video').replace(/\.[^.]+$/, '')}.mp4`
 			const ratio = ({ h265: 0.65, av1: 0.5 } as Record<string, number>)[(settings.codec as string | undefined) ?? 'h264'] ?? 1
-			const size = Math.max(1, Math.round((file?.detail.size ?? 1_000_000) * 0.35 * ratio))
+			const size = Math.max(1, Math.round((input?.size || file?.detail.size || 1_000_000) * 0.35 * ratio))
 			return { port: 'next', outputs: { content: { type: 'content', name, mimeType: 'video/mp4', size }, skipped: false, skipReason: null } }
 		}
 		case 'avenvail.media.convert-video': {
@@ -423,11 +425,16 @@ const audioFormats: Record<string, [string, string]> = {
 	flac: ['flac', 'audio/flac'],
 }
 
-/** Seconds in a duration setting, which arrives as h:mm:ss. */
-function seconds(value: unknown) {
-	if (typeof value !== 'string') return null
-	const parts = value.split(':').map(Number)
-	return parts.some(Number.isNaN) ? null : parts.reduce((total, part) => total * 60 + part, 0)
+/** Seconds in an ISO 8601 duration setting such as PT1M30S, or null when it's empty or isn't one. */
+export function seconds(value: unknown) {
+	if (typeof value !== 'string' || !value.trim()) return null
+	try {
+		const d = parseDuration(value)
+		return d.days * 86400 + d.hours * 3600 + d.minutes * 60 + d.seconds
+	}
+	catch {
+		return null
+	}
 }
 
 function clockTime(total: number) {

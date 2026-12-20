@@ -58,12 +58,26 @@ public sealed class ScratchDisk(ScratchSpace space, ScratchBudget scratch, Encod
         }
     }
 
+    /// <summary>
+    /// What reserved files hold so far. Reports aren't reserved, and a file another request deletes while this one adds
+    /// up the folder simply doesn't count.
+    /// </summary>
     private long Written()
     {
         long total = 0;
         foreach (var file in new DirectoryInfo(space.Path).EnumerateFiles())
         {
-            total += file.Length;
+            if (!MediaScratch.WorkFile().IsMatch(file.Name) || file.Name.EndsWith(".report", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            try
+            {
+                total += file.Length;
+            }
+            catch (IOException)
+            {
+            }
         }
         return total;
     }

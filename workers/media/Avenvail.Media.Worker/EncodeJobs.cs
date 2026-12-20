@@ -83,6 +83,32 @@ public sealed class EncodeJob
 
     internal void Touch() => Interlocked.Exchange(ref _lastSeen, DateTime.UtcNow.Ticks);
 
+    private int _downloads;
+
+    /// <summary>Whether a result download is still being sent, which counts as being asked about.</summary>
+    internal bool Downloading => Volatile.Read(ref _downloads) > 0;
+
+    /// <summary>Marks a result download, until the returned handle is disposed.</summary>
+    internal IDisposable Download()
+    {
+        Interlocked.Increment(ref _downloads);
+        return new Finished(this);
+    }
+
+    private sealed class Finished(EncodeJob job) : IDisposable
+    {
+        private int _done;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _done, 1) == 0)
+            {
+                Interlocked.Decrement(ref job._downloads);
+                job.Touch();
+            }
+        }
+    }
+
     internal bool MoveTo(string state, string? from = null)
     {
         lock (_gate)
@@ -622,6 +648,10 @@ public sealed class EncodeJobs : IHostedService, IDisposable
         SetSweeping(_jobs.Count > 0);
     }
 
+    /// <summary>
+    /// Forgets finished jobs nobody asked about for MEDIA_RESULT_TTL, unless a result download is still being sent. One still
+    /// running is cancelled and keeps its files and place until ffmpeg has stopped; a later sweep forgets it.
+    /// </summary>
     internal void Sweep()
     {
         var now = DateTime.UtcNow;
@@ -630,13 +660,17 @@ public sealed class EncodeJobs : IHostedService, IDisposable
         {
             foreach (var job in _jobs.Values.ToList())
             {
-                if (now - job.LastSeen > _settings.ResultTtl)
+                if (now - job.LastSeen <= _settings.ResultTtl || job.Downloading)
                 {
-                    if (!job.IsFinished)
-                    {
-                        abandoned.Add(job);
-                    }
+                    continue;
+                }
+                if (!job.IsFinished)
+                {
+                    abandoned.Add(job);
                     CancelJob(job);
+                }
+                if (job.IsFinished)
+                {
                     Forget(job);
                 }
             }
@@ -673,6 +707,8 @@ public sealed class EncodeJobs : IHostedService, IDisposable
         lock (_gate)
         {
             _sweeper?.Dispose();
+            _sweeper = null;
+            _sweeping = false;
             if (!_stopping.IsCancellationRequested)
             {
                 _stopping.Cancel();

@@ -59,23 +59,35 @@ public sealed class WorkflowMediaEdits(AvenvailDbContext db, WorkflowMediaEncodi
     /// <see cref="RetryLaterException"/> while the media service encodes. True when this call applied edits, so the step
     /// should start again with time of its own.
     /// </summary>
-    internal async Task<bool> ApplyPendingAsync(object settings, WorkflowContentStore store, CancellationToken ct)
+    internal async Task<bool> ApplyPendingAsync(object settings, IReadOnlyCollection<Guid> referenced, WorkflowContentStore store, CancellationToken ct)
     {
-        var ids = ContentIds(settings);
-        if (ids.Count == 0)
-        {
-            return false;
-        }
-        var runId = store.Run.RunId;
-        var pending = await db.WorkingItems.AsNoTracking()
-            .Where(i => ids.Contains(i.Id) && i.RunId == runId && i.Edits != null && i.AppliedAt == null)
-            .Select(i => i.Id)
-            .ToListAsync(ct);
+        var pending = await PendingAsync(settings, referenced, store, ct);
         foreach (var id in pending)
         {
             await ApplyAsync(store, id, ct);
         }
         return pending.Count > 0;
+    }
+
+    /// <summary>
+    /// Whether any content the step reads still has media edits waiting to be applied: content its settings take, or
+    /// <paramref name="referenced"/>, content whose details its settings read, such as a size in a condition.
+    /// </summary>
+    internal async Task<bool> HasPendingAsync(object settings, IReadOnlyCollection<Guid> referenced, WorkflowContentStore store, CancellationToken ct) =>
+        (await PendingAsync(settings, referenced, store, ct)).Count > 0;
+
+    private async Task<List<Guid>> PendingAsync(object settings, IReadOnlyCollection<Guid> referenced, WorkflowContentStore store, CancellationToken ct)
+    {
+        var ids = ContentIds(settings).Union(referenced).ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+        var runId = store.Run.RunId;
+        return await db.WorkingItems.AsNoTracking()
+            .Where(i => ids.Contains(i.Id) && i.RunId == runId && i.Edits != null && i.AppliedAt == null)
+            .Select(i => i.Id)
+            .ToListAsync(ct);
     }
 
     internal async Task ApplyAsync(WorkflowContentStore store, Guid itemId, CancellationToken ct)
@@ -105,16 +117,19 @@ public sealed class WorkflowMediaEdits(AvenvailDbContext db, WorkflowMediaEncodi
             {
                 await using var original = await store.OpenReadAsync(new ContentRef(root.Id), token);
                 await original.CopyToAsync(stream, token);
-            }, 0, ct);
+            }, null, ct);
         }
     }
 
+    /// <summary>What every <see cref="StepKey"/> starts with.</summary>
+    public const string StepKeyPrefix = "edits:";
+
     /// <summary>The job key of applying an item's edits, in place of a step id.</summary>
-    public static string StepKey(Guid itemId) => $"edits:{itemId:N}";
+    public static string StepKey(Guid itemId) => $"{StepKeyPrefix}{itemId:N}";
 
     /// <summary>
     /// The encode that applies edits on their own: the streams copied when every edit allows it, otherwise the picture
-    /// encoded again with H.264 at <see cref="ApplyCrf"/>. Copies keep the original's container (sound re-encoded in WebM is Opus), and sound-only files
+    /// encoded again with H.264 at <see cref="ApplyCrf"/>. Copies keep the original's container, or use Matroska for one the worker doesn't write (sound re-encoded in WebM is Opus), and sound-only files
     /// always keep their format, so a WAV stays lossless. Every sound track the edits don't change is kept. Removing
     /// metadata always makes a new file, since the worker can't tell every tag a file might hold.
     /// </summary>
@@ -127,13 +142,7 @@ public sealed class WorkflowMediaEdits(AvenvailDbContext db, WorkflowMediaEncodi
             : new MediaVideoRecipe("h264", "higher", ApplyCrf, "medium", edits.MaxWidth, edits.MaxHeight, edits.Enlarge, edits.MaxFrameRate);
         var extension = Path.GetExtension(name).ToLowerInvariant();
         var container = audioOnly ? SoundContainer(extension)
-            : copy ? extension switch
-            {
-                ".mov" => "mov",
-                ".mkv" => "mkv",
-                ".webm" => "webm",
-                _ => "mp4",
-            }
+            : copy ? CopyContainer(extension, mimeType)
             : "mp4";
         var goal = edits.Metadata != MediaMetadataEdit.None ? "transform" : "smaller";
         var audio = edits.AudioRecipe() ?? new MediaAudioRecipe(AllTracks: true);
@@ -144,6 +153,26 @@ public sealed class WorkflowMediaEdits(AvenvailDbContext db, WorkflowMediaEncodi
         return new MediaEncodeRecipe(goal, long.MaxValue, container, video, audio, edits.TrimRecipe(exact: false),
             StripLocation: edits.Metadata != MediaMetadataEdit.None, RemoveAllMetadata: edits.Metadata == MediaMetadataEdit.All);
     }
+
+    /// <summary>
+    /// The container a video whose streams are copied keeps: its own when the worker writes it, otherwise Matroska, which
+    /// holds any picture and sound the worker reads, such as an AVI's, a WMV's or an Ogg video's.
+    /// </summary>
+    private static string CopyContainer(string extension, string mimeType) => extension switch
+    {
+        ".mp4" or ".m4v" => "mp4",
+        ".mov" => "mov",
+        ".mkv" => "mkv",
+        ".webm" => "webm",
+        "" => mimeType switch
+        {
+            "video/mp4" => "mp4",
+            "video/quicktime" => "mov",
+            "video/webm" => "webm",
+            _ => "mkv",
+        },
+        _ => "mkv",
+    };
 
     /// <summary>The container a sound-only file keeps: its own, or Matroska, which copies any sound, for formats the worker doesn't write.</summary>
     private static string SoundContainer(string extension) => extension switch
@@ -166,6 +195,7 @@ public sealed class WorkflowMediaEdits(AvenvailDbContext db, WorkflowMediaEncodi
             (true, "mp4") => [".m4a", ".m4b", ".mp4"],
             (true, "ogg") => [".ogg", ".oga", ".opus"],
             (true, "mkv") => [".mka"],
+            (false, "mp4") => [".mp4", ".m4v"],
             _ => ["." + recipe.Container],
         };
         if (kept.Contains(extension))

@@ -267,6 +267,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
                 db.WorkflowStepHistory.Add(History(run, revision.Definition.Options.History, s, null, null, "Marked as done after the outside change was confirmed."));
                 break;
             default:
+                await Media.WorkflowMediaEncoding.ReleaseFailedStepAsync(db, run.Id, step.Id, ct);
                 if (FailStep(db, run, revision, steps, step, s.ErrorCode ?? "needs_confirmation", s.ErrorMessage ?? "The outside change wasn't confirmed.", null, null))
                 {
                     await db.SaveChangesAsync(ct);
@@ -321,6 +322,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
         {
             db.WorkflowTestFiles.Where(f => f.RunId == run.Id).ExecuteDelete();
         }
+        Media.WorkflowMediaEncoding.QueueRunRelease(db, run.Id);
         if (run.Intake || db.WorkingItems.Any(i => i.RunId == run.Id))
         {
             db.Jobs.Add(new Job

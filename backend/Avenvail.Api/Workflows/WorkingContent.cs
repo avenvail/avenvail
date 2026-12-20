@@ -353,18 +353,18 @@ public sealed class WorkflowContentStore(
     }
 
     public Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct) =>
-        CreateAsync(name, write, 0, ct);
+        CreateAsync(name, write, null, ct);
 
     /// <summary>
-    /// Makes new working content from a library file the step read in place, counting <paramref name="libraryInputBytes"/>
-    /// toward the run's baseline as if it had been loaded.
+    /// Makes new working content from a library file the step read in place, counting <paramref name="libraryInput"/>
+    /// toward the run's baseline as if it had been loaded, now and for later steps.
     /// </summary>
-    public async Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, long libraryInputBytes, CancellationToken ct)
+    public async Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, LibraryInput? libraryInput, CancellationToken ct)
     {
         var clean = UploadService.SanitizeFileName(name);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
-        var allowance = await AllowanceAsync(db, libraryInputBytes, ct);
+        var allowance = await AllowanceAsync(db, libraryInput, ct);
         var id = Guid.CreateVersion7();
         var path = WorkingStorage.WorkingPath(run.RunId, id);
         try
@@ -379,7 +379,7 @@ public sealed class WorkflowContentStore(
                 }
                 await file.FlushAsync(ct);
             }
-            return await AddAsync(scope.ServiceProvider, db, id, path, clean, baseline: false, sha, ct);
+            return await AddAsync(scope.ServiceProvider, db, id, path, clean, baseline: false, sha, ct, libraryInput);
         }
         catch
         {
@@ -503,7 +503,7 @@ public sealed class WorkflowContentStore(
     }
 
     private async Task<WorkflowContent> AddAsync(IServiceProvider services, AvenvailDbContext db, Guid id, string path, string name, bool baseline, string? sha256,
-        CancellationToken ct)
+        CancellationToken ct, LibraryInput? libraryInput = null)
     {
         string mime;
         string sha;
@@ -528,6 +528,8 @@ public sealed class WorkflowContentStore(
             Height = facts?.Height,
             TakenAt = facts?.TakenAt,
             Baseline = baseline,
+            InputFileId = libraryInput?.FileId,
+            InputBytes = libraryInput?.Bytes ?? 0,
         };
         db.WorkingItems.Add(item);
         await db.SaveChangesAsync(ct);
@@ -624,23 +626,31 @@ public sealed class WorkflowContentStore(
         }
     }
 
-    /// <summary>How many bytes the next working file may have, with <paramref name="libraryInputBytes"/> counted toward the baseline.</summary>
-    public async Task<long> AllowanceAsync(long libraryInputBytes, CancellationToken ct)
+    /// <summary>
+    /// How many bytes the next working file may have, with <paramref name="libraryInput"/> counted toward the baseline. With
+    /// <paramref name="newItem"/> false the bytes fill an item the run already has, so the count of working files isn't checked.
+    /// </summary>
+    public async Task<long> AllowanceAsync(LibraryInput? libraryInput, bool newItem, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
-        return await AllowanceAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), libraryInputBytes, ct);
+        return await AllowanceAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), libraryInput, ct, newItem);
     }
 
-    private async Task<long> AllowanceAsync(AvenvailDbContext db, CancellationToken ct) => await AllowanceAsync(db, 0, ct);
+    private async Task<long> AllowanceAsync(AvenvailDbContext db, CancellationToken ct) => await AllowanceAsync(db, null, ct);
 
-    private async Task<long> AllowanceAsync(AvenvailDbContext db, long libraryInputBytes, CancellationToken ct, bool newItem = true)
+    private async Task<long> AllowanceAsync(AvenvailDbContext db, LibraryInput? libraryInput, CancellationToken ct, bool newItem = true)
     {
         if (newItem)
         {
             await CheckCountAsync(db, ct);
         }
-        var items = await db.WorkingItems.Where(i => i.RunId == run.RunId).Select(i => new { i.Size, i.Baseline }).ToListAsync(ct);
-        var baseline = Math.Max(Options.MinWorkingBaselineBytes, items.Where(i => i.Baseline).Sum(i => i.Size) + libraryInputBytes);
+        var items = await db.WorkingItems.Where(i => i.RunId == run.RunId).Select(i => new { i.Size, i.Baseline, i.InputFileId, i.InputBytes }).ToListAsync(ct);
+        var read = items.Where(i => i.InputFileId is not null).GroupBy(i => i.InputFileId!.Value).ToDictionary(g => g.Key, g => g.Max(i => i.InputBytes));
+        if (libraryInput is { } input)
+        {
+            read[input.FileId] = Math.Max(read.GetValueOrDefault(input.FileId), input.Bytes);
+        }
+        var baseline = Math.Max(Options.MinWorkingBaselineBytes, items.Where(i => i.Baseline).Sum(i => i.Size) + read.Values.Sum());
         var left = (baseline * Options.MaxWorkingBytesFactor) - items.Sum(i => i.Size);
         if (left <= 0)
         {
@@ -698,7 +708,7 @@ public sealed class WorkflowContentStore(
     /// bytes go to a file of their own first and replace the item's only while its edits are still pending, so two steps
     /// applying the same edits at once both end with the same content.
     /// </summary>
-    internal async Task<WorkflowContent> FillAsync(Guid id, string name, Func<Stream, CancellationToken, Task> write, long libraryInputBytes, CancellationToken ct)
+    internal async Task<WorkflowContent> FillAsync(Guid id, string name, Func<Stream, CancellationToken, Task> write, LibraryInput? libraryInput, CancellationToken ct)
     {
         var clean = UploadService.SanitizeFileName(name);
         await using var scope = scopes.CreateAsyncScope();
@@ -706,7 +716,7 @@ public sealed class WorkflowContentStore(
         var item = await FindAsync(db, id, ct);
         if (item.Pending)
         {
-            var allowance = await AllowanceAsync(db, libraryInputBytes, ct, newItem: false);
+            var allowance = await AllowanceAsync(db, libraryInput, ct, newItem: false);
             var temp = WorkingStorage.WorkingPath(run.RunId, Guid.CreateVersion7());
             try
             {
@@ -727,18 +737,22 @@ public sealed class WorkflowContentStore(
                 {
                     (mime, sha, size, facts) = await scope.ServiceProvider.GetRequiredService<ContentInspection>().InspectAsync(read, clean, ct, sha);
                 }
-                if (await db.WorkingItems.AnyAsync(i => i.Id == id && i.AppliedAt == null, ct))
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                var claimed = await db.WorkingItems.Where(i => i.Id == id && i.AppliedAt == null).ExecuteUpdateAsync(u => u
+                    .SetProperty(i => i.Name, clean)
+                    .SetProperty(i => i.MimeType, mime)
+                    .SetProperty(i => i.Sha256, sha)
+                    .SetProperty(i => i.Size, size)
+                    .SetProperty(i => i.Width, facts == null ? null : facts.Width)
+                    .SetProperty(i => i.Height, facts == null ? null : facts.Height)
+                    .SetProperty(i => i.InputFileId, libraryInput == null ? null : libraryInput.Value.FileId)
+                    .SetProperty(i => i.InputBytes, libraryInput == null ? 0 : libraryInput.Value.Bytes)
+                    .SetProperty(i => i.AppliedAt, DateTime.UtcNow), ct);
+                if (claimed == 1)
                 {
                     storage.Move(temp, item.Path);
-                    await db.WorkingItems.Where(i => i.Id == id && i.AppliedAt == null).ExecuteUpdateAsync(u => u
-                        .SetProperty(i => i.Name, clean)
-                        .SetProperty(i => i.MimeType, mime)
-                        .SetProperty(i => i.Sha256, sha)
-                        .SetProperty(i => i.Size, size)
-                        .SetProperty(i => i.Width, facts == null ? null : facts.Width)
-                        .SetProperty(i => i.Height, facts == null ? null : facts.Height)
-                        .SetProperty(i => i.AppliedAt, DateTime.UtcNow), ct);
                 }
+                await tx.CommitAsync(ct);
             }
             finally
             {
@@ -827,3 +841,6 @@ internal static class MediaEditsJson
 
     public static MediaEdits Parse(string json) => JsonSerializer.Deserialize<MediaEdits>(json, Options) ?? MediaEdits.None;
 }
+
+/// <summary>A library file a step read in place, and its size, counted toward the run's working baseline.</summary>
+public readonly record struct LibraryInput(Guid FileId, long Bytes);

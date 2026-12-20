@@ -31,6 +31,9 @@ internal static class FramePlanner
         return (from, to);
     }
 
+    /// <summary>How far before the end a frame at the very end is looked for when the last frame's time isn't known.</summary>
+    internal const double LastFrameReach = 1;
+
     /// <param name="lastFrame">
     /// When the last frame in <see cref="Tail"/> shows, in seconds from the beginning: a time or percentage past it takes it, since
     /// it's still on screen. Null when it wasn't looked for.
@@ -77,6 +80,10 @@ internal static class FramePlanner
         if (search is null && lastFrame is { } shown && seek > shown)
         {
             seek = Math.Max(from, shown - 0.001);
+        }
+        else if (search is null && to is { } end && seek >= end)
+        {
+            seek = Math.Max(from, end - LastFrameReach);
         }
 
         var filters = new List<string>();

@@ -88,6 +88,27 @@ public sealed class ConvertVideoNode : NodeDescriptor<ConvertVideoNode.Settings>
     internal static int? Int(System.Text.Json.Nodes.JsonObject settings, string name) =>
         settings[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<int>(out var number) ? number : null;
 
+    /// <summary>A duration typed into the settings, or null when it's empty, bound to a value or not a duration.</summary>
+    internal static TimeSpan? Duration(System.Text.Json.Nodes.JsonObject settings, string name)
+    {
+        if (settings[name] is not System.Text.Json.Nodes.JsonValue value || !value.TryGetValue<string>(out var text) || string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+        try
+        {
+            return System.Xml.XmlConvert.ToTimeSpan(text);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+    }
+
     internal static T Enum<T>(System.Text.Json.Nodes.JsonObject settings, string name, T fallback) where T : struct, Enum =>
         settings[name]?.GetValueKind() == System.Text.Json.JsonValueKind.String && System.Enum.TryParse<T>(((string)settings[name]!).Replace("-", ""), ignoreCase: true, out var value) ? value : fallback;
 }

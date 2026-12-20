@@ -39,6 +39,7 @@ public static class EncodeEndpoints
             {
                 throw JobNotFound();
             }
+            context.Response.RegisterForDispose(job.Download());
             var headers = context.Response.Headers;
             if (result.Width is { } width && result.Height is { } height)
             {

@@ -300,6 +300,30 @@ public sealed class UnitTests
     }
 
     [Fact]
+    public void Only_reserved_work_files_count_as_written_against_the_free_space()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"avenvail-media-scratch-{Guid.NewGuid():N}");
+        try
+        {
+            using var space = MediaScratch.Open(root);
+            var scratch = new ScratchBudget(10_000);
+            var disk = new ScratchDisk(space, scratch, new EncodeBudget(new ScratchBudget(10_000)), _ => (Free: 1000 + WorkerSettings.DiskMargin, Total: long.MaxValue / 2));
+            using var held = scratch.Reserve(900, "too large");
+            File.WriteAllBytes(Path.Combine(space.Path, "notes.in"), new byte[800]);
+            File.WriteAllBytes(Path.Combine(space.Path, Guid.NewGuid().ToString("N") + ".in.report"), new byte[800]);
+
+            Assert.Equal("scratch_full", Assert.Throws<WorkerException>(() => disk.Reserve(scratch, 200, "too large")).Code);
+
+            File.WriteAllBytes(Path.Combine(space.Path, Guid.NewGuid().ToString("N") + ".in"), new byte[800]);
+            disk.Reserve(scratch, 200, "too large").Dispose();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Settings_need_a_token_unless_auth_is_off()
     {
         static IConfiguration Config(params (string, string)[] values) =>

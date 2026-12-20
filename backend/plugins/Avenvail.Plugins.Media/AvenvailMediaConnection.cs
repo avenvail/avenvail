@@ -20,11 +20,11 @@ public sealed class AvenvailMediaConnection : ConnectionTypeDescriptor<AvenvailM
 
     public override string Id => "avenvail.media.worker";
     public override string Name => "Avenvail Media";
-    public override string Description => "Video posters and media details, on your server";
+    public override string Description => "Video posters, media details and video steps, on your server";
     public override string Icon => "i-lucide-clapperboard";
     public override string Category => ConnectionCategories.Media;
     public override string? SetupUrl => "https://docs.avenvail.dev/media";
-    public override IReadOnlyList<string> Keywords => ["media", "video", "audio", "ffmpeg", "thumbnails", "posters"];
+    public override IReadOnlyList<string> Keywords => ["media", "video", "audio", "ffmpeg", "thumbnails", "posters", "encode", "convert"];
     public override IReadOnlyList<ProvidedCapability> Provides => [new(MediaProcessing.CapabilityId, MediaProcessing.CapabilityVersion, [MediaProcessing.Probe, MediaProcessing.Poster, MediaProcessing.Audio, MediaProcessing.Encode])];
     public override TimeSpan Timeout => TimeSpan.FromMinutes(5);
     public override int MaxResponseBytes => AvenvailMediaConnectionType.MaxPosterBytes;
@@ -33,11 +33,11 @@ public sealed class AvenvailMediaConnection : ConnectionTypeDescriptor<AvenvailM
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
     [
-        new("avenvail-media", "Avenvail Media", "Video posters and media details, on your server", "i-lucide-clapperboard", new JsonObject { ["url"] = ComposeAddress }, ConnectionHosting.Local)
+        new("avenvail-media", "Avenvail Media", "Video posters, media details and video steps, on your server", "i-lucide-clapperboard", new JsonObject { ["url"] = ComposeAddress }, ConnectionHosting.Local)
         {
             DocsPath = "/media",
             SetupUrl = "https://docs.avenvail.dev/media",
-            Keywords = ["media", "video", "audio", "ffmpeg", "thumbnails", "posters"],
+            Keywords = ["media", "video", "audio", "ffmpeg", "thumbnails", "posters", "encode", "convert"],
             Setup = "Runs ffmpeg in a container next to Avenvail, so files never leave your server. Start it with docker compose --profile media up -d, then use its AVENVAIL_MEDIA_TOKEN value as the API key. Which media processing runs automatically is chosen under Settings > Processing.",
         },
     ];
@@ -103,9 +103,9 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
             checks.Add(new ConnectionCheck("operations", "Audio extraction", CheckStatus.Warning,
                 $"Avenvail Media {version} can't extract audio, so recordings can't be prepared for transcription services. Update it to the latest avenvail-media image.", Optional: true));
         }
-        else if (!operations.Contains(MediaProcessing.Encode))
+        if (!operations.Contains(MediaProcessing.Encode))
         {
-            checks.Add(new ConnectionCheck("operations", "Encoding", CheckStatus.Warning,
+            checks.Add(new ConnectionCheck("encoding", "Encoding", CheckStatus.Warning,
                 $"Avenvail Media {version} can't encode, so video steps can't use it. Update it to the latest avenvail-media image.", Optional: true));
         }
         return new ConnectionTestResult(checks, new Dictionary<string, IReadOnlyList<string>> { [MediaProcessing.CapabilityKey] = operations });
@@ -359,7 +359,7 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
                     (404, null) => Outbound.Classified("media_operation_unsupported", "This media worker is older than Avenvail and can't do that yet. Update it to the same version as Avenvail.", ExternalOutcome.Rejected),
                     (_, null) when status >= 500 || status == 429 => Outbound.Classified("provider_error", $"The media worker failed ({status}).", ExternalOutcome.Uncertain, after),
                     (_, null) => Outbound.Classified("provider_rejected", $"The media worker refused the request ({status}).", ExternalOutcome.Rejected),
-                    _ => Outbound.Classified("media_" + code, message ?? $"The media worker failed ({status}).", retryable ? ExternalOutcome.Uncertain : ExternalOutcome.Rejected, after, retryable),
+                    _ => Outbound.Classified(code!.StartsWith("media_", StringComparison.Ordinal) ? code : "media_" + code, message ?? $"The media worker failed ({status}).", retryable ? ExternalOutcome.Uncertain : ExternalOutcome.Rejected, after, retryable),
                 };
             }
         }

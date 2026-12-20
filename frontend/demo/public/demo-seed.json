@@ -15920,7 +15920,7 @@
 				"category": "video-and-audio",
 				"name": "Remove media metadata",
 				"description": "Removes location and device tags, or all metadata, from a video or audio file.",
-				"details": "With no other edits the streams are copied and the file keeps its format. Applied when a later step needs the file, together with the other edits in one encode.",
+				"details": "With no other edits the streams are copied into the same format, or into MKV for formats such as AVI. Applied when a later step needs the file, together with the other edits in one encode.",
 				"icon": "i-lucide-map-pin-off",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0",
@@ -15986,7 +15986,7 @@
 								{
 									"value": "all",
 									"label": "All metadata",
-									"help": "Every tag, the creation time and title included.",
+									"help": "Every tag, the creation time, title, track languages and chapters included.",
 									"workflowKind": null
 								}
 							]
@@ -16000,7 +16000,7 @@
 									"format": "uuid"
 								}
 							},
-							"title": "Video",
+							"title": "Video or audio",
 							"description": "The run's file unless you choose another.",
 							"x-nullable": true,
 							"x-bindable": true,
@@ -16380,7 +16380,7 @@
 									"format": "uuid"
 								}
 							},
-							"title": "Video",
+							"title": "Video or audio",
 							"description": "The run's file unless you choose another.",
 							"x-nullable": true,
 							"x-bindable": true,
@@ -16450,7 +16450,7 @@
 				"groups": [
 					{
 						"id": "inputs",
-						"label": "Which video?",
+						"label": "Which file?",
 						"collapsible": true,
 						"help": null,
 						"emptySummary": "The run's file",
@@ -19317,7 +19317,7 @@
 				{
 					"id": "avenvail.media.worker",
 					"name": "Avenvail Media",
-					"description": "Video posters and media details, on your server",
+					"description": "Video posters, media details and video steps, on your server",
 					"icon": "i-lucide-clapperboard",
 					"pluginId": "avenvail.media",
 					"pluginRelease": "1.0.0",
@@ -19373,7 +19373,7 @@
 						{
 							"id": "avenvail-media",
 							"name": "Avenvail Media",
-							"description": "Video posters and media details, on your server",
+							"description": "Video posters, media details and video steps, on your server",
 							"icon": "i-lucide-clapperboard",
 							"settings": {
 								"url": "http://avenvail-media:8080"
@@ -19389,7 +19389,9 @@
 								"audio",
 								"ffmpeg",
 								"thumbnails",
-								"posters"
+								"posters",
+								"encode",
+								"convert"
 							],
 							"advanced": [],
 							"primary": [],
@@ -19410,7 +19412,9 @@
 						"audio",
 						"ffmpeg",
 						"thumbnails",
-						"posters"
+						"posters",
+						"encode",
+						"convert"
 					],
 					"listed": false,
 					"group": null

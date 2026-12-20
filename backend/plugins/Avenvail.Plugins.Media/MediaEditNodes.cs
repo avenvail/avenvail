@@ -103,7 +103,7 @@ public sealed class TrimVideoNode : MediaEditNode<TrimVideoNode.Settings>
         [property: Setting("Cut"), Advanced,
             Choice(TrimMode.Exact, "At the exact frame", Help = "The picture is encoded again from the cut."),
             Choice(TrimMode.Fast, "At the nearest keyframe", Help = "Starts up to a few seconds early, but with no other edits the picture is copied, not encoded again.")] TrimMode Mode = TrimMode.Exact,
-        [property: Setting("Video", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
+        [property: Setting("Video or audio", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
         [property: Setting("Workflow content", Help = "Trim content from an earlier step instead of a library file."), Bindable, Accepts(ValueFormats.Video, ValueFormats.Audio), Group("inputs")] ContentRef? Content = null);
 
     public override string Id => "avenvail.media.trim-video";
@@ -112,13 +112,31 @@ public sealed class TrimVideoNode : MediaEditNode<TrimVideoNode.Settings>
     public override string Name => "Trim video";
     public override string Description => "Keeps part of a video or audio file.";
     public override string Icon => "i-lucide-scissors";
+
+    public override IReadOnlyList<SettingGroup> Groups =>
+    [
+        new("inputs", "Which file?", EmptySummary: "The run's file"),
+    ];
     public override IReadOnlyList<string> Aliases => ["Cut video", "Shorten video", "Trim audio", "Clip video"];
     public override IReadOnlyList<string> Keywords => ["video", "audio", "trim", "cut", "clip", "start", "end", "length", "shorten"];
 
-    public override IReadOnlyList<SettingProblem> Check(System.Text.Json.Nodes.JsonObject settings) =>
-        settings["end"] is not null && settings["length"] is not null
-            ? [new SettingProblem("length", "trim_conflict", "Set an end or a length, not both.")]
-            : [];
+    public override IReadOnlyList<SettingProblem> Check(System.Text.Json.Nodes.JsonObject settings)
+    {
+        if (settings["end"] is not null && settings["length"] is not null)
+        {
+            return [new SettingProblem("length", "trim_conflict", "Set an end or a length, not both.")];
+        }
+        var start = ConvertVideoNode.Duration(settings, "start") ?? TimeSpan.Zero;
+        if (ConvertVideoNode.Duration(settings, "end") is { } end && end <= start)
+        {
+            return [new SettingProblem("end", "trim_empty", "The end comes after the start.")];
+        }
+        if (ConvertVideoNode.Duration(settings, "length") is { } length && length <= TimeSpan.Zero)
+        {
+            return [new SettingProblem("length", "trim_empty", "Keep more than no time at all.")];
+        }
+        return [];
+    }
 }
 
 public sealed class TrimVideoExecutor(IWorkflowMediaEdits edits) : MediaEditExecutor<TrimVideoNode.Settings>(edits)
@@ -276,8 +294,8 @@ public sealed class RemoveMetadataNode : MediaEditNode<RemoveMetadataNode.Settin
     public sealed record Settings(
         [property: Setting("Remove"), Summary,
             Choice(MetadataRemoval.Location, "Location and device tags", Help = "Where it was recorded and the phone or camera's make and model. The creation time and title stay."),
-            Choice(MetadataRemoval.All, "All metadata", Help = "Every tag, the creation time and title included.")] MetadataRemoval Remove = MetadataRemoval.Location,
-        [property: Setting("Video", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
+            Choice(MetadataRemoval.All, "All metadata", Help = "Every tag, the creation time, title, track languages and chapters included.")] MetadataRemoval Remove = MetadataRemoval.Location,
+        [property: Setting("Video or audio", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
         [property: Setting("Workflow content", Help = "Clean content from an earlier step instead of a library file."), Bindable, Accepts(ValueFormats.Video, ValueFormats.Audio), Group("inputs")] ContentRef? Content = null);
 
     public override string Id => "avenvail.media.remove-metadata";
@@ -285,7 +303,7 @@ public sealed class RemoveMetadataNode : MediaEditNode<RemoveMetadataNode.Settin
     protected override string? OutputFormat => null;
     public override string Name => "Remove media metadata";
     public override string Description => "Removes location and device tags, or all metadata, from a video or audio file.";
-    public override string Details => "With no other edits the streams are copied and the file keeps its format. " + base.Details;
+    public override string Details => "With no other edits the streams are copied into the same format, or into MKV for formats such as AVI. " + base.Details;
     public override string Icon => "i-lucide-map-pin-off";
     public override IReadOnlyList<string> Aliases => ["Remove metadata", "Strip metadata", "Remove location", "Remove GPS"];
     public override IReadOnlyList<string> Keywords => ["video", "audio", "metadata", "location", "gps", "privacy", "tags", "exif"];

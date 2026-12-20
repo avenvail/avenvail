@@ -36,6 +36,11 @@ public sealed class MakeGifNode : NodeDescriptor<MakeGifNode.Settings>
         [property: Setting("Connection", Placeholder = "The first media worker", Help = "The media worker that makes it. Leave empty to use the first one that can."),
             Connection(MediaProcessing.CapabilityId, MediaProcessing.CapabilityVersion, Features = [MediaProcessing.Encode]), Advanced] ConnectionRef? Connection = null);
 
+    public override IReadOnlyList<SettingProblem> Check(System.Text.Json.Nodes.JsonObject settings) =>
+        ConvertVideoNode.Duration(settings, "length") is { } length && (length <= TimeSpan.Zero || length > MaxLength)
+            ? [new SettingProblem("length", "length_invalid", "An animation lasts more than no time and at most 5 minutes.")]
+            : [];
+
     public override string Id => "avenvail.media.make-gif";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Content;

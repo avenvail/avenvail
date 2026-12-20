@@ -236,6 +236,7 @@ export function useStepSummary() {
 				const v = s[key]
 				const choice = node && schema['x-choices']?.find(c => c.value === v)
 				if (choice) return catalogue.choiceLabel(node, [key], choice)
+				if (schema['x-type'] === 'duration' && typeof v === 'string') return duration(v)
 				return Array.isArray(v) && v.some(x => x && typeof x === 'object') ? joined(v.map(itemLabel).filter(Boolean)) : value(v, sourceLabel)
 			}).filter(Boolean)
 			if (parts.length) return parts.join(' · ')

@@ -276,6 +276,15 @@ public sealed class WorkingItem
     /// <summary>When the edits were applied and the item got its working file.</summary>
     public DateTime? AppliedAt { get; set; }
 
+    /// <summary>
+    /// A library file a step read in place, without loading it, to make this item, such as a video encoded straight from the
+    /// library. It counts toward the run's baseline like loaded content, once per file however many items name it.
+    /// </summary>
+    public Guid? InputFileId { get; set; }
+
+    /// <summary>The size of <see cref="InputFileId"/> when it was read.</summary>
+    public long InputBytes { get; set; }
+
     public bool Pending => Edits is not null && AppliedAt is null;
 
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;

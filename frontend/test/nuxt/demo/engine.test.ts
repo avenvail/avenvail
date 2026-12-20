@@ -1,6 +1,6 @@
 import type { Definition } from '../../../demo/mock/engine'
 import { describe, expect, it } from 'vitest'
-import { evaluateRule, mediaOutputs, ruleResult, render, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
+import { evaluateRule, mediaEdit, mediaOutputs, ruleResult, render, seconds, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
 import { stateFromSnapshot, withOrigin } from '../../../demo/mock/store'
 import { backfill, parseDefinition, validate } from '../../../demo/mock/workflows'
 import { demoStore, fileNamed, snapshot } from './helpers'
@@ -193,7 +193,7 @@ describe('demo runs', () => {
 			kind: 'library',
 			trigger: { type: 'avenvail.core.manual@1', settings: {} },
 			steps: [
-				{ id: 'trim', type: 'avenvail.media.trim-video@1', settings: { start: '00:00:05', length: '00:00:10' } },
+				{ id: 'trim', type: 'avenvail.media.trim-video@1', settings: { start: 'PT5S', length: 'PT10S' } },
 				{ id: 'resize', type: 'avenvail.media.resize-video@1', settings: { content: { ref: 'steps.trim.content' }, maxHeight: 720 } },
 				{ id: 'audio', type: 'avenvail.media.modify-audio@1', settings: { content: { ref: 'steps.resize.content' }, change: 'remove' } },
 			],
@@ -214,7 +214,7 @@ describe('demo runs', () => {
 			kind: 'library',
 			trigger: { type: 'avenvail.core.manual@1', settings: {} },
 			steps: [
-				{ id: 'trim', type: 'avenvail.media.trim-video@1', settings: { length: '00:00:10' } },
+				{ id: 'trim', type: 'avenvail.media.trim-video@1', settings: { length: 'PT10S' } },
 				{ id: 'convert', type: 'avenvail.media.convert-video@1', settings: { content: { ref: 'steps.trim.content' }, format: 'mkv' } },
 				{ id: 'audio', type: 'avenvail.media.extract-audio@1', settings: { format: 'opus' } },
 				{ id: 'frame', type: 'avenvail.media.extract-video-frame@1', settings: { format: 'webp' } },
@@ -227,6 +227,15 @@ describe('demo runs', () => {
 		expect(run.history.find(h => h.stepId === 'convert')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.mkv', mimeType: 'video/x-matroska' } })
 		expect(run.history.find(h => h.stepId === 'audio')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.opus', mimeType: 'audio/ogg' } })
 		expect(run.history.find(h => h.stepId === 'frame')?.outputs).toMatchObject({ content: { name: 'Tea with lemon.webp', mimeType: 'image/webp' } })
+	})
+
+	it('reads trim durations as the editor writes them', () => {
+		expect(seconds('PT4M16.2S')).toBeCloseTo(256.2)
+		expect(seconds('')).toBeNull()
+		expect(seconds('soon')).toBeNull()
+		expect(mediaEdit('avenvail.media.trim-video', { start: 'PT5S', end: 'PT1M' })).toBe('trimmed 0:05 to 1:00')
+		expect(mediaEdit('avenvail.media.trim-video', { start: 'PT5S', end: '' })).toBe('trimmed from 0:05')
+		expect(mediaEdit('avenvail.media.trim-video', { length: 'PT30S' })).toBe('trimmed to the first 0:30')
 	})
 
 	it('names Convert video results in WebM and Make GIF results by the format chosen', async () => {

@@ -21,7 +21,7 @@ namespace Avenvail.Media.Worker;
 /// <param name="Frame">One still picture from the video instead of a video, for the image containers.</param>
 /// <param name="StripLocation">Location and device tags must go: a required edit, unlike the cleanup every encode does anyway.</param>
 /// <param name="KeepMetadata">Keep every tag, location included, instead of only the creation time and title.</param>
-/// <param name="RemoveAllMetadata">No tags at all, not even the creation time and title: always a required edit, since a file can hold any tag.</param>
+/// <param name="RemoveAllMetadata">No tags at all, not even the creation time, title, track languages and chapter marks: always a required edit, since a file can hold any tag.</param>
 public sealed record Recipe(
     string Goal,
     long MaxOutputBytes,
@@ -205,7 +205,7 @@ public sealed record Recipe(
                 {
                     throw Invalid($"An animation needs video.maxFrameRate, from 1 to {MaxAnimationFrameRate}.");
                 }
-                if (Trim?.End is not { } stop || stop - (Trim.Start ?? 0) > MaxAnimationSeconds)
+                if (Trim?.End is not { } stop || stop - (Trim.Start ?? 0) > MaxAnimationSeconds + 0.001)
                 {
                     throw Invalid($"An animation needs trim.end, at most {MaxAnimationSeconds} seconds after trim.start.");
                 }

@@ -95,18 +95,26 @@ public sealed class WorkflowMediaEncoding(
                 await LostAsync(job, client, ct);
                 continue;
             }
-            return await HandleAsync(request, working, input, job, status, client, fill, ct);
+            if (await HandleAsync(request, working, input, job, status, client, fill, ct) is { } done)
+            {
+                return done;
+            }
+            if (lost > 0)
+            {
+                throw new NodeException("media_job_lost", "The media worker lost the encode again right after it was sent.", retryable: true);
+            }
+            await LostAsync(job, client, ct);
         }
     }
 
-    private sealed record Input(OutboundFile File, long Size, string Sha256, bool Library);
+    private sealed record Input(OutboundFile File, long Size, string Sha256, LibraryInput? Library);
 
     private async Task<Input> InputAsync(StepEncodeRequest request, WorkflowContentStore working, CancellationToken ct)
     {
         if (request.Content is { } c)
         {
             var item = await working.GetAsync(c, ct);
-            return new Input(new OutboundFile(item.Name, item.MimeType, item.Size, token => working.OpenReadAsync(c, token)), item.Size, item.Sha256, false);
+            return new Input(new OutboundFile(item.Name, item.MimeType, item.Size, token => working.OpenReadAsync(c, token)), item.Size, item.Sha256, null);
         }
         var target = request.File ?? throw new NodeException("target_missing", "This step has no video to encode. Choose a file.");
         var file = await db.Files.AsNoTracking()
@@ -114,7 +122,7 @@ public sealed class WorkflowMediaEncoding(
             .Select(f => new { Name = f.DisplayName, f.MimeType, f.Size, Sha256 = f.Blob!.Sha256 })
             .SingleOrDefaultAsync(ct) ?? throw new NodeException("file_unavailable", "The file isn't available.");
         return new Input(new OutboundFile(file.Name, file.MimeType, file.Size, token => working.OpenFileAsync(target, token)), file.Size,
-            file.Sha256 is { Length: > 0 } sha ? Convert.ToHexStringLower(sha) : target.Id.ToString("N"), true);
+            file.Sha256 is { Length: > 0 } sha ? Convert.ToHexStringLower(sha) : target.Id.ToString("N"), new LibraryInput(target.Id, file.Size));
     }
 
     private async Task<Connection> ConnectionAsync(StepEncodeRequest request, CancellationToken ct)
@@ -156,7 +164,7 @@ public sealed class WorkflowMediaEncoding(
         IMediaClient client, int generation, Guid? fill, CancellationToken ct)
     {
         var encoder = await client.EncoderAsync(ct);
-        var allowance = await working.AllowanceAsync(input.Library ? input.Size : 0, ct);
+        var allowance = await working.AllowanceAsync(input.Library, newItem: fill is null, ct);
         var max = Math.Min(Math.Min(request.Recipe.MaxOutputBytes, allowance), AvenvailMediaLimits.MaxEncodeBytes);
         if (encoder.MaxOutputBytes > 0)
         {
@@ -202,6 +210,9 @@ public sealed class WorkflowMediaEncoding(
             }
             catch (NodeException e) when (e.Code is "media_busy" or "media_stopping" or "media_scratch_full")
             {
+                job.State = MediaEncodeJobState.Failed;
+                job.FinishedAt = job.ReleasedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
                 throw Busy(e.Message, e.RetryAfter);
             }
             catch (NodeException e) when (!e.Retryable)
@@ -269,7 +280,8 @@ public sealed class WorkflowMediaEncoding(
         await db.SaveChangesAsync(ct);
     }
 
-    private async Task<StepEncode> HandleAsync(StepEncodeRequest request, WorkflowContentStore working, Input input, MediaEncodeJob job, MediaEncodeStatus status,
+    /// <summary>What the finished or failed job means for the step, or null when the service lost the result before it was taken.</summary>
+    private async Task<StepEncode?> HandleAsync(StepEncodeRequest request, WorkflowContentStore working, Input input, MediaEncodeJob job, MediaEncodeStatus status,
         IMediaClient client, Guid? fill, CancellationToken ct)
     {
         if (!status.IsFinished)
@@ -333,9 +345,17 @@ public sealed class WorkflowMediaEncoding(
                     $"The media worker sent {stream.Position:N0} bytes of a {described.Bytes:N0}-byte result. Its result is kept, so the step takes it again.", retryable: true);
             }
         }
-        var result = fill is { } item
-            ? await working.FillAsync(item, name, Write, input.Library ? input.Size : 0, ct)
-            : await working.CreateAsync(name, Write, input.Library ? input.Size : 0, ct);
+        WorkflowContent result;
+        try
+        {
+            result = fill is { } item
+                ? await working.FillAsync(item, name, Write, input.Library, ct)
+                : await working.CreateAsync(name, Write, input.Library, ct);
+        }
+        catch (NodeException e) when (e.Code == "media_job_not_found")
+        {
+            return null;
+        }
         MediaMetrics.Result.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return new StepEncode(false, null, new ContentRef(result.Id), status.Goal, status.RequiredEdits, status.InputBytes, result.Size,
             output?.Width ?? described.Width, output?.Height ?? described.Height, output?.Duration ?? described.Duration);
@@ -380,7 +400,30 @@ public sealed class WorkflowMediaEncoding(
             return;
         }
         var key = MediaEncodeReleaseJob.Key(job.Id);
-        var existing = await db.Jobs.Where(j => j.DedupKey == key && (j.State == JobState.Queued || j.State == JobState.Running)).FirstOrDefaultAsync(ct);
+        Queue(db, job, due, await db.Jobs.Where(j => j.DedupKey == key && (j.State == JobState.Queued || j.State == JobState.Running)).FirstOrDefaultAsync(ct));
+    }
+
+    /// <summary>Queues the deletion of every job an ended run still holds, in the caller's save.</summary>
+    internal static void QueueRunRelease(AvenvailDbContext db, Guid runId)
+    {
+        var now = DateTime.UtcNow;
+        foreach (var job in db.Set<MediaEncodeJob>().Where(j => j.RunId == runId && j.ReleasedAt == null).ToList())
+        {
+            if (job.RemoteId is null && job.State is MediaEncodeJobState.Failed or MediaEncodeJobState.Lost)
+            {
+                job.ReleasedAt = now;
+                continue;
+            }
+            var key = MediaEncodeReleaseJob.Key(job.Id);
+            Queue(db, job, now, db.Jobs.Where(j => j.DedupKey == key && (j.State == JobState.Queued || j.State == JobState.Running)).FirstOrDefault());
+        }
+    }
+
+    /// <summary>Adds the release, or brings one already queued forward. One added earlier in the same save counts as queued.</summary>
+    private static void Queue(AvenvailDbContext db, MediaEncodeJob job, DateTime due, Job? existing)
+    {
+        var key = MediaEncodeReleaseJob.Key(job.Id);
+        existing ??= db.Jobs.Local.FirstOrDefault(j => j.DedupKey == key && j.State is JobState.Queued or JobState.Running);
         if (existing is null)
         {
             db.Jobs.Add(new Job
@@ -395,6 +438,30 @@ public sealed class WorkflowMediaEncoding(
         else if (existing.State == JobState.Queued && existing.DueAt > due)
         {
             existing.DueAt = due;
+        }
+    }
+
+    /// <summary>
+    /// Queues the deletion of what a step that failed for good still holds on the service, in the caller's transaction: its
+    /// own encode, and an encode applying edits for it whose item didn't get its bytes, which is given up. A run's steps run
+    /// one at a time, so such an encode is the failed step's. Without this, a step whose status checks kept failing
+    /// would hold its place on the worker while the run goes on along its error route.
+    /// </summary>
+    internal static async Task ReleaseFailedStepAsync(AvenvailDbContext db, Guid runId, string stepId, CancellationToken ct)
+    {
+        var held = await db.Set<MediaEncodeJob>()
+            .Where(j => j.RunId == runId && j.ReleasedAt == null
+                && (j.StepId == stepId || (j.StepId.StartsWith(WorkflowMediaEdits.StepKeyPrefix)
+                    && (j.State != MediaEncodeJobState.Finished || db.WorkingItems.Any(i => i.Id == j.WorkingItemId && i.AppliedAt == null)))))
+            .ToListAsync(ct);
+        foreach (var job in held)
+        {
+            if (job.StepId != stepId)
+            {
+                job.State = MediaEncodeJobState.Superseded;
+                job.FinishedAt ??= DateTime.UtcNow;
+            }
+            await QueueReleaseAsync(db, job, DateTime.UtcNow, ct);
         }
     }
 

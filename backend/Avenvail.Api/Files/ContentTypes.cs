@@ -47,13 +47,19 @@ public static class ContentTypes
         if (utf16 is null && (prefix.StartsWith("ID3"u8) || (prefix.Length > 1 && prefix[0] == 0xFF && (prefix[1] & 0xE0) == 0xE0))) return "audio/mpeg";
         if (prefix.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3]))
         {
-            return Path.GetExtension(fileName).Equals(".webm", StringComparison.OrdinalIgnoreCase) ? "video/webm" : "video/x-matroska";
+            return Path.GetExtension(fileName).ToLowerInvariant() switch
+            {
+                ".webm" => "video/webm",
+                ".mka" => "audio/x-matroska",
+                _ => "video/x-matroska",
+            };
         }
         if (prefix.Length >= 12 && prefix[4..8].SequenceEqual("ftyp"u8))
         {
             var brand = prefix[8..12];
             if (brand.SequenceEqual("avif"u8) || brand.SequenceEqual("avis"u8)) return "image/avif";
-            if (brand.SequenceEqual("M4A "u8)) return "audio/mp4";
+            if (brand.SequenceEqual("M4A "u8) || brand.SequenceEqual("M4B "u8)) return "audio/mp4";
+            if (Path.GetExtension(fileName).ToLowerInvariant() is ".m4a" or ".m4b") return "audio/mp4";
             if (brand.SequenceEqual("qt  "u8)) return "video/quicktime";
             return "video/mp4";
         }

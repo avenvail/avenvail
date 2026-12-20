@@ -89,6 +89,23 @@ public sealed class MediaEditsTests
     }
 
     [Theory]
+    [InlineData("clip.mp4", "video/mp4", "mp4", "clip.mp4")]
+    [InlineData("clip.m4v", "video/x-m4v", "mp4", "clip.m4v")]
+    [InlineData("IMG_0042.MOV", "video/quicktime", "mov", "IMG_0042.MOV")]
+    [InlineData("talk.webm", "video/webm", "webm", "talk.webm")]
+    [InlineData("home.avi", "video/x-msvideo", "mkv", "home.mkv")]
+    [InlineData("old.wmv", "video/x-ms-wmv", "mkv", "old.mkv")]
+    [InlineData("stream.ts", "video/mp2t", "mkv", "stream.mkv")]
+    [InlineData("clip.ogv", "video/ogg", "mkv", "clip.mkv")]
+    [InlineData("noext", "video/mp4", "mp4", "noext.mp4")]
+    public void Copied_videos_keep_their_format_or_move_to_matroska(string name, string mimeType, string container, string result)
+    {
+        var recipe = WorkflowMediaEdits.Recipe(new MediaEdits(Metadata: MediaMetadataEdit.Location), mimeType, name);
+        Assert.Equal((container, new MediaVideoRecipe("copy")), (recipe.Container, recipe.Video));
+        Assert.Equal(result, WorkflowMediaEdits.Name(name, mimeType, recipe));
+    }
+
+    [Theory]
     [InlineData("memo.mp3", "audio/mpeg", "mp3", "memo.mp3")]
     [InlineData("take.WAV", "audio/wav", "wav", "take.WAV")]
     [InlineData("album.flac", "audio/flac", "flac", "album.flac")]

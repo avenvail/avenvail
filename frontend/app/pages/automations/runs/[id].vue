@@ -162,7 +162,7 @@
 								<p v-if="step.errorMessage" class="text-muted">
 									{{ step.errorMessage }}
 								</p>
-								<div v-if="step.progress !== null" class="flex items-center gap-2">
+								<div v-if="step.progress != null" class="flex items-center gap-2">
 									<UProgress :model-value="Math.round(step.progress * 100)" size="sm" class="flex-1" :aria-label="t('automations.run.progress', { step: label(step.stepId) })" />
 									<span class="text-meta text-muted tabular-nums">{{ t('automations.run.percent', { value: Math.round(step.progress * 100) }) }}</span>
 								</div>
@@ -341,7 +341,7 @@ function json(value: unknown) {
 }
 
 function inFlight(step: RunDetail['steps'][number]) {
-	return (step.state === 'running' || step.state === 'waiting') && (!!step.errorMessage || step.progress !== null)
+	return (step.state === 'running' || step.state === 'waiting') && (!!step.errorMessage || step.progress != null)
 }
 
 function duration(start: string | null, end: string | null) {

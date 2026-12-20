@@ -490,9 +490,14 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
 
         Assert.Equal(JobStates.Completed, status.State);
         Assert.Equal((type, null, null), (status.Output!.ContentType, status.Output.Width, status.Output.Height));
-        var probe = EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id));
+        var result = await factory.ResultAsync(status.Id);
+        var probe = EncodeWorkerFactory.Probe(result);
         Assert.Empty(EncodeWorkerFactory.Streams(probe, "video"));
         Assert.Equal(expected, EncodeWorkerFactory.Streams(probe, "audio").Single()["codec_name"]!.GetValue<string>());
+        if (container == "mp4")
+        {
+            Assert.Equal("ftypM4A ", System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(result).AsSpan(4, 8)));
+        }
     }
 
     [FfmpegFact]
@@ -983,6 +988,12 @@ public sealed class EncodePlanTests
             Assert.Equal(1024L * 1024, Ffmpeg.ReportedPeak(report));
             File.WriteAllLines(report, ["Conversion failed!"]);
             Assert.Null(Ffmpeg.ReportedPeak(report));
+
+            File.WriteAllLines(report, [.. Enumerable.Repeat("[h264 @ 0x1] concealing 12 DC, 12 AC, 12 MV errors in P frame", 40_000), "bench: maxrss=2048kB"]);
+            Assert.True(new FileInfo(report).Length > Ffmpeg.MaxReportBytes);
+            Assert.Equal(2048L * 1024, Ffmpeg.ReportedPeak(report));
+            Ffmpeg.KeepReportSmall(report);
+            Assert.Equal(0, new FileInfo(report).Length);
         }
         finally
         {
@@ -1052,6 +1063,10 @@ public sealed class EncodePlanTests
         Assert.Equal("pcm_s16le", After(Plan(new AudioRecipe("encode", "pcm"), new AudioStream(1, "aac", true, 128_000), "wav"), "-c:a:0"));
         Assert.Equal("copy", After(Plan(new AudioRecipe("encode", "pcm"), new AudioStream(1, "pcm_s24le", true, 2_000_000), "wav"), "-c:a:0"));
         Assert.Equal("flac", After(Plan(new AudioRecipe("encode", "flac"), new AudioStream(1, "alac", true, null), "flac"), "-c:a:0"));
+        Assert.Equal("pcm_s24le", After(Plan(new AudioRecipe("encode", "pcm"), new AudioStream(1, "pcm_bluray", true, null, Bits: 24), "mkv"), "-c:a:0"));
+        Assert.Equal("pcm_s16le", After(Plan(new AudioRecipe("encode", "pcm"), new AudioStream(1, "pcm_dvd", true, null), "mkv"), "-c:a:0"));
+        Assert.Equal("pcm_f32le", After(Plan(new AudioRecipe("encode", "pcm"), new AudioStream(1, "pcm_f32be", true, null), "mkv"), "-c:a:0"));
+        Assert.Equal("pcm_s24le", After(Plan(new AudioRecipe("encode", "pcm"), new AudioStream(1, "flac", true, null, Bits: 24), "mkv"), "-c:a:0"));
     }
 
     [Fact]
@@ -1275,6 +1290,7 @@ public sealed class EncodePlanTests
         Assert.Equal(64 * 1024 + 121 * 256 + 480 * 270 * 121, ten.LargestOutput);
         Assert.Equal(five.LargestOutput, slow.LargestOutput);
         Assert.Equal(ten.Memory - five.Memory, 3 * (ten.LargestOutput - five.LargestOutput));
+        Assert.Null(EncodePlanner.RetryThreads(new WorkerException(422, "encode_out_of_memory", "x"), five));
         Assert.Equal(("61", "fps=12"), (After(slow.Arguments, "-frames:v"), After(slow.Arguments, "-vf").Split(',')[0]));
         Assert.Equal("cfr", After(slow.Arguments, "-fps_mode"));
         Assert.Null(EncodePlanner.Plan(Gif, Video(), "/s/in", "/s/out", 5000, 1_000_000, 2).LargestOutput);
@@ -1431,6 +1447,8 @@ public sealed class EncodePlanTests
         Assert.StartsWith("trim=end=2,", After(Plan(new FrameRecipe("percent", Percent: 50), new TrimRecipe(3, 7)), "-vf"));
         Assert.StartsWith("trim=end=6,", After(Plan(new FrameRecipe(), new TrimRecipe(End: 7)), "-vf"));
         Assert.Equal("9.949", After(Plan(new FrameRecipe("percent", Percent: 100), last: 9.95), "-ss"));
+        Assert.Equal("9", After(Plan(new FrameRecipe("percent", Percent: 100)), "-ss"));
+        Assert.StartsWith("trim=end=1,", After(Plan(new FrameRecipe("percent", Percent: 100)), "-vf"));
         Assert.Equal("9.5", After(Plan(new FrameRecipe("time", Seconds: 9.5), last: 9.95), "-ss"));
         Assert.Equal("6.949", After(Plan(new FrameRecipe("time", Seconds: 3.99), new TrimRecipe(3, 7), last: 6.95), "-ss"));
         Assert.DoesNotContain("-ss", Plan(new FrameRecipe("time", Seconds: 0)));
@@ -1594,6 +1612,12 @@ public sealed class EncodePlanTests
         Assert.Equal("-1", After(mkv, "-map_metadata:s"));
         Assert.Equal("language=fra", After(mkv, "-metadata:s:1"));
         Assert.Equal("language=eng", After(mkv, "-metadata:s:2"));
+
+        var bare = EncodePlanner.Plan(Recipe(container: "mkv") with { RemoveAllMetadata = true }, probe, "/s/in", "/s/out", 5000, 1_000_000, 2).Arguments;
+        Assert.DoesNotContain(bare, a => a.StartsWith("language=", StringComparison.Ordinal));
+        Assert.Equal("-1", After(bare, "-map_metadata:s"));
+        Assert.Equal("-1", After(bare, "-map_chapters"));
+        Assert.Equal("0", After(mkv, "-map_chapters"));
     }
 
     [Fact]
@@ -1661,6 +1685,10 @@ public sealed class EncodePlanTests
     [InlineData("")]
     public void Recipes_outside_the_protocol_are_refused(string recipe) =>
         Assert.Equal("recipe_invalid", Assert.Throws<WorkerException>(() => Worker.Recipe.Parse(recipe)).Code);
+
+    [Fact]
+    public void An_animation_of_the_longest_length_after_a_trim_isnt_refused_for_rounding() =>
+        Assert.True(Worker.Recipe.Parse("""{"goal":"transform","maxOutputBytes":1,"container":"gif","video":{"codec":"gif","maxWidth":480,"maxHeight":480,"maxFrameRate":12},"audio":{"mode":"remove"},"trim":{"start":256.2,"end":556.2,"mode":"exact"}}""").IsAnimation);
 
     [Fact]
     public void The_same_recipe_reads_the_same_however_it_was_written() =>

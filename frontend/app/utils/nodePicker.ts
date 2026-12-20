@@ -39,8 +39,8 @@ export function connectionStatus(need: ConnectionNeed, own: ((o: CapabilityNeed)
 	if (!need.optional) return 'missing'
 	if (!instance) return 'unknown'
 	const offers = need.options.map(o => instance.find(i => i.key === `${o.capability}@${o.version}`)?.offers)
-	if (offers.some(o => !o)) return 'unknown'
-	return need.options.some((o, i) => offers[i]!.some(features => o.features.every(f => features.includes(f)))) ? 'ready' : 'missing'
+	if (need.options.some((o, i) => offers[i]?.some(features => o.features.every(f => features.includes(f))))) return 'ready'
+	return offers.some(o => !o) ? 'unknown' : 'missing'
 }
 
 export interface PickerEntry {

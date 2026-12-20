@@ -57,7 +57,7 @@ public sealed class BlobWriter(AvenvailDbContext db, IStorageProvider storage, I
     {
         var adoption = storage as IStorageAdoption ?? throw new InvalidOperationException("This storage can't adopt files.");
         var limits = options.Value;
-        if (storage is IStorageCapacity capacity && capacity.GetAvailableBytes() is { } available && available < limits.MinFreeDiskBytes)
+        if (storage is IStorageCapacity capacity && capacity.GetAvailableBytes() is { } available && available - size < limits.MinFreeDiskBytes)
         {
             throw new InsufficientStorageException();
         }

@@ -58,6 +58,11 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity, I
         }
     }
 
+    /// <summary>
+    /// Moves the file into the staging folder first and renames it once it's flushed, so a move from another volume, which
+    /// copies, never leaves part of a file under the final name; one cut short is purged with other abandoned writes. When
+    /// the move can't finish, the file goes back.
+    /// </summary>
     public Task<StoredObject> AdoptAsync(string key, string path, CancellationToken ct)
     {
         var final = Resolve(key);
@@ -75,13 +80,24 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity, I
             size = fs.Length;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(final)!);
+        var staging = Path.Combine(_staging, Guid.NewGuid().ToString("N"));
+        File.Move(path, staging);
         try
         {
-            File.Move(path, final, overwrite: false);
+            using (var fs = new FileStream(staging, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.None))
+            {
+                fs.Flush(flushToDisk: true);
+            }
+            File.Move(staging, final, overwrite: false);
         }
-        catch (IOException) when (File.Exists(final))
+        catch (IOException)
         {
-            throw new StorageObjectExistsException(key);
+            File.Move(staging, path);
+            if (File.Exists(final))
+            {
+                throw new StorageObjectExistsException(key);
+            }
+            throw;
         }
         return Task.FromResult(new StoredObject(key, size));
     }
