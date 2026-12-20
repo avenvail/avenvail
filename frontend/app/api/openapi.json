@@ -19703,7 +19703,8 @@
       "InstanceConnectionItem": {
         "required": [
           "key",
-          "offers"
+          "offers",
+          "services"
         ],
         "type": "object",
         "properties": {
@@ -19720,6 +19721,13 @@
               }
             },
             "description": "The features of each instance connection the user's steps use when their connection is left empty. Empty when there's none."
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstanceServiceItem"
+            },
+            "description": "The service each of those connections was set up as, in the same order, so the step picker can tell which integration makes a step ready."
           }
         }
       },
@@ -19769,6 +19777,26 @@
           },
           "shortLinkUrl": {
             "type": "string"
+          }
+        }
+      },
+      "InstanceServiceItem": {
+        "required": [
+          "typeId",
+          "presetId"
+        ],
+        "type": "object",
+        "properties": {
+          "typeId": {
+            "type": "string",
+            "description": "The connection type, such as `avenvail.media.worker`."
+          },
+          "presetId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The preset it was set up from, if any."
           }
         }
       },
