@@ -1,0 +1,208 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.homeassistant.warranty-reminders",
+  "name": "Remind me before a warranty runs out",
+  "description": "Reads each receipt photo you add to Warranties, saves when the warranty ends, and adds a to-do item due that day to a Home Assistant to-do list.",
+  "icon": "shield-check",
+  "category": "document-processing",
+  "keywords": [
+    "home assistant",
+    "warranty",
+    "receipt",
+    "appliance",
+    "to-do",
+    "reminder",
+    "purchase",
+    "smart home"
+  ],
+  "overview": [
+    "A PNG, JPEG or WebP photo of a receipt is added to Warranties.",
+    "AI picks out what was bought, when, and when the warranty ends.",
+    "The end date is saved in the Warranty ends field, and a Home Assistant to-do list gets an item such as Warranty ends: Bosch dishwasher, due that day."
+  ],
+  "inputs": [
+    {
+      "key": "list",
+      "type": "text",
+      "name": "To-do list",
+      "description": "The Home Assistant to-do list's entity id, such as todo.household.",
+      "default": "todo.household",
+      "maxLength": 255
+    }
+  ],
+  "resources": [
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "homeassistant",
+      "type": "connection",
+      "name": "Home Assistant connection"
+    },
+    {
+      "key": "warranties",
+      "type": "folder",
+      "name": "Warranties",
+      "description": "Receipts added here get a warranty reminder."
+    },
+    {
+      "key": "ends",
+      "type": "field",
+      "name": "Warranty ends",
+      "fieldKey": "warranty-ends",
+      "fieldType": "date"
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "image/png",
+          "image/jpeg",
+          "image/webp"
+        ],
+        "folder": {
+          "resource": "warranties"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "load",
+        "type": "avenvail.core.load-content@1",
+        "settings": {}
+      },
+      {
+        "id": "extract",
+        "type": "avenvail.ai.extract@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "image": {
+            "ref": "steps.load.content"
+          },
+          "fields": [
+            {
+              "key": "product",
+              "label": "Product",
+              "type": "text",
+              "description": "What was bought, such as Bosch dishwasher. The main item when there are several."
+            },
+            {
+              "key": "purchaseDate",
+              "label": "Purchase date",
+              "type": "date",
+              "description": "The date of the purchase."
+            },
+            {
+              "key": "warrantyEnds",
+              "label": "Warranty ends",
+              "type": "date",
+              "description": "The day the warranty ends: the purchase date plus the warranty period printed on the receipt, or one year after the purchase date when none is printed."
+            }
+          ]
+        }
+      },
+      {
+        "id": "set-ends",
+        "type": "avenvail.core.set-field@1",
+        "settings": {
+          "field": {
+            "resource": "ends"
+          },
+          "value": {
+            "ref": "steps.extract.warrantyEnds"
+          }
+        }
+      },
+      {
+        "id": "has-end",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.extract.warrantyEnds"
+              },
+              "operator": "is-not-empty"
+            }
+          ]
+        }
+      },
+      {
+        "id": "item",
+        "type": "avenvail.core.set-values@1",
+        "settings": {
+          "values": [
+            {
+              "name": "list",
+              "value": {
+                "input": "list"
+              }
+            },
+            {
+              "name": "title",
+              "value": {
+                "template": "Warranty ends: {{ steps.extract.product | default: 'a purchase' }}"
+              }
+            },
+            {
+              "name": "description",
+              "value": {
+                "template": "Bought {{ steps.extract.purchaseDate | optional }}. The receipt is {{ trigger.file.name }} in Avenvail."
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "add",
+        "type": "avenvail.homeassistant.call@1",
+        "settings": {
+          "connection": {
+            "resource": "homeassistant"
+          },
+          "action": "todo.add_item",
+          "data": {
+            "template": "{ \"entity_id\": {{ steps.item.list | json }}, \"item\": {{ steps.item.title | json }}, \"due_date\": {{ steps.extract.warrantyEnds | json }}, \"description\": {{ steps.item.description | json }} }"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "load"
+      },
+      {
+        "from": "load",
+        "to": "extract"
+      },
+      {
+        "from": "extract",
+        "to": "set-ends"
+      },
+      {
+        "from": "set-ends",
+        "to": "has-end"
+      },
+      {
+        "from": "has-end",
+        "port": "true",
+        "to": "item"
+      },
+      {
+        "from": "item",
+        "to": "add"
+      }
+    ]
+  }
+}

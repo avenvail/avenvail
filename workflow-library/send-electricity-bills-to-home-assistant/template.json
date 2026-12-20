@@ -1,0 +1,236 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.homeassistant.energy-bills",
+  "name": "Send electricity bills to Home Assistant",
+  "description": "Reads each electricity bill you add to Utility bills and writes the kWh used and the amount billed to Home Assistant number helpers, so your dashboards show what you were actually billed.",
+  "icon": "zap",
+  "category": "document-processing",
+  "keywords": [
+    "home assistant",
+    "energy",
+    "electricity",
+    "utility bill",
+    "kwh",
+    "energy dashboard",
+    "cost",
+    "input_number",
+    "smart home"
+  ],
+  "overview": [
+    "A PDF or other document is added to Utility bills.",
+    "Avenvail reads its text, and AI picks out the kWh used, the amount billed and the end of the billing period.",
+    "Home Assistant's kWh and cost number helpers are set to the billed figures. Bills without a kWh figure change nothing."
+  ],
+  "inputs": [
+    {
+      "key": "usage",
+      "type": "text",
+      "name": "kWh helper",
+      "description": "The input_number helper that holds the kWh billed, such as input_number.electricity_billed_kwh.",
+      "default": "input_number.electricity_billed_kwh",
+      "maxLength": 255
+    },
+    {
+      "key": "cost",
+      "type": "text",
+      "name": "Cost helper",
+      "description": "The input_number helper that holds the amount billed.",
+      "default": "input_number.electricity_billed_cost",
+      "maxLength": 255
+    }
+  ],
+  "resources": [
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "homeassistant",
+      "type": "connection",
+      "name": "Home Assistant connection"
+    },
+    {
+      "key": "bills",
+      "type": "folder",
+      "name": "Utility bills",
+      "description": "Electricity bills added here are sent to Home Assistant."
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "document"
+        ],
+        "folder": {
+          "resource": "bills"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "load",
+        "type": "avenvail.core.load-content@1",
+        "settings": {}
+      },
+      {
+        "id": "read",
+        "type": "avenvail.documents.read-text@1",
+        "settings": {
+          "content": {
+            "ref": "steps.load.content"
+          }
+        }
+      },
+      {
+        "id": "extract",
+        "type": "avenvail.ai.extract@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "text": {
+            "ref": "steps.read.text"
+          },
+          "whenTooLong": "use-start",
+          "fields": [
+            {
+              "key": "kwh",
+              "label": "Electricity used (kWh)",
+              "type": "number",
+              "description": "The electricity used in this billing period, in kWh."
+            },
+            {
+              "key": "cost",
+              "label": "Amount billed",
+              "type": "number",
+              "description": "The total amount billed for electricity, without the currency symbol."
+            },
+            {
+              "key": "periodEnd",
+              "label": "Period end",
+              "type": "date",
+              "description": "The last day of the billing period."
+            }
+          ]
+        }
+      },
+      {
+        "id": "has-usage",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.extract.kwh"
+              },
+              "operator": "is-not-empty"
+            }
+          ]
+        }
+      },
+      {
+        "id": "helpers",
+        "type": "avenvail.core.set-values@1",
+        "settings": {
+          "values": [
+            {
+              "name": "usage",
+              "value": {
+                "input": "usage"
+              }
+            },
+            {
+              "name": "cost",
+              "value": {
+                "input": "cost"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "set-usage",
+        "type": "avenvail.homeassistant.call@1",
+        "settings": {
+          "connection": {
+            "resource": "homeassistant"
+          },
+          "action": "input_number.set_value",
+          "data": {
+            "template": "{ \"entity_id\": {{ steps.helpers.usage | json }}, \"value\": {{ steps.extract.kwh | json }} }"
+          }
+        }
+      },
+      {
+        "id": "has-cost",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.extract.cost"
+              },
+              "operator": "is-not-empty"
+            }
+          ]
+        }
+      },
+      {
+        "id": "set-cost",
+        "type": "avenvail.homeassistant.call@1",
+        "settings": {
+          "connection": {
+            "resource": "homeassistant"
+          },
+          "action": "input_number.set_value",
+          "data": {
+            "template": "{ \"entity_id\": {{ steps.helpers.cost | json }}, \"value\": {{ steps.extract.cost | json }} }"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "load"
+      },
+      {
+        "from": "load",
+        "to": "read"
+      },
+      {
+        "from": "read",
+        "to": "extract"
+      },
+      {
+        "from": "extract",
+        "to": "has-usage"
+      },
+      {
+        "from": "has-usage",
+        "port": "true",
+        "to": "helpers"
+      },
+      {
+        "from": "helpers",
+        "to": "set-usage"
+      },
+      {
+        "from": "set-usage",
+        "to": "has-cost"
+      },
+      {
+        "from": "has-cost",
+        "port": "true",
+        "to": "set-cost"
+      }
+    ]
+  }
+}
