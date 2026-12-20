@@ -14,6 +14,11 @@ namespace Avenvail.Media.Worker;
 /// ffmpeg can't stop it at the limit.
 /// </param>
 /// <param name="Threads">The threads ffmpeg uses: the worker's, or fewer so the encode fits the worker's memory.</param>
+/// <param name="PaletteArguments">
+/// For a GIF, the ffmpeg arguments of a first pass that makes one palette for the whole animation and writes it to
+/// <paramref name="Palette"/>, which <see cref="Arguments"/> then reads.
+/// </param>
+/// <param name="Palette">Where the GIF's palette is written, to delete once the encode is done.</param>
 internal sealed record EncodePlan(
     IReadOnlyList<string> RequiredEdits,
     bool Transform,
@@ -25,7 +30,9 @@ internal sealed record EncodePlan(
     long? Frames = null,
     long? Memory = null,
     long? LargestOutput = null,
-    int? Threads = null)
+    int? Threads = null,
+    IReadOnlyList<string>? PaletteArguments = null,
+    string? Palette = null)
 {
     /// <summary>The result is a picture: one still frame, or an animation.</summary>
     public bool IsImage => ContentType.StartsWith("image/", StringComparison.Ordinal);
@@ -208,11 +215,20 @@ internal static class EncodePlanner
         {
             arguments.AddRange(["-ss", Seconds(s)]);
         }
-        arguments.AddRange(["-i", "file:" + input, "-threads", Text(threads), "-filter_threads", Text(threads)]);
-        if (duration is { } d && (start is not null || end is not null))
+        var gif = video?.Codec == "gif" && !copyVideo;
+        var palette = gif ? output + PaletteSuffix : null;
+        string[] trimmed = duration is { } d && (start is not null || end is not null) ? ["-t", Seconds(d)] : [];
+        var inputArguments = arguments.ToList();
+        inputArguments.AddRange([.. trimmed, "-i", "file:" + input]);
+        arguments.AddRange(["-i", "file:" + input]);
+        if (palette is not null)
         {
-            arguments.AddRange(["-t", Seconds(d)]);
+            arguments.AddRange(["-protocol_whitelist", "file", "-format_whitelist", "rawvideo", "-f", "rawvideo", "-pixel_format", "bgra", "-video_size", "16x16", "-i", "file:" + palette]);
         }
+        arguments.AddRange(["-threads", Text(threads), gif ? "-filter_complex_threads" : "-filter_threads", Text(threads)]);
+        inputArguments.AddRange(["-threads", Text(threads), "-filter_threads", Text(threads)]);
+        arguments.AddRange(trimmed);
+        List<string>? paletteArguments = null;
         var streamTags = new List<string>();
         var outputStreams = 0;
         long? needed = null;
@@ -220,7 +236,10 @@ internal static class EncodePlanner
 
         if (video is not null)
         {
-            arguments.AddRange(["-map", $"0:{Text(probe.VideoStream!.Value)}"]);
+            if (!gif)
+            {
+                arguments.AddRange(["-map", $"0:{Text(probe.VideoStream!.Value)}"]);
+            }
             outputStreams++;
             if (copyVideo)
             {
@@ -261,7 +280,17 @@ internal static class EncodePlanner
                     largest = LargestWebp(video, size.Width * (long)size.Height, MostFrames(duration!.Value, video.MaxFrameRate!.Value));
                     needed = WebpMemory(facts.Width * (long)facts.Height, size.Width * (long)size.Height, largest.Value);
                 }
-                arguments.AddRange(["-vf", string.Join(',', filters)]);
+                if (gif)
+                {
+                    var stream = $"0:{Text(probe.VideoStream!.Value)}";
+                    paletteArguments = [.. inputArguments, "-map", stream, "-vf", string.Join(',', [.. filters, PaletteStatistics, PaletteGen(video)]),
+                        "-frames:v", "1", "-an", "-sn", "-dn", "-map_metadata", "-1", "-f", "rawvideo", "-pix_fmt", "bgra", "-y", "file:" + palette];
+                    arguments.AddRange(["-filter_complex", $"[{stream}]{string.Join(',', filters)}[picture];[picture][1:v]{PaletteUse(video)}[animation]", "-map", "[animation]"]);
+                }
+                else
+                {
+                    arguments.AddRange(["-vf", string.Join(',', filters)]);
+                }
                 arguments.AddRange(dropsOnly ? KeepTimestamps(video, VideoEnd(probe, start, end)) : ["-fps_mode", capped ? "cfr" : "passthrough"]);
                 arguments.AddRange(VideoEncoder(video, threads, capabilities, (long)size.Width * size.Height > LargePicture));
                 if (hdr)
@@ -371,7 +400,7 @@ internal static class EncodePlanner
         }
         arguments.AddRange(["-fs", Text(limit + 1), "-f", format, "-y", "file:" + output]);
         var frames = recipe.IsAnimation && duration is { } played && video!.MaxFrameRate is { } fps ? (long)Math.Ceiling(played * fps) : (long?)null;
-        return new EncodePlan(edits, transform, limit, duration, arguments, type, copyVideo, frames, needed, largest, threads);
+        return new EncodePlan(edits, transform, limit, duration, arguments, type, copyVideo, frames, needed, largest, threads, paletteArguments, palette);
     }
 
     internal enum Depth
@@ -387,7 +416,8 @@ internal static class EncodePlanner
     /// that runs out of memory anyway tries again with fewer threads. Most of it is the frames the encoder holds, so it grows
     /// with the picture's size and each thread adds frames of its own, in steps for SVT-AV1. Ten-bit HDR holds more bytes a
     /// pixel, and tone mapping works on the source picture in floating point. Decoding a larger source than the result holds
-    /// its larger frames for each thread too.
+    /// its larger frames for each thread too. A GIF holds few frames, but its palette is counted from 6-bit colours
+    /// (measured on random noise, the most colours there are) and it scales a large source down with more of them.
     /// </summary>
     public static long Memory(VideoRecipe video, long sourcePixels, long outputPixels, int threads, Depth depth)
     {
@@ -397,7 +427,7 @@ internal static class EncodePlanner
             "h265" => (110, 203, 162, 12, 7),
             "av1" => (174, 255, 175, 0, 0),
             "vp9" => (98, 158, 124, 6.5, 4),
-            "gif" => (150, 15, 15, 0, 0),
+            "gif" => (80, 70, 70, 6, 6),
             _ => (77, 204, 134, 16, 14),
         };
         var (pictureFactor, threadFactor) = depth == Depth.HdrKept
@@ -415,7 +445,8 @@ internal static class EncodePlanner
         var sourceMpx = sourcePixels / 1e6;
         var megabytes = (fixedMb + (large ? largeMbPerMpx : smallMbPerMpx) * outputMpx) * pictureFactor
             + threadMbPerMpx * threadFactor * outputMpx;
-        megabytes += Math.Max(0, sourceMpx - outputMpx) * (25 + 3 * Math.Max(1, threads)) * (depth == Depth.HdrKept ? 1.5 : 1);
+        var (sourceMb, sourceThreadMb) = video.Codec == "gif" ? (35, 5) : (25, 3);
+        megabytes += Math.Max(0, sourceMpx - outputMpx) * (sourceMb + sourceThreadMb * Math.Max(1, threads)) * (depth == Depth.HdrKept ? 1.5 : 1);
         if (depth == Depth.ToneMapped)
         {
             megabytes += (55 + 2 * Math.Max(1, threads)) * sourceMpx;
@@ -495,18 +526,41 @@ internal static class EncodePlanner
     }
 
     /// <summary>
-    /// The last filters before the encoder: 10-bit for HDR that's kept, 8-bit 4:2:0 that every player shows otherwise, and for
-    /// a GIF a palette made for each frame, which needs no frames held back.
+    /// The last filters before the encoder: 10-bit for HDR that's kept, and 8-bit 4:2:0 that every player shows otherwise. A
+    /// GIF takes its colours from its palette instead.
     /// </summary>
     private static string[] PictureFormat(VideoRecipe video, bool hdr) => video.Codec switch
     {
-        "gif" => [$"split[a][b];[a]palettegen=stats_mode=single:max_colors={(video.Quality == "smaller" ? 128 : 256)}[p];[b][p]paletteuse=new=1:" + video.Quality switch
-            {
-                "smaller" => "dither=bayer:bayer_scale=5",
-                "higher" => "dither=sierra2_4a",
-                _ => "dither=bayer:bayer_scale=3",
-            }],
+        "gif" => [],
         _ => [hdr ? "format=yuv420p10le" : "format=yuv420p"],
+    };
+
+    /// <summary>Added to a GIF's output path for its palette file.</summary>
+    public const string PaletteSuffix = ".palette";
+
+    /// <summary>
+    /// The palette pass counts colours at 6 bits a channel, each in the middle of its step. palettegen keeps a count for every
+    /// colour it sees, so random colours grew it to about 1 GB; at 6 bits it holds at most 262,144, and the palette's 256
+    /// averages barely move. Ignore alpha here because palettegen counts each alpha level separately. The encode still
+    /// passes the original alpha to paletteuse, which maps transparent pixels to the reserved palette entry.
+    /// </summary>
+    public const string PaletteStatistics = "lutrgb=r=bitand(val\\,252)+2:g=bitand(val\\,252)+2:b=bitand(val\\,252)+2:a=255";
+
+    /// <summary>
+    /// One palette for the whole GIF, from every frame, in the first pass. With the same colours in every frame, each frame
+    /// stores only the part that changed: a screen recording's GIF is a few percent of the size it was with a palette per frame.
+    /// </summary>
+    private static string PaletteGen(VideoRecipe video) => $"palettegen=max_colors={(video.Quality == "smaller" ? 128 : 256)}";
+
+    /// <summary>
+    /// The encode with that palette. new=1 empties paletteuse's colour cache each frame (the palette stays the same): kept for
+    /// the whole animation, it grows with every colour the dithering makes.
+    /// </summary>
+    private static string PaletteUse(VideoRecipe video) => "paletteuse=new=1:diff_mode=rectangle:" + video.Quality switch
+    {
+        "smaller" => "dither=bayer:bayer_scale=5",
+        "higher" => "dither=sierra2_4a",
+        _ => "dither=bayer:bayer_scale=3",
     };
 
     /// <summary>Pictures larger than 1080p, whose encoders look fewer frames ahead so a 4K encode fits a small worker's memory.</summary>
