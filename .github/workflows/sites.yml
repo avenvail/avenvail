@@ -25,15 +25,14 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: sites-live
-  cancel-in-progress: false
-
 jobs:
   live:
     name: Move live
     if: github.repository == 'avenvail/avenvail'
     runs-on: ubuntu-latest
+    concurrency:
+      group: sites-live
+      cancel-in-progress: false
     permissions:
       contents: read
     steps:
@@ -71,7 +70,8 @@ jobs:
           fi
 
           current=
-          if git fetch --quiet origin live 2>/dev/null; then
+          if git ls-remote --exit-code --heads origin live > /dev/null; then
+            git fetch --quiet origin live
             current=$(git rev-parse FETCH_HEAD)
           fi
           summary() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
