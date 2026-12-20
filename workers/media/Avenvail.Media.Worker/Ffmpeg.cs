@@ -205,6 +205,40 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
     /// </summary>
     internal async Task EncodeAsync(EncodePlan plan, string input, Action<EncodeProgress> progress, CancellationToken ct)
     {
+        try
+        {
+            if (plan.PaletteArguments is { } palette)
+            {
+                await PaletteAsync(palette, input, ct);
+            }
+            await EncodePassAsync(plan, input, progress, ct);
+        }
+        finally
+        {
+            if (plan.Palette is { } path)
+            {
+                ScratchSpace.Delete(path);
+            }
+        }
+    }
+
+    /// <summary>A GIF's first pass, which reads every frame to make its palette. It writes no progress: the frames come out in the second.</summary>
+    private async Task PaletteAsync(IReadOnlyList<string> arguments, string input, CancellationToken ct)
+    {
+        ToolResult result;
+        try
+        {
+            result = await ToolProcess.RunAsync(new ToolCommand("nice", ["-n", "10", settings.Ffmpeg, .. arguments]), ct);
+        }
+        catch (ToolStartException)
+        {
+            throw new WorkerException(500, "engine_failed", "ffmpeg didn't start.");
+        }
+        Check(result, input);
+    }
+
+    private async Task EncodePassAsync(EncodePlan plan, string input, Action<EncodeProgress> progress, CancellationToken ct)
+    {
         var pid = 0;
         long? peak = null;
         long written = 0;
@@ -258,6 +292,11 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
             }
             ScratchSpace.Delete(report);
         }
+        Check(result, input);
+    }
+
+    private static void Check(ToolResult result, string input)
+    {
         if (result.ExitCode == 137)
         {
             throw new WorkerException(422, "encode_out_of_memory", "ffmpeg ran out of memory and was stopped. Give the media worker more memory, or ask for a smaller picture.");

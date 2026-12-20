@@ -265,6 +265,28 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
     }
 
     [FfmpegFact]
+    public async Task A_gif_with_one_palette_stores_only_what_changes_and_leaves_no_palette_behind()
+    {
+        var recipe = new
+        {
+            goal = "transform",
+            maxOutputBytes = 10_000_000,
+            container = "gif",
+            video = new { codec = "gif", maxWidth = 320, maxHeight = 320, maxFrameRate = 10 },
+            audio = new { mode = "remove" },
+            trim = new { end = 3 },
+        };
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("still-background.mp4", Key(), recipe));
+
+        Assert.Equal(JobStates.Completed, status.State);
+        var path = await factory.ResultAsync(status.Id);
+        Assert.Equal(30, EncodeWorkerFactory.Frames(path));
+        // A palette for each frame made this 1.1 MB: every frame's colours differed, so none could reuse the one before.
+        Assert.InRange(new FileInfo(path).Length, 1, 200_000);
+        Assert.DoesNotContain(factory.WorkFiles(), f => f.EndsWith(EncodePlanner.PaletteSuffix, StringComparison.Ordinal));
+    }
+
+    [FfmpegFact]
     public async Task The_default_sound_track_and_text_subtitles_are_kept()
     {
         var status = await factory.FinishedAsync(await factory.SubmitAsync("tracks.mkv", Key(), H264()));
@@ -1138,12 +1160,21 @@ public sealed class EncodePlanTests
     }
 
     [Fact]
-    public void A_gif_makes_a_palette_for_each_frame_loops_and_has_no_sound()
+    public void A_gif_makes_one_palette_in_a_first_pass_loops_and_has_no_sound()
     {
         var plan = EncodePlanner.Plan(Gif, Video(color: Pq), "/s/in", "/s/out", 5000, 1_000_000, 2);
-        var filters = After(plan.Arguments, "-vf");
+        var picture = EncodePlanner.ToneMap + ",fps=12,scale=480:270:flags=lanczos";
 
-        Assert.Equal(EncodePlanner.ToneMap + ",fps=12,scale=480:270:flags=lanczos,split[a][b];[a]palettegen=stats_mode=single:max_colors=256[p];[b][p]paletteuse=new=1:dither=bayer:bayer_scale=3", filters);
+        Assert.Equal("/s/out.palette", plan.Palette);
+        var first = plan.PaletteArguments!;
+        Assert.Equal((picture + ",palettegen=max_colors=256", "1", "5", "file:/s/out.palette"), (After(first, "-vf"), After(first, "-frames:v"), After(first, "-t"), first[^1]));
+        Assert.Equal(("rawvideo", "bgra"), (first[first.ToList().LastIndexOf("-f") + 1], After(first, "-pix_fmt")));
+        Assert.DoesNotContain("-progress", first);
+        Assert.Equal($"[0:0]{picture}[picture];[picture][1:v]paletteuse=diff_mode=rectangle:dither=bayer:bayer_scale=3[animation]", After(plan.Arguments, "-filter_complex"));
+        var inputs = plan.Arguments.Select((a, i) => (a, i)).Where(x => x.a == "-i").Select(x => plan.Arguments[x.i + 1]).ToList();
+        Assert.Equal(["file:/s/in", "file:/s/out.palette"], inputs);
+        Assert.Equal("[animation]", After(plan.Arguments, "-map"));
+        Assert.DoesNotContain("-vf", plan.Arguments);
         Assert.Equal(("gif", "0", "5"), (plan.Arguments[^3], After(plan.Arguments, "-loop"), After(plan.Arguments, "-t")));
         Assert.DoesNotContain("-c:a:0", plan.Arguments);
         Assert.DoesNotContain("-map_chapters", plan.Arguments);
