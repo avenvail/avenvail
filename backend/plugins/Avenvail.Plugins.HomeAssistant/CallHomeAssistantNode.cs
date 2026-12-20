@@ -26,6 +26,7 @@ public sealed class CallHomeAssistantNode : NodeDescriptor<CallHomeAssistantNode
     public override RetrySafety RetrySafety => RetrySafety.Unsafe;
     public override ResourceClass ResourceClass => ResourceClass.External;
     public override TimeSpan Timeout => TimeSpan.FromMinutes(1);
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
     public override string Name => "Run Home Assistant action";
     public override string Description => "Runs any Home Assistant action, such as turning on a light or playing a message on a speaker.";
     public override string Icon => "i-lucide-house";
