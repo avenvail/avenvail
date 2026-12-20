@@ -22,9 +22,9 @@ public sealed class CallHomeAssistantNode : NodeDescriptor<CallHomeAssistantNode
         [property: Setting("Call"), Group("call"),
             Choice(HomeAssistantCall.Action, "Run an action", Help = "Such as turning on a light or playing a message on a speaker."),
             Choice(HomeAssistantCall.Event, "Fire an event", Help = "Your Home Assistant automations can start when it arrives.")] HomeAssistantCall Call = HomeAssistantCall.Action,
-        [property: Setting("Action", Help = "The action's id, as Developer tools › Actions in Home Assistant shows it.", Placeholder = "light.turn_on"), ConnectionOptions(HomeAssistantLists.Actions), Summary, MaxLength(200), RegularExpression(HomeAssistantIds.ActionPattern), VisibleWhen("call", HomeAssistantCall.Action), Group("call")] string? Action = null,
+        [property: Setting("Action", Help = "The action's id, as Developer tools › Actions in Home Assistant shows it.", Placeholder = "light.turn_on"), ConnectionOptions(HomeAssistantLists.Actions), Summary, MaxLength(200), VisibleWhen("call", HomeAssistantCall.Action), Group("call")] string? Action = null,
         [property: Setting("Entities", Help = "Entity ids the action targets, such as light.kitchen. Sent as entity_id.", Placeholder = "None"), ConnectionOptions(HomeAssistantLists.Entities, FilterBy = "action"), Bindable, MaxLength(MaxEntities), VisibleWhen("call", HomeAssistantCall.Action), Group("call")] IReadOnlyList<string>? Entities = null,
-        [property: Setting("Event type", Help = "Start an automation with an Event trigger of this type.", Placeholder = DefaultEvent), Summary, MaxLength(100), RegularExpression(HomeAssistantIds.EventPattern), VisibleWhen("call", HomeAssistantCall.Event), Group("call")] string? Event = null,
+        [property: Setting("Event type", Help = "Start an automation with an Event trigger of this type.", Placeholder = DefaultEvent), Summary, MaxLength(HomeAssistantIds.MaxEventLength), VisibleWhen("call", HomeAssistantCall.Event), Group("call")] string? Event = null,
         [property: Setting("Data", Help = "A JSON object sent with the action or event. Use values from the trigger and earlier steps."), Bindable, TextFormat(TextFormatAttribute.Json), Group("call")] JsonElement Data = default,
         [property: Setting("Return the action's response", Help = "For actions that answer, such as weather.get_forecasts. Home Assistant refuses this for actions that don't."), VisibleWhen("call", HomeAssistantCall.Action), Group("response")] bool ReturnResponse = false);
 
@@ -60,10 +60,27 @@ public sealed class CallHomeAssistantNode : NodeDescriptor<CallHomeAssistantNode
     public override IReadOnlyList<NodeOutput> OutputsFor(JsonObject settings) =>
         IsEvent(settings) ? [.. Outputs.Where(o => o.Name == "eventType")] : [.. Outputs.Where(o => o.Name != "eventType")];
 
-    public override IReadOnlyList<SettingProblem> Check(JsonObject settings) =>
-        !IsEvent(settings) && string.IsNullOrWhiteSpace((string?)(settings["action"] as JsonValue))
-            ? [new SettingProblem("/action", "required", "Choose the action to run, such as light.turn_on.")]
-            : [];
+    public const string ActionHelp = "Action ids look like light.turn_on.";
+    public const string EventHelp = "Event types use letters, digits, _, - and dots, start with a letter, digit or _, and are at most 64 characters.";
+
+    public override IReadOnlyList<SettingProblem> Check(JsonObject settings)
+    {
+        if (IsEvent(settings))
+        {
+            return Text(settings, "event") is { Length: > 0 } eventType && !HomeAssistantIds.IsEvent(eventType)
+                ? [new SettingProblem("/event", "setting_pattern_invalid", EventHelp)]
+                : [];
+        }
+        return Text(settings, "action") switch
+        {
+            null or "" => [new SettingProblem("/action", "required", "Choose the action to run, such as light.turn_on.")],
+            var action when !HomeAssistantIds.IsAction(action) => [new SettingProblem("/action", "setting_pattern_invalid", ActionHelp)],
+            _ => [],
+        };
+    }
+
+    private static string? Text(JsonObject settings, string name) =>
+        settings[name] is JsonValue v && v.TryGetValue<string>(out var text) ? text.Trim() : null;
 
     private static bool IsEvent(JsonObject settings) =>
         settings["call"] is JsonValue v && v.TryGetValue<string>(out var call) && string.Equals(call, "event", StringComparison.OrdinalIgnoreCase);
@@ -79,20 +96,24 @@ public sealed class CallHomeAssistantExecutor : INodeExecutor<CallHomeAssistantN
         if (s.Call == HomeAssistantCall.Event)
         {
             var eventType = string.IsNullOrWhiteSpace(s.Event) ? CallHomeAssistantNode.DefaultEvent : s.Event.Trim();
+            if (!HomeAssistantIds.IsEvent(eventType))
+            {
+                throw new NodeException("settings_invalid", CallHomeAssistantNode.EventHelp);
+            }
             await step.BeginExternalAsync(ct);
             await client.FireEventAsync(eventType, data, ct);
             return NodeResult.Next(new { eventType });
         }
 
         var action = s.Action?.Trim() ?? "";
-        if (!System.Text.RegularExpressions.Regex.IsMatch(action, HomeAssistantIds.ActionPattern))
+        if (!HomeAssistantIds.IsAction(action))
         {
-            throw new NodeException("settings_invalid", "Choose the action to run, such as light.turn_on.");
+            throw new NodeException("settings_invalid", action.Length == 0 ? "Choose the action to run, such as light.turn_on." : CallHomeAssistantNode.ActionHelp);
         }
         var entities = (s.Entities ?? []).Select(e => e.Trim()).Where(e => e.Length > 0).Distinct(StringComparer.Ordinal).ToList();
         if (entities.FirstOrDefault(e => !HomeAssistantIds.IsEntity(e)) is { } invalid)
         {
-            throw new NodeException("input_invalid", $"“{invalid}” isn't an entity id. Entity ids look like light.kitchen.");
+            throw new NodeException("input_invalid", $"“{Outbound.Sanitize(invalid)}” isn't an entity id. Entity ids look like light.kitchen.");
         }
         if (entities.Count > 0)
         {
