@@ -11,7 +11,7 @@ Home Assistant decides when: a motion sensor, a doorbell press or any other auto
 
 ## Make it yours
 
-- Keep the event: add `"event": "motion"` to the request and put `{{ trigger.body.event }}` in **Save file**'s **Name**, so names say what happened.
+- Keep the event: add `"event": "motion"` to the request and put `{{ trigger.body.event | default: 'snapshot' }}` in **Save file**'s **Name**, so names say what happened.
 - Describe what the camera saw: add **AI describe image** after **Get camera snapshot** and save the description as an attachment, so search finds snapshots by what's in them.
 - Clean up old snapshots: add a schedule workflow that moves files tagged *camera snapshot* older than 30 days to the trash.
 - Get told about it: add **Send notification** after **Save file** with the camera's name and the snapshot attached.
