@@ -195,7 +195,7 @@ const props = defineProps<{ context: PickerContext, initialQuery?: string }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ pick: [node: NodeItem] }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const trigger = computed(() => props.context.kind === 'trigger')
 const filterable = computed(() => !trigger.value)
 const pickerFilters = useNodePickerFilters()
@@ -212,7 +212,7 @@ const filtering = computed(() => anyFilters(filters.value))
 const results = computed(() => searching.value ? picker.search(query.value, category.value) : [])
 const elsewhere = computed(() => searching.value && category.value && !results.value.length ? picker.search(query.value).length : 0)
 const categoryName = computed(() => category.value ? picker.categoryLabel(category.value) : '')
-const categories = computed(() => picker.categoriesFor(query.value))
+const categories = computed(() => picker.categoriesFor(query.value).sort((a, b) => a.label.localeCompare(b.label, locale.value)))
 
 const groups = computed<Group[]>(() => {
 	if (searching.value) return [{ id: 'results', label: '', entries: results.value }]
@@ -221,7 +221,7 @@ const groups = computed<Group[]>(() => {
 	const { suggested, recent } = picker.featured(4)
 	if (suggested.length) all.push({ id: 'suggested', label: t('automations.picker.suggested'), entries: suggested })
 	if (recent.length) all.push({ id: 'recent', label: t('automations.picker.recent'), entries: recent })
-	for (const c of picker.categories.value) all.push({ id: c.id, label: c.label, entries: picker.byCategory(c.id) })
+	for (const c of categories.value) all.push({ id: c.id, label: c.label, entries: picker.byCategory(c.id) })
 	return all
 })
 

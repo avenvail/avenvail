@@ -87,6 +87,9 @@ test('node picker: Ready to use, integration filters, chips and counts', async (
 	await expect(ready).not.toBeChecked()
 	await expect(page.getByTestId('node-filter-chips')).toHaveCount(0)
 	await expect(count).toHaveText(/^\d+ steps$/)
+	const labels = (await page.getByTestId('node-categories').getByRole('button').allInnerTexts()).map(l => l.split('\n')[0]!.trim())
+	expect(labels[0]).toBe('All steps')
+	expect(labels.slice(1)).toEqual([...labels.slice(1)].sort((a, b) => a.localeCompare(b, 'en')))
 
 	await ready.check()
 	await expect(count).toHaveText(/^\d+ of \d+ steps$/)
