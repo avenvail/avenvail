@@ -541,9 +541,10 @@ internal static class EncodePlanner
     /// <summary>
     /// The palette pass counts colours at 6 bits a channel, each in the middle of its step. palettegen keeps a count for every
     /// colour it sees, so random colours grew it to about 1 GB; at 6 bits it holds at most 262,144, and the palette's 256
-    /// averages barely move.
+    /// averages barely move. Ignore alpha here because palettegen counts each alpha level separately. The encode still
+    /// passes the original alpha to paletteuse, which maps transparent pixels to the reserved palette entry.
     /// </summary>
-    public const string PaletteStatistics = "lutrgb=r=bitand(val\\,252)+2:g=bitand(val\\,252)+2:b=bitand(val\\,252)+2";
+    public const string PaletteStatistics = "lutrgb=r=bitand(val\\,252)+2:g=bitand(val\\,252)+2:b=bitand(val\\,252)+2:a=255";
 
     /// <summary>
     /// One palette for the whole GIF, from every frame, in the first pass. With the same colours in every frame, each frame

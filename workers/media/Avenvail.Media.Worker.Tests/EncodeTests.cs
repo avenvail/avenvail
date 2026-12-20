@@ -1192,6 +1192,24 @@ public sealed class EncodePlanTests
         Assert.Equal("copy", After(opus.Arguments, "-c:a:0"));
     }
 
+    [FfmpegFact]
+    public void A_gifs_palette_counts_one_colour_across_all_alpha_levels()
+    {
+        var start = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, UseShellExecute = false };
+        foreach (var arg in (string[])["-v", "error", "-f", "lavfi", "-i", "nullsrc=s=256x2,format=rgba,geq=r=100:g=100:b=100:a=X",
+            "-vf", EncodePlanner.PaletteStatistics, "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"])
+        {
+            start.ArgumentList.Add(arg);
+        }
+        using var process = Process.Start(start)!;
+        using var pixels = new MemoryStream();
+        process.StandardOutput.BaseStream.CopyTo(pixels);
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+        Assert.Equal(256 * 2 * 4, pixels.Length);
+        Assert.All(pixels.ToArray().Chunk(4), pixel => Assert.Equal(new byte[] { 102, 102, 102, 255 }, pixel));
+    }
+
     [Fact]
     public void A_gif_makes_one_palette_in_a_first_pass_loops_and_has_no_sound()
     {
