@@ -199,9 +199,9 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
     }
 
     /// <summary>
-    /// Runs an encode at low priority, so posters and probes get the processor first, reporting how far it has got.
-    /// The process's peak memory is read from /proc while it runs, then taken from ffmpeg's own report once it ends,
-    /// since a short encode can finish between progress lines.
+    /// Runs an encode at low priority, so posters and probes get the processor first, reporting how far it has got. A GIF
+    /// runs a palette pass first. Each pass's peak memory is read from /proc while it runs, then taken from ffmpeg's own
+    /// report once it ends, since a short pass can finish between progress lines; the job keeps the larger of the two.
     /// </summary>
     internal async Task EncodeAsync(EncodePlan plan, string input, Action<EncodeProgress> progress, CancellationToken ct)
     {
@@ -209,7 +209,7 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         {
             if (plan.PaletteArguments is { } palette)
             {
-                await PaletteAsync(palette, input, ct);
+                await RunPassAsync(palette, input, (_, _) => { }, peak => progress(new EncodeProgress(null, 0, peak)), ct);
             }
             await EncodePassAsync(plan, input, progress, ct);
         }
@@ -222,32 +222,40 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         }
     }
 
-    /// <summary>A GIF's first pass, which reads every frame to make its palette. It writes no progress: the frames come out in the second.</summary>
-    private async Task PaletteAsync(IReadOnlyList<string> arguments, string input, CancellationToken ct)
-    {
-        ToolResult result;
-        try
-        {
-            result = await ToolProcess.RunAsync(new ToolCommand("nice", ["-n", "10", settings.Ffmpeg, .. arguments]), ct);
-        }
-        catch (ToolStartException)
-        {
-            throw new WorkerException(500, "engine_failed", "ffmpeg didn't start.");
-        }
-        Check(result, input);
-    }
-
     private async Task EncodePassAsync(EncodePlan plan, string input, Action<EncodeProgress> progress, CancellationToken ct)
     {
-        var pid = 0;
-        long? peak = null;
         long written = 0;
         var position = 0.0;
         long frames = 0;
-        var report = input + ".report";
-        var command = new ToolCommand("nice", ["-n", "10", settings.Ffmpeg, "-benchmark", .. plan.Arguments])
+        await RunPassAsync(plan.Arguments, input, (key, value) =>
         {
-            Environment = new Dictionary<string, string> { ["FFREPORT"] = $"file={ReportPath(report)}:level=32" },
+            switch (key)
+            {
+                case "out_time_us" when long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var us) && us >= 0:
+                    position = us / 1_000_000.0;
+                    break;
+                case "total_size" when long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytes) && bytes >= 0:
+                    written = bytes;
+                    break;
+                case "frame" when long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var frame) && frame >= 0:
+                    frames = frame;
+                    break;
+            }
+        }, peak => progress(new EncodeProgress(Fraction(plan, position, frames), written, peak)), ct);
+    }
+
+    /// <summary>
+    /// Runs one ffmpeg pass, handing each progress value to <paramref name="value"/> and the peak memory so far to
+    /// <paramref name="report"/> at the end of each progress block and once more from ffmpeg's report as it exits.
+    /// </summary>
+    private async Task RunPassAsync(IReadOnlyList<string> arguments, string input, Action<string, string> value, Action<long?> report, CancellationToken ct)
+    {
+        var pid = 0;
+        long? peak = null;
+        var reportFile = input + ".report";
+        var command = new ToolCommand("nice", ["-n", "10", settings.Ffmpeg, "-benchmark", .. arguments])
+        {
+            Environment = new Dictionary<string, string> { ["FFREPORT"] = $"file={ReportPath(reportFile)}:level=32" },
             Started = id => pid = id,
             OutputLine = line =>
             {
@@ -256,22 +264,14 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
                 {
                     return;
                 }
-                var (key, value) = (line[..split], line[(split + 1)..]);
-                switch (key)
+                if (line[..split] == "progress")
                 {
-                    case "out_time_us" when long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var us) && us >= 0:
-                        position = us / 1_000_000.0;
-                        break;
-                    case "total_size" when long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytes) && bytes >= 0:
-                        written = bytes;
-                        break;
-                    case "frame" when long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var frame) && frame >= 0:
-                        frames = frame;
-                        break;
-                    case "progress":
-                        peak = PeakMemory(pid) ?? peak;
-                        progress(new EncodeProgress(Fraction(plan, position, frames), written, peak));
-                        break;
+                    peak = PeakMemory(pid) ?? peak;
+                    report(peak);
+                }
+                else
+                {
+                    value(line[..split], line[(split + 1)..]);
                 }
             },
         };
@@ -286,11 +286,11 @@ public sealed partial class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logg
         }
         finally
         {
-            if (ReportedPeak(report) is { } reported)
+            if (ReportedPeak(reportFile) is { } reported)
             {
-                progress(new EncodeProgress(Fraction(plan, position, frames), written, Math.Max(reported, peak ?? 0)));
+                report(Math.Max(reported, peak ?? 0));
             }
-            ScratchSpace.Delete(report);
+            ScratchSpace.Delete(reportFile);
         }
         Check(result, input);
     }
