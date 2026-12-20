@@ -91,6 +91,10 @@ test('node picker: Ready to use, integration filters, chips and counts', async (
 	expect(labels[0]).toBe('All steps')
 	expect(labels.slice(1)).toEqual([...labels.slice(1)].sort((a, b) => a.localeCompare(b, 'en')))
 
+	await expect(page.getByTestId('node-categories-divider')).toBeVisible()
+	await search.fill('rename')
+	await expect(count).toHaveText(/^1 of \d+ steps$/)
+	await search.fill('')
 	await ready.check()
 	await expect(count).toHaveText(/^\d+ of \d+ steps$/)
 	await search.fill('rename')
@@ -113,6 +117,7 @@ test('node picker: Ready to use, integration filters, chips and counts', async (
 	await ready.uncheck()
 
 	await page.getByTestId('node-categories').getByRole('button', { name: /Smart home/ }).click()
+	await expect(count).toHaveText(/^\d+ steps$/)
 	const filters = page.getByTestId('node-filters')
 	await filters.click()
 	const panel = page.getByTestId('node-filters-panel')
@@ -138,8 +143,14 @@ test('node picker: Ready to use, integration filters, chips and counts', async (
 	await expect(picker).toBeVisible()
 	await expect(filters).toBeFocused()
 
+	await ready.check()
+	await filters.click()
+	await panel.getByRole('radio', { name: 'Requires setup' }).check()
+	await page.keyboard.press('Escape')
 	await page.getByRole('button', { name: 'Remove filter Requires setup' }).click()
 	await expect(page.getByTestId('node-chip-setup')).toHaveCount(0)
+	expect(await page.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith('avenvail.picker.ready.'))?.[1])).toBe('true')
+	await ready.uncheck()
 	await expect(page.getByTestId('node-chip-avenvail.homeassistant.server')).toBeVisible()
 	await page.getByTestId('node-categories').getByRole('button', { name: /All steps/ }).click()
 	await expect(page.getByTestId('node-filter-chips')).toHaveCount(0)

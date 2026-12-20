@@ -41,6 +41,16 @@ describe('useNodePickerFilters', () => {
 		expect(other.filters.value.availability).toBe('all')
 	})
 
+	it('keeps the remembered choice when the Requires setup chip is removed', async () => {
+		const f = await filters()
+		f.ready.value = true
+		f.setAvailability('setup')
+		f.clearSetup()
+		expect(f.filters.value.availability).toBe('all')
+		f.restore()
+		expect(f.filters.value.availability).toBe('ready')
+	})
+
 	it('counts integrations and Requires setup, not Ready to use', async () => {
 		const f = await filters()
 		f.ready.value = true

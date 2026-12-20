@@ -100,9 +100,13 @@ export function useNodePicker(context: MaybeRefOrGetter<PickerContext>, filters:
 		}).map(entry => ({ ...entry, integrationNames: [...new Set(entry.needs.flatMap(n => n.integrations))].map(k => integrationInfo.value.get(k)?.name ?? k) }))
 	})
 
+	/** Entries that match the filters. With integrations chosen, their connection dots say whether a chosen integration serves them. */
 	const visible = computed(() => {
 		const f = toValue(filters)
-		return anyFilters(f) ? entries.value.filter(e => matchesFilters(e, f)) : entries.value
+		if (!anyFilters(f)) return entries.value
+		const matching = entries.value.filter(e => matchesFilters(e, f))
+		if (!f.integrations.length) return matching
+		return matching.map(e => ({ ...e, needs: e.needs.map(n => ({ ...n, status: needStatus(n, f.integrations) })) }))
 	})
 
 	/** Every category with any step, by name, counting the steps that match the filters and `query`. */

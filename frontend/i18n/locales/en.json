@@ -1973,6 +1973,7 @@
       "count": "{n} steps | {n} step | {n} steps",
       "countOf": "{shown} of {total} steps | {shown} of {total} step | {shown} of {total} steps",
       "countTriggers": "{n} triggers | {n} trigger | {n} triggers",
+      "countTriggersOf": "{shown} of {total} triggers | {shown} of {total} trigger | {shown} of {total} triggers",
       "onlyKind": "Only available in {kind} workflows.",
       "kindNames": {
         "library": "library",

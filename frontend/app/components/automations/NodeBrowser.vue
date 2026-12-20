@@ -86,21 +86,25 @@
 						:aria-label="t('automations.picker.categories')"
 						data-testid="node-categories"
 					>
-						<button
-							v-for="c in sidebar"
-							:key="c.id ?? 'all'"
-							type="button"
-							class="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm text-start shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
-							:class="category === c.id ? 'bg-elevated text-highlighted font-medium' : 'text-muted hover:bg-elevated/60 hover:text-default'"
-							:aria-pressed="category === c.id"
-							@click="selectCategory(c.id)"
-						>
-							<span class="flex items-center gap-2 min-w-0">
-								<UIcon :name="c.icon" class="size-4 shrink-0" :class="category === c.id ? 'text-default' : 'text-dimmed'" aria-hidden="true" />
-								<span class="truncate">{{ c.label }}</span>
-							</span>
-							<span class="text-xs tabular-nums max-sm:hidden" :class="c.count ? 'text-dimmed' : 'text-dimmed/60'">{{ c.count }}</span>
-						</button>
+						<template v-for="(c, i) in sidebar" :key="c.id ?? 'all'">
+							<button
+								type="button"
+								class="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm text-start shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
+								:class="category === c.id ? 'bg-elevated text-highlighted font-medium' : 'text-muted hover:bg-elevated/60 hover:text-default'"
+								:aria-pressed="category === c.id"
+								@click="selectCategory(c.id)"
+							>
+								<span class="flex items-center gap-2 min-w-0">
+									<UIcon :name="c.icon" class="size-4 shrink-0" :class="category === c.id ? 'text-default' : 'text-dimmed'" aria-hidden="true" />
+									<span class="truncate">{{ c.label }}</span>
+								</span>
+								<span class="text-xs tabular-nums max-sm:hidden" :class="c.count ? 'text-dimmed' : 'text-dimmed/60'">{{ c.count }}</span>
+							</button>
+							<template v-if="i === 0">
+								<USeparator class="my-1 px-1 max-sm:hidden" data-testid="node-categories-divider" />
+								<USeparator orientation="vertical" class="mx-1 h-5 self-center sm:hidden" />
+							</template>
+						</template>
 					</nav>
 					<div class="flex-1 min-h-0 min-w-0 overflow-y-auto p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" tabindex="0" data-testid="node-results">
 						<p v-if="searching && category && results.length" class="flex items-center gap-1 px-3 pt-1 pb-2 text-xs text-muted">
@@ -221,7 +225,10 @@ const groups = computed<Group[]>(() => {
 	const { suggested, recent } = picker.featured(4)
 	if (suggested.length) all.push({ id: 'suggested', label: t('automations.picker.suggested'), entries: suggested })
 	if (recent.length) all.push({ id: 'recent', label: t('automations.picker.recent'), entries: recent })
-	for (const c of categories.value) all.push({ id: c.id, label: c.label, entries: picker.byCategory(c.id) })
+	for (const c of categories.value) {
+		const entries = picker.byCategory(c.id)
+		if (entries.length) all.push({ id: c.id, label: c.label, entries })
+	}
 	return all
 })
 
@@ -248,11 +255,11 @@ const empty = computed<'not-ready' | 'filtered' | null>(() => {
 const unique = (entries: PickerEntry[]) => new Set(entries.map(e => e.node.id)).size
 
 const countText = computed(() => {
-	const key = trigger.value ? 'automations.picker.countTriggers' : 'automations.picker.count'
-	if (!filtering.value) return t(key, picker.entries.value.length)
+	const prefix = trigger.value ? 'automations.picker.countTriggers' : 'automations.picker.count'
 	const total = category.value ? picker.entries.value.filter(e => e.category === category.value).length : picker.entries.value.length
+	if (!filtering.value && !searching.value) return t(prefix, total)
 	const shown = searching.value ? results.value : category.value ? picker.byCategory(category.value) : picker.visible.value
-	return t('automations.picker.countOf', { shown: unique(shown), total }, total)
+	return t(`${prefix}Of`, { shown: unique(shown), total }, total)
 })
 
 const integrationOptions = computed(() => filterable.value ? picker.integrations(category.value, query.value) : [])
@@ -261,7 +268,7 @@ const chips = computed(() => {
 	const f = filters.value
 	return [
 		...f.integrations.map(key => ({ id: key, label: picker.integrationName(key), remove: () => pickerFilters.removeIntegration(key) })),
-		...f.availability === 'setup' ? [{ id: 'setup', label: t('automations.picker.filters.setup'), remove: () => pickerFilters.setAvailability('all') }] : [],
+		...f.availability === 'setup' ? [{ id: 'setup', label: t('automations.picker.filters.setup'), remove: pickerFilters.clearSetup }] : [],
 	]
 })
 

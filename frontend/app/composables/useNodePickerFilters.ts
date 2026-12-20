@@ -25,6 +25,11 @@ export function useNodePickerFilters() {
 		if (availability !== 'setup') writeStored(key.value, String(availability === 'ready'))
 	}
 
+	/** Leaves Requires setup for All steps without touching the remembered Ready to use choice. */
+	function clearSetup() {
+		if (filters.value.availability === 'setup') filters.value = { ...filters.value, availability: 'all' }
+	}
+
 	function setIntegrations(integrations: string[]) {
 		filters.value = { ...filters.value, integrations }
 	}
@@ -39,5 +44,5 @@ export function useNodePickerFilters() {
 		if (wasReady) writeStored(key.value, 'false')
 	}
 
-	return { filters, ready, count, active, restore, setAvailability, setIntegrations, removeIntegration, clear }
+	return { filters, ready, count, active, restore, setAvailability, clearSetup, setIntegrations, removeIntegration, clear }
 }

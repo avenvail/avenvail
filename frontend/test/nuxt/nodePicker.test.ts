@@ -201,6 +201,20 @@ describe('useNodePicker filters', () => {
 		expect(ids(p.visible.value)).toContain('avenvail.ai.summarize')
 	})
 
+	it('shows a connection as ready only when a chosen integration serves it', async () => {
+		const filters = ref<NodePickerFilters>({ availability: 'setup', integrations: [openai] })
+		const p = await picker({}, { types: true, filters, connections: [connection('avenvail.ai.anthropic', 'anthropic', { 'ai.chat@1': [] })] })
+		const shown = (id: string) => p.visible.value.find(e => e.node.id === id)!.needs.map(n => n.status)
+		expect(shown('avenvail.ai.summarize')).toEqual(['missing'])
+		filters.value = { availability: 'all', integrations: [anthropic] }
+		expect(shown('avenvail.ai.summarize')).toEqual(['ready'])
+		filters.value = { availability: 'setup', integrations: [] }
+		expect(p.visible.value.find(e => e.node.id === 'avenvail.ai.summarize')).toBeUndefined()
+		filters.value = { availability: 'all', integrations: [] }
+		expect(shown('avenvail.ai.summarize')).toEqual(['ready'])
+		expect(statusOf(p, 'avenvail.ai.summarize')).toEqual(['ready'])
+	})
+
 	it('counts an integration by the steps it would show, without the other chosen ones', async () => {
 		const filters = ref<NodePickerFilters>({ availability: 'all', integrations: ['avenvail.discord.webhook'] })
 		const p = await picker({}, { types: true, filters })
@@ -213,7 +227,7 @@ describe('useNodePicker filters', () => {
 		expect(p.integrations('share-and-notify', 'gotify').find(i => i.key === 'avenvail.notifications.gotify')!.count).toBe(0)
 	})
 
-	it('finds steps by an integration name, below steps named for it', async () => {
+	it('finds steps by an integration name, below steps named for it, in the quick picker too', async () => {
 		const p = await picker({}, { types: true })
 		const found = ids(p.search('discord'))
 		expect(found).toEqual(expect.arrayContaining(['avenvail.core.notify', 'avenvail.core.post-file']))
