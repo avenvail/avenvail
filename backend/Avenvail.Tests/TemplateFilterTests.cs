@@ -31,4 +31,11 @@ public sealed class TemplateFilterTests
         Assert.Equal("", (string?)parsed["none"]);
         Assert.Contains("Café", rendered);
     }
+
+    [Fact]
+    public void Replace_turns_slashes_in_a_name_into_dashes_and_default_fills_a_missing_value()
+    {
+        Assert.Equal("Front - Side/2027-01", Render("{{ steps.s.cameraName | replace: '/', '-' }}/2027-01", """{ "steps": { "s": { "cameraName": "Front / Side" } } }"""));
+        Assert.Equal("Porch snapshot", Render("Porch {{ trigger.body.event | default: 'snapshot' }}", """{ "trigger": { "body": { "camera": "camera.porch" } } }"""));
+    }
 }
