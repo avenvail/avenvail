@@ -12,16 +12,20 @@ export const integrations: Record<string, { label: string, icon: string, docs: s
 	'http': { label: 'HTTP', icon: 'i-lucide-globe', docs: '/connections' },
 }
 
+const media = { label: 'Avenvail Media worker', description: 'Reads and encodes videos on your server.', icon: 'i-lucide-clapperboard', docs: '/media/setup' }
+
 /** Workers a template needs although it names no connection, by the step that reads what they found. */
 export const workers: Record<string, { label: string, description: string, icon: string, docs: string, integration?: string }> = {
 	'avenvail.transcription.transcribe@1': { label: 'Transcription', integration: 'transcription', description: 'Avenvail Transcription on your server, or a speech-to-text service, set up as a connection.', icon: 'i-lucide-audio-lines', docs: '/transcription' },
-	'avenvail.media.read-metadata@1': { label: 'Avenvail Media worker', description: 'Reads each video\'s length and size, on your server.', icon: 'i-lucide-clapperboard', docs: '/media/setup' },
+	'avenvail.media.read-metadata@1': media,
+	...Object.fromEntries(['compress-video', 'convert-video', 'extract-audio', 'extract-video-frame', 'make-gif', 'trim-video', 'resize-video', 'change-frame-rate', 'modify-audio', 'remove-metadata'].map(id => [`avenvail.media.${id}@1`, media])),
 }
 
 export const categories: Record<string, string> = {
 	'file-organization': 'File organization',
 	'document-processing': 'Document processing',
 	'image-processing': 'Image processing',
+	'video-and-audio': 'Video & audio',
 	'notifications': 'Notifications',
 	'search': 'Search & indexing',
 	'maintenance': 'Maintenance',

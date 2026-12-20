@@ -36,7 +36,7 @@ public static class WorkflowTemplateEndpoints
     /// </summary>
     public sealed record TemplateItem(
         string? Id, string? Slug, string? PluginId, string Name, string? Description, string? Icon,
-        [property: ApiValues("file-organization", "document-processing", "image-processing", "notifications", "search", "maintenance")] string? Category,
+        [property: ApiValues("file-organization", "document-processing", "image-processing", "video-and-audio", "notifications", "search", "maintenance")] string? Category,
         IReadOnlyList<string> Keywords, IReadOnlyList<string> Capabilities, IReadOnlyList<string> Overview,
         string Kind, string? TriggerType, IReadOnlyList<string> StepTypes,
         bool Available, [property: ApiValues("plugin-off", "steps-missing")] string? Unavailable, IReadOnlyList<string> Missing,

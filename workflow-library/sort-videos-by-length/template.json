@@ -5,7 +5,7 @@
   "name": "Sort new videos by length",
   "description": "Files short videos in Clips with the tag \"clip\", and longer recordings in Videos, using the length Avenvail reads from each video.",
   "icon": "clapperboard",
-  "category": "file-organization",
+  "category": "video-and-audio",
   "keywords": [
     "video",
     "clips",

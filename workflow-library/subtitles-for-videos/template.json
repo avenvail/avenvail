@@ -5,7 +5,7 @@
   "name": "Subtitles for new videos",
   "description": "Transcribes each video you upload to Videos and saves an SRT subtitle file next to it, ready for a video editor, Plex or Jellyfin.",
   "icon": "captions",
-  "category": "file-organization",
+  "category": "video-and-audio",
   "keywords": [
     "subtitles",
     "captions",

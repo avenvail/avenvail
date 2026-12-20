@@ -65,7 +65,7 @@ public sealed partial class WorkflowLibraryTests
     }
 
     [Fact]
-    public async Task No_library_template_gets_an_editor_warning()
+    public async Task No_library_template_gets_an_editor_warning_or_names_an_unknown_setting()
     {
         using var factory = new AvenvailFactory();
         using var scope = factory.Services.CreateScope();
@@ -74,7 +74,7 @@ public sealed partial class WorkflowLibraryTests
         foreach (var t in WorkflowLibrary.Read())
         {
             var result = await validator.ValidateAsync(t.Template.Definition.ToJsonString(), t.Template.Kind, Guid.NewGuid(), true, CancellationToken.None);
-            warnings.AddRange(result.Issues.Where(i => i.Severity == "warning").Select(i => $"{t.Slug} {i.StepId}: {i.Code}"));
+            warnings.AddRange(result.Issues.Where(i => i.Severity == "warning" || i.Code == "unknown_setting").Select(i => $"{t.Slug} {i.StepId}: {i.Code}"));
         }
         Assert.Empty(warnings);
     }

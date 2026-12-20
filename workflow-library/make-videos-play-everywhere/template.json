@@ -1,0 +1,163 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.media.playable-videos",
+  "name": "Make phone videos play everywhere",
+  "description": "Saves an H.264 MP4 copy of each new video that isn't one already, such as an iPhone's HEVC or HDR recording, so it plays on any device and in any browser.",
+  "icon": "monitor-play",
+  "category": "video-and-audio",
+  "keywords": [
+    "video",
+    "iphone",
+    "hevc",
+    "h265",
+    "hdr",
+    "mov",
+    "mp4",
+    "h264",
+    "convert",
+    "compatible",
+    "share",
+    "windows"
+  ],
+  "overview": [
+    "Avenvail finishes processing a new video.",
+    "Videos that are already H.264 MP4s are left alone.",
+    "Any other video is saved as an H.264 MP4 by the media worker: an H.264 MOV or MKV is copied into MP4 without encoding, others are converted, and HDR is turned into standard range.",
+    "The copy is saved in Playable videos; the original stays as it is."
+  ],
+  "resources": [
+    {
+      "key": "playable",
+      "type": "folder",
+      "name": "Playable videos",
+      "description": "Where the H.264 copies go."
+    }
+  ],
+  "inputs": [
+    {
+      "key": "quality",
+      "type": "choice",
+      "name": "Quality",
+      "default": "balanced",
+      "options": [
+        {
+          "value": "smaller",
+          "label": "Smaller file"
+        },
+        {
+          "value": "balanced",
+          "label": "Balanced"
+        },
+        {
+          "value": "higher",
+          "label": "Higher quality"
+        }
+      ]
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-processed@1",
+      "settings": {
+        "mimeTypes": [
+          "video"
+        ]
+      }
+    },
+    "steps": [
+      {
+        "id": "media",
+        "type": "avenvail.media.read-metadata@1",
+        "settings": {}
+      },
+      {
+        "id": "is-video",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.media.hasVideo"
+              },
+              "operator": "equals",
+              "operand": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "needs-copy",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.media.videoCodec"
+              },
+              "operator": "not-equals",
+              "operand": "h264"
+            },
+            {
+              "value": {
+                "ref": "trigger.file.mimeType"
+              },
+              "operator": "not-equals",
+              "operand": "video/mp4"
+            }
+          ],
+          "match": "any"
+        }
+      },
+      {
+        "id": "convert",
+        "type": "avenvail.media.convert-video@1",
+        "settings": {
+          "format": "mp4",
+          "codec": "h264",
+          "quality": {
+            "input": "quality"
+          }
+        }
+      },
+      {
+        "id": "save",
+        "type": "avenvail.core.save-file@1",
+        "settings": {
+          "content": {
+            "ref": "steps.convert.content"
+          },
+          "folder": {
+            "resource": "playable"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "media"
+      },
+      {
+        "from": "media",
+        "to": "is-video"
+      },
+      {
+        "from": "is-video",
+        "port": "true",
+        "to": "needs-copy"
+      },
+      {
+        "from": "needs-copy",
+        "port": "true",
+        "to": "convert"
+      },
+      {
+        "from": "convert",
+        "to": "save"
+      }
+    ]
+  }
+}
