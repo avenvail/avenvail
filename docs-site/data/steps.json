@@ -1077,7 +1077,7 @@
   "avenvail.homeassistant.call@1": {
     "name": "Call Home Assistant",
     "kind": "action",
-    "category": "share-and-notify",
+    "category": "smart-home",
     "workflowKinds": null,
     "connection": "avenvail.homeassistant.api",
     "internalMutation": false,

@@ -31,7 +31,7 @@ public sealed class CallHomeAssistantNode : NodeDescriptor<CallHomeAssistantNode
     public override string Id => "avenvail.homeassistant.call";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.ShareAndNotify;
+    public override NodeCategory Category => NodeCategory.SmartHome;
     public override bool ExternalMutation => true;
     public override DataTransmitted DataTransmitted => DataTransmitted.Metadata;
     public override RetrySafety RetrySafety => RetrySafety.Unsafe;

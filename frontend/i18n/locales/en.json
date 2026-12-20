@@ -1940,7 +1940,8 @@
       "data": "Data & fields",
       "logic": "Logic & flow",
       "share-and-notify": "Share & notify",
-      "storage": "Storage & libraries"
+      "storage": "Storage & libraries",
+      "smart-home": "Smart home"
     },
     "picker": {
       "or": "or",
