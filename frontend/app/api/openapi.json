@@ -20587,7 +20587,8 @@
               "data",
               "logic",
               "share-and-notify",
-              "storage"
+              "storage",
+              "smart-home"
             ],
             "type": "string"
           },

@@ -21,7 +21,7 @@ Write links to other sites as plain Markdown. The build opens them in a new tab 
 
 ## Deployment
 
-docs.avenvail.dev is a Cloudflare Worker that serves `.output/public` as static assets (`wrangler.jsonc`). Cloudflare builds and deploys it on every push to `main`. `wrangler.jsonc` also turns on Workers Logs (`observability.logs`), so a deploy keeps the logging set in the dashboard.
+docs.avenvail.dev is a Cloudflare Worker that serves `.output/public` as static assets (`wrangler.jsonc`). Cloudflare deploys it from the `live` branch, which moves at each release (see [Sites in docs/releasing.md](../docs/releasing.md#sites)); pushes to `main` build preview versions. `wrangler.jsonc` also turns on Workers Logs (`observability.logs`), so a deploy keeps the logging set in the dashboard.
 
 One-time setup in the Cloudflare dashboard:
 
@@ -33,11 +33,12 @@ One-time setup in the Cloudflare dashboard:
    - Deploy command: `pnpm run deploy`
    - Build variables: `NODE_VERSION` = `26`, `PNPM_VERSION` = `12.29.0`
    - Build watch paths: include `docs-site/*` and `scripts/umami.ts`, so app-only changes don't redeploy the docs
+   - Production branch (**Settings › Build › Branch control**): `live`
 3. In the Worker's **Settings › Domains & Routes**, add the custom domain `docs.avenvail.dev`.
 
 `public/_headers` sends `X-Robots-Tag: noindex` on the Worker's `workers.dev` addresses, so only docs.avenvail.dev is indexed.
 
-Preview builds of other branches are optional; turn them off under **Settings › Build** if you don't want them.
+Keep preview builds on: they are how changes on `main` can be checked before a release.
 
 ## Analytics
 

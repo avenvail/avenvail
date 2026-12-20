@@ -12,6 +12,8 @@
 			:disabled="disabled"
 			:loading="status === 'pending'"
 			:size="size"
+			:clear="clearable && !multiple"
+			:aria-describedby="describedby"
 			class="w-full"
 			@create="add"
 		>
@@ -40,6 +42,9 @@ const props = defineProps<{
 	placeholder?: string
 	disabled?: boolean
 	size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'
+	max?: number
+	clearable?: boolean
+	describedby?: string
 }>()
 const model = defineModel<unknown>()
 const { t } = useI18n()
@@ -64,7 +69,10 @@ const values = computed<string[]>(() => {
 const selected = computed({
 	get: () => props.multiple ? values.value : values.value[0],
 	set: (v: string | string[] | undefined) => {
-		if (Array.isArray(v)) model.value = v.length ? v : undefined
+		if (Array.isArray(v)) {
+			if (props.max && v.length > props.max && v.length > values.value.length) return
+			model.value = v.length ? v : undefined
+		}
 		else model.value = v || undefined
 	},
 })

@@ -1312,6 +1312,45 @@ public sealed class WorkflowTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new ErrorSuggestionsNode(), null)]));
     }
 
+    [Fact]
+    public void Connection_options_must_name_a_list_a_connection_and_another_setting()
+    {
+        Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new OptionsNode<BadListSettings>(), null)]));
+        Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new OptionsNode<NotAConnectionSettings>(), null)]));
+        Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new OptionsNode<SelfFilterSettings>(), null)]));
+        Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new OptionsNode<MissingFilterSettings>(), null)]));
+        _ = new NodeRegistry([new NodeRegistration("tests", "1", new OptionsNode<GoodOptionsSettings>(), null)]);
+    }
+
+    public sealed record BadListSettings(
+        [property: Avenvail.Plugins.Connections.Connection("tests.api", 1)] Avenvail.Plugins.Connections.ConnectionRef? Connection = null,
+        [property: Avenvail.Plugins.Connections.ConnectionOptions("../x")] string? Pick = null);
+
+    public sealed record NotAConnectionSettings(
+        string? Connection = null,
+        [property: Avenvail.Plugins.Connections.ConnectionOptions("things")] string? Pick = null);
+
+    public sealed record SelfFilterSettings(
+        [property: Avenvail.Plugins.Connections.Connection("tests.api", 1)] Avenvail.Plugins.Connections.ConnectionRef? Connection = null,
+        [property: Avenvail.Plugins.Connections.ConnectionOptions("things", FilterBy = "pick")] string? Pick = null);
+
+    public sealed record MissingFilterSettings(
+        [property: Avenvail.Plugins.Connections.Connection("tests.api", 1)] Avenvail.Plugins.Connections.ConnectionRef? Connection = null,
+        [property: Avenvail.Plugins.Connections.ConnectionOptions("things", FilterBy = "nope")] string? Pick = null);
+
+    public sealed record GoodOptionsSettings(
+        [property: Avenvail.Plugins.Connections.Connection("tests.api", 1)] Avenvail.Plugins.Connections.ConnectionRef? Connection = null,
+        string? Kind = null,
+        [property: Avenvail.Plugins.Connections.ConnectionOptions("things", FilterBy = "kind")] string? Pick = null);
+
+    private sealed class OptionsNode<T> : NodeDescriptor<T> where T : class
+    {
+        public override string Id => "tests.options";
+        public override int Version => 1;
+        public override NodeKind Kind => NodeKind.Action;
+        public override string Name => "Options";
+    }
+
     private sealed class ErrorSuggestionsNode : NodeDescriptor<ErrorSuggestionsNode.Settings>
     {
         public sealed record Settings(string? Name = null);

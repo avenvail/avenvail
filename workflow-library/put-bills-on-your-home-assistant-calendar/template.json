@@ -128,53 +128,26 @@
         }
       },
       {
-        "id": "event",
-        "type": "avenvail.core.set-values@1",
-        "settings": {
-          "values": [
-            {
-              "name": "calendar",
-              "value": {
-                "input": "calendar"
-              }
-            },
-            {
-              "name": "summary",
-              "value": {
-                "template": "Pay {{ steps.extract.payee | default: 'a bill' }}"
-              }
-            },
-            {
-              "name": "description",
-              "value": {
-                "template": "{{ steps.extract.amount | default: 'An amount' }} due. The bill is {{ trigger.file.name }} in Avenvail."
-              }
-            },
-            {
-              "name": "start",
-              "value": {
-                "template": "{{ steps.extract.dueDate }}T09:00:00"
-              }
-            },
-            {
-              "name": "end",
-              "value": {
-                "template": "{{ steps.extract.dueDate }}T09:30:00"
-              }
-            }
-          ]
-        }
-      },
-      {
         "id": "add",
-        "type": "avenvail.homeassistant.call@1",
+        "type": "avenvail.homeassistant.calendar-event@1",
         "settings": {
           "connection": {
             "resource": "homeassistant"
           },
-          "action": "calendar.create_event",
-          "data": {
-            "template": "{ \"entity_id\": {{ steps.event.calendar | json }}, \"summary\": {{ steps.event.summary | json }}, \"description\": {{ steps.event.description | json }}, \"start_date_time\": {{ steps.event.start | json }}, \"end_date_time\": {{ steps.event.end | json }} }"
+          "calendar": {
+            "input": "calendar"
+          },
+          "title": {
+            "template": "Pay {{ steps.extract.payee | default: 'a bill' }}"
+          },
+          "starts": {
+            "template": "{{ steps.extract.dueDate }}T09:00"
+          },
+          "ends": {
+            "template": "{{ steps.extract.dueDate }}T09:30"
+          },
+          "description": {
+            "template": "{{ steps.extract.amount | default: 'An amount' }} due. The bill is {{ trigger.file.name }} in Avenvail."
           }
         }
       }
@@ -199,10 +172,6 @@
       {
         "from": "has-due",
         "port": "true",
-        "to": "event"
-      },
-      {
-        "from": "event",
         "to": "add"
       }
     ]

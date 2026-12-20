@@ -17,7 +17,7 @@
       "key": "notify",
       "type": "text",
       "name": "Phone",
-      "description": "Your phone's notify action in Home Assistant, such as notify.mobile_app_pixel_9. Developer tools › Actions lists it.",
+      "description": "Your phone's notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone.",
       "maxLength": 255
     }
   ],
@@ -58,32 +58,19 @@
           "name": { "template": "Package at {{ steps.snapshot.cameraName }} {{ steps.snapshot.takenAt | date: 'yyyy-MM-dd HH.mm' }}" },
           "folder": { "resource": "deliveries" },
           "createPath": { "template": "{{ steps.snapshot.takenAt | date: 'yyyy-MM' }}" },
-          "tags": [{ "resource": "package" }],
-          "share": true,
-          "shareExpiresIn": "P7D"
-        }
-      },
-      {
-        "id": "message",
-        "type": "avenvail.core.set-values@1",
-        "settings": {
-          "values": [
-            { "name": "title", "value": { "template": "Package at {{ steps.snapshot.cameraName }}" } },
-            { "name": "text", "value": { "template": "{{ steps.detect.reason | default: 'A package was left.' }}" } },
-            { "name": "image", "value": { "template": "{{ steps.save.shareUrl }}/raw" } },
-            { "name": "link", "value": { "ref": "steps.save.shareUrl" } }
-          ]
+          "tags": [{ "resource": "package" }]
         }
       },
       {
         "id": "notify",
-        "type": "avenvail.homeassistant.call@1",
+        "type": "avenvail.homeassistant.notify@1",
         "settings": {
           "connection": { "resource": "homeassistant" },
-          "action": { "input": "notify" },
-          "data": {
-            "template": "{ \"title\": {{ steps.message.title | json }}, \"message\": {{ steps.message.text | json }}, \"data\": { \"image\": {{ steps.message.image | json }}, \"url\": {{ steps.message.link | json }}, \"clickAction\": {{ steps.message.link | json }} } }"
-          }
+          "phone": { "input": "notify" },
+          "title": { "template": "Package at {{ steps.snapshot.cameraName }}" },
+          "message": { "template": "{{ steps.detect.reason | default: 'A package was left.' }}" },
+          "file": { "ref": "steps.save.file" },
+          "linkExpiresIn": "P7D"
         }
       }
     ],
@@ -91,8 +78,7 @@
       { "from": "trigger", "to": "snapshot" },
       { "from": "snapshot", "to": "detect" },
       { "from": "detect", "port": "yes", "to": "save" },
-      { "from": "save", "to": "message" },
-      { "from": "message", "to": "notify" }
+      { "from": "save", "to": "notify" }
     ]
   }
 }
