@@ -1283,6 +1283,125 @@
     "layout": null
   },
   {
+    "id": "avenvail.homeassistant.package-photos",
+    "slug": "package-photos-on-your-phone",
+    "pluginId": "avenvail.homeassistant",
+    "name": "Send package photos to your phone",
+    "description": "When Home Assistant calls the workflow, such as when the doorbell camera sees someone, checks the camera\u0027s image for a package and sends the photo to your phone through the Home Assistant app.",
+    "icon": "package",
+    "category": "image-processing",
+    "keywords": [
+      "home assistant",
+      "package",
+      "parcel",
+      "delivery",
+      "doorbell",
+      "camera",
+      "notification",
+      "phone",
+      "companion app",
+      "smart home"
+    ],
+    "capabilities": [
+      "ai",
+      "avenvail.homeassistant.api"
+    ],
+    "overview": [
+      "Home Assistant calls the workflow\u0027s webhook with a camera, such as camera.front_door, when an automation runs.",
+      "Avenvail gets the camera\u0027s current image and asks AI whether a package is in it.",
+      "When there is one, the image is saved in Deliveries with a share link that lasts a week, and the Home Assistant app on your phone shows it in a notification."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.webhook@1",
+    "stepTypes": [
+      "avenvail.homeassistant.camera-snapshot@1",
+      "avenvail.ai.detect@1",
+      "avenvail.core.save-file@1",
+      "avenvail.core.set-values@1",
+      "avenvail.homeassistant.call@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [
+          "images"
+        ],
+        "limitsTrigger": false
+      },
+      {
+        "key": "homeassistant",
+        "type": "connection",
+        "name": "Home Assistant connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "avenvail.homeassistant.api",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "deliveries",
+        "type": "folder",
+        "name": "Deliveries",
+        "description": "Package photos go in a folder per month inside it.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      },
+      {
+        "key": "package",
+        "type": "tag",
+        "name": "package",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [
+      {
+        "key": "notify",
+        "type": "text",
+        "name": "Phone",
+        "description": "Your phone\u0027s notify action in Home Assistant, such as notify.mobile_app_pixel_9. Developer tools \u203A Actions lists it.",
+        "required": true,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 255
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
     "id": "avenvail.homeassistant.bill-calendar",
     "slug": "put-bills-on-your-home-assistant-calendar",
     "pluginId": "avenvail.homeassistant",

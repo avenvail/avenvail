@@ -1,0 +1,98 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.homeassistant.package-photos",
+  "name": "Send package photos to your phone",
+  "description": "When Home Assistant calls the workflow, such as when the doorbell camera sees someone, checks the camera's image for a package and sends the photo to your phone through the Home Assistant app.",
+  "icon": "package",
+  "category": "image-processing",
+  "keywords": ["home assistant", "package", "parcel", "delivery", "doorbell", "camera", "notification", "phone", "companion app", "smart home"],
+  "overview": [
+    "Home Assistant calls the workflow's webhook with a camera, such as camera.front_door, when an automation runs.",
+    "Avenvail gets the camera's current image and asks AI whether a package is in it.",
+    "When there is one, the image is saved in Deliveries with a share link that lasts a week, and the Home Assistant app on your phone shows it in a notification."
+  ],
+  "inputs": [
+    {
+      "key": "notify",
+      "type": "text",
+      "name": "Phone",
+      "description": "Your phone's notify action in Home Assistant, such as notify.mobile_app_pixel_9. Developer tools › Actions lists it.",
+      "maxLength": 255
+    }
+  ],
+  "resources": [
+    { "key": "ai", "type": "connection", "name": "AI connection" },
+    { "key": "homeassistant", "type": "connection", "name": "Home Assistant connection" },
+    { "key": "deliveries", "type": "folder", "name": "Deliveries", "description": "Package photos go in a folder per month inside it." },
+    { "key": "package", "type": "tag", "name": "package" }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": { "type": "avenvail.core.webhook@1", "settings": {} },
+    "steps": [
+      {
+        "id": "snapshot",
+        "type": "avenvail.homeassistant.camera-snapshot@1",
+        "settings": {
+          "connection": { "resource": "homeassistant" },
+          "camera": { "ref": "trigger.body.camera" }
+        }
+      },
+      {
+        "id": "detect",
+        "type": "avenvail.ai.detect@1",
+        "settings": {
+          "connection": { "resource": "ai" },
+          "method": "language",
+          "question": "Is there a package, parcel, delivery box or padded envelope in this picture?",
+          "image": { "ref": "steps.snapshot.image" }
+        }
+      },
+      {
+        "id": "save",
+        "type": "avenvail.core.save-file@1",
+        "settings": {
+          "content": { "ref": "steps.snapshot.image" },
+          "name": { "template": "Package at {{ steps.snapshot.cameraName }} {{ steps.snapshot.takenAt | date: 'yyyy-MM-dd HH.mm' }}" },
+          "folder": { "resource": "deliveries" },
+          "createPath": { "template": "{{ steps.snapshot.takenAt | date: 'yyyy-MM' }}" },
+          "tags": [{ "resource": "package" }],
+          "share": true,
+          "shareExpiresIn": "P7D"
+        }
+      },
+      {
+        "id": "message",
+        "type": "avenvail.core.set-values@1",
+        "settings": {
+          "values": [
+            { "name": "title", "value": { "template": "Package at {{ steps.snapshot.cameraName }}" } },
+            { "name": "text", "value": { "template": "{{ steps.detect.reason | default: 'A package was left.' }}" } },
+            { "name": "image", "value": { "template": "{{ steps.save.shareUrl }}/raw" } },
+            { "name": "link", "value": { "ref": "steps.save.shareUrl" } }
+          ]
+        }
+      },
+      {
+        "id": "notify",
+        "type": "avenvail.homeassistant.call@1",
+        "settings": {
+          "connection": { "resource": "homeassistant" },
+          "action": { "input": "notify" },
+          "data": {
+            "template": "{ \"title\": {{ steps.message.title | json }}, \"message\": {{ steps.message.text | json }}, \"data\": { \"image\": {{ steps.message.image | json }}, \"url\": {{ steps.message.link | json }}, \"clickAction\": {{ steps.message.link | json }} } }"
+          }
+        }
+      }
+    ],
+    "edges": [
+      { "from": "trigger", "to": "snapshot" },
+      { "from": "snapshot", "to": "detect" },
+      { "from": "detect", "port": "yes", "to": "save" },
+      { "from": "save", "to": "message" },
+      { "from": "message", "to": "notify" }
+    ]
+  }
+}
