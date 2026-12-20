@@ -446,7 +446,11 @@ public static class ConnectionEndpoints
                 var items = await options.ListOptionsAsync(list, string.IsNullOrWhiteSpace(filter) ? null : filter.Trim(), limit.Token);
                 return Results.Json(new ItemList<ConnectionOption>([.. items.Take(MaxOptions)]), WorkflowJson.Options);
             }
-            catch (Exception e) when ((e as NodeException ?? Outbound.Failure(e, limit.Token)) is { } failure)
+            catch (RetryLaterException e)
+            {
+                return ApiProblems.Result(StatusCodes.Status429TooManyRequests, e.Code, e.Message);
+            }
+            catch (Exception e) when ((e as NodeException ?? Outbound.Failure(e, ct)) is { } failure)
             {
                 var described = Redactor.Describe(failure, resolved.Secrets);
                 return ApiProblems.Result(StatusCodes.Status502BadGateway, described.Code, described.Message);

@@ -171,6 +171,21 @@ public sealed class NodeRegistry
             {
                 throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' refers to '{when.Setting}', which isn't another of its settings.");
             }
+            if (s.Suggestions is { } suggest)
+            {
+                if (suggest.List.Length is 0 or > 64 || !suggest.List.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+                {
+                    throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' asks for options list '{suggest.List}'. Use up to 64 letters, digits, '-' and '_'.");
+                }
+                if (settings.FirstOrDefault(o => o.Name == suggest.Connection) is not { Type: WorkflowType.Connection })
+                {
+                    throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' takes options from '{suggest.Connection}', which isn't one of its connection settings.");
+                }
+                if (suggest.FilterBy is { } by && (by == s.Name || !names.Contains(by)))
+                {
+                    throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' refers to '{by}', which isn't another of its settings.");
+                }
+            }
             if (s.Presentation is not { } view)
             {
                 continue;

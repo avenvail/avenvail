@@ -1254,7 +1254,7 @@ export type NodeItem = {
     id: string;
     version: number;
     kind: 'trigger' | 'condition' | 'transform' | 'content' | 'action' | 'control';
-    category: 'triggers' | 'files' | 'images' | 'video-and-audio' | 'ai-and-text' | 'data' | 'logic' | 'share-and-notify' | 'storage';
+    category: 'triggers' | 'files' | 'images' | 'video-and-audio' | 'ai-and-text' | 'data' | 'logic' | 'share-and-notify' | 'storage' | 'smart-home';
     name: string;
     description: string;
     details: string;

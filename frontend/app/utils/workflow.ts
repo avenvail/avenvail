@@ -105,7 +105,7 @@ export type RunDetail = Refine<Api.WorkflowRunDetail, { definition: WorkflowDefi
 export const triggerId = 'trigger'
 export const errorPort = 'error'
 
-export const nodeCategories = ['triggers', 'files', 'images', 'video-and-audio', 'ai-and-text', 'data', 'logic', 'share-and-notify', 'storage'] as const
+export const nodeCategories = ['triggers', 'files', 'images', 'video-and-audio', 'ai-and-text', 'data', 'logic', 'share-and-notify', 'storage', 'smart-home'] as const
 
 export const nodeCategoryIcons: Record<string, string> = {
 	'triggers': 'i-lucide-zap',
@@ -117,6 +117,7 @@ export const nodeCategoryIcons: Record<string, string> = {
 	'logic': 'i-lucide-git-branch',
 	'share-and-notify': 'i-lucide-send',
 	'storage': 'i-lucide-cloud',
+	'smart-home': 'i-lucide-house',
 }
 
 export const openRunStates: RunState[] = ['queued', 'running', 'retrying', 'waiting', 'needs_attention', 'canceling']
