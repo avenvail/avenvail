@@ -39,9 +39,7 @@ public abstract class MediaEditNode<TSettings> : NodeDescriptor<TSettings> where
     /// <summary>The format the content comes out in: video, or null for steps that also take sound only, which stays sound.</summary>
     protected virtual string? OutputFormat => ValueFormats.Video;
 
-    public override string Details =>
-        "The edit is applied when a later step needs the file, together with the other edits in one encode on the media worker. " +
-        "Put Compress video or Convert video after the edits to apply them in the same pass.";
+    public override string Details => "Applied when a later step needs the file, together with the other edits in one encode.";
 
     public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.media.compress-video", "avenvail.core.save-file");
 
@@ -287,7 +285,7 @@ public sealed class RemoveMetadataNode : MediaEditNode<RemoveMetadataNode.Settin
     protected override string? OutputFormat => null;
     public override string Name => "Remove media metadata";
     public override string Description => "Removes location and device tags, or all metadata, from a video or audio file.";
-    public override string Details => "It always makes a new file. With no other edits the streams are copied, not encoded again, and the file keeps its format. " + base.Details;
+    public override string Details => "With no other edits the streams are copied and the file keeps its format. " + base.Details;
     public override string Icon => "i-lucide-map-pin-off";
     public override IReadOnlyList<string> Aliases => ["Remove metadata", "Strip metadata", "Remove location", "Remove GPS"];
     public override IReadOnlyList<string> Keywords => ["video", "audio", "metadata", "location", "gps", "privacy", "tags", "exif"];

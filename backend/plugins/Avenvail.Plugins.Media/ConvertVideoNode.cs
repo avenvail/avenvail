@@ -60,11 +60,7 @@ public sealed class ConvertVideoNode : NodeDescriptor<ConvertVideoNode.Settings>
     public override TimeSpan Timeout => TimeSpan.FromHours(6);
     public override string Name => "Convert video";
     public override string Description => "Changes a video to MP4, MOV, MKV or WebM, with an H.264, H.265, AV1 or VP9 picture.";
-    public override string Details =>
-        "The video is converted on the media worker, and always comes out in the format and codec chosen. A picture already in that codec that no edit changes is copied as it is; " +
-        "any other picture is encoded at the quality chosen. H.265, AV1 and VP9 keep HDR video in HDR; H.264 turns it into standard range. " +
-        "Sound is copied where the format holds it, otherwise it's AAC (Opus in WebM), or lossless where it was lossless. " +
-        "Edits from earlier steps, such as Trim video or Resize video, are applied in the same pass.";
+    public override string Details => "By default, video already in the chosen codec is copied unless edits require re-encoding.";
     public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.save-file");
     public override string Icon => "i-lucide-arrow-right-left";
     public override IReadOnlyList<string> Aliases => ["Change video format", "Remux video", "MOV to MP4", "MKV to MP4", "Video to WebM", "Convert to HEVC", "Convert to AV1"];

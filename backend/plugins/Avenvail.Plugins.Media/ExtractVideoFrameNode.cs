@@ -50,9 +50,7 @@ public sealed class ExtractVideoFrameNode : NodeDescriptor<ExtractVideoFrameNode
     public override TimeSpan Timeout => TimeSpan.FromHours(1);
     public override string Name => "Extract video frame";
     public override string Description => "Takes one frame of a video as a picture.";
-    public override string Details =>
-        "The frame is taken on the media worker, upright, and in standard range when the video is HDR. It keeps no metadata. " +
-        "Times are on the video as earlier steps left it, so after Trim video, 0 is the trim's start. A time past the end fails.";
+    public override string Details => "The picture comes out upright, in standard range, and without metadata.";
     public override IReadOnlyDictionary<string, IReadOnlyList<string>> SuggestedNext => AfterNext("avenvail.core.save-file");
     public override string Icon => "i-lucide-image-down";
     public override IReadOnlyList<string> Aliases => ["Video screenshot", "Video thumbnail", "Video to image", "Grab frame"];
