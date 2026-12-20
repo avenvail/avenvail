@@ -1,0 +1,93 @@
+name: Sites
+
+# docs.avenvail.dev, avenvail.dev and demo.avenvail.dev deploy from the `live` branch.
+# The Image workflow calls this after a stable release; run it by hand to publish a fix between releases.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+    secrets:
+      LIVE_DEPLOY_KEY:
+        required: true
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag, branch or commit on main to publish
+        type: string
+        default: main
+      rewind:
+        description: Allow moving live back to an older commit
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: Move live
+    if: github.repository == 'avenvail/avenvail'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: sites-live
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: Check the deploy key
+        env:
+          KEY: ${{ secrets.LIVE_DEPLOY_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::The LIVE_DEPLOY_KEY secret isn't set. See docs/releasing.md."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.LIVE_DEPLOY_KEY }}
+      - name: Move live
+        env:
+          REF: ${{ inputs.ref }}
+          REWIND: ${{ inputs.rewind || false }}
+        run: |
+          git fetch --force --tags --quiet origin main
+          target=
+          for candidate in "refs/tags/$REF" "refs/remotes/origin/$REF" "$REF"; do
+            if target=$(git rev-parse --verify --quiet "$candidate^{commit}"); then
+              break
+            fi
+          done
+          if [ -z "$target" ]; then
+            echo "::error::$REF isn't a tag, branch or commit in this repository."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$target" origin/main; then
+            echo "::error::$REF ($target) isn't on main."
+            exit 1
+          fi
+
+          current=
+          if git ls-remote --exit-code --heads origin live > /dev/null; then
+            git fetch --quiet origin live
+            current=$(git rev-parse FETCH_HEAD)
+          fi
+          summary() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          if [ "$current" = "$target" ]; then
+            summary "live is already at $REF (${target::7})."
+            exit 0
+          fi
+
+          args=()
+          if [ -n "$current" ] && git merge-base --is-ancestor "$target" "$current"; then
+            if [ "$REWIND" != true ]; then
+              summary "live (${current::7}) is already ahead of $REF (${target::7}); left as it is. Run with rewind to move it back."
+              exit 0
+            fi
+            args=(--force-with-lease="refs/heads/live:$current")
+          fi
+          git push "${args[@]}" origin "$target:refs/heads/live"
+          [ -n "$current" ] && from=${current::7} || from=nothing
+          summary "Moved live from $from to $REF (${target::7}). Cloudflare deploys the docs, website and demo from it."
