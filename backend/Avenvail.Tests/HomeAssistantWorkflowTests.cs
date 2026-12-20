@@ -8,7 +8,7 @@ using Avenvail.Api.Data;
 
 namespace Avenvail.Tests;
 
-/// <summary>The Home Assistant connection, Call Home Assistant and Get camera snapshot, against a fake Home Assistant.</summary>
+/// <summary>The Home Assistant connection, its steps and Get camera snapshot, against a fake Home Assistant.</summary>
 public sealed partial class AiWorkflowTests
 {
     private const string HomeAssistantToken = "ha-long-lived-token-0123456789";
@@ -52,7 +52,7 @@ public sealed partial class AiWorkflowTests
                     await ctx.Response.WriteAsJsonAsync(new object[]
                     {
                         new { domain = "light", services = new { turn_on = new { name = "Turn on", target = new { entity = new[] { new { domain = new[] { "light" } } } } } } },
-                        new { domain = "notify", services = new { persistent_notification = new { name = (string?)null } } },
+                        new { domain = "notify", services = new Dictionary<string, object> { ["persistent_notification"] = new { name = (string?)null }, ["mobile_app_pixel_9"] = new { name = "Send a notification via mobile_app_pixel_9" }, ["mobile_app_old_phone"] = new { } } },
                         new { domain = "switch", services = new { anything = new { name = "Anything", target = new { entity = new object[] { new { domain = new[] { "light" } }, new { } } } } } },
                         new { domain = "camera", services = new { snapshot = new { name = "Snapshot", target = new { entity = new { domain = "camera" } } } } },
                         new { domain = "Not An Action", services = new { x = new { name = "Broken" } } },
@@ -64,6 +64,10 @@ public sealed partial class AiWorkflowTests
                         new { entity_id = "light.kitchen", state = "on", attributes = new { friendly_name = "Kitchen" } },
                         new { entity_id = "camera.front_door", state = "idle", attributes = new { friendly_name = "Front door" } },
                         new { entity_id = "sensor.temperature", state = "21", attributes = new { } },
+                        new { entity_id = "calendar.family", state = "off", attributes = new { friendly_name = "Family" } },
+                        new { entity_id = "todo.household", state = "0", attributes = new { friendly_name = "Household" } },
+                        new { entity_id = "input_number.billed_kwh", state = "0", attributes = new { friendly_name = "Billed kWh" } },
+                        new { entity_id = "input_select.mode", state = "Home", attributes = new { friendly_name = "Mode" } },
                     });
                     return;
                 case var state when state.StartsWith("/api/states/camera.", StringComparison.Ordinal) && FakeCameras.Contains(state["/api/states/camera.".Length..]):
@@ -128,6 +132,12 @@ public sealed partial class AiWorkflowTests
     private async Task<JsonElement> HomeAssistantRunAsync(object settings) =>
         await StartAsync(await WorkflowAsync($"HA {Guid.NewGuid():N}"[..12], settings, "avenvail.homeassistant.call@1"), await UploadAsync());
 
+    private async Task<JsonElement> HomeAssistantStepAsync(string type, object settings) =>
+        await StartAsync(await WorkflowAsync($"HA {Guid.NewGuid():N}"[..12], settings, $"avenvail.homeassistant.{type}@1"), await UploadAsync());
+
+    private JsonNode LastActionBody(string path) =>
+        JsonNode.Parse(_homeAssistant!.Requests.Last(r => r.Path == path).Body)!;
+
     [Fact]
     public async Task Testing_a_Home_Assistant_connection_shows_the_version_and_a_bad_token()
     {
@@ -174,10 +184,10 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
-    public async Task Call_Home_Assistant_fires_events()
+    public async Task Fire_Home_Assistant_event_fires_events()
     {
         var connection = await HomeAssistantConnectionAsync();
-        var run = await HomeAssistantRunAsync(new { connection = new { id = connection }, call = "event", data = new { template = "{ \"file\": \"{{ subject.name }}\" }" } });
+        var run = await HomeAssistantStepAsync("fire-event", new { connection = new { id = connection }, data = new { template = "{ \"file\": \"{{ subject.name }}\" }" } });
         Assert.Equal("avenvail_event", Outputs(run).GetProperty("eventType").GetString());
         var fired = _homeAssistant!.Requests.Single(r => r.Path.StartsWith("/api/events/", StringComparison.Ordinal));
         Assert.Equal("/api/events/avenvail_event", fired.Path);
@@ -216,7 +226,7 @@ public sealed partial class AiWorkflowTests
     [Fact]
     public async Task Home_Assistant_tokens_are_trimmed_and_checked()
     {
-        var run = await HomeAssistantRunAsync(new { connection = new { id = await HomeAssistantConnectionAsync($" {HomeAssistantToken}\n") }, call = "event" });
+        var run = await HomeAssistantStepAsync("fire-event", new { connection = new { id = await HomeAssistantConnectionAsync($" {HomeAssistantToken}\n") } });
         Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
 
         var refused = await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
@@ -239,42 +249,141 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
-    public async Task Call_Home_Assistant_reads_data_only_as_a_json_object()
+    public async Task Fire_Home_Assistant_event_reads_data_only_as_a_json_object()
     {
         var connection = await HomeAssistantConnectionAsync();
         foreach (var data in new object[] { new { template = "{ not json" }, new { template = "[1, 2]" }, new { template = "42" }, new[] { 1, 2 } })
         {
-            var run = await HomeAssistantRunAsync(new { connection = new { id = connection }, call = "event", data });
+            var run = await HomeAssistantStepAsync("fire-event", new { connection = new { id = connection }, data });
             Assert.Equal("input_invalid", Step(run).GetProperty("errorCode").GetString());
         }
-        var empty = await HomeAssistantRunAsync(new { connection = new { id = connection }, call = "event", data = new { template = " " } });
+        var empty = await HomeAssistantStepAsync("fire-event", new { connection = new { id = connection }, data = new { template = " " } });
         Assert.Equal("succeeded", empty.GetProperty("run").GetProperty("state").GetString());
         Assert.All(_homeAssistant!.Requests.Where(r => r.Path.StartsWith("/api/events/", StringComparison.Ordinal)), r => Assert.Equal("{}", r.Body));
     }
 
     [Fact]
-    public async Task Call_Home_Assistant_checks_only_the_chosen_kind_of_call()
+    public async Task Home_Assistant_steps_check_their_ids_before_publishing()
     {
         var connection = await HomeAssistantConnectionAsync();
-        const string Type = "avenvail.homeassistant.call@1";
-        Assert.DoesNotContain("setting_pattern_invalid", await ValidateAsync(new { connection = new { id = connection }, call = "event", action = "light" }, Type));
-        Assert.DoesNotContain("setting_pattern_invalid", await ValidateAsync(new { connection = new { id = connection }, action = "light.turn_on", @event = "..", }, Type));
-        Assert.Contains("setting_pattern_invalid", await ValidateAsync(new { connection = new { id = connection }, action = "light" }, Type));
-        Assert.Contains("setting_pattern_invalid", await ValidateAsync(new { connection = new { id = connection }, call = "event", @event = ".." }, Type));
-        Assert.Contains("setting_pattern_invalid", await ValidateAsync(new { connection = new { id = connection }, call = "event", @event = new string('a', 65) }, Type));
+        async Task<List<string>> CheckAsync(string type, object settings) => await ValidateAsync(settings, $"avenvail.homeassistant.{type}@1");
 
-        var leftover = await HomeAssistantRunAsync(new { connection = new { id = connection }, call = "event", action = "light" });
-        Assert.Equal("succeeded", leftover.GetProperty("run").GetProperty("state").GetString());
+        Assert.Contains("setting_pattern_invalid", await CheckAsync("call", new { connection = new { id = connection }, action = "light" }));
+        Assert.DoesNotContain("setting_pattern_invalid", await CheckAsync("call", new { connection = new { id = connection }, action = "light.turn_on" }));
+        Assert.Contains("setting_required", await CheckAsync("call", new { connection = new { id = connection } }));
+        Assert.DoesNotContain("setting_required", await CheckAsync("fire-event", new { connection = new { id = connection } }));
+        Assert.Contains("setting_pattern_invalid", await CheckAsync("fire-event", new { connection = new { id = connection }, @event = ".." }));
+        Assert.Contains("setting_pattern_invalid", await CheckAsync("fire-event", new { connection = new { id = connection }, @event = new string('a', 65) }));
+        Assert.Contains("setting_pattern_invalid", await CheckAsync("notify", new { connection = new { id = connection }, phone = "light.turn_on", message = "Hi" }));
+        Assert.DoesNotContain("setting_pattern_invalid", await CheckAsync("notify", new { connection = new { id = connection }, phone = "notify.mobile_app_pixel_9", message = "Hi" }));
+        Assert.Contains("setting_pattern_invalid", await CheckAsync("calendar-event", new { connection = new { id = connection }, calendar = "todo.household", title = "Bill", starts = "2027-01-15" }));
+        Assert.DoesNotContain("setting_pattern_invalid", await CheckAsync("calendar-event", new { connection = new { id = connection }, calendar = new { template = "{{ trigger.file.name }}" }, title = "Bill", starts = "2027-01-15" }));
+        Assert.Contains("setting_pattern_invalid", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "calendar.family", item = "Milk" }));
+        Assert.Contains("setting_pattern_invalid", await CheckAsync("set-value", new { connection = new { id = connection }, helper = "sensor.temperature", value = "1" }));
+
         Assert.All(new[] { ".", "..", "", "a/b", new string('a', 65) }, e => Assert.False(Avenvail.Plugins.HomeAssistant.HomeAssistantIds.IsEvent(e)));
         Assert.True(Avenvail.Plugins.HomeAssistant.HomeAssistantIds.IsEvent("avenvail.bill-due_1"));
     }
 
     [Fact]
-    public async Task Call_Home_Assistant_needs_an_action_to_publish()
+    public async Task Send_to_the_Home_Assistant_app_attaches_a_share_link()
     {
         var connection = await HomeAssistantConnectionAsync();
-        Assert.Contains("required", await ValidateAsync(new { connection = new { id = connection } }, "avenvail.homeassistant.call@1"));
-        Assert.DoesNotContain("required", await ValidateAsync(new { connection = new { id = connection }, call = "event" }, "avenvail.homeassistant.call@1"));
+        const string Phone = "/api/services/notify/mobile_app_pixel_9";
+        var plain = await HomeAssistantStepAsync("notify", new { connection = new { id = connection }, phone = "notify.mobile_app_pixel_9", title = "Hello", message = new { template = "New file {{ subject.name }}" } });
+        Assert.Equal("succeeded", plain.GetProperty("run").GetProperty("state").GetString());
+        var body = LastActionBody(Phone);
+        Assert.Equal("Hello", (string?)body["title"]);
+        Assert.Equal("New file hello.txt", (string?)body["message"]);
+        Assert.Null(body["data"]);
+
+        var withFile = await HomeAssistantStepAsync("notify", new { connection = new { id = connection }, phone = "notify.mobile_app_pixel_9", message = "Look", file = new { @ref = "trigger.file" }, linkExpiresIn = "P7D" });
+        Assert.Equal("succeeded", withFile.GetProperty("run").GetProperty("state").GetString());
+        var link = Outputs(withFile).GetProperty("link").GetString()!;
+        body = LastActionBody(Phone);
+        Assert.Null(body["title"]);
+        Assert.Equal(link + "/raw", (string?)body["data"]!["image"]);
+        Assert.Equal(link, (string?)body["data"]!["url"]);
+        Assert.Equal(link, (string?)body["data"]!["clickAction"]);
+    }
+
+    [Fact]
+    public async Task Add_to_Home_Assistant_calendar_sends_all_day_and_timed_events()
+    {
+        var connection = await HomeAssistantConnectionAsync();
+        const string Create = "/api/services/calendar/create_event";
+        var allDay = await HomeAssistantStepAsync("calendar-event", new { connection = new { id = connection }, calendar = "calendar.family", title = "Pay power bill", starts = "2027-01-15", description = "Due" });
+        Assert.Equal("succeeded", allDay.GetProperty("run").GetProperty("state").GetString());
+        var body = LastActionBody(Create);
+        Assert.Equal("calendar.family", (string?)body["entity_id"]);
+        Assert.Equal("Pay power bill", (string?)body["summary"]);
+        Assert.Equal("2027-01-15", (string?)body["start_date"]);
+        Assert.Equal("2027-01-16", (string?)body["end_date"]);
+        Assert.Equal("Due", (string?)body["description"]);
+        Assert.True(Outputs(allDay).GetProperty("allDay").GetBoolean());
+
+        var timed = await HomeAssistantStepAsync("calendar-event", new { connection = new { id = connection }, calendar = "calendar.family", title = "Call", starts = "2027-01-15T09:00" });
+        Assert.Equal("succeeded", timed.GetProperty("run").GetProperty("state").GetString());
+        body = LastActionBody(Create);
+        Assert.Equal("2027-01-15T09:00:00", (string?)body["start_date_time"]);
+        Assert.Equal("2027-01-15T10:00:00", (string?)body["end_date_time"]);
+        Assert.Null(body["start_date"]);
+
+        var zoned = await HomeAssistantStepAsync("calendar-event", new { connection = new { id = connection }, calendar = "calendar.family", title = "Call", starts = "2027-01-15T09:00:00-06:00", ends = "2027-01-15T09:30:00-06:00" });
+        Assert.Equal("2027-01-15T09:30:00-06:00", Outputs(zoned).GetProperty("end").GetString());
+
+        foreach (var (starts, ends) in new[] { ("next week", (string?)null), ("2027-01-15", "2027-01-15T10:00"), ("2027-01-15T10:00", "2027-01-15T09:00") })
+        {
+            var bad = await HomeAssistantStepAsync("calendar-event", new { connection = new { id = connection }, calendar = "calendar.family", title = "Call", starts, ends });
+            Assert.Equal("input_invalid", Step(bad).GetProperty("errorCode").GetString());
+        }
+        var notCalendar = await HomeAssistantStepAsync("calendar-event", new { connection = new { id = connection }, calendar = new { template = "todo.{{ subject.name }}" }, title = "Call", starts = "2027-01-15" });
+        Assert.Equal("input_invalid", Step(notCalendar).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task Add_Home_Assistant_to_do_sends_the_item_and_due_date()
+    {
+        var connection = await HomeAssistantConnectionAsync();
+        const string Add = "/api/services/todo/add_item";
+        var run = await HomeAssistantStepAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", item = "Warranty ends: dishwasher", due = "2027-03-01" });
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        var body = LastActionBody(Add);
+        Assert.Equal("todo.household", (string?)body["entity_id"]);
+        Assert.Equal("Warranty ends: dishwasher", (string?)body["item"]);
+        Assert.Equal("2027-03-01", (string?)body["due_date"]);
+        Assert.Equal("2027-03-01", Outputs(run).GetProperty("due").GetString());
+
+        await HomeAssistantStepAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", item = "Milk", due = "2027-03-01T17:30" });
+        Assert.Equal("2027-03-01T17:30:00", (string?)LastActionBody(Add)["due_datetime"]);
+
+        await HomeAssistantStepAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", item = "Bread" });
+        body = LastActionBody(Add);
+        Assert.Null(body["due_date"]);
+        Assert.Null(body["due_datetime"]);
+    }
+
+    [Fact]
+    public async Task Set_a_Home_Assistant_value_uses_the_helper_type()
+    {
+        var connection = await HomeAssistantConnectionAsync();
+        var number = await HomeAssistantStepAsync("set-value", new { connection = new { id = connection }, helper = "input_number.billed_kwh", value = "1,234.5" });
+        Assert.Equal("succeeded", number.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal(1234.5, (double)LastActionBody("/api/services/input_number/set_value")["value"]!);
+        Assert.Equal(1234.5, Outputs(number).GetProperty("value").GetDouble());
+
+        await HomeAssistantStepAsync("set-value", new { connection = new { id = connection }, helper = "input_text.note", value = "Paid" });
+        Assert.Equal("Paid", (string?)LastActionBody("/api/services/input_text/set_value")["value"]);
+
+        await HomeAssistantStepAsync("set-value", new { connection = new { id = connection }, helper = "input_select.mode", value = "Away" });
+        var select = LastActionBody("/api/services/input_select/select_option");
+        Assert.Equal("Away", (string?)select["option"]);
+        Assert.Equal("input_select.mode", (string?)select["entity_id"]);
+
+        var notNumber = await HomeAssistantStepAsync("set-value", new { connection = new { id = connection }, helper = "input_number.billed_kwh", value = "lots" });
+        Assert.Equal("input_invalid", Step(notNumber).GetProperty("errorCode").GetString());
+        var notHelper = await HomeAssistantStepAsync("set-value", new { connection = new { id = connection }, helper = new { template = "light.kitchen" }, value = "1" });
+        Assert.Equal("input_invalid", Step(notHelper).GetProperty("errorCode").GetString());
     }
 
     [Fact]
@@ -364,17 +473,21 @@ public sealed partial class AiWorkflowTests
             [.. (await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{connection}/options/{query}")).GetProperty("items").EnumerateArray()
                 .Select(o => (o.GetProperty("value").GetString()!, o.GetProperty("label").GetString()!, o.TryGetProperty("group", out var g) ? g.GetString() : null))];
 
-        Assert.Equal(["camera.snapshot", "light.turn_on", "notify.persistent_notification", "switch.anything"], (await OptionsAsync("actions")).Select(o => o.Value));
+        Assert.Equal(["camera.snapshot", "light.turn_on", "notify.mobile_app_old_phone", "notify.mobile_app_pixel_9", "notify.persistent_notification", "switch.anything"], (await OptionsAsync("actions")).Select(o => o.Value));
         Assert.Equal(("light.kitchen", "Kitchen", "light"), Assert.Single(await OptionsAsync("entities?filter=light.turn_on")));
         Assert.Equal("camera.front_door", Assert.Single(await OptionsAsync("entities?filter=camera.snapshot")).Value);
-        Assert.Equal(3, (await OptionsAsync("entities?filter=switch.anything")).Count);
-        Assert.Equal(3, (await OptionsAsync("entities?filter=notify.persistent_notification")).Count);
-        Assert.Equal(3, (await OptionsAsync("entities")).Count);
+        Assert.Equal(7, (await OptionsAsync("entities?filter=switch.anything")).Count);
+        Assert.Equal(7, (await OptionsAsync("entities?filter=notify.persistent_notification")).Count);
+        Assert.Equal(7, (await OptionsAsync("entities")).Count);
         var servicesBefore = _homeAssistant!.Requests.Count(r => r.Path == "/api/services");
-        Assert.Equal(3, (await OptionsAsync("entities?filter=not-an-action")).Count);
+        Assert.Equal(7, (await OptionsAsync("entities?filter=not-an-action")).Count);
         Assert.Equal(servicesBefore, _homeAssistant.Requests.Count(r => r.Path == "/api/services"));
         Assert.Empty(await OptionsAsync("unknown"));
         Assert.Equal("camera.front_door", Assert.Single(await OptionsAsync("cameras")).Value);
+        Assert.Equal([("notify.mobile_app_old_phone", "old phone", null), ("notify.mobile_app_pixel_9", "pixel 9", null)], await OptionsAsync("phones"));
+        Assert.Equal("calendar.family", Assert.Single(await OptionsAsync("calendars")).Value);
+        Assert.Equal("todo.household", Assert.Single(await OptionsAsync("todo-lists")).Value);
+        Assert.Equal(["input_number.billed_kwh", "input_select.mode"], (await OptionsAsync("helpers")).Select(o => o.Value));
 
         var bad = await HomeAssistantConnectionAsync("wrong-token-0123456789");
         var refused = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{bad}/options/cameras", expected: HttpStatusCode.BadGateway);

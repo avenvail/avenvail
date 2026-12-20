@@ -19,6 +19,11 @@ public sealed class HomeAssistantPlugin : IAvenvailPlugin
         plugin.AddConnectionType<HomeAssistantConnection, HomeAssistantConnectionType>();
         plugin.AddNode<CallHomeAssistantNode, CallHomeAssistantExecutor>();
         plugin.AddNode<CameraSnapshotNode, CameraSnapshotExecutor>();
+        plugin.AddNode<SendToHomeAssistantAppNode, SendToHomeAssistantAppExecutor>();
+        plugin.AddNode<AddHomeAssistantEventNode, AddHomeAssistantEventExecutor>();
+        plugin.AddNode<AddHomeAssistantToDoNode, AddHomeAssistantToDoExecutor>();
+        plugin.AddNode<SetHomeAssistantValueNode, SetHomeAssistantValueExecutor>();
+        plugin.AddNode<FireHomeAssistantEventNode, FireHomeAssistantEventExecutor>();
     }
 }
 
@@ -65,6 +70,10 @@ public static class HomeAssistantLists
     public const string Actions = "actions";
     public const string Entities = "entities";
     public const string Cameras = "cameras";
+    public const string Phones = "phones";
+    public const string Calendars = "calendars";
+    public const string ToDoLists = "todo-lists";
+    public const string Helpers = "helpers";
 }
 
 public static class HomeAssistantIds
@@ -93,7 +102,7 @@ public sealed class HomeAssistantConnection : ConnectionTypeDescriptor<HomeAssis
 
     public override string Id => "avenvail.homeassistant.server";
     public override string Name => "Home Assistant";
-    public override string Description => "Run actions, fire events and take camera snapshots";
+    public override string Description => "Notify phones, add calendar events and to-dos, run actions and take camera snapshots";
     public override string Icon => "i-lucide-house";
     public override string? Logo => "i-simple-icons-homeassistant";
     public override string Category => ConnectionCategories.SmartHome;
@@ -235,6 +244,17 @@ public sealed class HomeAssistantConnectionType : IConnectionType<HomeAssistantC
                     return [.. (await states).Where(e => domains is null || domains.Contains(e.Group!))];
                 case HomeAssistantLists.Cameras:
                     return [.. (await StatesAsync(ct)).Where(e => e.Group == "camera")];
+                case HomeAssistantLists.Calendars:
+                    return [.. (await StatesAsync(ct)).Where(e => e.Group == "calendar")];
+                case HomeAssistantLists.ToDoLists:
+                    return [.. (await StatesAsync(ct)).Where(e => e.Group == "todo")];
+                case HomeAssistantLists.Helpers:
+                    return [.. (await StatesAsync(ct)).Where(e => SetHomeAssistantValueNode.Domains.Contains(e.Group))];
+                case HomeAssistantLists.Phones:
+                    return [.. ((await ServicesAsync(ct)).OfType<JsonObject>().FirstOrDefault(d => StringOf(d, "domain") == "notify")?["services"] as JsonObject ?? [])
+                        .Where(s => s.Key.StartsWith("mobile_app_", StringComparison.Ordinal) && HomeAssistantIds.IsAction($"notify.{s.Key}"))
+                        .Select(s => new ConnectionOption($"notify.{s.Key}", s.Key["mobile_app_".Length..].Replace('_', ' '), $"notify.{s.Key}", null))
+                        .OrderBy(o => o.Label, StringComparer.OrdinalIgnoreCase)];
                 default:
                     return [];
             }
