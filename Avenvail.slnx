@@ -11,6 +11,7 @@
     <Project Path="backend/plugins/Avenvail.Plugins.Discord/Avenvail.Plugins.Discord.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Documents/Avenvail.Plugins.Documents.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Email/Avenvail.Plugins.Email.csproj" />
+    <Project Path="backend/plugins/Avenvail.Plugins.HomeAssistant/Avenvail.Plugins.HomeAssistant.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Http/Avenvail.Plugins.Http.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Immich/Avenvail.Plugins.Immich.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Images/Avenvail.Plugins.Images.csproj" />

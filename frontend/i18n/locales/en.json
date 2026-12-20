@@ -5447,6 +5447,116 @@
             }
           }
         }
+      },
+      "homeassistant": {
+        "call": {
+          "name": "Call Home Assistant",
+          "description": "Runs a Home Assistant action, such as turning on a light, or fires an event your automations can start on.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a Home Assistant connection"
+            },
+            "call": {
+              "title": "Call",
+              "choices": {
+                "action": {
+                  "label": "Run an action",
+                  "help": "Such as turning on a light or playing a message on a speaker."
+                },
+                "event": {
+                  "label": "Fire an event",
+                  "help": "Your Home Assistant automations can start when it arrives."
+                }
+              }
+            },
+            "action": {
+              "title": "Action",
+              "description": "The action's id, as Developer tools › Actions in Home Assistant shows it.",
+              "placeholder": "light.turn_on"
+            },
+            "entities": {
+              "title": "Entities",
+              "description": "Entity ids the action targets, such as light.kitchen. Sent as entity_id.",
+              "placeholder": "None"
+            },
+            "event": {
+              "title": "Event type",
+              "description": "Start an automation with an Event trigger of this type.",
+              "placeholder": "avenvail_event"
+            },
+            "data": {
+              "title": "Data",
+              "description": "A JSON object sent with the action or event. Use values from the trigger and earlier steps."
+            },
+            "returnResponse": {
+              "title": "Return the action's response",
+              "description": "For actions that answer, such as weather.get_forecasts. Home Assistant refuses this for actions that don't."
+            }
+          },
+          "keywords": "home assistant hass smart home home automation service action event light speaker announce",
+          "aliases": "Home Assistant action, Fire Home Assistant event, Call service",
+          "groups": {
+            "homeassistant": {
+              "label": "Home Assistant"
+            },
+            "call": {
+              "label": "What should Home Assistant do?"
+            },
+            "response": {
+              "label": "Response",
+              "empty": "Not returned"
+            }
+          },
+          "outputs": {
+            "changed": {
+              "label": "Changed entities",
+              "description": "Entities whose state the action changed, such as light.kitchen."
+            },
+            "response": {
+              "label": "Response",
+              "description": "The action's response, when you asked for it."
+            },
+            "eventType": {
+              "label": "Event type",
+              "description": "The event that was fired."
+            }
+          }
+        },
+        "camera-snapshot": {
+          "name": "Get camera snapshot",
+          "description": "Takes the current image from a Home Assistant camera, ready to describe or save to your library.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a Home Assistant connection"
+            },
+            "camera": {
+              "title": "Camera",
+              "description": "The camera's entity id, such as camera.front_door, or a value from the trigger.",
+              "placeholder": "camera.front_door"
+            }
+          },
+          "keywords": "home assistant hass camera doorbell snapshot cctv motion security",
+          "aliases": "Home Assistant camera, Doorbell snapshot, Camera image",
+          "outputs": {
+            "image": {
+              "label": "Snapshot",
+              "description": "The camera's image, named after the camera."
+            },
+            "camera": {
+              "label": "Camera",
+              "description": "The camera's entity id."
+            },
+            "cameraName": {
+              "label": "Camera name",
+              "description": "The camera's name in Home Assistant."
+            },
+            "takenAt": {
+              "label": "Taken at"
+            }
+          }
+        }
       }
     }
   },
@@ -5528,6 +5638,7 @@
       "avenvail.s3.objects": "S3 buckets",
       "avenvail.paperless.documents": "Paperless-ngx documents",
       "avenvail.immich.photos": "Immich photos",
+      "avenvail.homeassistant.api": "Home Assistant",
       "email": "email"
     },
     "features": {
@@ -5633,6 +5744,7 @@
       "email": "Email",
       "storage": "Storage",
       "libraries": "Media & document libraries",
+      "smart-home": "Smart home",
       "webhooks": "Webhooks",
       "other": "Other"
     },
@@ -6814,6 +6926,22 @@
             "generic": {
               "name": "Other transcription server",
               "description": "Any server with OpenAI's /audio/transcriptions API"
+            }
+          }
+        }
+      },
+      "homeassistant": {
+        "server": {
+          "name": "Home Assistant",
+          "description": "Run actions, fire events and take camera snapshots",
+          "settings": {
+            "url": {
+              "title": "Address",
+              "description": "Where you open Home Assistant in the browser, such as http://homeassistant.local:8123."
+            },
+            "token": {
+              "title": "Long-lived access token",
+              "description": "In Home Assistant: your profile › Security › Long-lived access tokens › Create token. Encrypted, and never shown again."
             }
           }
         }
