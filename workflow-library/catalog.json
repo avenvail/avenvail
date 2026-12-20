@@ -1283,6 +1283,90 @@
     "layout": null
   },
   {
+    "id": "avenvail.homeassistant.camera-snapshots",
+    "slug": "save-home-assistant-camera-snapshots",
+    "pluginId": "avenvail.homeassistant",
+    "name": "Save camera snapshots from Home Assistant",
+    "description": "When Home Assistant calls the workflow, such as when a camera sees motion, saves that camera\u0027s current image in a folder per camera and month.",
+    "icon": "cctv",
+    "category": "image-processing",
+    "keywords": [
+      "home assistant",
+      "camera",
+      "snapshot",
+      "motion",
+      "doorbell",
+      "cctv",
+      "security",
+      "webhook",
+      "smart home"
+    ],
+    "capabilities": [
+      "avenvail.homeassistant.api"
+    ],
+    "overview": [
+      "Home Assistant calls the workflow\u0027s webhook with a camera, such as camera.front_door, when an automation runs.",
+      "Avenvail gets that camera\u0027s current image through Home Assistant.",
+      "The image is saved in Cameras, in a folder for the camera and one for the month, named after the camera and the time, and tagged camera snapshot."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.webhook@1",
+    "stepTypes": [
+      "avenvail.homeassistant.camera-snapshot@1",
+      "avenvail.core.save-file@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "homeassistant",
+        "type": "connection",
+        "name": "Home Assistant connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "avenvail.homeassistant.api",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "cameras",
+        "type": "folder",
+        "name": "Cameras",
+        "description": "Snapshots go in a folder per camera inside it.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      },
+      {
+        "key": "snapshot",
+        "type": "tag",
+        "name": "camera snapshot",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
     "id": "avenvail.images.optimize-screenshots",
     "slug": "optimize-screenshots",
     "pluginId": "avenvail.images",

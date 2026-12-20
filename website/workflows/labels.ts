@@ -9,6 +9,7 @@ export const integrations: Record<string, { label: string, icon: string, docs: s
 	'avenvail.s3.objects': { label: 'S3 storage', icon: 'i-lucide-cloud', docs: '/connections/storage' },
 	'avenvail.paperless.documents': { label: 'Paperless-ngx', icon: 'i-simple-icons-paperlessngx', docs: '/connections/photos-and-documents' },
 	'avenvail.immich.photos': { label: 'Immich', icon: 'i-simple-icons-immich', docs: '/connections/photos-and-documents' },
+	'avenvail.homeassistant.api': { label: 'Home Assistant', icon: 'i-simple-icons-homeassistant', docs: '/connections/home-assistant' },
 	'http': { label: 'HTTP', icon: 'i-lucide-globe', docs: '/connections' },
 }
 

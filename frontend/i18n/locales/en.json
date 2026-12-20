@@ -1941,6 +1941,7 @@
       "data": "Data & fields",
       "logic": "Logic & flow",
       "share-and-notify": "Share & notify",
+      "calendars-and-tasks": "Calendars & tasks",
       "storage": "Storage & libraries",
       "smart-home": "Smart home"
     },
@@ -2801,7 +2802,8 @@
         "webdav": "WebDAV",
         "s3": "S3 storage",
         "paperless": "Paperless-ngx",
-        "immich": "Immich"
+        "immich": "Immich",
+        "homeassistant": "Home Assistant"
       },
       "capabilityFilter": "Capabilities",
       "statusFilter": {

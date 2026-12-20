@@ -104,7 +104,7 @@ public sealed class SendToHomeAssistantAppNode : NodeDescriptor<SendToHomeAssist
     public override string Id => "avenvail.homeassistant.notify";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.SmartHome;
+    public override NodeCategory Category => NodeCategory.ShareAndNotify;
     public override bool ExternalMutation => true;
     public override bool InternalMutation => true;
     public override DataTransmitted DataTransmitted => DataTransmitted.Metadata;
@@ -186,12 +186,13 @@ public sealed class AddHomeAssistantEventNode : NodeDescriptor<AddHomeAssistantE
     public override string Id => "avenvail.homeassistant.calendar-event";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.SmartHome;
+    public override NodeCategory Category => NodeCategory.CalendarsAndTasks;
     public override bool ExternalMutation => true;
     public override DataTransmitted DataTransmitted => DataTransmitted.Metadata;
     public override RetrySafety RetrySafety => RetrySafety.Unsafe;
     public override ResourceClass ResourceClass => ResourceClass.External;
     public override TimeSpan Timeout => TimeSpan.FromMinutes(1);
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
     public override string Name => "Add to Home Assistant calendar";
     public override string Description => "Adds an event to a Home Assistant calendar, such as a bill's due date on the family calendar.";
     public override string Icon => "i-lucide-calendar-plus";
@@ -260,12 +261,13 @@ public sealed class AddHomeAssistantToDoNode : NodeDescriptor<AddHomeAssistantTo
     public override string Id => "avenvail.homeassistant.todo-item";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeCategory Category => NodeCategory.SmartHome;
+    public override NodeCategory Category => NodeCategory.CalendarsAndTasks;
     public override bool ExternalMutation => true;
     public override DataTransmitted DataTransmitted => DataTransmitted.Metadata;
     public override RetrySafety RetrySafety => RetrySafety.Unsafe;
     public override ResourceClass ResourceClass => ResourceClass.External;
     public override TimeSpan Timeout => TimeSpan.FromMinutes(1);
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
     public override string Name => "Add Home Assistant to-do";
     public override string Description => "Adds an item to a Home Assistant to-do list, with a due date if you give one.";
     public override string Icon => "i-lucide-list-checks";
@@ -415,6 +417,7 @@ public sealed class FireHomeAssistantEventNode : NodeDescriptor<FireHomeAssistan
     public override RetrySafety RetrySafety => RetrySafety.Unsafe;
     public override ResourceClass ResourceClass => ResourceClass.External;
     public override TimeSpan Timeout => TimeSpan.FromMinutes(1);
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
     public override string Name => "Fire Home Assistant event";
     public override string Description => "Fires an event your Home Assistant automations can start on, with data from the run.";
     public override string Icon => "i-lucide-radio-tower";
