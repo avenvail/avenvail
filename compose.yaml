@@ -36,7 +36,7 @@ services:
     # volumes:
     #   - ./tessdata:/tessdata:ro
 
-  # Optional media worker for video posters and media details: `docker compose --profile media up -d`,
+  # Optional media worker for video posters, media details and the video and audio workflow steps: `docker compose --profile media up -d`,
   # or add media to COMPOSE_PROFILES in .env. Set AVENVAIL_MEDIA_TOKEN in .env first (openssl rand -hex 32).
   # Not published on a host port: Avenvail reaches it at http://avenvail-media:8080. See https://docs.avenvail.dev/media
   avenvail-media:

@@ -41,7 +41,10 @@
 		"author": "Wilfredo Rodríguez (Wilfredor)",
 		"license": "CC0",
 		"licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
-		"sha256": "bf6207369061bb8c3ba6abd55087ea63c783f614f14b614b0afd1dbcab07bcf5"
+		"sha256": [
+			"ca4cbe545cd7b03dc052e1f9aaf6a4ee9e6f6190ef523db40a256c0ace73e8fb",
+			"bf6207369061bb8c3ba6abd55087ea63c783f614f14b614b0afd1dbcab07bcf5"
+		]
 	},
 	{
 		"name": "Komos bay, Crete.jpg",
@@ -70,7 +73,10 @@
 		"author": "Smailtn",
 		"license": "CC0",
 		"licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
-		"sha256": "6ea7a17edb9de8a23bfe46c7710505e3769b59043fdac4906e8d0d0af0b2cfef"
+		"sha256": [
+			"de40c8a3390fc686a86f4008da5d8679ed3f717777791782f50c800834decc14",
+			"6ea7a17edb9de8a23bfe46c7710505e3769b59043fdac4906e8d0d0af0b2cfef"
+		]
 	},
 	{
 		"name": "Dordogne valley.jpg",
@@ -155,7 +161,10 @@
 		"author": "Wilfredo Rodríguez (Wilfredor)",
 		"license": "CC0",
 		"licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
-		"sha256": "1c14993b87304baece090a48c4dbedc886a28e8cd20abac113942e31345c1f17"
+		"sha256": [
+			"bd8986e4f53526946ab486c308f22e2260ce1e804b7d78ce3a7a97536d44585c",
+			"1c14993b87304baece090a48c4dbedc886a28e8cd20abac113942e31345c1f17"
+		]
 	},
 	{
 		"name": "Dog on the pier.jpg",

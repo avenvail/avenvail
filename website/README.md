@@ -22,7 +22,7 @@ pnpm dev
 Every picture of the app is a real screenshot, made by `pnpm screenshots`. It needs Docker. The script:
 
 1. starts a throwaway Avenvail, Avenvail OCR and WebDAV server from `screenshots/compose.yaml` (pinned image versions),
-2. downloads the demo photos listed in `screenshots/photos.json` and checks their checksums,
+2. downloads the demo photos listed in `screenshots/photos.json` and checks their checksums (Wikimedia's caches can serve a photo's thumbnail in more than one rendering, so `sha256` can list each verified one),
 3. renders the synthetic receipts, screenshots, posters and PDFs in `screenshots/samples.mjs`,
 4. creates the folders, fields, connections and workflows, uploads everything and waits for the workflow runs to finish,
 5. saves light and dark screenshots to `public/screenshots/` as AVIF and WebP at 1x and 2x, plus `public/og.png`,
