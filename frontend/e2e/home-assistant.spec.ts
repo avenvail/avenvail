@@ -36,14 +36,14 @@ async function fakeHomeAssistant() {
 	}) }
 }
 
-test('Call Home Assistant lists the actions and the entities each action targets', async ({ page }) => {
+test('Run Home Assistant action lists the actions and the entities each action targets', async ({ page }) => {
 	const fake = await fakeHomeAssistant()
 	try {
 		const run = Date.now().toString(36)
 		const connection = await page.request.post('/api/v1/connections', { headers, data: { typeId: 'avenvail.homeassistant.server', name: `Home ${run}`, settings: { url: fake.url, token: 'e2e-token' }, allowPrivateNetwork: true } })
 		expect(connection.status(), await connection.text()).toBe(201)
 		const connectionId = (await connection.json()).id as string
-		const steps = [{ id: 'ha', type: 'avenvail.homeassistant.call@1', settings: { connection: { id: connectionId }, call: 'action' } }]
+		const steps = [{ id: 'ha', type: 'avenvail.homeassistant.call@1', settings: { connection: { id: connectionId } } }]
 		const created = await page.request.post('/api/v1/workflows', { headers, data: { name: `e2e-${run}-home-assistant`, definition: { schemaVersion: 1, kind: 'library', trigger: { type: 'avenvail.core.manual@1' }, steps, edges: [{ from: 'trigger', to: 'ha' }] } } })
 		expect(created.status()).toBe(201)
 		const id = (await created.json()).id as string
