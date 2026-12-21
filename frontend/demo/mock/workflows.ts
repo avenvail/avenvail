@@ -3,7 +3,7 @@ import type * as Api from '~/api/generated'
 import type { Definition } from './engine'
 import type { DemoStore } from './store'
 import * as H from '~/api/generated/msw.gen'
-import { isTerminal, mayStart, nodeOf, startRun, startRunAsync, triggerAccepts } from './engine'
+import { definitionZones, isTerminal, mayStart, nodeOf, startRun, startRunAsync, triggerAccepts } from './engine'
 import { notFound, on, Problem, query, unavailable } from './http'
 import { chosenResources, libraryTemplates, templateCatalog } from './templates'
 import type { LibraryTemplate } from './templates'
@@ -127,7 +127,7 @@ function item(store: DemoStore, detail: Api.WorkflowDetail): Api.WorkflowItem {
 
 function detail(store: DemoStore, workflow: Api.WorkflowDetail): Api.WorkflowDetail {
 	const definition = parseDefinition(workflow.draft ?? workflow.published)
-	return { ...workflow, workflow: item(store, workflow), issues: validate(store, definition, workflow.workflow.kind), steps: shapes(store, definition) }
+	return { ...workflow, ...definitionZones(definition), workflow: item(store, workflow), issues: validate(store, definition, workflow.workflow.kind), steps: shapes(store, definition) }
 }
 
 function runItem(run: Api.WorkflowRunDetail): Api.WorkflowRunItem {
@@ -143,6 +143,7 @@ function createWorkflow(store: DemoStore, name: string, kind: string, definition
 	const now = store.now()
 	const workflow: Api.WorkflowDetail = {
 		workflow: { id: store.id(), kind, name, enabled: false, publishedRevision: null, draftChanged: true, triggerType: definition.trigger.type, createdAt: now, updatedAt: now, lastRun: null, recentFailures: 0, nextRunAt: null, allowAssistants: false },
+		...definitionZones(definition),
 		draft: definition as unknown as Api.JsonNode,
 		published: null,
 		issues: [],

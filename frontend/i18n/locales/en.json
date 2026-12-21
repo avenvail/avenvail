@@ -1702,6 +1702,7 @@
       "linkExpired": "Link expired"
     },
     "fileCount": "No files | 1 file | {n} files",
+    "serverTimeZone": "Server default ({zone})",
     "lastSignIn": "Last signed in {date}",
     "linkExpires": "Link expires {date}",
     "actionsFor": "Actions for {name}",

@@ -7,7 +7,7 @@ afterEach(() => {
 })
 
 async function filters(userId = 'u1') {
-	useState<Me | null>('me').value = { id: userId, name: 'Sam', role: 'member' }
+	useState<Me | null>('me').value = { id: userId, name: 'Sam', role: 'member', timeZone: null, defaultTimeZone: 'UTC' }
 	return (await withSetup(() => useNodePickerFilters())).result
 }
 
