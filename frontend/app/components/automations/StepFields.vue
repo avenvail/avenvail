@@ -4,7 +4,7 @@
 			<div
 				v-for="row in rows"
 				:key="row.items[0]![0]"
-				:class="row.paired ? 'grid gap-4 @paired/settings:grid-cols-2 @paired/settings:gap-y-0' : undefined"
+				:class="row.paired ? 'grid gap-x-6 gap-y-4 @paired/settings:grid-cols-2 @paired/settings:gap-y-0' : undefined"
 				:data-paired="row.paired || undefined"
 			>
 				<div

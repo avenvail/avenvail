@@ -4,11 +4,11 @@
 		:title="title"
 		:description="description || title"
 		:ui="{
-			content: 'w-[min(1040px,95vw)] max-w-none h-[min(760px,90dvh)] max-h-none sm:max-h-none divide-y-0 max-sm:w-screen max-sm:h-dvh max-sm:rounded-none max-sm:ring-0 overflow-hidden',
+			content: 'w-[min(1040px,95vw)] max-w-none max-h-none sm:max-h-none divide-y-0 max-sm:w-screen max-sm:h-dvh max-sm:rounded-none max-sm:ring-0 overflow-hidden',
 		}"
 	>
 		<template #content>
-			<div class="flex flex-col h-full min-h-0" data-testid="step-configure-dialog">
+			<div class="flex flex-col min-h-[min(24rem,90dvh)] max-h-[min(760px,90dvh)] max-sm:h-full max-sm:max-h-none" data-testid="step-configure-dialog">
 				<header class="shrink-0 flex items-start gap-3 px-6 pt-5 pb-3">
 					<UIcon :name="node?.icon || 'i-lucide-puzzle'" class="size-5 shrink-0 text-muted mt-0.5" />
 					<div class="min-w-0 flex-1">
@@ -154,7 +154,7 @@
 								</h3>
 								<AutomationsStepFields v-if="execution && visible(execution.fields).length" :section="execution" />
 								<div class="@container/settings">
-									<div class="grid gap-4 @paired/settings:grid-cols-2">
+									<div class="grid gap-x-6 gap-y-4 @paired/settings:grid-cols-2">
 										<UFormField v-if="!trigger" :label="t('automations.onError.label')" :help="t(`automations.onError.${step.onError ?? 'fail'}Help`)" data-testid="setting-/onError">
 											<USelect :model-value="step.onError ?? 'fail'" :items="onErrorItems" :disabled="readonly" class="w-full" data-testid="on-error" @update:model-value="setOnError($event as OnError)" />
 										</UFormField>
