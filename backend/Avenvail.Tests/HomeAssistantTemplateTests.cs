@@ -108,53 +108,10 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
-    public async Task The_package_photo_template_sends_packages_to_the_phone_and_skips_the_rest()
+    public async Task The_camera_log_template_imports_without_a_phone_and_waits_for_one()
     {
-        var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, deliveries = new { create = true }, package = new { create = true } };
-        var workflow = await ImportWithInputsAsync("avenvail.homeassistant.package-photos", resources, new { notify = "notify.mobile_app_pixel_9" });
-        var hook = new Uri((await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/webhook")).GetProperty("url").GetString()!).AbsolutePath;
-        using var client = _factory.AnonymousClient();
-
-        _answers.Enqueue("""{"answer":"no","confidence":0.95,"reason":"Only a person at the door."}""");
-        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(hook, JsonContent.Create(new { camera = "camera.front_door" }))).StatusCode);
-        await DrainAsync();
-        _answers.Enqueue("""{"answer":"unsure","confidence":0.4,"reason":"The doormat is too dark to see."}""");
-        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(hook, JsonContent.Create(new { camera = "camera.front_door" }))).StatusCode);
-        await DrainAsync();
-        Assert.Empty(HomeAssistantCalls());
-
-        _answers.Enqueue("""{"answer":"yes","confidence":0.92,"reason":"A cardboard box is on the doormat."}""");
-        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(hook, JsonContent.Create(new { camera = "camera.front_door" }))).StatusCode);
-        await DrainAsync();
-
-        var (path, body) = Assert.Single(HomeAssistantCalls());
-        Assert.Equal("/api/services/notify/mobile_app_pixel_9", path);
-        Assert.Equal("Package at Front door", (string?)body["title"]);
-        Assert.Equal("A cardboard box is on the doormat.", (string?)body["message"]);
-        var link = (string?)body["data"]!["url"];
-        Assert.Matches(@"/s/[A-Za-z0-9_-]{43}$", link);
-        Assert.Equal(link, (string?)body["data"]!["clickAction"]);
-        Assert.Equal(link + "/raw", (string?)body["data"]!["image"]);
-
-        using var raw = await client.GetAsync(new Uri(link!).PathAndQuery + "/raw");
-        Assert.Equal(HttpStatusCode.OK, raw.StatusCode);
-        Assert.StartsWith("image/", raw.Content.Headers.ContentType?.MediaType);
-        var deliveries = await FolderIdAsync("Deliveries");
-        var month = Assert.Single(await WithDbAsync(db => db.Folders.Where(f => f.ParentId == deliveries).ToListAsync()));
-        Assert.Equal(DateTime.UtcNow.ToString("yyyy-MM"), month.Name);
-        var photo = Assert.Single(await WithDbAsync(db => db.Files.Where(f => f.FolderId == month.Id).ToListAsync()));
-        Assert.StartsWith("Package at Front door ", photo.DisplayName);
-        Assert.Equal(["package"], await WithDbAsync(db => db.FileTags.Where(t => t.FileId == photo.Id).Select(t => t.Tag.Name).ToListAsync()));
-        var share = Assert.Single(await WithDbAsync(db => db.Shares.Where(x => x.FileId == photo.Id).ToListAsync()));
-        Assert.NotNull(share.ExpiresAt);
-        Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
-    }
-
-    [Fact]
-    public async Task The_package_photo_template_imports_without_a_phone_and_waits_for_one()
-    {
-        var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, deliveries = new { create = true }, package = new { create = true } };
-        var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.homeassistant.package-photos", resources, inputs = new { } }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, alerts = new { create = true }, alert = new { create = true } };
+        var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.homeassistant.camera-log", resources, inputs = new { } }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
         var refused = await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/publish", expected: HttpStatusCode.UnprocessableEntity);
         var issue = Assert.Single(refused.GetProperty("args").GetProperty("issues").EnumerateArray());
         Assert.Equal("/phone", issue.GetProperty("path").GetString());
@@ -193,6 +150,78 @@ public sealed partial class AiWorkflowTests
         Assert.Equal("Description", description.GetProperty("name").GetString());
         var found = await ApiAsync(HttpMethod.Get, "/api/v1/files?q=red%20jacket");
         Assert.Contains(found.GetProperty("items").EnumerateArray(), f => f.GetProperty("id").GetGuid() == photo.Id);
+        Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
+    }
+
+    private Task<string> DisplayNameAsync(Guid file) => WithDbAsync(db => db.Files.Where(f => f.Id == file).Select(f => f.DisplayName).SingleAsync());
+
+    [Fact]
+    public async Task The_appointment_template_adds_timed_and_all_day_events_with_the_place()
+    {
+        var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, appointments = new { create = true }, date = new { create = true } };
+        var workflow = await ImportWithInputsAsync("avenvail.homeassistant.appointments", resources, new { calendar = "calendar.family" });
+        var appointments = await FolderIdAsync("Appointments");
+
+        _answers.Enqueue("""{"what":"Dentist check-up with Dr Patel","date":"2027-01-15","time":"09:30","place":"Smile Dental, 12 High St","notes":"Arrive 10 minutes early."}""");
+        var card = await UploadDocumentAsync(Pixel, "IMG_2041.png", appointments);
+        await DrainAsync();
+        _answers.Enqueue("""{"what":"Flu jab","date":"2027-02-03","time":"morning","place":null,"notes":null}""");
+        await UploadDocumentAsync(Pixel, "IMG_2042.png", appointments);
+        await DrainAsync();
+        _answers.Enqueue("""{"what":"Something","date":null,"time":"10:00","place":null,"notes":null}""");
+        var undated = await UploadDocumentAsync(Pixel, "IMG_2043.png", appointments);
+        await DrainAsync();
+
+        var calls = HomeAssistantCalls();
+        Assert.Equal(2, calls.Count);
+        var (path, body) = calls[0];
+        Assert.Equal("/api/services/calendar/create_event", path);
+        Assert.Equal("calendar.family", (string?)body["entity_id"]);
+        Assert.Equal("Dentist check-up with Dr Patel", (string?)body["summary"]);
+        Assert.Equal("2027-01-15T09:30:00", (string?)body["start_date_time"]);
+        Assert.Equal("2027-01-15T10:30:00", (string?)body["end_date_time"]);
+        Assert.Equal("Smile Dental, 12 High St", (string?)body["location"]);
+        Assert.Equal("Arrive 10 minutes early.\n\nThe photo is 2027-01-15 Dentist check-up with Dr Patel.png in Avenvail.", (string?)body["description"]);
+        Assert.Equal("2027-02-03", (string?)calls[1].Body["start_date"]);
+        Assert.Null(calls[1].Body["location"]);
+        Assert.StartsWith("The letter doesn't give a time.", (string?)calls[1].Body["description"]);
+        Assert.Equal("2027-01-15 Dentist check-up with Dr Patel.png", await DisplayNameAsync(card));
+        Assert.Contains("2027-01-15", Assert.Single(await WithDbAsync(db => db.Set<FileField>().Where(f => f.FileId == card).ToListAsync())).Value);
+        Assert.Equal("IMG_2043.png", await DisplayNameAsync(undated));
+        Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
+    }
+
+    [Fact]
+    public async Task The_meter_template_sets_the_helper_for_each_meter_and_tags_unread_photos()
+    {
+        var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, meters = new { create = true }, reading = new { create = true }, check = new { create = true } };
+        var workflow = await ImportWithInputsAsync("avenvail.homeassistant.meter-readings", resources,
+            new { electricity = "input_number.electricity_meter", water = "input_number.water_meter", gas = "input_number.gas_meter" });
+        var meters = await FolderIdAsync("Meter readings");
+
+        _answers.Enqueue("""{"meter":"electricity","reading":48213.6}""");
+        var electricity = await UploadDocumentAsync(Pixel, "PXL_1.png", meters);
+        await DrainAsync();
+        _answers.Enqueue("""{"meter":"Gas","reading":1290.415}""");
+        var gas = await UploadDocumentAsync(Pixel, "PXL_2.png", meters);
+        await DrainAsync();
+        _answers.Enqueue("""{"meter":"water","reading":null}""");
+        var blurry = await UploadDocumentAsync(Pixel, "PXL_3.png", meters);
+        await DrainAsync();
+        _answers.Enqueue("""{"meter":"","reading":512}""");
+        var oil = await UploadDocumentAsync(Pixel, "PXL_4.png", meters);
+        await DrainAsync();
+
+        var calls = HomeAssistantCalls();
+        Assert.All(calls, c => Assert.Equal("/api/services/input_number/set_value", c.Path));
+        Assert.Equal(["input_number.electricity_meter", "input_number.gas_meter"], calls.Select(c => (string?)c.Body["entity_id"]));
+        Assert.Equal([48213.6, 1290.415], calls.Select(c => (double)c.Body["value"]!));
+        Assert.StartsWith("electricity meter ", await DisplayNameAsync(electricity));
+        Assert.StartsWith("gas meter ", await DisplayNameAsync(gas));
+        Assert.Contains("48213.6", Assert.Single(await WithDbAsync(db => db.Set<FileField>().Where(f => f.FileId == electricity).ToListAsync())).Value);
+        Assert.Equal(["Check reading"], await TagNamesAsync(blurry));
+        Assert.Equal(["Check reading"], await TagNamesAsync(oil));
+        Assert.Empty(await TagNamesAsync(electricity));
         Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
     }
 }
