@@ -12,6 +12,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+	clearNuxtState()
 	document.body.innerHTML = ''
 	mocked(Api.listTimeZones).mockReset()
 	for (const fn of [Api.completeSetup, Api.getMe, Api.getInstance, Api.createToken, Api.confirmIdentity, Api.getSignInOptions]) mocked(fn).mockReset()
@@ -27,6 +28,19 @@ function fill(input: HTMLInputElement, value: string) {
 }
 
 describe('setup wizard', () => {
+	it('suggests the detected zone after a successful retry', async () => {
+		mocked(Api.listTimeZones).mockRejectedValueOnce(new Error('offline'))
+		const wrapper = await mountSuspended(SetupPage, { attachTo: document.body })
+		await vi.waitFor(() => expect(button('Couldn’t load time zones. Try again')).toBeTruthy())
+		expect(button('Create administrator')?.disabled).toBe(true)
+		await wrapper.get('form').trigger('submit')
+		expect(Api.completeSetup).not.toHaveBeenCalled()
+		button('Couldn’t load time zones. Try again')!.click()
+		await vi.waitFor(() => expect(wrapper.text()).toContain(browserZone))
+		expect(button('Create administrator')?.disabled).toBe(false)
+		wrapper.unmount()
+	})
+
 	it('asks to confirm identity when creating the ShareX token after the confirmation expired', async () => {
 		mocked(Api.completeSetup).mockResolvedValue({ data: null })
 		mocked(Api.getMe).mockResolvedValue({ data: { id: 'u1', name: 'admin', role: 'admin' } })
@@ -37,6 +51,7 @@ describe('setup wizard', () => {
 			.mockRejectedValueOnce({ data: { code: 'identity_confirmation_required', args: { password: true, code: false, passkey: false, sso: null } } })
 			.mockResolvedValueOnce({ data: { id: 't1', name: 'ShareX', identifier: 'abc', scopes: ['upload:create'], createdAt: '2026-12-06T00:00:00Z', expiresAt: null, linkExpiresInDays: null, token: 'avn_secret' } })
 		const wrapper = await mountSuspended(SetupPage, { attachTo: document.body })
+		await vi.waitFor(() => expect(wrapper.text()).toContain(browserZone))
 
 		const inputs = [...document.body.querySelectorAll<HTMLInputElement>('form input')]
 		fill(inputs[0]!, 'bootstrap-secret')
@@ -67,6 +82,7 @@ describe('setup wizard', () => {
 		mocked(Api.getInstance).mockRejectedValue(new Error('offline'))
 		mocked(Api.getSignInOptions).mockResolvedValue({ data: { passwordLogin: true, sso } })
 		const wrapper = await mountSuspended(SetupPage, { attachTo: document.body })
+		await vi.waitFor(() => expect(wrapper.text()).toContain(browserZone))
 		const inputs = [...document.body.querySelectorAll<HTMLInputElement>('form input')]
 		fill(inputs[0]!, 'bootstrap-secret')
 		fill(inputs[1]!, 'admin')

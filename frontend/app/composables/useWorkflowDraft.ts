@@ -70,14 +70,7 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 	function setZone(scope: 'workflow' | 'schedule', value: string | null) {
 		if (!definition.value) return
 		// Pin any other legacy default before applying an explicit choice to inherit.
-		if (definition.value.schemaVersion === 1) {
-			definition.value = upgradeWorkflowDefinition(definition.value)
-			const trigger = definition.value.trigger
-			// The normal upgrade leaves an implicit UTC schedule alone if the workflow was also UTC.
-			if (scope === 'workflow' && trigger.type.startsWith('avenvail.core.schedule@') && !trigger.settings?.timeZone) {
-				(trigger.settings ??= {}).timeZone = 'UTC'
-			}
-		}
+		definition.value = upgradeWorkflowDefinition(definition.value)
 		const d = definition.value
 		const settings = scope === 'workflow' ? (d.options ??= {}) : (d.trigger.settings ??= {})
 		if (value) settings.timeZone = value

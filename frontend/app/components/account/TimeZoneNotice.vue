@@ -1,6 +1,6 @@
 <template>
 	<UAlert
-		v-if="detected"
+		v-if="detected && detected !== serverZone"
 		color="info" variant="subtle" icon="i-lucide-globe"
 		class="rounded-none" data-testid="time-zone-notice"
 		:title="t('preferences.notice')" :description="t('preferences.noticeHelp', { zone: serverZone })"

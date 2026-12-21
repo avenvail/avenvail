@@ -1,5 +1,7 @@
 {
   "timeZones": {
+    "choose": "Choose a time zone",
+    "useServer": "Use server default",
     "server": "Use server default ({zone})",
     "account": "Account default ({zone})",
     "workflow": "Workflow time zone ({zone})",

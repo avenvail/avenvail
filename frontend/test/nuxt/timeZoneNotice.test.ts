@@ -4,7 +4,7 @@ import * as Api from '~/api/generated'
 import TimeZoneNotice from '~/components/account/TimeZoneNotice.vue'
 import { browserZone, timeZoneList } from './helpers'
 
-const account = { id: 'member', timeZone: null, defaultTimeZone: timeZoneList().data.defaultTimeZone, timeZoneNoticePending: true }
+const account = { id: 'member', timeZone: null, defaultTimeZone: browserZone === 'UTC' ? 'Europe/London' : 'UTC', timeZoneNoticePending: true }
 const listZones = vi.mocked(Api.listTimeZones) as unknown as ReturnType<typeof vi.fn>
 const saveZone = vi.mocked(Api.setTimeZone) as unknown as ReturnType<typeof vi.fn>
 const getMe = vi.mocked(Api.getMe) as unknown as ReturnType<typeof vi.fn>
@@ -22,6 +22,16 @@ afterEach(() => {
 })
 
 describe('account time zone notice', () => {
+	it('hides a matching suggestion without recording a choice', async () => {
+		useState('me').value = { ...account, defaultTimeZone: browserZone }
+		const wrapper = await mountSuspended(TimeZoneNotice)
+		await vi.waitFor(() => expect(useState('time-zones').value).toBeTruthy())
+		expect(wrapper.find('button').exists()).toBe(false)
+		expect(saveZone).not.toHaveBeenCalled()
+		expect(useState('me').value).toMatchObject({ timeZone: null, timeZoneNoticePending: true })
+		wrapper.unmount()
+	})
+
 	it.each([
 		[`Use ${browserZone}`, browserZone],
 		['Keep server default', null],

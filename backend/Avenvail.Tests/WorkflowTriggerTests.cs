@@ -275,11 +275,19 @@ public sealed class WorkflowTriggerTests : IDisposable
         var upgraded = save.GetProperty("upgradedDefinition");
         Assert.Equal(2, upgraded.GetProperty("schemaVersion").GetInt32());
         Assert.Equal("UTC", upgraded.GetProperty("options").GetProperty("timeZone").GetString());
-        Assert.False(upgraded.GetProperty("trigger").GetProperty("settings").TryGetProperty("timeZone", out _));
+        Assert.Equal("UTC", upgraded.GetProperty("trigger").GetProperty("settings").GetProperty("timeZone").GetString());
         detail = await ApiJsonAsync(HttpMethod.Get, path);
         Assert.True(detail.GetProperty("workflow").GetProperty("draftChanged").GetBoolean());
         Assert.Equal(1, detail.GetProperty("published").GetProperty("schemaVersion").GetInt32());
         Assert.Equal(upgraded.GetRawText(), detail.GetProperty("draft").GetRawText());
+
+        var edited = JsonNode.Parse(upgraded.GetRawText())!;
+        edited["options"]!["timeZone"] = "Asia/Kathmandu";
+        await ApiJsonAsync(HttpMethod.Put, $"{path}/draft", new { definition = edited });
+        detail = await ApiJsonAsync(HttpMethod.Get, path);
+        Assert.Equal("Asia/Kathmandu", detail.GetProperty("timeZone").GetProperty("id").GetString());
+        Assert.Equal("UTC", detail.GetProperty("scheduleTimeZone").GetProperty("id").GetString());
+        Assert.Equal("schedule", detail.GetProperty("scheduleTimeZone").GetProperty("source").GetString());
 
         var discarded = await ApiJsonAsync(HttpMethod.Post, $"{path}/discard");
         Assert.False(discarded.GetProperty("draftChanged").GetBoolean());
@@ -317,16 +325,18 @@ public sealed class WorkflowTriggerTests : IDisposable
         Assert.Equal("UTC", detail.GetProperty("scheduleTimeZone").GetProperty("id").GetString());
     }
 
-    [Fact]
-    public async Task Incoming_v1_definitions_pin_an_independent_schedule_default()
+    [Theory]
+    [InlineData("America/Chicago")]
+    [InlineData("UTC")]
+    public async Task Incoming_v1_definitions_pin_an_independent_schedule_default(string workflowZone)
     {
         var definition = JsonNode.Parse(Definition(ScheduleTrigger.TypeId, "{}", "x"))!;
-        definition["options"] = new JsonObject { ["timeZone"] = "America/Chicago" };
+        definition["options"] = new JsonObject { ["timeZone"] = workflowZone };
         var id = await CreateAsync(definition.ToJsonString());
         var detail = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflows/{id}");
         var published = detail.GetProperty("published");
         Assert.Equal(2, published.GetProperty("schemaVersion").GetInt32());
-        Assert.Equal("America/Chicago", published.GetProperty("options").GetProperty("timeZone").GetString());
+        Assert.Equal(workflowZone, published.GetProperty("options").GetProperty("timeZone").GetString());
         Assert.Equal("UTC", published.GetProperty("trigger").GetProperty("settings").GetProperty("timeZone").GetString());
     }
 

@@ -60,7 +60,7 @@ describe('demo workflow versions', () => {
 		const legacy = await api('POST', '/api/v1/workflows/import', { template: { definition: { ...schedule, schemaVersion: 1 } } })
 		const detail = await api('GET', `/api/v1/workflows/${legacy.body.id}`)
 		expect(detail.body.draft).toMatchObject({ schemaVersion: 2, options: { timeZone: 'UTC' } })
-		expect(detail.body.draft.trigger.settings.timeZone).toBeUndefined()
+		expect(detail.body.draft.trigger.settings.timeZone).toBe('UTC')
 	})
 
 	it('only upgrades on definition edits and restores version 1 on discard', async () => {

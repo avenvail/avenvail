@@ -18,13 +18,34 @@ afterEach(() => {
 })
 
 describe('account setup time zone', () => {
-	it('includes the suggested time zone when an invited member chooses SSO', async () => {
+	it.each([false, true])('includes the suggested time zone when an invited member chooses SSO (retry %s)', async (retry) => {
+		if (retry) mocked(Api.listTimeZones).mockRejectedValueOnce(new Error('offline'))
 		mocked(Api.checkAccountSetup).mockResolvedValue({ data: { userName: 'member', isNew: true } })
 		mocked(Api.prepareAccountSetupSso).mockRejectedValue(new Error('offline'))
 		const wrapper = await mountSuspended(JoinPage)
+		if (retry) {
+			const retryButton = () => wrapper.findAll('button').find(button => button.text().includes('Try again'))
+			await vi.waitFor(() => expect(retryButton()).toBeTruthy())
+			expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+			await retryButton()!.trigger('click')
+		}
 		await vi.waitFor(() => expect(wrapper.text()).toContain(browserZone))
 		await wrapper.findAll('button').find(button => button.text().includes('Pocket ID'))!.trigger('click')
 		expect(Api.prepareAccountSetupSso).toHaveBeenCalledWith({ body: expect.objectContaining({ timeZone: browserZone }) })
+		wrapper.unmount()
+	})
+
+	it('keeps an explicit choice of the server default when retrying detection', async () => {
+		mocked(Api.listTimeZones).mockRejectedValueOnce(new Error('offline'))
+		mocked(Api.checkAccountSetup).mockResolvedValue({ data: { userName: 'member', isNew: true } })
+		mocked(Api.completeAccountSetup).mockRejectedValue(new Error('offline'))
+		const wrapper = await mountSuspended(JoinPage)
+		await vi.waitFor(() => expect(wrapper.text()).toContain('Try again'))
+		wrapper.getComponent({ name: 'USelectMenu' }).vm.$emit('update:modelValue', 'inherit')
+		await wrapper.findAll('button').find(button => button.text().includes('Try again'))!.trigger('click')
+		await vi.waitFor(() => expect(wrapper.text()).toContain('Use server default (Europe/London)'))
+		await wrapper.get('form').trigger('submit')
+		expect(Api.completeAccountSetup).toHaveBeenCalledWith({ body: expect.objectContaining({ timeZone: null }) })
 		wrapper.unmount()
 	})
 

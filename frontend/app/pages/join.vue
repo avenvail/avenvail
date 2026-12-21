@@ -24,7 +24,7 @@
 					<TimeZoneSelect v-model="timeZone" />
 				</UFormField>
 				<template v-if="options?.sso">
-					<UButton block color="neutral" variant="outline" icon="i-lucide-key-round" :loading="ssoLoading" @click="continueWithSso">
+					<UButton block color="neutral" variant="outline" icon="i-lucide-key-round" :loading="ssoLoading" :disabled="awaitingZone" @click="continueWithSso">
 						{{ t('join.sso', { name: options.sso.name }) }}
 					</UButton>
 					<UAlert v-if="error && !passwordLogin" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
@@ -39,7 +39,7 @@
 						<UInput v-model="confirm" type="password" autocomplete="new-password" required class="w-full" />
 					</UFormField>
 					<UAlert v-if="error" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
-					<UButton type="submit" block :loading="loading">
+					<UButton type="submit" block :loading="loading" :disabled="awaitingZone">
 						{{ t('join.submit') }}
 					</UButton>
 				</form>
@@ -58,8 +58,8 @@ const { t } = useI18n()
 const token = ref('')
 const userName = ref<string | null>(null)
 const isNew = ref(false)
-const timeZone = ref<string | null>(null)
-const { load, detected } = useTimeZones()
+const timeZone = ref<string | null>()
+const awaitingZone = computed(() => isNew.value && timeZone.value === undefined)
 const invalid = ref(false)
 const checking = ref(true)
 const password = ref('')
@@ -77,10 +77,6 @@ onMounted(async () => {
 		const { data } = await Api.checkAccountSetup({ body: { token: token.value } })
 		userName.value = data.userName
 		isNew.value = data.isNew
-		if (isNew.value) {
-			await load()
-			timeZone.value = detected.value
-		}
 	}
 	catch {
 		invalid.value = true
@@ -91,6 +87,7 @@ onMounted(async () => {
 })
 
 async function continueWithSso() {
+	if (awaitingZone.value) return
 	error.value = null
 	ssoLoading.value = true
 	try {
@@ -104,6 +101,7 @@ async function continueWithSso() {
 }
 
 async function submit() {
+	if (awaitingZone.value) return
 	error.value = null
 	if (password.value !== confirm.value) {
 		error.value = t('password.mismatch')

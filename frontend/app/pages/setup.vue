@@ -56,7 +56,7 @@
 						:title="t('setup.alreadyDoneTitle')" :description="t('setup.alreadyDoneBody')"
 						:actions="[{ label: t('setup.signIn'), to: '/login', color: 'neutral', variant: 'outline' }]"
 					/>
-					<UButton type="submit" block :loading="loading">
+					<UButton type="submit" block :loading="loading" :disabled="timeZone === undefined">
 						{{ t('setup.submit') }}
 					</UButton>
 				</form>
@@ -173,9 +173,7 @@ definePageMeta({ layout: false })
 const { t } = useI18n()
 const identity = useIdentityConfirmation()
 const confirming = computed(() => !!identity.pending.value)
-const { load, detected } = useTimeZones()
-await load()
-const timeZone = ref(detected.value)
+const timeZone = ref<string | null>()
 
 const steps = ['account', 'address', 'storage', 'sharex', 'finish'] as const
 type Step = typeof steps[number]
@@ -214,6 +212,7 @@ function go(next: Step) {
 }
 
 async function submit() {
+	if (timeZone.value === undefined) return
 	error.value = null
 	alreadyDone.value = false
 	if (password.value !== confirm.value) {

@@ -8,7 +8,7 @@ export function upgradeWorkflowDefinition<T extends Pick<WorkflowDefinition, 'tr
 	if (options?.timeZone == null || options.timeZone === '') {
 		upgraded.options = { ...options, timeZone: 'UTC' }
 	}
-	else if (options.timeZone !== 'UTC' && trigger.type.startsWith('avenvail.core.schedule@')
+	if (trigger.type.startsWith('avenvail.core.schedule@')
 		&& (trigger.settings?.timeZone == null || trigger.settings.timeZone === '')) {
 		upgraded.trigger = { ...trigger, settings: { ...trigger.settings, timeZone: 'UTC' } }
 	}

@@ -8,7 +8,7 @@
 		:ui="{ content: 'min-w-[min(26rem,calc(100vw-2rem))]', value: 'whitespace-normal text-start break-words', itemLabel: 'whitespace-normal break-words' }"
 		:disabled="disabled"
 		:loading="!items.length && !failed"
-		:placeholder="model ? label(model) : undefined"
+		:placeholder="modelValue ? label(modelValue) : t('timeZones.choose')"
 		class="w-full"
 		virtualize
 		v-bind="$attrs"
@@ -21,24 +21,34 @@
 <script setup lang="ts">
 defineOptions({ inheritAttrs: false })
 const props = withDefaults(defineProps<{
+	/** Undefined requests an initial suggestion. Null explicitly selects inheritance. */
+	modelValue: string | null | undefined
 	inherit?: 'server' | 'account' | 'workflow'
 	inheritZone?: string
 	disabled?: boolean
 }>(), { inherit: 'server' })
-const model = defineModel<string | null>({ required: true })
+const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
 const { t } = useI18n()
 const { serverZone, accountZone, items, detected, label, load, failed } = useTimeZones()
+watch(items, (zones) => {
+	if (zones.length && props.modelValue === undefined) emit('update:modelValue', detected.value)
+}, { immediate: true })
 const selected = computed({
-	get: () => model.value || 'inherit',
-	set: (value: string) => { model.value = value === 'inherit' ? null : value },
+	get: () => props.modelValue === null ? 'inherit' : props.modelValue,
+	set: (value) => {
+		if (value) emit('update:modelValue', value === 'inherit' ? null : value)
+	},
 })
 const options = computed(() => {
 	// Searching for “UTC” matches every offset. Keep UTC and the detected zone easy to reach.
 	const priority = (id: string) => id === 'UTC' ? 0 : id === detected.value ? 1 : 2
 	const sorted = [...items.value].sort((a, b) => priority(a.id) - priority(b.id))
 	const zone = props.inheritZone || (props.inherit === 'server' ? serverZone.value : accountZone.value)
+	const inheritLabel = props.inherit === 'server' && !items.value.length
+		? t('timeZones.useServer')
+		: t(`timeZones.${props.inherit}`, { zone })
 	return [
-		{ value: 'inherit', label: t(`timeZones.${props.inherit}`, { zone }), search: '' },
+		{ value: 'inherit', label: inheritLabel, search: '' },
 		...sorted.map(({ id, offsetMinutes }) => ({
 			value: id,
 			label: detected.value === id ? t('timeZones.detected', { zone: label(id) }) : label(id),
