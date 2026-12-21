@@ -1235,6 +1235,52 @@
       }
     ]
   },
+  "avenvail.homeassistant.state@1": {
+    "name": "Read Home Assistant state",
+    "kind": "transform",
+    "category": "smart-home",
+    "workflowKinds": null,
+    "connection": "avenvail.homeassistant.api",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 60,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "state",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "number",
+        "type": "number",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "entity",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "attributes",
+        "type": "object",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "lastChanged",
+        "type": "date-time",
+        "mayBeEmpty": true
+      }
+    ]
+  },
   "avenvail.homeassistant.todo-item@1": {
     "name": "Add Home Assistant to-do",
     "kind": "action",

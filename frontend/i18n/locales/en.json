@@ -5794,6 +5794,49 @@
               "description": "The event that was fired."
             }
           }
+        },
+        "state": {
+          "name": "Read Home Assistant state",
+          "description": "Reads an entity's current state from Home Assistant, such as whether anyone is home, for a Condition to check.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a Home Assistant connection"
+            },
+            "entity": {
+              "title": "Entity",
+              "description": "The entity id, such as person.alex, zone.home or input_boolean.vacation_mode, or a value from the trigger.",
+              "placeholder": "zone.home"
+            }
+          },
+          "keywords": "home assistant hass smart home home automation state entity sensor presence home away zone attribute",
+          "aliases": "Home Assistant state, Get Home Assistant entity, Is anyone home",
+          "outputs": {
+            "state": {
+              "label": "State",
+              "description": "The entity's state as Home Assistant shows it in Developer tools, such as on, home, 21.5 or unavailable."
+            },
+            "number": {
+              "label": "State as a number",
+              "description": "The state as a number, for a sensor such as a temperature. Missing when the state isn't a number."
+            },
+            "name": {
+              "label": "Name",
+              "description": "The entity's name in Home Assistant."
+            },
+            "entity": {
+              "label": "Entity",
+              "description": "The entity id that was read."
+            },
+            "attributes": {
+              "label": "Attributes",
+              "description": "The entity's attributes, such as persons on zone.home or unit_of_measurement on a sensor."
+            },
+            "lastChanged": {
+              "label": "Last changed",
+              "description": "When the state last changed."
+            }
+          }
         }
       }
     }
