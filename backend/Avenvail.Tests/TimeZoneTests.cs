@@ -9,7 +9,9 @@ public sealed class TimeZoneTests
     [Theory]
     [InlineData("Central Standard Time")]
     [InlineData("-06:00")]
-    [InlineData("Etc/GMT+6")]
+    [InlineData("Etc/GMT+15")]
+    [InlineData("localtime")]
+    [InlineData("right/EST")]
     [InlineData("Mars/Olympus")]
     public void Invalid_server_zones_name_the_setting_without_echoing_the_value(string id)
     {
@@ -19,19 +21,34 @@ public sealed class TimeZoneTests
         Assert.DoesNotContain(id, error);
     }
 
-    [Fact]
-    public void Workflow_validation_and_the_picker_accept_the_same_zone_names()
+    [Theory]
+    [InlineData("Etc/UTC")]
+    [InlineData("Etc/GMT+5")]
+    [InlineData("GMT")]
+    [InlineData("EST")]
+    [InlineData("CST6CDT")]
+    public void Installed_iana_names_outside_the_picker_work_for_server_and_account_defaults(string id)
     {
-        foreach (var id in new[] { "America/Chicago", "Pacific/Kiritimati", "UTC", "Central Standard Time", "+06:00" })
-        {
-            var issues = new List<ValidationIssue>();
-            var definition = WorkflowDefinition.Parse($$"""
-                { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" },
-                  "steps": [], "edges": [], "options": { "timeZone": "{{id}}" } }
-                """, issues);
-            Assert.NotNull(definition);
-            Assert.Equal(TimeZoneResolver.Supported.Any(z => z.Id == id), !issues.Any(i => i.Path == "/options/timeZone"));
-        }
+        var options = new AvenvailOptions { BaseUrl = AvenvailFactory.BaseUrl, DefaultTimeZone = id };
+        Assert.Empty(options.Validate());
+        var zones = new TimeZoneResolver(Options.Create(options));
+        Assert.Equal(id, zones.Server.Id);
+        Assert.Equal("server", zones.ForAccount(null).Source);
+        Assert.Equal(id, zones.ForAccount(id).Id);
+        Assert.Equal("account", zones.ForAccount(id).Source);
+    }
+
+    [Theory]
+    [InlineData("Central Standard Time")]
+    [InlineData("+06:00")]
+    public void Workflow_validation_rejects_non_iana_names(string id)
+    {
+        var issues = new List<ValidationIssue>();
+        WorkflowDefinition.Parse($$"""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" },
+              "steps": [], "edges": [], "options": { "timeZone": "{{id}}" } }
+            """, issues);
+        Assert.Contains(issues, i => i.Path == "/options/timeZone" && i.Code == "option_invalid");
     }
 
     [Fact]

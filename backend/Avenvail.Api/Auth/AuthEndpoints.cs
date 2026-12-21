@@ -77,7 +77,7 @@ public static class AuthEndpoints
     private static ItemList<TimeZoneItem> TimeZones()
     {
         var now = DateTimeOffset.UtcNow;
-        return new(TimeZoneResolver.Supported
+        return new(TimeZoneResolver.PickerZones
             .Select(z => new TimeZoneItem(z.Id, (int)z.GetUtcOffset(now).TotalMinutes)).ToList());
     }
 

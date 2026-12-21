@@ -202,6 +202,23 @@ public sealed class WorkflowTriggerTests : IDisposable
     }
 
     [Fact]
+    public async Task Saved_iana_names_outside_the_picker_still_publish_and_schedule()
+    {
+        var definition = JsonNode.Parse(Definition(ScheduleTrigger.TypeId, """{ "timeZone": "Etc/GMT+5", "at": "03:00" }""", "x"))!;
+        definition["options"] = new JsonObject { ["timeZone"] = "CST6CDT" };
+        var id = await CreateAsync(definition.ToJsonString());
+        var detail = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflows/{id}");
+        Assert.Equal("CST6CDT", detail.GetProperty("timeZone").GetProperty("id").GetString());
+        Assert.Equal("Etc/GMT+5", detail.GetProperty("scheduleTimeZone").GetProperty("id").GetString());
+
+        var start = new DateTime(2027, 1, 15, 0, 0, 0, DateTimeKind.Utc);
+        await TickAsync(start);
+        var schedule = await WithDb(db => db.Set<WorkflowSchedule>().SingleAsync());
+        Assert.Equal("Etc/GMT+5", schedule.ResolvedTimeZone);
+        Assert.Equal(start.AddHours(8), schedule.NextRunAt);
+    }
+
+    [Fact]
     public async Task Version_one_schedule_keeps_utc_and_catches_up_once_after_a_server_zone_change()
     {
         _factory.Dispose();
