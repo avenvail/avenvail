@@ -163,14 +163,8 @@ public static class WorkflowEndpoints
     private static async Task<IResult> ListAsync(bool? runsOnFiles, ClaimsPrincipal user, AvenvailDbContext db, NodeRegistry registry, TimeZoneResolver zones, CancellationToken ct)
     {
         var ownerId = FileEndpoints.OwnerId(user);
-        var workflows = await db.Workflows.Where(w => w.OwnerId == ownerId && w.DeletedAt == null)
-            .OrderBy(w => w.Kind).ThenBy(w => w.Priority).ThenBy(w => w.Name).ThenBy(w => w.Id)
-            .ToListAsync(ct);
-        var items = new List<WorkflowItem>();
-        foreach (var w in workflows)
-        {
-            items.Add(await ItemAsync(db, w, zones, ct));
-        }
+        var workflows = db.Workflows.Where(w => w.OwnerId == ownerId && w.DeletedAt == null);
+        var items = await ItemsAsync(db, workflows, zones, ct);
         if (runsOnFiles == true)
         {
             items = items.Where(i => i.Enabled && i.TriggerType is { } type && registry.Find(type)?.Descriptor is IWorkflowTrigger { RunsOnFiles: true }).ToList();
@@ -684,32 +678,59 @@ public static class WorkflowEndpoints
         }
     }
 
-    internal static async Task<WorkflowItem> ItemAsync(AvenvailDbContext db, Workflow w, TimeZoneResolver zones, CancellationToken ct)
+    internal static async Task<WorkflowItem> ItemAsync(AvenvailDbContext db, Workflow w, TimeZoneResolver zones, CancellationToken ct) =>
+        (await ItemsAsync(db, db.Workflows.Where(x => x.Id == w.Id), zones, ct)).Single();
+
+    private static async Task<List<WorkflowItem>> ItemsAsync(AvenvailDbContext db, IQueryable<Workflow> workflows, TimeZoneResolver zones, CancellationToken ct)
     {
-        var draft = await db.WorkflowDrafts.Where(d => d.WorkflowId == w.Id).Select(d => d.Definition).SingleAsync(ct);
-        var published = await PublishedAsync(db, w, ct);
-        var last = await db.WorkflowRuns.Where(r => r.WorkflowId == w.Id && !r.Test).OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
-            .Select(r => new { r.Id, r.State, r.CreatedAt }).FirstOrDefaultAsync(ct);
-        var since = DateTime.UtcNow.AddDays(-7);
-        var failures = await db.WorkflowRuns.CountAsync(r => r.WorkflowId == w.Id && !r.Test && r.State == RunState.Failed && r.CreatedAt > since, ct);
-        return new WorkflowItem(
-            w.Id, w.Kind, w.Name, w.Enabled, published?.Number, published?.Definition != draft, published?.TriggerType,
-            w.CreatedAt, w.UpdatedAt, last is null ? null : new LastRun(last.Id, StateName(last.State), last.CreatedAt), failures,
-            await NextRunAsync(db, w, published, zones, ct), w.AllowAssistants);
+        var now = DateTime.UtcNow;
+        var since = now.AddDays(-7);
+        var rows = await (
+            from w in workflows.AsNoTracking()
+            join draft in db.WorkflowDrafts on w.Id equals draft.WorkflowId
+            join owner in db.Users on w.OwnerId equals owner.Id
+            join revision in db.WorkflowRevisions on w.PublishedRevisionId equals revision.Id into revisions
+            from published in revisions.DefaultIfEmpty()
+            join s in db.Set<WorkflowSchedule>() on w.Id equals s.WorkflowId into schedules
+            from schedule in schedules.DefaultIfEmpty()
+            let lastId = db.WorkflowRuns.Where(r => r.WorkflowId == w.Id && !r.Test)
+                .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).Select(r => (Guid?)r.Id).FirstOrDefault()
+            join run in db.WorkflowRuns on lastId equals run.Id into runs
+            from last in runs.DefaultIfEmpty()
+            orderby w.Kind, w.Priority, w.Name, w.Id
+            select new
+            {
+                Workflow = w,
+                Published = published,
+                DraftChanged = published == null || published.Definition != draft.Definition,
+                Schedule = schedule,
+                owner.TimeZone,
+                Last = last == null ? null : new { last.Id, last.State, last.CreatedAt },
+                Failures = db.WorkflowRuns.Count(r => r.WorkflowId == w.Id && !r.Test && r.State == RunState.Failed && r.CreatedAt > since),
+            }).ToListAsync(ct);
+        return rows.Select(row =>
+        {
+            var w = row.Workflow;
+            var last = row.Last;
+            return new WorkflowItem(
+                w.Id, w.Kind, w.Name, w.Enabled, row.Published?.Number, row.DraftChanged, row.Published?.TriggerType,
+                w.CreatedAt, w.UpdatedAt, last is null ? null : new LastRun(last.Id, StateName(last.State), last.CreatedAt), row.Failures,
+                NextRun(w, row.Published, row.Schedule, row.TimeZone, zones, now), w.AllowAssistants);
+        }).ToList();
     }
 
     /// <summary>When an enabled schedule runs next. Until the scheduler picks up a new revision, the time it will choose.</summary>
-    private static async Task<DateTime?> NextRunAsync(AvenvailDbContext db, Workflow w, WorkflowRevision? published, TimeZoneResolver zones, CancellationToken ct)
+    private static DateTime? NextRun(Workflow w, WorkflowRevision? published, WorkflowSchedule? schedule, string? accountZone, TimeZoneResolver zones, DateTime now)
     {
         if (!w.Enabled || published is null || !published.TriggerType.StartsWith(ScheduleTrigger.TypeId + "@", StringComparison.Ordinal))
         {
             return null;
         }
-        var schedule = await db.Set<WorkflowSchedule>().AsNoTracking().SingleOrDefaultAsync(s => s.WorkflowId == w.Id && s.RevisionId == published.Id, ct);
-        var now = DateTime.UtcNow;
-        var definition = (await WorkflowEngine.LoadRevisionAsync(db, published.Id, ct)).Definition;
-        var accountZone = definition.Version > 1
-            ? await db.Users.Where(u => u.Id == w.OwnerId).Select(u => u.TimeZone).SingleAsync(ct) : null;
+        if (schedule?.RevisionId != published.Id)
+        {
+            schedule = null;
+        }
+        var definition = WorkflowEngine.LoadRevision(published).Definition;
         var zone = zones.ForSchedule(definition, accountZone);
         return schedule is null || schedule.NeedsRecalculation(definition.Trigger.Settings, zone, now)
             ? ScheduleTrigger.Next(definition.Trigger.Settings, now, schedule?.AnchorAt ?? now, zone.Zone)

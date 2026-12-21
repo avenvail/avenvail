@@ -275,11 +275,19 @@ public sealed class WorkflowTriggerTests : IDisposable
         var upgraded = save.GetProperty("upgradedDefinition");
         Assert.Equal(2, upgraded.GetProperty("schemaVersion").GetInt32());
         Assert.Equal("UTC", upgraded.GetProperty("options").GetProperty("timeZone").GetString());
-        Assert.False(upgraded.GetProperty("trigger").GetProperty("settings").TryGetProperty("timeZone", out _));
+        Assert.Equal("UTC", upgraded.GetProperty("trigger").GetProperty("settings").GetProperty("timeZone").GetString());
         detail = await ApiJsonAsync(HttpMethod.Get, path);
         Assert.True(detail.GetProperty("workflow").GetProperty("draftChanged").GetBoolean());
         Assert.Equal(1, detail.GetProperty("published").GetProperty("schemaVersion").GetInt32());
         Assert.Equal(upgraded.GetRawText(), detail.GetProperty("draft").GetRawText());
+
+        var edited = JsonNode.Parse(upgraded.GetRawText())!;
+        edited["options"]!["timeZone"] = "Asia/Kathmandu";
+        await ApiJsonAsync(HttpMethod.Put, $"{path}/draft", new { definition = edited });
+        detail = await ApiJsonAsync(HttpMethod.Get, path);
+        Assert.Equal("Asia/Kathmandu", detail.GetProperty("timeZone").GetProperty("id").GetString());
+        Assert.Equal("UTC", detail.GetProperty("scheduleTimeZone").GetProperty("id").GetString());
+        Assert.Equal("schedule", detail.GetProperty("scheduleTimeZone").GetProperty("source").GetString());
 
         var discarded = await ApiJsonAsync(HttpMethod.Post, $"{path}/discard");
         Assert.False(discarded.GetProperty("draftChanged").GetBoolean());
@@ -317,17 +325,80 @@ public sealed class WorkflowTriggerTests : IDisposable
         Assert.Equal("UTC", detail.GetProperty("scheduleTimeZone").GetProperty("id").GetString());
     }
 
-    [Fact]
-    public async Task Incoming_v1_definitions_pin_an_independent_schedule_default()
+    [Theory]
+    [InlineData("America/Chicago")]
+    [InlineData("UTC")]
+    public async Task Incoming_v1_definitions_pin_an_independent_schedule_default(string workflowZone)
     {
         var definition = JsonNode.Parse(Definition(ScheduleTrigger.TypeId, "{}", "x"))!;
-        definition["options"] = new JsonObject { ["timeZone"] = "America/Chicago" };
+        definition["options"] = new JsonObject { ["timeZone"] = workflowZone };
         var id = await CreateAsync(definition.ToJsonString());
         var detail = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflows/{id}");
         var published = detail.GetProperty("published");
         Assert.Equal(2, published.GetProperty("schemaVersion").GetInt32());
-        Assert.Equal("America/Chicago", published.GetProperty("options").GetProperty("timeZone").GetString());
+        Assert.Equal(workflowZone, published.GetProperty("options").GetProperty("timeZone").GetString());
         Assert.Equal("UTC", published.GetProperty("trigger").GetProperty("settings").GetProperty("timeZone").GetString());
+    }
+
+    private static JsonNode WaitUntil(string until) => JsonNode.Parse($$"""
+        {
+          "schemaVersion": 2, "kind": "library",
+          "trigger": { "type": "{{ScheduleTrigger.TypeId}}@1", "settings": { "timeZone": "UTC" } },
+          "steps": [{ "id": "wait", "type": "avenvail.core.wait@1", "settings": { "until": "{{until}}" } }],
+          "edges": [{ "from": "trigger", "to": "wait" }]
+        }
+        """)!;
+
+    [Fact]
+    public async Task Imported_fixed_wait_in_a_gap_can_be_edited_but_cannot_be_tested_or_published()
+    {
+        _factory.Dispose();
+        _factory = CreateFactory(defaultZone: "America/Chicago");
+        var definition = WaitUntil("2027-03-14T02:30");
+        var template = new { format = "avenvail.workflow-template", version = 1, name = "Wait", definition };
+        var imported = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows/import", new { template }, HttpStatusCode.Created);
+        var path = $"/api/v1/workflows/{imported.GetProperty("id").GetGuid()}";
+        var detail = await ApiJsonAsync(HttpMethod.Get, path);
+        var issue = Assert.Single(detail.GetProperty("issues").EnumerateArray(), i => i.GetProperty("code").GetString() == "wait_time_invalid");
+        Assert.Equal("wait", issue.GetProperty("stepId").GetString());
+        Assert.Equal("/until", issue.GetProperty("path").GetString());
+        Assert.Contains("America/Chicago", issue.GetProperty("message").GetString());
+        Assert.False((await ApiJsonAsync(HttpMethod.Post, $"{path}/validate")).GetProperty("valid").GetBoolean());
+        await ApiJsonAsync(HttpMethod.Post, $"{path}/test", new { }, HttpStatusCode.UnprocessableEntity);
+        await ApiJsonAsync(HttpMethod.Post, $"{path}/publish", expected: HttpStatusCode.UnprocessableEntity);
+
+        await ApiJsonAsync(HttpMethod.Put, "/api/v1/account/time-zone", new { timeZone = "UTC" }, HttpStatusCode.NoContent);
+        Assert.True((await ApiJsonAsync(HttpMethod.Post, $"{path}/validate")).GetProperty("valid").GetBoolean());
+        await ApiJsonAsync(HttpMethod.Put, "/api/v1/account/time-zone", new { timeZone = "America/Chicago" }, HttpStatusCode.NoContent);
+        Assert.False((await ApiJsonAsync(HttpMethod.Post, $"{path}/validate")).GetProperty("valid").GetBoolean());
+        definition["options"] = new JsonObject { ["timeZone"] = "UTC" };
+        var saved = await ApiJsonAsync(HttpMethod.Put, $"{path}/draft", new { definition });
+        Assert.True(saved.GetProperty("valid").GetBoolean());
+        await ApiJsonAsync(HttpMethod.Post, $"{path}/publish");
+    }
+
+    [Theory]
+    [InlineData("Australia/Lord_Howe", "2027-10-03T02:15")]
+    [InlineData("America/Sao_Paulo", "2018-11-04")]
+    public async Task Fixed_wait_checks_non_hour_gaps_and_date_only_midnight(string zone, string until)
+    {
+        var definition = WaitUntil(until);
+        definition["options"] = new JsonObject { ["timeZone"] = zone };
+        Assert.Contains("wait_time_invalid", await IssueCodesAsync(definition.ToJsonString()));
+    }
+
+    [Fact]
+    public async Task Wait_validation_keeps_legacy_times_explicit_instants_and_repeated_hours()
+    {
+        var legacy = WaitUntil("2027-03-14T02:30");
+        legacy["schemaVersion"] = 1;
+        legacy["options"] = new JsonObject { ["timeZone"] = "America/Chicago" };
+        await PublishLegacyAsync(legacy.ToJsonString());
+        await ApiJsonAsync(HttpMethod.Put, "/api/v1/account/time-zone", new { timeZone = "America/Chicago" }, HttpStatusCode.NoContent);
+        foreach (var until in new[] { "2027-03-14T02:30Z", "2027-03-14T02:30-06:00", "2027-11-07T01:30" })
+        {
+            await CreateAsync(WaitUntil(until).ToJsonString());
+        }
     }
 
     private static string InheritedSchedule(string settings = "{}")
@@ -352,6 +423,10 @@ public sealed class WorkflowTriggerTests : IDisposable
         Assert.Equal("account", detail.GetProperty("timeZone").GetProperty("source").GetString());
         Assert.Equal("Asia/Kathmandu", detail.GetProperty("scheduleTimeZone").GetProperty("id").GetString());
         Assert.Equal(new TimeSpan(21, 15, 0), detail.GetProperty("workflow").GetProperty("nextRunAt").GetDateTime().TimeOfDay);
+        var list = await ApiJsonAsync(HttpMethod.Get, "/api/v1/workflows");
+        var previews = list.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("id").GetGuid(), i => i.GetProperty("nextRunAt").GetDateTime());
+        Assert.Equal(new TimeSpan(21, 15, 0), previews[id].TimeOfDay);
+        Assert.Equal(new TimeSpan(21, 15, 0), previews[cron].TimeOfDay);
 
         var start = new DateTime(2027, 1, 15, 0, 0, 0, DateTimeKind.Utc);
         Assert.Equal(0, await TickAsync(start));
@@ -388,6 +463,8 @@ public sealed class WorkflowTriggerTests : IDisposable
         await ApiJsonAsync(HttpMethod.Put, "/api/v1/account/time-zone", new { timeZone = "Pacific/Kiritimati" }, HttpStatusCode.NoContent);
         var detail = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflows/{id}");
         Assert.Equal(TimeSpan.FromHours(13), detail.GetProperty("workflow").GetProperty("nextRunAt").GetDateTime().TimeOfDay);
+        var list = await ApiJsonAsync(HttpMethod.Get, "/api/v1/workflows");
+        Assert.Equal(TimeSpan.FromHours(13), Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("nextRunAt").GetDateTime().TimeOfDay);
         Assert.Equal(stored, (await ScheduleAsync(id)).NextRunAt);
     }
 
@@ -472,6 +549,10 @@ public sealed class WorkflowTriggerTests : IDisposable
         Assert.StartsWith(start.AddMinutes(10).ToString("yyyy-MM-ddTHH:mm"), await EchoAsync(run.Id));
         schedule = await WithDb(db => db.Set<WorkflowSchedule>().AsNoTracking().SingleAsync(s => s.WorkflowId == id));
         Assert.Equal(start.AddMinutes(40), schedule.NextRunAt);
+        var list = await ApiJsonAsync(HttpMethod.Get, "/api/v1/workflows");
+        var summary = Assert.Single(list.GetProperty("items").EnumerateArray());
+        Assert.Equal(run.Id, summary.GetProperty("lastRun").GetProperty("id").GetGuid());
+        Assert.Equal(schedule.NextRunAt, summary.GetProperty("nextRunAt").GetDateTime());
 
         await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/disable", new { cancelRuns = false });
         Assert.Equal(0, await TickAsync(start.AddMinutes(60)));

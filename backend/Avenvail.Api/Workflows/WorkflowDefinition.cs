@@ -84,20 +84,16 @@ public sealed partial class WorkflowDefinition
         }
         definition["schemaVersion"] = SchemaVersion;
         definition["options"] ??= new JsonObject();
-        if (definition["options"] is JsonObject options)
+        if (definition["options"] is JsonObject options && (options["timeZone"] is null || Str(options["timeZone"]) == ""))
         {
-            if (options["timeZone"] is null || Str(options["timeZone"]) == "")
+            options["timeZone"] = "UTC";
+        }
+        if (definition["trigger"] is JsonObject trigger && ParseType(Str(trigger["type"]) ?? "")?.Id == ScheduleTrigger.TypeId)
+        {
+            trigger["settings"] ??= new JsonObject();
+            if (trigger["settings"] is JsonObject settings && (settings["timeZone"] is null || Str(settings["timeZone"]) == ""))
             {
-                options["timeZone"] = "UTC";
-            }
-            else if (Str(options["timeZone"]) != "UTC" && definition["trigger"] is JsonObject trigger
-                && ParseType(Str(trigger["type"]) ?? "")?.Id == ScheduleTrigger.TypeId)
-            {
-                trigger["settings"] ??= new JsonObject();
-                if (trigger["settings"] is JsonObject settings && (settings["timeZone"] is null || Str(settings["timeZone"]) == ""))
-                {
-                    settings["timeZone"] = "UTC";
-                }
+                settings["timeZone"] = "UTC";
             }
         }
         return true;

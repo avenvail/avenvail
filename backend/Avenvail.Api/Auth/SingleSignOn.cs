@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.DataProtection;
@@ -48,7 +49,7 @@ public static class SingleSignOn
 
     public sealed record SsoMethod(string Name, bool Linked);
 
-    public sealed record SetupRequest(string? Token);
+    public sealed record SetupRequest(string? Token, string? TimeZone = null);
 
     /// <summary>What an administrator needs to set up or check single sign-on. Never includes the client secret.</summary>
     public sealed record SsoConfiguration(bool Enabled, string CallbackUrl, string? DisplayName, string? Issuer);
@@ -208,11 +209,17 @@ public static class SingleSignOn
             return NotConfigured();
         }
         var token = body.Token ?? "";
-        if (await accounts.FindBySetupTokenAsync(token, ct) is null)
+        if (await accounts.FindBySetupTokenAsync(token, ct) is not { } user)
         {
             return ApiProblems.Result(StatusCodes.Status404NotFound, "setup_link_invalid", "This link has expired or was already used. Ask your administrator for a new one.");
         }
-        ctx.Response.Cookies.Append(SetupCookie, protection.CreateProtector(SetupProtectorPurpose).ToTimeLimitedDataProtector().Protect(token, SetupCookieLifetime), new CookieOptions
+        var zone = user.LastSignInAt is null ? body.TimeZone : null;
+        if (AuthEndpoints.ValidateTimeZone(zone) is { } invalid)
+        {
+            return invalid;
+        }
+        var payload = JsonSerializer.Serialize(new SetupRequest(token, zone));
+        ctx.Response.Cookies.Append(SetupCookie, protection.CreateProtector(SetupProtectorPurpose).ToTimeLimitedDataProtector().Protect(payload, SetupCookieLifetime), new CookieOptions
         {
             HttpOnly = true,
             SameSite = SameSiteMode.Lax,
@@ -296,12 +303,13 @@ public static class SingleSignOn
                 }
             case Intent.Setup:
                 {
-                    var user = await SetupUserAsync(ctx, accounts, protection, ct);
+                    var setup = await SetupUserAsync(ctx, accounts, protection, ct);
                     ctx.Response.Cookies.Delete(SetupCookie, new CookieOptions { Path = SetupCookiePath });
-                    if (user is null)
+                    if (setup is not { } invitation)
                     {
                         return Results.Redirect(ErrorPage(intent, "setup_link_invalid"));
                     }
+                    var user = invitation.User;
                     if (linked is not null && linked.Id != user.Id)
                     {
                         return Results.Redirect(ErrorPage(intent, "sso_in_use"));
@@ -310,6 +318,7 @@ public static class SingleSignOn
                     {
                         await ReplaceLoginAsync(db, user, login, ct);
                     }
+                    await AccountSetupEndpoints.ApplyInitialTimeZoneAsync(user, invitation.TimeZone, db, ct);
                     user.SetupTokenHash = null;
                     user.SetupTokenExpiresAt = null;
                     await users.UpdateSecurityStampAsync(user);
@@ -427,7 +436,7 @@ public static class SingleSignOn
         return name.Length == 0 ? "user" : name[..Math.Min(name.Length, UserEndpoints.MaxUserNameLength)];
     }
 
-    private static async Task<User?> SetupUserAsync(HttpContext ctx, UserAccounts accounts, IDataProtectionProvider protection, CancellationToken ct)
+    private static async Task<(User User, string? TimeZone)?> SetupUserAsync(HttpContext ctx, UserAccounts accounts, IDataProtectionProvider protection, CancellationToken ct)
     {
         if (!ctx.Request.Cookies.TryGetValue(SetupCookie, out var cookie))
         {
@@ -435,8 +444,12 @@ public static class SingleSignOn
         }
         try
         {
-            var token = protection.CreateProtector(SetupProtectorPurpose).ToTimeLimitedDataProtector().Unprotect(cookie);
-            return await accounts.FindBySetupTokenAsync(token, ct);
+            var payload = protection.CreateProtector(SetupProtectorPurpose).ToTimeLimitedDataProtector().Unprotect(cookie);
+            // Cookies issued before the upgrade contain just the token.
+            var setup = payload.StartsWith('{') ? JsonSerializer.Deserialize<SetupRequest>(payload) : new SetupRequest(payload);
+            return setup?.Token is { } token && await accounts.FindBySetupTokenAsync(token, ct) is { } user
+                ? (user, setup.TimeZone)
+                : null;
         }
         catch (System.Security.Cryptography.CryptographicException)
         {

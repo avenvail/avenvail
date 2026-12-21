@@ -142,7 +142,7 @@ describe('WorkflowSettings', () => {
 
 	function mount(options?: Record<string, unknown>) {
 		const definition = { kind: 'library', steps: [], edges: [], ...(options ? { options } : {}) } as unknown as WorkflowDefinition
-		return mountSuspended(WorkflowSettings, { props: { workflow, definition, issues: [], toggling: false } })
+		return mountSuspended(WorkflowSettings, { props: { workflow, definition, issues: [], toggling: false, zone: null, inheritedZone: { id: 'UTC', source: 'fallback' } } })
 	}
 
 	it('emits the new options and leaves the definition alone', async () => {

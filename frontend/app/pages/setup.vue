@@ -47,13 +47,16 @@
 					<UFormField :label="t('setup.confirmPassword')" name="confirm">
 						<UInput v-model="confirm" type="password" autocomplete="new-password" required class="w-full" />
 					</UFormField>
+					<UFormField :label="t('preferences.timeZone')" name="timeZone">
+						<TimeZoneSelect v-model="timeZone" />
+					</UFormField>
 					<UAlert v-if="error" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
 					<UAlert
 						v-if="alreadyDone" color="info" variant="subtle" icon="i-lucide-info"
 						:title="t('setup.alreadyDoneTitle')" :description="t('setup.alreadyDoneBody')"
 						:actions="[{ label: t('setup.signIn'), to: '/login', color: 'neutral', variant: 'outline' }]"
 					/>
-					<UButton type="submit" block :loading="loading">
+					<UButton type="submit" block :loading="loading" :disabled="timeZone === undefined">
 						{{ t('setup.submit') }}
 					</UButton>
 				</form>
@@ -170,6 +173,7 @@ definePageMeta({ layout: false })
 const { t } = useI18n()
 const identity = useIdentityConfirmation()
 const confirming = computed(() => !!identity.pending.value)
+const timeZone = ref<string | null>()
 
 const steps = ['account', 'address', 'storage', 'sharex', 'finish'] as const
 type Step = typeof steps[number]
@@ -208,6 +212,7 @@ function go(next: Step) {
 }
 
 async function submit() {
+	if (timeZone.value === undefined) return
 	error.value = null
 	alreadyDone.value = false
 	if (password.value !== confirm.value) {
@@ -217,7 +222,7 @@ async function submit() {
 	loading.value = true
 	try {
 		await Api.completeSetup({
-			body: { bootstrapSecret: bootstrapSecret.value.trim(), userName: userName.value, password: password.value },
+			body: { bootstrapSecret: bootstrapSecret.value.trim(), userName: userName.value, password: password.value, timeZone: timeZone.value },
 		})
 		useState<boolean | null>('setupRequired').value = false
 		useState<Me | null>('me').value = (await Api.getMe()).data

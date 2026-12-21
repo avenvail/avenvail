@@ -169,6 +169,7 @@ export type AuthSetupRequest = {
     bootstrapSecret: string;
     userName: string;
     password: string;
+    timeZone?: null | string;
 };
 
 export type AutomationItem = {
@@ -230,6 +231,7 @@ export type CheckResponse = {
 
 export type CheckResult = {
     userName: string;
+    isNew: boolean;
 };
 
 export type ChooseProcessorConnection = {
@@ -273,6 +275,7 @@ export type CodeRequest = {
 export type CompleteRequest = {
     token?: null | string;
     password?: null | string;
+    timeZone?: null | string;
 };
 
 export type ConfirmHostingRequest = {
@@ -1117,10 +1120,6 @@ export type ItemListOfTemplateItem = {
     items: Array<TemplateItem>;
 };
 
-export type ItemListOfTimeZoneItem = {
-    items: Array<TimeZoneItem>;
-};
-
 export type ItemListOfUsageItem = {
     items: Array<UsageItem>;
 };
@@ -1234,6 +1233,7 @@ export type Me = {
     role: 'member' | 'admin';
     timeZone: null | string;
     defaultTimeZone: string;
+    timeZoneNoticePending: boolean;
 };
 
 /**
@@ -1772,6 +1772,10 @@ export type SetFieldRequest = {
 
 export type SetTimeZoneRequest = {
     timeZone?: null | string;
+    /**
+     * Only apply a first choice while the time zone notice is pending.
+     */
+    onlyIfUnset?: boolean;
 };
 
 export type SettingGroup = {
@@ -1974,6 +1978,7 @@ export type SignInOptions = {
 
 export type SingleSignOnSetupRequest = {
     token?: null | string;
+    timeZone?: null | string;
 };
 
 /**
@@ -2145,6 +2150,12 @@ export type TestStarted = {
 export type TimeZoneItem = {
     id: string;
     offsetMinutes: number;
+};
+
+export type TimeZoneList = {
+    items: Array<TimeZoneItem>;
+    defaultTimeZone: string;
+    defaultTimeZoneSource: 'server' | 'fallback';
 };
 
 export type TokenIntake = {
@@ -2901,7 +2912,7 @@ export type ListTimeZonesResponses = {
     /**
      * OK
      */
-    200: ItemListOfTimeZoneItem;
+    200: TimeZoneList;
 };
 
 export type ListTimeZonesResponse = ListTimeZonesResponses[keyof ListTimeZonesResponses];

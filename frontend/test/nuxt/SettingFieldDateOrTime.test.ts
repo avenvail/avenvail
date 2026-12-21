@@ -7,13 +7,15 @@ import type { SettingSchema } from '~/utils/workflow'
 
 const schema = { 'x-type': 'string', 'x-bindable': true, 'x-editor': 'date-or-time' } as SettingSchema
 
-async function mountField(initial?: unknown, required = false, fieldSchema: SettingSchema = schema, incomplete?: Map<symbol, () => void>, timeZone?: string) {
+async function mountField(initial?: unknown, required = false, fieldSchema: SettingSchema = schema, incomplete?: Map<symbol, () => void>, timeZone?: string, wait = false) {
 	const value = ref<unknown>(initial)
+	const node = wait ? { id: 'avenvail.core.wait', settings: { properties: { until: fieldSchema } } } : undefined
+	const name = wait ? 'until' : 'starts'
 	const Host = defineComponent({
 		setup() {
 			if (incomplete) provide(incompleteInputsKey, incomplete)
-			provide('workflow-field', computed(() => ({ node: undefined, stepId: 'step', choices: [], issues: [], suggested: new Set<string>(), readonly: false, bindable: true, settings: {}, workflowKind: 'library', timeZone, sourceLabel: (s: string) => s, sourceIcon: () => undefined, unsuggest: () => {}, touch: () => {}, update: () => {} })))
-			return () => h(AutomationsSettingField, { 'schema': fieldSchema, 'required': required, 'name': 'starts', 'names': ['starts'], 'path': '/starts', 'modelValue': value.value, 'onUpdate:modelValue': (v: unknown) => { value.value = v } })
+			provide('workflow-field', computed(() => ({ node, stepId: 'step', choices: [], issues: [], suggested: new Set<string>(), readonly: false, bindable: true, settings: {}, workflowKind: 'library', timeZone, sourceLabel: (s: string) => s, sourceIcon: () => undefined, unsuggest: () => {}, touch: () => {}, update: () => {} })))
+			return () => h(AutomationsSettingField, { 'schema': fieldSchema, 'required': required, name, 'names': [name], 'path': `/${name}`, 'modelValue': value.value, 'onUpdate:modelValue': (v: unknown) => { value.value = v } })
 		},
 	})
 	const wrapper = await mountSuspended(Host)
@@ -88,6 +90,29 @@ describe('SettingField date or time', () => {
 
 describe('SettingField exact date and time', () => {
 	const instant = { 'x-type': 'date-time', 'x-bindable': true } as SettingSchema
+
+	it('reads a Wait instant in the workflow zone and keeps edits as local clock readings', async () => {
+		const { wrapper, value } = await mountField('2027-01-15T21:30:00Z', false, instant, undefined, 'Asia/Kathmandu', true)
+		expect(wrapper.get('[data-testid="wait-zone"]').text()).toContain('Asia/Kathmandu')
+		expect(wrapper.findComponent(AutomationsFieldsDateOrTime).props('modelValue')).toBe('2027-01-16T03:15')
+		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', new Time(3, 45))
+		expect(value.value).toBe('2027-01-16T03:45')
+	})
+
+	it('shows the earlier offset for an ambiguous Wait and preserves the offset of a saved instant', async () => {
+		const { wrapper, value } = await mountField('2027-11-07T01:30', false, instant, undefined, 'America/Chicago', true)
+		expect(wrapper.get('[data-testid="wait-zone"]').text()).toContain('UTC−05:00')
+		value.value = '2027-11-07T07:30:00Z'
+		await wrapper.vm.$nextTick()
+		expect(wrapper.get('[data-testid="wait-zone"]').text()).toContain('UTC−06:00')
+	})
+
+	it('detects gaps and overlaps without assuming a one-hour change', () => {
+		expect(waitInputTime('2027-10-03T02:15', 'Australia/Lord_Howe')).toEqual({ input: '2027-10-03T02:15', gap: true })
+		expect(waitInputTime('2027-04-04T01:45', 'Australia/Lord_Howe').offset).toBe('UTC+11:00')
+		expect(waitInputTime('2027-03-14T02:30', 'America/Chicago')).toEqual({ input: '2027-03-14T02:30', gap: true })
+		expect(waitInputTime('2027-03-14T02:30', 'UTC').gap).toBe(false)
+	})
 
 	it('waits for a time before saving a date, and keeps the time required', async () => {
 		const { wrapper, value } = await mountField(undefined, false, instant)

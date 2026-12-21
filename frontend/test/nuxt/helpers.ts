@@ -2,6 +2,18 @@ import type * as Api from '~/api/generated'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent } from 'vue'
 
+export const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+export function timeZoneList(): { data: Api.TimeZoneList } {
+	return {
+		data: {
+			defaultTimeZone: 'Europe/London',
+			defaultTimeZoneSource: 'server',
+			items: [{ id: browserZone, offsetMinutes: -new Date().getTimezoneOffset() }],
+		},
+	}
+}
+
 /** Runs a composable inside a mounted component, so lifecycle hooks and injections work. */
 export async function withSetup<T>(composable: () => T) {
 	let result!: T
