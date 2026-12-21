@@ -17,8 +17,9 @@
       "key": "notify",
       "type": "text",
       "name": "Phone",
-      "description": "Your phone's notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone.",
-      "maxLength": 255
+      "description": "Your phone's notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone. Leave it empty to choose the phone in the editor.",
+      "required": false,
+      "maxLength": 200
     }
   ],
   "resources": [
@@ -55,7 +56,7 @@
         "type": "avenvail.core.save-file@1",
         "settings": {
           "content": { "ref": "steps.snapshot.image" },
-          "name": { "template": "Package at {{ steps.snapshot.cameraName }} {{ steps.snapshot.takenAt | date: 'yyyy-MM-dd HH.mm' }}" },
+          "name": { "template": "Package at {{ steps.snapshot.cameraName }} {{ steps.snapshot.takenAt | date: 'yyyy-MM-dd HH.mm.ss' }}" },
           "folder": { "resource": "deliveries" },
           "createPath": { "template": "{{ steps.snapshot.takenAt | date: 'yyyy-MM' }}" },
           "tags": [{ "resource": "package" }]

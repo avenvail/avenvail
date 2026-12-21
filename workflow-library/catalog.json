@@ -1387,14 +1387,14 @@
         "key": "notify",
         "type": "text",
         "name": "Phone",
-        "description": "Your phone\u0027s notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone.",
-        "required": true,
+        "description": "Your phone\u0027s notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone. Leave it empty to choose the phone in the editor.",
+        "required": false,
         "default": null,
         "options": null,
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 255
+        "maxLength": 200
       }
     ],
     "definition": null,
