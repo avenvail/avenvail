@@ -38,4 +38,11 @@ describe('settingRows', () => {
 		expect(rows([['a', half], ['b', half], ['c', half], ['d', half]], ['b'])).toEqual(['a', 'c+d'])
 		expect(rows([['a', half], ['b', half]], ['a', 'b'])).toEqual([])
 	})
+
+	it('names a row by its first declared setting, shown or not, so the other setting keeps its row', () => {
+		const declared: Entry[] = [['a', half], ['b', half]]
+		const first = (hidden: string[]) => settingRows(declared, ([, s]) => s, ([key]) => !hidden.includes(key)).map(r => r.first[0])
+		expect(first([])).toEqual(['a'])
+		expect(first(['a'])).toEqual(['a'])
+	})
 })

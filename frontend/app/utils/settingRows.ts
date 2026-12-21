@@ -9,6 +9,8 @@ export interface SettingRow<T> {
 	/** One setting on its own row, or two half-width settings side by side. */
 	items: T[]
 	paired: boolean
+	/** The first setting declared in the row, shown or not, so a row keeps its identity while one of its settings comes and goes. */
+	first: T
 }
 
 /**
@@ -24,7 +26,7 @@ export function settingRows<T>(declared: T[], schemaOf: (item: T) => SettingSche
 		const group = next !== undefined && isHalf(schemaOf(item)) && isHalf(schemaOf(next)) ? [item, next] : [item]
 		i += group.length - 1
 		const visible = group.filter(shown)
-		if (visible.length) rows.push({ items: visible, paired: visible.length === 2 })
+		if (visible.length) rows.push({ items: visible, paired: visible.length === 2, first: item })
 	}
 	return rows
 }

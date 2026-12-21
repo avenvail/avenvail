@@ -3,7 +3,7 @@
 		<div class="flex flex-col gap-4" data-testid="setting-rows">
 			<div
 				v-for="row in rows"
-				:key="row.items[0]![0]"
+				:key="row.first[0]"
 				:class="row.paired ? 'grid gap-x-6 gap-y-4 @paired/settings:grid-cols-2 @paired/settings:gap-y-0' : undefined"
 				:data-paired="row.paired || undefined"
 			>
@@ -11,7 +11,7 @@
 					v-for="[key, schema] in row.items"
 					:key="key"
 					class="relative min-w-0"
-					:class="{ '@paired/settings:row-span-2 @paired/settings:grid @paired/settings:grid-rows-subgrid': row.paired }"
+					:class="{ '@paired/settings:row-span-2 @paired/settings:grid @paired/settings:grid-cols-1 @paired/settings:grid-rows-subgrid': row.paired }"
 				>
 					<AutomationsSettingField
 						:model-value="settings[key]"

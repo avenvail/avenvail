@@ -16,18 +16,19 @@
 			<AutomationsFieldsTimeOfDay
 				v-if="!dateOnly"
 				:id="id && `${id}-time`"
+				:key="timeKey"
 				ref="timeInput"
 				v-model="time"
 				:disabled="disabled || !day"
 				:clearable="!timeRequired"
 				:size="size"
-				:describedby="showIncomplete ? `${id}-incomplete` : describedby"
+				:describedby="timeDescribedby"
 				:invalid="showIncomplete"
 				class="shrink-0"
 				@incomplete="timeIncomplete = $event"
 			/>
 		</div>
-		<p v-if="showIncomplete" :id="`${id}-incomplete`" class="mt-2 text-sm text-error" data-testid="date-incomplete">
+		<p v-if="showIncomplete" :id="incompleteId" class="mt-2 text-sm text-error" data-testid="date-incomplete">
 			{{ t('automations.values.completeTime') }}
 		</p>
 	</div>
@@ -57,13 +58,25 @@ const custom = computed(() => typing.value || (!!model.value && !parsed.value))
 
 const pending = ref<CalendarDate>()
 const timeIncomplete = ref(false)
-watch(model, () => { pending.value = undefined })
+const timeKey = ref(0)
+watch(model, (value) => {
+	pending.value = undefined
+	if (!value && timeIncomplete.value) letGoOfTime()
+})
+
+/** Drops a time typed in part, and redraws its input, which otherwise keeps the typed digits. */
+function letGoOfTime() {
+	timeIncomplete.value = false
+	timeKey.value++
+}
 const unfinished = computed(() => !!pending.value || timeIncomplete.value)
 
 const root = useTemplateRef<HTMLElement>('root')
 const timeInput = useTemplateRef<{ focus: () => void }>('timeInput')
 const left = ref(false)
 const showIncomplete = computed(() => left.value && unfinished.value)
+const incompleteId = useId()
+const timeDescribedby = computed(() => [props.describedby, showIncomplete.value ? incompleteId : undefined].filter(Boolean).join(' ') || undefined)
 watch(unfinished, (v) => { if (!v) left.value = false })
 
 function leave(event: FocusEvent) {
@@ -89,13 +102,19 @@ onBeforeUnmount(() => incomplete?.delete(key))
 const day = computed({
 	get: () => parsed.value?.date ?? pending.value,
 	set: (v: CalendarDate | null | undefined) => {
+		if (!v) {
+			pending.value = undefined
+			if (timeIncomplete.value) letGoOfTime()
+			model.value = undefined
+			return
+		}
 		const time = parsed.value?.time
 		if (v && props.timeRequired && !time) {
 			pending.value = v
 			return
 		}
 		pending.value = undefined
-		model.value = v ? writeDateOrTime(v, time) : undefined
+		model.value = writeDateOrTime(v, time)
 	},
 })
 

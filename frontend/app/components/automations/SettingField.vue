@@ -6,7 +6,7 @@
 		:size="size"
 		:name="path"
 		:ui="{
-			root: aligned ? '@paired/settings:row-span-2 @paired/settings:grid @paired/settings:grid-rows-subgrid' : undefined,
+			root: aligned ? '@paired/settings:row-span-2 @paired/settings:grid @paired/settings:grid-cols-1 @paired/settings:grid-rows-subgrid' : undefined,
 			wrapper: aligned ? 'self-end' : undefined,
 			container: hideLabel ? '' : 'mt-1',
 			label: hideLabel ? 'sr-only' : 'inline-flex items-center gap-1',
@@ -452,9 +452,15 @@ const dateValue = computed({
 })
 
 const dayValue = computed({
-	get: () => typeof model.value === 'string' ? calendarDate(model.value, ctx.value.timeZone || 'UTC')?.toString() : undefined,
+	get: () => typeof model.value === 'string' ? (savedDay(model.value) ?? model.value) : undefined,
 	set: (v: string | undefined) => set(v),
 })
+
+/** The day a saved value names in the workflow's time zone, or in UTC when that zone isn't known, as the step reads it. */
+function savedDay(value: string) {
+	const zone = ctx.value.timeZone
+	return ((zone ? calendarDate(value, zone) : null) ?? calendarDate(value, 'UTC'))?.toString()
+}
 
 const listValue = computed({
 	get: () => Array.isArray(model.value) ? model.value as string[] : [],

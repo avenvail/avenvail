@@ -187,17 +187,7 @@
 					:reveal="true"
 					data-testid="advanced"
 				>
-					<AutomationsSettingField
-						v-for="[key, schema] in visible(advancedFields)"
-						:key="key"
-						:model-value="step.settings[key]"
-						:schema="schema"
-						:name="key"
-						:names="[key]"
-						:path="`/${key}`"
-						:required="form.required.value.has(key)"
-						@update:model-value="form.update(key, $event)"
-					/>
+					<AutomationsStepFields v-if="advancedSection && visible(advancedFields).length" :section="advancedSection" />
 					<UFormField :label="t('automations.onError.label')" :help="t(`automations.onError.${step.onError ?? 'fail'}Help`)">
 						<USelect :model-value="step.onError ?? 'fail'" :items="onErrorItems" :disabled="readonly" class="w-full" data-testid="on-error" @update:model-value="setOnError($event as OnError)" />
 					</UFormField>
@@ -300,6 +290,7 @@ function slug(text: string) {
 }
 
 const summaryOnly = computed(() => surface.value === 'expanded')
-const advancedFields = computed(() => sections.value.find(s => s.kind === 'advanced')?.fields ?? [])
+const advancedSection = computed(() => sections.value.find(s => s.kind === 'advanced'))
+const advancedFields = computed(() => advancedSection.value?.fields ?? [])
 const hasSettings = computed(() => sections.value.some(s => s.fields.length) || !!ruleKey.value || !!caseKey.value)
 </script>

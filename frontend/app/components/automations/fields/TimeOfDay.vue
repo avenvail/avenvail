@@ -2,6 +2,7 @@
 	<div ref="root" class="w-32" @keydown="check">
 		<UInputTime
 			:id="id"
+			:key="resetKey"
 			:model-value="model"
 			:disabled="disabled"
 			:size="size"
@@ -14,7 +15,7 @@
 			@update:model-value="input"
 		>
 			<template v-if="model && clearable" #trailing>
-				<AppIconButton icon="i-lucide-x" :label="t('automations.values.clearTime')" variant="link" size="sm" class="px-0" :disabled="disabled" @click="clear" />
+				<AppIconButton icon="i-lucide-x" :label="t('automations.values.clearTime')" variant="link" size="sm" class="px-0" :disabled="disabled" @click="clear(true)" />
 			</template>
 		</UInputTime>
 	</div>
@@ -50,7 +51,7 @@ async function check() {
 		.filter(s => units.includes(s.dataset.rekaTimeFieldSegment ?? ''))
 	const empty = segments.filter(s => s.hasAttribute('data-placeholder')).length
 	if (!segments.length || empty === 0) return
-	if (empty === segments.length && clearable) clear()
+	if (empty === segments.length && clearable) clear(false)
 	else emit('incomplete', true)
 }
 
@@ -58,9 +59,13 @@ watch(model, (value) => {
 	if (value) emit('incomplete', false)
 })
 
-function clear() {
+const resetKey = ref(0)
+
+/** Clears the time; a button clear also redraws the input, which keeps a segment that was emptied by hand otherwise. */
+function clear(redraw: boolean) {
 	emit('incomplete', false)
-	model.value = undefined
+	if (redraw) resetKey.value++
+	if (model.value) model.value = undefined
 }
 
 defineExpose({
