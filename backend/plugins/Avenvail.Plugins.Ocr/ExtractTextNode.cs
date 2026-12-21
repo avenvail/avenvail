@@ -40,11 +40,11 @@ public sealed class ExtractTextNode : NodeDescriptor<ExtractTextNode.Settings>
             Choice(OcrPreset.Screenshot, "Screenshot", Help = "Enlarges small interface text, light or dark."),
             Choice(OcrPreset.Document, "Document", Help = "Receipts, forms and single-column pages, read line by line so amounts stay with their labels."),
             Choice(OcrPreset.Sparse, "Sparse text", Help = "Scattered words in photos, signs and busy images.")] OcrPreset Preset = OcrPreset.Auto,
-        [property: Setting("Page segmentation"), Group("advanced")] SegmentationOverride Segmentation = SegmentationOverride.Preset,
-        [property: Setting("Scale", Help = "Enlarges the image 1 to 4 times before reading. Larger reads small text better, but takes longer.", Placeholder = "Preset default"), Range(1, 4), Group("advanced")] int? Scale = null,
-        [property: Setting("Invert colors", Help = "For light text on a dark background.")
+        [property: Setting("Page segmentation", Span = SettingSpan.Half), Group("advanced")] SegmentationOverride Segmentation = SegmentationOverride.Preset,
+        [property: Setting("Scale", Help = "Enlarges the image 1 to 4 times before reading. Larger reads small text better, but takes longer.", Placeholder = "Preset default", Span = SettingSpan.Half), Range(1, 4), Group("advanced")] int? Scale = null,
+        [property: Setting("Invert colors", Help = "For light text on a dark background.", Span = SettingSpan.Half)
             , Group("advanced")] PresetOverride Invert = PresetOverride.Preset,
-        [property: Setting("Black and white", Help = "Turns the image into black and white first, which can help with uneven backgrounds."), Group("advanced")] PresetOverride Threshold = PresetOverride.Preset);
+        [property: Setting("Black and white", Help = "Turns the image into black and white first, which can help with uneven backgrounds.", Span = SettingSpan.Half), Group("advanced")] PresetOverride Threshold = PresetOverride.Preset);
 
     public override string Id => "avenvail.ocr.extract-text";
     public override int Version => 1;

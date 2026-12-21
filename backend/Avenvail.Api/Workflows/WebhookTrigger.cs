@@ -33,8 +33,8 @@ public sealed class WebhookTrigger : PayloadTrigger<WebhookTrigger.Settings>
             Choice(WebhookFiles.Request, "The file the request names", Help = "The request sends a file id as fileId, in the query or a JSON body."),
             Choice(WebhookFiles.Search, "Each file a search finds", Help = "One run per matching file, each with that file.")] WebhookFiles Files = WebhookFiles.None,
         [property: Setting("Search", Placeholder = "Every file", Help = "The same syntax as the Files search, such as tag:inbox type:image."), VisibleWhen("files", WebhookFiles.Search), MaxLength(500)] string? Search = null,
-        [property: Setting("Uploaded more than", Placeholder = "Any time", Help = "Only files uploaded at least this long ago."), VisibleWhen("files", WebhookFiles.Search)] TimeSpan? OlderThan = null,
-        [property: Setting("At most", Help = "Files per request, up to 500. The oldest go first."), VisibleWhen("files", WebhookFiles.Search), Range(1, TriggerFiles.MaxFiles)] int Limit = 100);
+        [property: Setting("Uploaded more than", Placeholder = "Any time", Help = "Only files uploaded at least this long ago.", Span = SettingSpan.Half), VisibleWhen("files", WebhookFiles.Search)] TimeSpan? OlderThan = null,
+        [property: Setting("At most", Help = "Files per request, up to 500. The oldest go first.", Span = SettingSpan.Half), VisibleWhen("files", WebhookFiles.Search), Range(1, TriggerFiles.MaxFiles)] int Limit = 100);
 
     public override string Id => TypeId;
 

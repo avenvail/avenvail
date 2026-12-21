@@ -96,10 +96,10 @@ public sealed class ClassifyNode : AiNodeDescriptor<ClassifyNode.Settings>
         [property: Setting("Allow no match when none of the categories fit"), Group("categories")] bool AllowNoMatch = true,
         [property: Setting("Minimum probability", Help = "Treat answers less likely than this, from 0 to 1, as no match. Empty accepts any answer.", Placeholder = "Any"), Group("categories"), VisibleWhen("method", ClassifyMethod.Decision), Range(0.0, 1.0)] double? MinProbability = null,
         [property: Setting("Instructions", Placeholder = "Such as: prefer Receipts when a document shows a total"), Multiline, TextFormat(TextFormatAttribute.Markdown), MaxLength(2_000), Group("instructions")] string? Instructions = null,
-        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = ConnectionDefault), Group("generation"), VisibleWhen("method", ClassifyMethod.Language), Range(0.0, 2.0)] double? Temperature = null,
-        [property: Setting("Max output tokens", Placeholder = ConnectionDefault), Group("generation"), VisibleWhen("method", ClassifyMethod.Language), Range(1, 1_000_000)] int? MaxOutputTokens = null,
-        [property: Setting("Max input characters", Placeholder = ConnectionDefault), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
-        [property: Setting("When text is too long"), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail,
+        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), VisibleWhen("method", ClassifyMethod.Language), Range(0.0, 2.0)] double? Temperature = null,
+        [property: Setting("Max output tokens", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), VisibleWhen("method", ClassifyMethod.Language), Range(1, 1_000_000)] int? MaxOutputTokens = null,
+        [property: Setting("Max input characters", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
+        [property: Setting("When text is too long", Span = SettingSpan.Half), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail,
         [property: Setting("Require structured output", Help = RequireHelp), Group("generation"), VisibleWhen("method", ClassifyMethod.Language)] bool RequireStructuredOutput = false)
         : IAiStepSettings;
 
@@ -281,10 +281,10 @@ public sealed class ExtractNode : AiNodeDescriptor<ExtractNode.Settings>
             Choice(ExtractMethod.Language, "Language model", Help = "Asks a chat model for the values in JSON. Works with every AI connection, including Ollama.")] ExtractMethod Method = ExtractMethod.Language,
         [property: Setting("Model"), MaxLength(200), Editor(EditorAttribute.AiModel), Group("model")] string? Model = null,
         [property: Setting("Instructions", Placeholder = "Such as: use the purchase date, not the print date"), Multiline, TextFormat(TextFormatAttribute.Markdown), MaxLength(2_000), Group("instructions")] string? Instructions = null,
-        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = ConnectionDefault), Group("generation"), VisibleWhen("method", ExtractMethod.Language), Range(0.0, 2.0)] double? Temperature = null,
-        [property: Setting("Max output tokens", Placeholder = ConnectionDefault), Group("generation"), VisibleWhen("method", ExtractMethod.Language), Range(1, 1_000_000)] int? MaxOutputTokens = null,
-        [property: Setting("Max input characters", Placeholder = ConnectionDefault), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
-        [property: Setting("When text is too long"), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail,
+        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), VisibleWhen("method", ExtractMethod.Language), Range(0.0, 2.0)] double? Temperature = null,
+        [property: Setting("Max output tokens", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), VisibleWhen("method", ExtractMethod.Language), Range(1, 1_000_000)] int? MaxOutputTokens = null,
+        [property: Setting("Max input characters", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
+        [property: Setting("When text is too long", Span = SettingSpan.Half), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail,
         [property: Setting("Require structured output", Help = RequireHelp), Group("generation"), VisibleWhen("method", ExtractMethod.Language)] bool RequireStructuredOutput = false)
         : IAiStepSettings;
 

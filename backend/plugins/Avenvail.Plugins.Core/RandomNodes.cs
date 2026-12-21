@@ -38,11 +38,11 @@ public sealed class GenerateValueNode : NodeDescriptor<GenerateValueNode.Setting
 
     public sealed record Settings(
         [property: Setting("Generate")] RandomKind Kind = RandomKind.Text,
-        [property: Setting("Length"), Bindable, Range(1, MaxLength), VisibleWhen("kind", RandomKind.Text)] int Length = 12,
-        [property: Setting("Characters"), VisibleWhen("kind", RandomKind.Text)] RandomCharacters Characters = RandomCharacters.LettersAndDigits,
+        [property: Setting("Length", Span = SettingSpan.Half), Bindable, Range(1, MaxLength), VisibleWhen("kind", RandomKind.Text)] int Length = 12,
+        [property: Setting("Characters", Span = SettingSpan.Half), VisibleWhen("kind", RandomKind.Text)] RandomCharacters Characters = RandomCharacters.LettersAndDigits,
         [property: Setting("Custom characters", Help = "Each character is equally likely, so repeat one to make it likelier."), Bindable, MaxLength(MaxLength), VisibleWhen("characters", RandomCharacters.Custom)] string? CustomCharacters = null,
-        [property: Setting("Minimum"), Bindable, VisibleWhen("kind", RandomKind.Number)] double Min = 1,
-        [property: Setting("Maximum"), Bindable, VisibleWhen("kind", RandomKind.Number)] double Max = 100,
+        [property: Setting("Minimum", Span = SettingSpan.Half), Bindable, VisibleWhen("kind", RandomKind.Number)] double Min = 1,
+        [property: Setting("Maximum", Span = SettingSpan.Half), Bindable, VisibleWhen("kind", RandomKind.Number)] double Max = 100,
         [property: Setting("Decimal places"), Range(0, MaxDecimals), VisibleWhen("kind", RandomKind.Number)] int Decimals = 0,
         [property: Setting("Version"),
             Choice(UuidVersion.Random, "Random (v4)"),
