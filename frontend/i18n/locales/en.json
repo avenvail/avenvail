@@ -5837,7 +5837,7 @@
             },
             "attributes": {
               "label": "Attributes",
-              "description": "The entity's attributes, such as persons on zone.home or unit_of_measurement on a sensor."
+              "description": "The entity's attributes, such as persons on zone.home or unit_of_measurement on a sensor. Past 48 KiB, the largest are left out."
             },
             "lastChanged": {
               "label": "Last changed",
