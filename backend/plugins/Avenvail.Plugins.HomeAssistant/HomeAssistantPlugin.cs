@@ -24,6 +24,7 @@ public sealed class HomeAssistantPlugin : IAvenvailPlugin
         plugin.AddNode<AddHomeAssistantToDoNode, AddHomeAssistantToDoExecutor>();
         plugin.AddNode<SetHomeAssistantValueNode, SetHomeAssistantValueExecutor>();
         plugin.AddNode<FireHomeAssistantEventNode, FireHomeAssistantEventExecutor>();
+        plugin.AddNode<ReadHomeAssistantStateNode, ReadHomeAssistantStateExecutor>();
     }
 }
 
@@ -45,7 +46,7 @@ public sealed class HomeAssistantApi : Capability<IHomeAssistantClient>
 public sealed record HomeAssistantActionResult(IReadOnlyList<string> Changed, JsonNode? Response);
 
 /// <param name="Name">The entity's friendly name, or its id when it has none.</param>
-public sealed record HomeAssistantEntity(string Id, string Name, string State);
+public sealed record HomeAssistantEntity(string Id, string Name, string State, JsonObject? Attributes = null, DateTimeOffset? LastChanged = null);
 
 public interface IHomeAssistantClient
 {
@@ -334,8 +335,11 @@ public sealed class HomeAssistantConnectionType : IConnectionType<HomeAssistantC
                 {
                     throw Outbound.Classified("provider_invalid_response", "Home Assistant sent something other than an entity's state.", ExternalOutcome.Uncertain, retryable: false);
                 }
-                var name = StringOf(state["attributes"] as JsonObject, "friendly_name");
-                return new HomeAssistantEntity(entityId, string.IsNullOrWhiteSpace(name) ? entityId : name.Trim(), StringOf(state, "state") ?? "unknown");
+                var attributes = state["attributes"] as JsonObject;
+                var name = StringOf(attributes, "friendly_name");
+                state.Remove("attributes");
+                DateTimeOffset? changed = DateTimeOffset.TryParse(StringOf(state, "last_changed"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var at) ? at : null;
+                return new HomeAssistantEntity(entityId, string.IsNullOrWhiteSpace(name) ? entityId : name.Trim(), StringOf(state, "state") ?? "unknown", attributes, changed);
             }
         }
 
