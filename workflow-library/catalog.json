@@ -1307,7 +1307,7 @@
     ],
     "overview": [
       "A PDF or other document is added to Bills.",
-      "Avenvail reads its text, and AI picks out who it\u0027s from, the amount and the due date.",
+      "Avenvail reads the text it contains, and AI picks out who it\u0027s from, the amount and the due date. Scans without text are skipped.",
       "Home Assistant gets a calendar event at 9:00 on the due date, such as Pay City Power, with the amount. Bills without a due date are left off the calendar."
     ],
     "kind": "library",
@@ -1386,9 +1386,9 @@
   },
   {
     "id": "avenvail.homeassistant.warranty-reminders",
-    "slug": "remind-me-before-warranties-run-out",
+    "slug": "remind-me-when-warranties-run-out",
     "pluginId": "avenvail.homeassistant",
-    "name": "Remind me before a warranty runs out",
+    "name": "Remind me when a warranty runs out",
     "description": "Reads each receipt photo you add to Warranties, saves when the warranty ends, and adds a to-do item due that day to a Home Assistant to-do list.",
     "icon": "shield-check",
     "category": "document-processing",
@@ -1409,15 +1409,15 @@
     "overview": [
       "A PNG, JPEG or WebP photo of a receipt is added to Warranties.",
       "AI picks out what was bought, when, and when the warranty ends.",
-      "The end date is saved in the Warranty ends field, and a Home Assistant to-do list gets an item such as Warranty ends: Bosch dishwasher, due that day."
+      "The end date is saved in the Warranty ends field, and a Home Assistant to-do list gets an item such as Warranty ends: Bosch dishwasher, due that day. Receipts without an end date change nothing."
     ],
     "kind": "library",
     "triggerType": "avenvail.core.file-uploaded@1",
     "stepTypes": [
       "avenvail.core.load-content@1",
       "avenvail.ai.extract@1",
-      "avenvail.core.set-field@1",
       "avenvail.core.condition@1",
+      "avenvail.core.set-field@1",
       "avenvail.homeassistant.todo-item@1"
     ],
     "available": true,
@@ -1610,7 +1610,7 @@
     ],
     "overview": [
       "A PDF or other document is added to Utility bills.",
-      "Avenvail reads its text, and AI picks out the kWh used, the amount billed and the end of the billing period.",
+      "Avenvail reads the text it contains, and AI picks out the kWh used and the amount billed. Scans without text are skipped.",
       "Home Assistant\u0027s kWh and cost number helpers are set to the billed figures. Bills without a kWh figure change nothing."
     ],
     "kind": "library",

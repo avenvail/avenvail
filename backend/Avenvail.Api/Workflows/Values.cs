@@ -261,7 +261,6 @@ public static partial class Templates
                 : throw new NodeException("template_value_invalid", $"'{s}' isn't a date."),
             "size" => value is JsonValue v && v.TryGetValue<double>(out var bytes) ? Size(bytes) : s,
             "join" => value is JsonArray a ? string.Join(args.FirstOrDefault() ?? ", ", a.Select(i => i is null ? "" : Text(i))) : s,
-            "json" => value.ToJsonString(JsonLiteral),
             _ => s,
         };
     }

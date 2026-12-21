@@ -2,7 +2,7 @@
   "format": "avenvail.workflow-template",
   "version": 1,
   "id": "avenvail.homeassistant.warranty-reminders",
-  "name": "Remind me before a warranty runs out",
+  "name": "Remind me when a warranty runs out",
   "description": "Reads each receipt photo you add to Warranties, saves when the warranty ends, and adds a to-do item due that day to a Home Assistant to-do list.",
   "icon": "shield-check",
   "category": "document-processing",
@@ -19,7 +19,7 @@
   "overview": [
     "A PNG, JPEG or WebP photo of a receipt is added to Warranties.",
     "AI picks out what was bought, when, and when the warranty ends.",
-    "The end date is saved in the Warranty ends field, and a Home Assistant to-do list gets an item such as Warranty ends: Bosch dishwasher, due that day."
+    "The end date is saved in the Warranty ends field, and a Home Assistant to-do list gets an item such as Warranty ends: Bosch dishwasher, due that day. Receipts without an end date change nothing."
   ],
   "inputs": [
     {
@@ -106,21 +106,10 @@
               "key": "warrantyEnds",
               "label": "Warranty ends",
               "type": "date",
-              "description": "The day the warranty ends: the purchase date plus the warranty period printed on the receipt, or one year after the purchase date when none is printed."
+              "description": "The day the warranty ends: the end date printed on the receipt, or the purchase date plus the warranty period it prints."
             }
-          ]
-        }
-      },
-      {
-        "id": "set-ends",
-        "type": "avenvail.core.set-field@1",
-        "settings": {
-          "field": {
-            "resource": "ends"
-          },
-          "value": {
-            "ref": "steps.extract.warrantyEnds"
-          }
+          ],
+          "instructions": "When the receipt has a purchase date but no warranty period or end date, give warrantyEnds as one year after the purchase date."
         }
       },
       {
@@ -135,6 +124,18 @@
               "operator": "is-not-empty"
             }
           ]
+        }
+      },
+      {
+        "id": "set-ends",
+        "type": "avenvail.core.set-field@1",
+        "settings": {
+          "field": {
+            "resource": "ends"
+          },
+          "value": {
+            "ref": "steps.extract.warrantyEnds"
+          }
         }
       },
       {
@@ -154,7 +155,7 @@
             "template": "{{ steps.extract.warrantyEnds }}"
           },
           "description": {
-            "template": "Bought {{ steps.extract.purchaseDate | optional }}. The receipt is {{ trigger.file.name }} in Avenvail."
+            "template": "The receipt is {{ trigger.file.name }} in Avenvail. Bought: {{ steps.extract.purchaseDate | default: 'date unknown' }}."
           }
         }
       }
@@ -170,15 +171,15 @@
       },
       {
         "from": "extract",
-        "to": "set-ends"
-      },
-      {
-        "from": "set-ends",
         "to": "has-end"
       },
       {
         "from": "has-end",
         "port": "true",
+        "to": "set-ends"
+      },
+      {
+        "from": "set-ends",
         "to": "add"
       }
     ]

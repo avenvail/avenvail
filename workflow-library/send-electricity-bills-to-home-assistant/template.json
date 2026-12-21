@@ -19,7 +19,7 @@
   ],
   "overview": [
     "A PDF or other document is added to Utility bills.",
-    "Avenvail reads its text, and AI picks out the kWh used, the amount billed and the end of the billing period.",
+    "Avenvail reads the text it contains, and AI picks out the kWh used and the amount billed. Scans without text are skipped.",
     "Home Assistant's kWh and cost number helpers are set to the billed figures. Bills without a kWh figure change nothing."
   ],
   "inputs": [
@@ -111,12 +111,6 @@
               "label": "Amount billed",
               "type": "number",
               "description": "The total amount billed for electricity, without the currency symbol."
-            },
-            {
-              "key": "periodEnd",
-              "label": "Period end",
-              "type": "date",
-              "description": "The last day of the billing period."
             }
           ]
         }

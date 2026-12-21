@@ -19,7 +19,7 @@
   ],
   "overview": [
     "A PDF or other document is added to Bills.",
-    "Avenvail reads its text, and AI picks out who it's from, the amount and the due date.",
+    "Avenvail reads the text it contains, and AI picks out who it's from, the amount and the due date. Scans without text are skipped.",
     "Home Assistant gets a calendar event at 9:00 on the due date, such as Pay City Power, with the amount. Bills without a due date are left off the calendar."
   ],
   "inputs": [
@@ -147,7 +147,7 @@
             "template": "{{ steps.extract.dueDate }}T09:30"
           },
           "description": {
-            "template": "{{ steps.extract.amount | default: 'An amount' }} due. The bill is {{ trigger.file.name }} in Avenvail."
+            "template": "{{ steps.extract.amount | default: 'Bill' }} due. The bill is {{ trigger.file.name }} in Avenvail."
           }
         }
       }

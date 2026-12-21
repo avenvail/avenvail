@@ -1,17 +1,17 @@
 ---
-title: Remind me before a warranty runs out
+title: Remind me when a warranty runs out
 summary: Snap a receipt into Warranties and the date its warranty ends is saved on the file and added as a to-do item in Home Assistant.
 related: [extract-receipt-details, file-paid-receipts]
 ---
 
 Take a photo of a receipt and drop it into Warranties. Avenvail reads what you bought, when, and when its warranty ends, saves that date in a **Warranty ends** field, and adds a to-do item due that day to a Home Assistant to-do list.
 
-When the receipt doesn't say how long the warranty is, it counts one year from the purchase. Receipts AI can't date don't get a reminder.
+When the receipt doesn't say how long the warranty is, the step asks AI to count one year from the purchase. AI models are told never to guess, so some leave the date empty instead: check **Warranty ends** on your first few receipts. Receipts without an end date don't get a reminder, and the item is due on the day the warranty ends.
 
 ## Make it yours
 
-- Get reminded earlier: describe the AI extract date as a month before the warranty ends.
 - Find receipts by end date: filter Files by **Warranty ends** to see what's still covered.
+- Read PDF receipts too: add documents to the trigger's file types, put **Read document text** before **AI extract** and give it the text instead of the image.
 - Use a calendar instead: replace the last step with **Add to Home Assistant calendar**, so the date shows on the family calendar.
 
 ## Set it up

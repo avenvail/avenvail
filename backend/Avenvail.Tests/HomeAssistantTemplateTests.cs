@@ -50,16 +50,20 @@ public sealed partial class AiWorkflowTests
             new { usage = "input_number.electricity_billed_kwh", cost = "input_number.electricity_billed_cost" });
         var bills = await FolderIdAsync("Utility bills");
 
-        _answers.Enqueue("""{"kwh":612.4,"cost":98.15,"periodEnd":"2026-12-01"}""");
+        _answers.Enqueue("""{"kwh":612.4,"cost":98.15}""");
         await UploadDocumentAsync(TestDocuments.Word("Northside Power", "612.4 kWh, 98.15 due"), "december.docx", bills);
-        _answers.Enqueue("""{"kwh":null,"cost":40,"periodEnd":null}""");
+        await DrainAsync();
+        _answers.Enqueue("""{"kwh":null,"cost":40}""");
         await UploadDocumentAsync(TestDocuments.Word("Water"), "water.docx", bills);
+        await DrainAsync();
+        _answers.Enqueue("""{"kwh":500,"cost":null}""");
+        await UploadDocumentAsync(TestDocuments.Word("Northside Power", "500 kWh"), "january.docx", bills);
         await DrainAsync();
 
         var calls = HomeAssistantCalls();
         Assert.All(calls, c => Assert.Equal("/api/services/input_number/set_value", c.Path));
-        Assert.Equal(["input_number.electricity_billed_kwh", "input_number.electricity_billed_cost"], calls.Select(c => (string?)c.Body["entity_id"]));
-        Assert.Equal([612.4, 98.15], calls.Select(c => (double)c.Body["value"]!));
+        Assert.Equal(["input_number.electricity_billed_kwh", "input_number.electricity_billed_cost", "input_number.electricity_billed_kwh"], calls.Select(c => (string?)c.Body["entity_id"]));
+        Assert.Equal([612.4, 98.15, 500], calls.Select(c => (double)c.Body["value"]!));
         Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
     }
 
@@ -69,17 +73,30 @@ public sealed partial class AiWorkflowTests
         var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, warranties = new { create = true }, ends = new { create = true } };
         var workflow = await ImportWithInputsAsync("avenvail.homeassistant.warranty-reminders", resources, new { list = "todo.household" });
 
+        var warranties = await FolderIdAsync("Warranties");
         _answers.Enqueue("""{"product":"Bosch dishwasher","purchaseDate":"2026-03-01","warrantyEnds":"2028-03-01"}""");
-        var receipt = await UploadDocumentAsync(Pixel, "receipt.png", await FolderIdAsync("Warranties"));
+        var receipt = await UploadDocumentAsync(Pixel, "receipt.png", warranties);
+        await DrainAsync();
+        _answers.Enqueue("""{"product":"Kettle","purchaseDate":"2026-05-02","warrantyEnds":null}""");
+        var undated = await UploadDocumentAsync(Pixel, "kettle.png", warranties);
+        await DrainAsync();
+        _answers.Enqueue("""{"product":"Drill","purchaseDate":null,"warrantyEnds":"2029-06-30"}""");
+        await UploadDocumentAsync(Pixel, "drill.png", warranties);
         await DrainAsync();
 
-        var (path, body) = Assert.Single(HomeAssistantCalls());
+        var calls = HomeAssistantCalls();
+        Assert.Equal(2, calls.Count);
+        var (path, body) = calls[0];
         Assert.Equal("/api/services/todo/add_item", path);
         Assert.Equal("todo.household", (string?)body["entity_id"]);
         Assert.Equal("Warranty ends: Bosch dishwasher", (string?)body["item"]);
         Assert.Equal("2028-03-01", (string?)body["due_date"]);
-        Assert.StartsWith("Bought 2026-03-01. The receipt is ", (string?)body["description"]);
-        Assert.Equal(1, await WithDbAsync(db => db.Set<FileField>().CountAsync(f => f.FileId == receipt)));
+        Assert.Equal("The receipt is receipt.png in Avenvail. Bought: 2026-03-01.", (string?)body["description"]);
+        Assert.Equal("Warranty ends: Drill", (string?)calls[1].Body["item"]);
+        Assert.Equal("The receipt is drill.png in Avenvail. Bought: date unknown.", (string?)calls[1].Body["description"]);
+        var saved = Assert.Single(await WithDbAsync(db => db.Set<FileField>().Where(f => f.FileId == receipt).ToListAsync()));
+        Assert.Contains("2028-03-01", saved.Value);
+        Assert.Equal(0, await WithDbAsync(db => db.Set<FileField>().CountAsync(f => f.FileId == undated)));
         Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
     }
 }
