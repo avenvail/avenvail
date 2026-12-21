@@ -7,12 +7,12 @@ import type { SettingSchema } from '~/utils/workflow'
 
 const schema = { 'x-type': 'string', 'x-bindable': true, 'x-editor': 'date-or-time' } as SettingSchema
 
-async function mountField(initial?: unknown, required = false) {
+async function mountField(initial?: unknown, required = false, fieldSchema: SettingSchema = schema) {
 	const value = ref<unknown>(initial)
 	const Host = defineComponent({
 		setup() {
 			provide('workflow-field', computed(() => ({ node: undefined, stepId: 'step', choices: [], issues: [], suggested: new Set<string>(), readonly: false, bindable: true, settings: {}, workflowKind: 'library', sourceLabel: (s: string) => s, sourceIcon: () => undefined, unsuggest: () => {}, touch: () => {}, update: () => {} })))
-			return () => h(AutomationsSettingField, { 'schema': schema, 'required': required, 'name': 'starts', 'names': ['starts'], 'path': '/starts', 'modelValue': value.value, 'onUpdate:modelValue': (v: unknown) => { value.value = v } })
+			return () => h(AutomationsSettingField, { 'schema': fieldSchema, 'required': required, 'name': 'starts', 'names': ['starts'], 'path': '/starts', 'modelValue': value.value, 'onUpdate:modelValue': (v: unknown) => { value.value = v } })
 		},
 	})
 	const wrapper = await mountSuspended(Host)
@@ -66,5 +66,37 @@ describe('SettingField date or time', () => {
 		expect(offset.wrapper.find('input').element.value).toBe('2027-01-15T09:00:00+01:00')
 		const template = await mountField({ template: '{{ steps.extract.dueDate }}T09:00' })
 		expect(template.wrapper.findComponent(AutomationsFieldsDateOrTime).exists()).toBe(false)
+	})
+})
+
+describe('SettingField exact date and time', () => {
+	const instant = { 'x-type': 'date-time', 'x-bindable': true } as SettingSchema
+
+	it('waits for a time before saving a date, and keeps the time required', async () => {
+		const { wrapper, value } = await mountField(undefined, false, instant)
+		expect(wrapper.findComponent(AutomationsFieldsDateOrTime).exists()).toBe(true)
+
+		wrapper.findComponent({ name: 'UInputDate' }).vm.$emit('update:modelValue', new CalendarDate(2027, 1, 15))
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBeUndefined()
+		expect(wrapper.findComponent({ name: 'UInputTime' }).props('disabled')).toBe(false)
+
+		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', new Time(9, 30))
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe(instantFromLocalInput('2027-01-15T09:30'))
+		expect(wrapper.find('button[aria-label="Clear the time"]').exists()).toBe(false)
+		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', undefined)
+		expect(value.value).toBe(instantFromLocalInput('2027-01-15T09:30'))
+	})
+
+	it('shows a saved instant in local time and keeps its time when the date changes', async () => {
+		const saved = instantFromLocalInput('2027-03-02T18:45')!
+		const { wrapper, value } = await mountField(saved, false, instant)
+		expect(wrapper.findComponent({ name: 'UInputTime' }).props('modelValue')).toEqual(new Time(18, 45))
+		wrapper.findComponent({ name: 'UInputDate' }).vm.$emit('update:modelValue', new CalendarDate(2027, 3, 3))
+		expect(value.value).toBe(instantFromLocalInput('2027-03-03T18:45'))
+		await wrapper.vm.$nextTick()
+		await wrapper.find('button[aria-label="Clear the date"]').trigger('click')
+		expect(value.value).toBeUndefined()
 	})
 })

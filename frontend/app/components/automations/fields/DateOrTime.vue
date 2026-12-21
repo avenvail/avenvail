@@ -12,14 +12,22 @@
 				</UPopover>
 			</template>
 		</UInputDate>
-		<AutomationsFieldsTimeOfDay :id="id && `${id}-time`" v-model="time" :disabled="disabled || !day" :size="size" :describedby="describedby" />
+		<AutomationsFieldsTimeOfDay :id="id && `${id}-time`" v-model="time" :disabled="disabled || !day" :clearable="!timeRequired" :size="size" :describedby="describedby" class="shrink-0" />
 	</div>
 </template>
 
 <script setup lang="ts">
 import type { CalendarDate, Time } from '@internationalized/date'
 
-defineProps<{ id?: string, disabled?: boolean, size?: 'sm' | 'md', clearable?: boolean, describedby?: string }>()
+const props = defineProps<{
+	id?: string
+	disabled?: boolean
+	size?: 'sm' | 'md'
+	clearable?: boolean
+	describedby?: string
+	/** For an exact moment: a date waits for its time instead of meaning the whole day, and the time can't be cleared. */
+	timeRequired?: boolean
+}>()
 const model = defineModel<string | undefined>()
 const { t } = useI18n()
 const calendarOpen = ref(false)
@@ -28,15 +36,28 @@ const parsed = computed(() => parseDateOrTime(model.value))
 const typing = ref(false)
 const custom = computed(() => typing.value || (!!model.value && !parsed.value))
 
+const pending = ref<CalendarDate>()
+watch(model, () => { pending.value = undefined })
+
 const day = computed({
-	get: () => parsed.value?.date,
-	set: (v: CalendarDate | null | undefined) => { model.value = v ? writeDateOrTime(v, parsed.value?.time) : undefined },
+	get: () => parsed.value?.date ?? pending.value,
+	set: (v: CalendarDate | null | undefined) => {
+		const time = parsed.value?.time
+		if (v && props.timeRequired && !time) {
+			pending.value = v
+			return
+		}
+		pending.value = undefined
+		model.value = v ? writeDateOrTime(v, time) : undefined
+	},
 })
 
 const time = computed({
 	get: () => parsed.value?.time,
 	set: (v: Time | null | undefined) => {
-		if (parsed.value) model.value = writeDateOrTime(parsed.value.date, v ?? undefined)
+		const date = parsed.value?.date ?? pending.value
+		if (!date || (props.timeRequired && !v)) return
+		model.value = writeDateOrTime(date, v ?? undefined)
 	},
 })
 </script>
