@@ -70,8 +70,8 @@ export interface Example {
 	sizes: Record<string, { width: number, height: number }>
 	/** The input's text, for text inputs such as pastes, so the page can show it. */
 	inputText?: string
-	/** False when the template, input or screenshots changed since the capture: only draft previews show it then. */
-	current: boolean
+	/** A v1 run is identified as historical. Only previews show unmatched captures. */
+	match: 'current' | 'v1' | null
 }
 
 export interface WorkflowPage {
@@ -221,9 +221,23 @@ export function sameJson(a: unknown, b: unknown) {
 }
 
 /** Changes whenever what the template does changes: its definition, resources or inputs. Its name, description and page don't count. */
-export function templateHash(template: { definition?: unknown, resources?: unknown, inputs?: unknown }) {
+export function templateHash(template: { id?: string, definition?: unknown, resources?: unknown, inputs?: unknown }) {
 	const what = canonical({ definition: template.definition ?? null, resources: template.resources ?? [], inputs: template.inputs ?? [] })
 	return `sha256-${createHash('sha256').update(JSON.stringify(what)).digest('hex')}`
+}
+
+// The 31 runs and canvases reviewed for the v2 migration. Keep the hashes of what actually ran.
+// New captures always use the full current template hash, including its schema version.
+const v1Captures: Record<string, string> = JSON.parse(readFileSync(join(import.meta.dirname, 'v1-captures.json'), 'utf8'))
+
+function captureMatch(template: Parameters<typeof templateHash>[0], recorded?: string): Example['match'] {
+	if (!recorded) return null
+	if (recorded === templateHash(template)) return 'current'
+	const definition = template.definition
+	if (!template.id || v1Captures[template.id] !== recorded || !definition || typeof definition !== 'object'
+		|| !('schemaVersion' in definition) || definition.schemaVersion !== 2) return null
+	const original = { ...template, definition: { ...definition, schemaVersion: 1 } }
+	return recorded === templateHash(original) ? 'v1' : null
 }
 
 /**
@@ -232,7 +246,7 @@ export function templateHash(template: { definition?: unknown, resources?: unkno
  */
 export function shotProblem(shot: Shot | undefined, template: Parameters<typeof templateHash>[0], dir: string) {
 	if (!shot) return 'No canvas screenshots yet. Take them with pnpm workflow-shots.'
-	if (shot.template !== templateHash(template)) return 'The canvas screenshots show an older version of the template. Take them again with pnpm workflow-shots.'
+	if (!captureMatch(template, shot.template)) return 'The canvas screenshots show an older version of the template. Take them again with pnpm workflow-shots.'
 	for (const file of ['canvas.webp', ...(shot.vertical ? ['canvas-vertical.webp'] : [])]) {
 		if (!existsSync(join(dir, file))) return `${file} is missing. Take the screenshots again with pnpm workflow-shots.`
 	}
@@ -306,10 +320,10 @@ export function imageSize(data: Buffer): { width: number, height: number } | nul
 	return null
 }
 
-function readExample(dir: string, slug: string, template: Parameters<typeof templateHash>[0], problems: Problem[]): { example: Example, current: boolean } | null {
+function readExample(dir: string, slug: string, template: Parameters<typeof templateHash>[0], problems: Problem[]): Example | null {
 	const exampleDir = join(dir, 'example')
 	if (!existsSync(join(exampleDir, 'result.json'))) return null
-	const result = readJson<Omit<Example, 'assets'>>(join(exampleDir, 'result.json'), slug, problems)
+	const result = readJson<Omit<Example, 'assets' | 'sizes' | 'match' | 'inputText'>>(join(exampleDir, 'result.json'), slug, problems)
 	const assets = existsSync(join(exampleDir, 'assets.json')) ? readJson<Example['assets']>(join(exampleDir, 'assets.json'), slug, problems) : null
 	if (!result) return null
 	const bad = (message: string) => problems.push({ slug, message: `example: ${message}`, blocking: true })
@@ -340,7 +354,9 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 	if (result.input?.file && !inputFound) bad(`the input file ${result.input.file} isn't in example/.`)
 	const sameRun = screenshotsMatch(exampleDir, result.hashes?.screenshots)
 	if (!sameRun) problems.push({ slug, message: 'example: the screenshots aren\'t the ones this run took. Capture it again with pnpm capture-example.', blocking: false })
-	const current = sameRun && result.hashes?.template === templateHash(template) && inputFound && result.hashes?.input === fileHash(join(exampleDir, result.input.file))
+	const match = sameRun && inputFound && result.hashes?.input === fileHash(join(exampleDir, result.input.file))
+		? captureMatch(template, result.hashes.template)
+		: null
 	const sizes: Example['sizes'] = {}
 	for (const file of files) {
 		const size = imageSize(readFileSync(join(exampleDir, file)))
@@ -349,7 +365,7 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 	const inputText = inputFound && String(result.input.type).startsWith('text/')
 		? readFileSync(join(exampleDir, result.input.file), 'utf8').replace(/\r\n/g, '\n').slice(0, 4000)
 		: undefined
-	return { example: { ...result, assets: assets ?? {}, sizes, current, inputText }, current }
+	return { ...result, assets: assets ?? {}, sizes, match, inputText }
 }
 
 function git(args: string[], cwd: string) {
@@ -410,14 +426,13 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 		if (!page.title) problems.push({ slug, message: 'page.md needs a title.', blocking: true })
 		if (page.guide && !page.guide.startsWith('/')) problems.push({ slug, message: 'guide is a docs path such as /guides/extract-receipts.', blocking: true })
 		const template = JSON.parse(readFileSync(join(dir, 'template.json'), 'utf8'))
-		const captured = readExample(dir, slug, template, problems)
-		const example = captured?.example ?? null
+		const example = readExample(dir, slug, template, problems)
 		const tips = page.makeItYours.reduce((n, b) => n + (b.type === 'p' ? 0 : b.items.length), 0)
 		const missing = [
 			page.intro.length ? null : 'an introduction before the first section',
 			tips >= 2 ? null : 'at least two items under "Make it yours"',
 			example ? null : 'a verified example (example/result.json)',
-			!example || captured?.current ? null : 'an example captured from the current template and input (the template or input changed since, so capture it again)',
+			!example || example.match ? null : 'an example captured from the current template and input (the template or input changed since, so capture it again)',
 		].filter(Boolean)
 		if (missing.length) problems.push({ slug, message: `Draft until it has ${missing.join(', ')}.`, blocking: false })
 
