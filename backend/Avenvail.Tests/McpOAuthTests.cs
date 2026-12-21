@@ -264,7 +264,25 @@ public sealed class McpOAuthTests : IDisposable
             ["client_secret"] = "typed into Home Assistant",
             ["resource"] = Resource,
         });
-        Assert.Equal(HttpStatusCode.OK, (await ListToolsAsync(rotated.GetProperty("access_token").GetString()!)).StatusCode);
+        var access = rotated.GetProperty("access_token").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, (await ListToolsAsync(access)).StatusCode);
+
+        var unverified = await ApproveAsync(AuthorizeQuery(clientId, redirect), cookie, AvenvailClaims.FilesRead);
+        await TokenAsync(new()
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = QueryHelpers.ParseQuery(unverified.Query)["code"].ToString(),
+            ["redirect_uri"] = redirect,
+            ["client_id"] = clientId,
+            ["client_secret"] = "typed into Home Assistant",
+            ["code_verifier"] = "not-the-verifier-not-the-verifier-not-the-verifier",
+            ["resource"] = Resource,
+        }, HttpStatusCode.BadRequest);
+
+        using var http = _factory.AnonymousClient();
+        var revoked = await http.PostAsync(OAuthServer.RevokePath, new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = access, ["client_id"] = clientId, ["client_secret"] = "typed into Home Assistant" }));
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ListToolsAsync(access)).StatusCode);
     }
 
     [Fact]
