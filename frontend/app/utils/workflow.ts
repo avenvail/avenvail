@@ -31,6 +31,7 @@ export interface SettingSchema {
 	'x-placeholder-when'?: { setting: string, equals: unknown, text: string }[]
 	'x-choices'?: { value: unknown, label: string, help?: string | null, workflowKind?: string | null }[]
 	'x-summary'?: boolean
+	'x-span'?: 'half'
 	'x-format'?: TextFormat
 	'x-format-when'?: { connection: string, feature: string }
 	'title'?: string

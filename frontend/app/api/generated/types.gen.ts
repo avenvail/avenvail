@@ -1771,7 +1771,6 @@ export type SettingGroup = {
     help: null | string;
     emptySummary: null | string;
     advanced: boolean;
-    columns: number;
     addOptional: boolean;
 };
 

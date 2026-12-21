@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Text;
 using System.Text.Json.Nodes;
 using Avenvail.Plugins.Connections;
 using Avenvail.Plugins.Workflows;
@@ -31,7 +32,7 @@ public sealed class ReadHomeAssistantStateNode : NodeDescriptor<ReadHomeAssistan
         new("number", WorkflowType.Number, Label: "State as a number", Description: "The state as a number, for a sensor such as a temperature. Missing when the state isn't a number.", MayBeEmpty: true, Example: "21.5"),
         new("name", WorkflowType.String, Label: "Name", Description: "The entity's name in Home Assistant.", Example: "Home"),
         new("entity", WorkflowType.String, Label: "Entity", Description: "The entity id that was read.", Example: "zone.home"),
-        new("attributes", WorkflowType.Object, Label: "Attributes", Description: "The entity's attributes, such as persons on zone.home or unit_of_measurement on a sensor."),
+        new("attributes", WorkflowType.Object, Label: "Attributes", Description: "The entity's attributes, such as persons on zone.home or unit_of_measurement on a sensor. Past 48 KiB, the largest are left out."),
         new("lastChanged", WorkflowType.DateTime, Label: "Last changed", Description: "When the state last changed.", MayBeEmpty: true),
     ];
 
@@ -58,7 +59,7 @@ public sealed class ReadHomeAssistantStateExecutor : INodeExecutor<ReadHomeAssis
             ["state"] = entity.State,
             ["name"] = entity.Name,
             ["entity"] = entity.Id,
-            ["attributes"] = entity.Attributes ?? [],
+            ["attributes"] = Fit(entity.Attributes ?? []),
         };
         if (double.TryParse(entity.State, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number))
         {
@@ -69,5 +70,25 @@ public sealed class ReadHomeAssistantStateExecutor : INodeExecutor<ReadHomeAssis
             outputs["lastChanged"] = changed.UtcDateTime;
         }
         return NodeResult.Next(outputs);
+    }
+
+    /// <summary>Most bytes of attributes kept, so a large entity still fits a step's 64 KiB of outputs.</summary>
+    public const int MaxAttributeBytes = 48 * 1024;
+
+    /// <summary>Drops the largest attributes until the rest fit <see cref="MaxAttributeBytes"/>.</summary>
+    private static JsonObject Fit(JsonObject attributes)
+    {
+        var sizes = attributes.ToDictionary(a => a.Key, a => Encoding.UTF8.GetByteCount(a.Key) + Encoding.UTF8.GetByteCount(a.Value?.ToJsonString() ?? "null") + 4);
+        var total = sizes.Values.Sum() + 2;
+        foreach (var (key, size) in sizes.OrderByDescending(s => s.Value))
+        {
+            if (total <= MaxAttributeBytes)
+            {
+                break;
+            }
+            attributes.Remove(key);
+            total -= size;
+        }
+        return attributes;
     }
 }

@@ -1257,7 +1257,7 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal("expanded", classify.GetProperty("surface").GetString());
         var groups = classify.GetProperty("groups").EnumerateArray().ToList();
         Assert.Equal(["model", "inputs", "categories", "instructions", "generation"], groups.Select(g => g.GetProperty("id").GetString()!).ToArray());
-        Assert.Equal(2, groups[0].GetProperty("columns").GetInt32());
+        Assert.False(groups[0].TryGetProperty("columns", out _));
         Assert.True(groups[1].GetProperty("addOptional").GetBoolean());
         Assert.Equal("What should be classified?", groups[1].GetProperty("label").GetString());
         Assert.False(groups[2].GetProperty("advanced").GetBoolean());
@@ -1304,9 +1304,43 @@ public sealed class WorkflowTests : IDisposable
         public override string Name => "Bad visible";
     }
 
+    private sealed class HalfNotesNode : NodeDescriptor<HalfNotesNode.Settings>
+    {
+        public sealed record Settings([property: Setting("Notes", Span = SettingSpan.Half), Multiline] string? Notes = null);
+
+        public override string Id => "tests.half-notes";
+        public override int Version => 1;
+        public override NodeKind Kind => NodeKind.Action;
+        public override string Name => "Half notes";
+    }
+
+    private sealed class HalfPairNode : NodeDescriptor<HalfPairNode.Settings>
+    {
+        public sealed record Settings(
+            [property: Setting("Host", Span = SettingSpan.Half)] string? Host = null,
+            [property: Setting("Port", Span = SettingSpan.Half)] int? Port = null,
+            [property: Setting("Path")] string? Path = null);
+
+        public override string Id => "tests.half-pair";
+        public override int Version => 1;
+        public override NodeKind Kind => NodeKind.Action;
+        public override string Name => "Half pair";
+    }
+
+    [Fact]
+    public void Half_width_settings_are_marked_in_the_schema()
+    {
+        var registry = new NodeRegistry([new NodeRegistration("tests", "1", new HalfPairNode(), null)]);
+        var props = SettingsSchema.ToJsonSchema(registry.Settings(registry.Find("tests.half-pair@1")!))["properties"]!;
+        Assert.Equal("half", (string?)props["host"]!["x-span"]);
+        Assert.Equal("half", (string?)props["port"]!["x-span"]);
+        Assert.Null(props["path"]!["x-span"]);
+    }
+
     [Fact]
     public void Presentation_must_name_declared_groups_and_settings()
     {
+        Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new HalfNotesNode(), null)]));
         Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new BadGroupNode(), null)]));
         Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new BadVisibleNode(), null)]));
         Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new ErrorSuggestionsNode(), null)]));

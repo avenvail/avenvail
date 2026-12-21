@@ -335,11 +335,11 @@ public sealed class HomeAssistantConnectionType : IConnectionType<HomeAssistantC
                 {
                     throw Outbound.Classified("provider_invalid_response", "Home Assistant sent something other than an entity's state.", ExternalOutcome.Uncertain, retryable: false);
                 }
-                var name = StringOf(state["attributes"] as JsonObject, "friendly_name");
                 var attributes = state["attributes"] as JsonObject;
-                DateTimeOffset? changed = DateTimeOffset.TryParse(StringOf(state, "last_changed"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : null;
-                return new HomeAssistantEntity(entityId, string.IsNullOrWhiteSpace(name) ? entityId : name.Trim(), StringOf(state, "state") ?? "unknown",
-                    attributes?.DeepClone().AsObject(), changed);
+                var name = StringOf(attributes, "friendly_name");
+                state.Remove("attributes");
+                DateTimeOffset? changed = DateTimeOffset.TryParse(StringOf(state, "last_changed"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var at) ? at : null;
+                return new HomeAssistantEntity(entityId, string.IsNullOrWhiteSpace(name) ? entityId : name.Trim(), StringOf(state, "state") ?? "unknown", attributes, changed);
             }
         }
 
