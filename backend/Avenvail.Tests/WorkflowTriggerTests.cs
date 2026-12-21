@@ -66,15 +66,18 @@ public sealed class ScheduleTimesTests
 
 public sealed class WorkflowTriggerTests : IDisposable
 {
-    private readonly AvenvailFactory _factory;
+    private AvenvailFactory _factory;
     private string? _cookie;
 
-    public WorkflowTriggerTests()
-    {
-        _factory = new AvenvailFactory
+    public WorkflowTriggerTests() => _factory = CreateFactory();
+
+    private static AvenvailFactory CreateFactory(string? dataDir = null, bool keepData = false, string defaultZone = "") =>
+        new(dataDir)
         {
+            KeepData = keepData,
             Settings = new Dictionary<string, string>
             {
+                ["Avenvail:DefaultTimeZone"] = defaultZone,
                 ["Avenvail:Jobs:RetryDelay"] = "00:00:00",
                 ["Avenvail:Workflows:MinRetryDelay"] = "00:00:00",
                 ["Avenvail:Workflows:WebhookRequestsPerMinute"] = "5",
@@ -82,7 +85,6 @@ public sealed class WorkflowTriggerTests : IDisposable
             },
             ExtraServices = s => s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(TestNodesPlugin)),
         };
-    }
 
     public void Dispose() => _factory.Dispose();
 
@@ -184,6 +186,7 @@ public sealed class WorkflowTriggerTests : IDisposable
     [InlineData("""{ "repeat": "cron", "cron": "sometimes" }""", "schedule_cron_invalid")]
     [InlineData("""{ "repeat": "interval", "every": "PT1M" }""", "schedule_interval_too_short")]
     [InlineData("""{ "repeat": "interval" }""", "setting_required")]
+    [InlineData("""{ "timeZone": "Central Standard Time" }""", "schedule_time_zone_invalid")]
     [InlineData("""{ "timeZone": "Mars/Olympus" }""", "schedule_time_zone_invalid")]
     [InlineData("""{ "files": "search", "search": "tag:nothing-has-this" }""", "trigger_search_invalid")]
     public async Task Schedule_settings_that_cant_run_are_reported(string settings, string code)
@@ -196,6 +199,41 @@ public sealed class WorkflowTriggerTests : IDisposable
     {
         Assert.Contains("trigger_file_types_invalid", await IssueCodesAsync(Definition("avenvail.core.file-uploaded", """{ "mimeTypes": ["pictures"] }""", "x")));
         Assert.DoesNotContain("trigger_file_types_invalid", await IssueCodesAsync(Definition("avenvail.core.file-uploaded", """{ "mimeTypes": ["image", "application/pdf"] }""", "x")));
+    }
+
+    [Fact]
+    public async Task Version_one_schedule_keeps_utc_and_catches_up_once_after_a_server_zone_change()
+    {
+        _factory.Dispose();
+        _factory = CreateFactory(keepData: true);
+        var definition = JsonNode.Parse(Definition(ScheduleTrigger.TypeId, "{}", "{{ trigger.scheduledAt | date }}"))!;
+        definition["options"] = new JsonObject { ["timeZone"] = "America/Chicago" };
+        var id = await CreateAsync(definition.ToJsonString());
+        var start = new DateTime(2027, 1, 15, 0, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(0, await TickAsync(start));
+        var detail = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflows/{id}");
+        Assert.Equal("workflow", detail.GetProperty("timeZone").GetProperty("source").GetString());
+        Assert.Equal("UTC", detail.GetProperty("scheduleTimeZone").GetProperty("id").GetString());
+        var before = await WithDb(db => db.Set<WorkflowSchedule>().SingleAsync());
+        Assert.Equal("UTC", before.ResolvedTimeZone);
+        Assert.Equal(start.AddHours(3), before.NextRunAt);
+
+        var dataDir = _factory.DataDir;
+        _factory.Dispose();
+        _cookie = null;
+        _factory = CreateFactory(dataDir, defaultZone: "Pacific/Kiritimati");
+        var me = await ApiJsonAsync(HttpMethod.Get, "/api/v1/auth/me");
+        Assert.Equal("Pacific/Kiritimati", me.GetProperty("defaultTimeZone").GetString());
+        var late = start.AddDays(3);
+        Assert.Equal(1, await TickAsync(late));
+        Assert.Equal(0, await TickAsync(late));
+        await DrainAsync();
+        var run = Assert.Single(await RunsAsync(id));
+        Assert.Equal("America/Chicago", run.TimeZone);
+        Assert.Equal("2027-01-14", await EchoAsync(run.Id));
+        var after = await WithDb(db => db.Set<WorkflowSchedule>().SingleAsync());
+        Assert.Equal(before.NextRunAt, after.LastRunAt);
+        Assert.Equal(late.AddHours(3), after.NextRunAt);
     }
 
     [Fact]

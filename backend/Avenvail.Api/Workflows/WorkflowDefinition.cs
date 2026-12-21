@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Avenvail.Api.ApiDocs;
+using Avenvail.Api.Configuration;
 using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Workflows;
@@ -51,6 +52,8 @@ public sealed partial class WorkflowDefinition
     public const int MaxBytes = 256 * 1024;
     public static readonly string[] HistoryModes = ["standard", "minimal", "failures"];
     public static readonly string[] OnErrorModes = ["fail", "continue", "route"];
+
+    public int Version { get; init; } = SchemaVersion;
 
     public required string Kind { get; init; }
 
@@ -279,10 +282,14 @@ public sealed partial class WorkflowDefinition
                     break;
                 case "timeZone":
                     tz = Str(value);
-                    if (tz is null || !TimeZoneInfo.TryFindSystemTimeZoneById(tz, out _))
+                    if (tz == "")
+                    {
+                        tz = null;
+                        break;
+                    }
+                    if (tz is null || !TimeZoneResolver.IsSupported(tz))
                     {
                         issues.Add(ValidationIssue.Error("option_invalid", "timeZone must be an IANA time zone, such as America/Chicago.", path: "/options/timeZone"));
-                        tz = null;
                     }
                     break;
                 case "onFailure":

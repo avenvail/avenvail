@@ -1,6 +1,7 @@
 import type { HttpHandler } from 'msw'
 import type { DemoStore } from './store'
 import { http } from 'msw'
+import { fromDate } from '@internationalized/date'
 import * as H from '~/api/generated/msw.gen'
 import { on, origin, problemResponse, unavailable } from './http'
 
@@ -11,6 +12,11 @@ import { on, origin, problemResponse, unavailable } from './http'
 export function accountHandlers(store: DemoStore): HttpHandler[] {
 	const me = () => store.state.me
 	return [
+		on(H.handleListTimeZones, () => {
+			const now = new Date()
+			const items = ['UTC', ...Intl.supportedValuesOf('timeZone')].map(id => ({ id, offsetMinutes: fromDate(now, id).offset / 60000 }))
+			return { items }
+		}),
 		on(H.handleGetSignInOptions, () => ({ passwordLogin: true, sso: null, proxyError: null })),
 		on(H.handleGetSignInMethods, () => ({ hasPassword: true, passwordLogin: true, sso: null })),
 		on(H.handleGetSsoConfiguration, () => ({ enabled: false, callbackUrl: `${origin()}/api/v1/auth/sso/callback`, displayName: null, issuer: null })),
@@ -46,6 +52,7 @@ export function accountHandlers(store: DemoStore): HttpHandler[] {
 			sso: false,
 			twoFactor: false,
 			passkeys: 0,
+			timeZone: me().timeZone,
 		}] })),
 		on(H.handleListAuditLog, () => ({ items: [] })),
 		on(H.handleListImports, () => []),

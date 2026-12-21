@@ -49,6 +49,7 @@ COPY --from=natives /app ./
 COPY --from=frontend /src/frontend/.output/public ./wwwroot
 COPY --chmod=755 deployments/image/entrypoint.sh /usr/local/bin/avenvail-entrypoint
 COPY --chmod=755 deployments/image/healthcheck.sh /usr/local/bin/avenvail-healthcheck
+RUN test -s /usr/share/zoneinfo/America/Chicago && test -s /usr/share/zoneinfo/Pacific/Kiritimati
 RUN mkdir -p /data /backups && chown "$APP_UID" /data /backups
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     Avenvail__DataDirectory=/data \

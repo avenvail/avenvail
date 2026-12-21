@@ -136,7 +136,7 @@ public sealed class WorkflowStepJob(
         object settings;
         try
         {
-            resolved = SettingsBinder.Resolve(specs, step.Settings, values, Zone(revision.Definition));
+            resolved = SettingsBinder.Resolve(specs, step.Settings, values, TimeZoneResolver.FromSnapshot(run.TimeZone));
             settings = SettingsBinder.Bind(descriptor.SettingsType, specs, resolved);
         }
         catch (NodeException e)
@@ -259,7 +259,7 @@ public sealed class WorkflowStepJob(
                         clients.Add(client);
                         return client;
                     },
-                    (keyed, token) => BeginExternalAsync(run.Id, step.Id, keyed, external, token), Zone(revision.Definition));
+                    (keyed, token) => BeginExternalAsync(run.Id, step.Id, keyed, external, token), TimeZoneResolver.FromSnapshot(run.TimeZone));
                 result = await (Task<NodeResult>)Invoke.MakeGenericMethod(descriptor.SettingsType).Invoke(null, [executor, context, settings, linked.Token])!;
             }
         }
@@ -721,9 +721,6 @@ public sealed class WorkflowStepJob(
             }
         }
     }
-
-    private static TimeZoneInfo Zone(WorkflowDefinition definition) =>
-        definition.Options.TimeZone is { } tz && TimeZoneInfo.TryFindSystemTimeZoneById(tz, out var zone) ? zone : TimeZoneInfo.Utc;
 
     private Task CompleteAsync(Guid runId, LoadedRevision revision, string stepId, string port, JsonObject outputs, JsonObject? settings, string? log, NodeRegistration? node = null) =>
         BookkeepAsync(runId, (db, run, steps) =>

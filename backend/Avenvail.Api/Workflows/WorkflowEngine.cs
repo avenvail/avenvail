@@ -19,7 +19,7 @@ public sealed record LoadedRevision(WorkflowRevision Revision, WorkflowDefinitio
 /// Run bookkeeping that the step job, dispatch and the API share: creating runs, deciding the next step, and
 /// finishing runs. Every method works on the caller's context and transaction; none of them saves.
 /// </summary>
-public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOptions<AvenvailOptions> options)
+public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOptions<AvenvailOptions> options, TimeZoneResolver zones)
 {
     public const string StepJobType = "workflow.step";
     /// <summary>A step whose node is <see cref="NodeDescriptor.LongRunning"/>, run by the long-job workers.</summary>
@@ -56,7 +56,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
     }
 
     /// <summary>Adds a run with a step row for every step, the trigger already succeeded with the trigger data.</summary>
-    public WorkflowRun AddRun(
+    public async Task<WorkflowRun> AddRunAsync(
         AvenvailDbContext db,
         Workflow workflow,
         LoadedRevision revision,
@@ -65,16 +65,21 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
         Guid? eventId,
         int depth,
         IReadOnlyList<Guid> ancestry,
+        CancellationToken ct,
         bool test = false,
         TestSwitches? switches = null,
         Guid? assistantTokenId = null)
     {
-        var intake = revision.Definition.Kind == WorkflowKinds.Intake;
+        var definition = revision.Definition;
+        var accountZone = definition.Version == 1 || definition.Options.TimeZone is { Length: > 0 } ? null
+            : await db.Users.Where(u => u.Id == workflow.OwnerId).Select(u => u.TimeZone).SingleAsync(ct);
+        var intake = definition.Kind == WorkflowKinds.Intake;
         var now = DateTime.UtcNow;
         var run = new WorkflowRun
         {
             WorkflowId = workflow.Id,
             RevisionId = revision.Revision.Id,
+            TimeZone = zones.Resolve(definition, accountZone).Id,
             OwnerId = workflow.OwnerId,
             EventId = eventId,
             SubjectFileId = subjectFileId,
@@ -89,7 +94,6 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
             ExecutionExpiresAt = now + (intake ? Options.IntakeExecutionLifetime : Options.LibraryExecutionLifetime),
         };
         db.WorkflowRuns.Add(run);
-        var definition = revision.Definition;
         db.WorkflowStepRuns.Add(new WorkflowStepRun
         {
             RunId = run.Id,

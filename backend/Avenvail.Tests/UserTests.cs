@@ -63,6 +63,36 @@ public sealed class UserTests : IDisposable
     }
 
     [Fact]
+    public async Task Time_zones_are_public_but_only_a_session_can_set_its_own_preference()
+    {
+        const string path = "/api/v1/account/time-zone";
+        var list = await Json(await _client.GetAsync("/api/v1/time-zones"));
+        var zones = list.GetProperty("items").EnumerateArray().ToDictionary(z => z.GetProperty("id").GetString()!, z => z.GetProperty("offsetMinutes").GetInt32());
+        Assert.Equal(0, zones["UTC"]);
+        Assert.Equal(840, zones["Pacific/Kiritimati"]);
+        Assert.Equal(345, zones["Asia/Kathmandu"]);
+        Assert.Contains("America/Chicago", zones.Keys);
+        Assert.DoesNotContain("Central Standard Time", zones.Keys);
+
+        var memberId = _factory.CreateUser("bob");
+        var member = await _factory.LoginAsync("bob");
+        var admin = await _factory.ConfirmedLoginAsync();
+        var body = new { timeZone = "Pacific/Kiritimati" };
+        using var token = _factory.TokenClient();
+        Assert.Equal(HttpStatusCode.Forbidden, (await token.PutAsJsonAsync(path, body)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, path, member, body)).StatusCode);
+        Assert.Equal("time_zone_invalid", await Code(await Send(HttpMethod.Put, path, member, new { timeZone = "+14:00" })));
+        var me = await Json(await Get("/api/v1/auth/me", member));
+        Assert.Equal("Pacific/Kiritimati", me.GetProperty("timeZone").GetString());
+        Assert.Equal("UTC", me.GetProperty("defaultTimeZone").GetString());
+        Assert.Null((await Json(await Get("/api/v1/auth/me", admin))).GetProperty("timeZone").GetString());
+        var listed = (await Json(await Get("/api/v1/users", admin))).GetProperty("items").EnumerateArray().Single(u => u.GetProperty("id").GetGuid() == memberId);
+        Assert.Equal("Pacific/Kiritimati", listed.GetProperty("timeZone").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, path, member, new { timeZone = "" })).StatusCode);
+        Assert.Null((await Json(await Get("/api/v1/auth/me", member))).GetProperty("timeZone").GetString());
+    }
+
+    [Fact]
     public async Task User_management_is_admin_session_only()
     {
         var memberId = _factory.CreateUser("bob");

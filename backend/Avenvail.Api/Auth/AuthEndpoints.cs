@@ -24,7 +24,11 @@ public static class AuthEndpoints
 
     public sealed record SetupStatus(bool Required);
 
-    public sealed record Me(Guid Id, string Name, [property: ApiValues(typeof(UserRole))] string Role);
+    public sealed record Me(Guid Id, string Name, [property: ApiValues(typeof(UserRole))] string Role, string? TimeZone, string DefaultTimeZone);
+
+    public sealed record TimeZoneItem(string Id, int OffsetMinutes);
+
+    public sealed record SetTimeZoneRequest(string? TimeZone);
 
     public sealed record LoginResult(bool TwoFactorRequired);
 
@@ -47,10 +51,10 @@ public static class AuthEndpoints
             var proxy = options.Value.TrustedHeader;
             return proxy.Enabled && proxy.LogoutUrl.Length > 0 ? Results.Ok(new LogoutResult(proxy.LogoutUrl)) : Results.NoContent();
         }).DisableAntiforgery().WithName("Logout").WithSummary("Sign out").Produces<LogoutResult>().Produces(StatusCodes.Status204NoContent);
-        auth.MapGet("/me", (ClaimsPrincipal user) =>
-            new Me(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!), user.Identity!.Name ?? "",
-                AuthPolicies.IsAdmin(user) ? UserEndpoints.RoleName(UserRole.Admin) : UserEndpoints.RoleName(UserRole.Member)))
-            .RequireAuthorization().WithName("GetMe").WithSummary("Get the current user");
+        auth.MapGet("/me", MeAsync).RequireAuthorization().WithName("GetMe").WithSummary("Get the current user");
+        app.MapGet("/api/v1/time-zones", TimeZones).WithName("ListTimeZones").WithSummary("List supported IANA time zones and their current UTC offsets in minutes");
+        app.MapPut("/api/v1/account/time-zone", SetTimeZoneAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery()
+            .WithName("SetTimeZone").WithSummary("Set your time zone or clear it to use the server default").Produces(StatusCodes.Status204NoContent);
         auth.MapPost("/password", ChangePasswordAsync)
             .RequireAuthorization(AuthPolicies.Session)
             .RequireRateLimiting(LoginRateLimit)
@@ -61,6 +65,32 @@ public static class AuthEndpoints
         var setup = app.MapGroup("/api/v1/setup");
         setup.MapGet("", (Bootstrap bootstrap) => new SetupStatus(bootstrap.Required)).WithName("GetSetupStatus").WithSummary("Check whether first-run setup is needed");
         setup.MapPost("", SetupAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery().WithName("CompleteSetup").WithSummary("Complete first-run setup").Produces(StatusCodes.Status204NoContent);
+    }
+
+    private static async Task<Me> MeAsync(ClaimsPrincipal user, AvenvailDbContext db, TimeZoneResolver zones, CancellationToken ct)
+    {
+        var id = Audit.ActorId(user);
+        var zone = await db.Users.Where(u => u.Id == id).Select(u => u.TimeZone).SingleAsync(ct);
+        return new Me(id, user.Identity!.Name ?? "", UserEndpoints.RoleName(AuthPolicies.IsAdmin(user) ? UserRole.Admin : UserRole.Member), zone, zones.Server.Id);
+    }
+
+    private static ItemList<TimeZoneItem> TimeZones()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new(TimeZoneResolver.Supported
+            .Select(z => new TimeZoneItem(z.Id, (int)z.GetUtcOffset(now).TotalMinutes)).ToList());
+    }
+
+    private static async Task<IResult> SetTimeZoneAsync(SetTimeZoneRequest request, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    {
+        var zone = string.IsNullOrEmpty(request.TimeZone) ? null : request.TimeZone;
+        if (zone is not null && !TimeZoneResolver.IsSupported(zone))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "time_zone_invalid", "Choose a supported IANA time zone, such as America/Chicago.");
+        }
+        var id = Audit.ActorId(user);
+        await db.Users.Where(u => u.Id == id).ExecuteUpdateAsync(u => u.SetProperty(x => x.TimeZone, zone), ct);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> LoginAsync(LoginRequest request, SignInManager<User> signIn, AvenvailDbContext db, IOptions<AvenvailOptions> options)

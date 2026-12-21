@@ -22,6 +22,97 @@
     }
   ],
   "paths": {
+    "/api/v1/time-zones": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "List supported IANA time zones and their current UTC offsets in minutes",
+        "operationId": "ListTimeZones",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemListOfTimeZoneItem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account/time-zone": {
+      "put": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Set your time zone or clear it to use the server default",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "SetTimeZone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTimeZoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/account-setup/sso": {
       "post": {
         "tags": [
@@ -19968,6 +20059,20 @@
           }
         }
       },
+      "ItemListOfTimeZoneItem": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeZoneItem"
+            }
+          }
+        }
+      },
       "ItemListOfUsageItem": {
         "required": [
           "items"
@@ -20406,7 +20511,9 @@
         "required": [
           "id",
           "name",
-          "role"
+          "role",
+          "timeZone",
+          "defaultTimeZone"
         ],
         "type": "object",
         "properties": {
@@ -20422,6 +20529,15 @@
               "member",
               "admin"
             ],
+            "type": "string"
+          },
+          "timeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "defaultTimeZone": {
             "type": "string"
           }
         }
@@ -22383,6 +22499,17 @@
           }
         }
       },
+      "SetTimeZoneRequest": {
+        "type": "object",
+        "properties": {
+          "timeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SettingGroup": {
         "required": [
           "id",
@@ -23699,6 +23826,22 @@
           "runId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "TimeZoneItem": {
+        "required": [
+          "id",
+          "offsetMinutes"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "offsetMinutes": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -25484,7 +25627,8 @@
           "storageBytes",
           "sso",
           "twoFactor",
-          "passkeys"
+          "passkeys",
+          "timeZone"
         ],
         "type": "object",
         "properties": {
@@ -25545,6 +25689,12 @@
           "passkeys": {
             "type": "integer",
             "format": "int32"
+          },
+          "timeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -25926,7 +26076,9 @@
           "published",
           "issues",
           "steps",
-          "layout"
+          "layout",
+          "timeZone",
+          "scheduleTimeZone"
         ],
         "type": "object",
         "properties": {
@@ -25972,6 +26124,26 @@
               },
               {
                 "$ref": "#/components/schemas/JsonNode"
+              }
+            ]
+          },
+          "timeZone": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZoneItem"
+              }
+            ]
+          },
+          "scheduleTimeZone": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ZoneItem"
               }
             ]
           }
@@ -26142,6 +26314,7 @@
           "retryable",
           "test",
           "intake",
+          "timeZone",
           "subjectFileName",
           "testExternalProcessing",
           "testExternalMutations"
@@ -26230,6 +26403,9 @@
           },
           "intake": {
             "type": "boolean"
+          },
+          "timeZone": {
+            "type": "string"
           },
           "subjectFileName": {
             "type": [
@@ -26539,6 +26715,28 @@
           },
           "shortUrls": {
             "type": "boolean"
+          }
+        }
+      },
+      "ZoneItem": {
+        "required": [
+          "id",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "workflow",
+              "schedule",
+              "account",
+              "server",
+              "fallback"
+            ],
+            "type": "string"
           }
         }
       }

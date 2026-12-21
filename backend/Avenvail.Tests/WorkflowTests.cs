@@ -952,12 +952,15 @@ public sealed class WorkflowTests : IDisposable
         var file = await UploadAsync(ProcessingTests.Png(10, 10), "a.png");
         var workflow = await PublishAsync(Manual(
             """{ "id": "w", "type": "avenvail.core.wait@1", "settings": { "duration": "PT1H" } }, { "id": "r", "type": "avenvail.core.rename@1", "settings": { "name": "later" } }""",
-            """{ "from": "trigger", "to": "w" }, { "from": "w", "to": "r" }"""));
+            """{ "from": "trigger", "to": "w" }, { "from": "w", "to": "r" }""",
+            """{ "timeZone": "Europe/London" }"""));
         var runId = await RunOnAsync(workflow, file);
         await DrainAsync();
         var waiting = await RunAsync(runId);
         Assert.Equal("waiting", State(waiting));
         Assert.Equal("waiting", StepState(waiting, "w"));
+        Assert.Equal("Europe/London", waiting.GetProperty("run").GetProperty("timeZone").GetString());
+        await ApiJsonAsync(HttpMethod.Put, "/api/v1/account/time-zone", new { timeZone = "Pacific/Kiritimati" }, HttpStatusCode.NoContent);
         var job = await WithDb(db => db.Jobs.SingleAsync(j => j.DedupKey == WorkflowEngine.RunKey(runId) && j.State == JobState.Queued));
         Assert.True(job.DueAt > DateTime.UtcNow.AddMinutes(50));
         Assert.Equal(0, job.Attempts);
@@ -970,6 +973,7 @@ public sealed class WorkflowTests : IDisposable
         await DrainAsync();
         var done = await RunAsync(runId);
         Assert.Equal("succeeded", State(done));
+        Assert.Equal("Europe/London", done.GetProperty("run").GetProperty("timeZone").GetString());
         Assert.Equal(1, Steps(done)["w"].GetProperty("attempts").GetInt32());
         Assert.Equal("later.png", (await FileAsync(file)).DisplayName);
     }

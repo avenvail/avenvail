@@ -7770,7 +7770,9 @@
         "required": [
           "id",
           "name",
-          "role"
+          "role",
+          "timeZone",
+          "defaultTimeZone"
         ],
         "type": "object",
         "properties": {
@@ -7786,6 +7788,15 @@
               "member",
               "admin"
             ],
+            "type": "string"
+          },
+          "timeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "defaultTimeZone": {
             "type": "string"
           }
         }

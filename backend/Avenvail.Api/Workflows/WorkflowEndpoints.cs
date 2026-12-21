@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
+using Avenvail.Api.Configuration;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
@@ -48,7 +49,13 @@ public static class WorkflowEndpoints
     /// <param name="Allowed">Whether AI assistants may run the workflow, directly or through changes they make.</param>
     public sealed record AllowAssistantsRequest(bool Allowed);
 
-    public sealed record WorkflowDetail(WorkflowItem Workflow, JsonNode? Draft, JsonNode? Published, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps, JsonNode? Layout);
+    public sealed record WorkflowDetail(WorkflowItem Workflow, JsonNode? Draft, JsonNode? Published, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps, JsonNode? Layout,
+        ZoneItem? TimeZone, ZoneItem? ScheduleTimeZone);
+
+    public sealed record ZoneItem(string Id, [property: ApiValues("workflow", "schedule", "account", "server", "fallback")] string Source)
+    {
+        public static ZoneItem From(ResolvedTimeZone zone) => new(zone.Id, zone.Source);
+    }
 
     public sealed record OutputItem(string Name, [property: ApiValues(typeof(WorkflowType), KebabCase = true)] string Type, bool Sensitive, string? Format = null);
 
@@ -59,7 +66,7 @@ public static class WorkflowEndpoints
     public sealed record RunItem(
         Guid Id, Guid WorkflowId, Guid RevisionId, [property: ApiValues(typeof(RunState))] string State, Guid? SubjectFileId, int RetryNumber, bool CancelRequested,
         DateTime CreatedAt, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorCode, string? ErrorMessage, bool HistoryDeleted, bool Retryable,
-        bool Test, bool Intake, string? SubjectFileName = null, bool TestExternalProcessing = false, bool TestExternalMutations = false);
+        bool Test, bool Intake, string TimeZone, string? SubjectFileName = null, bool TestExternalProcessing = false, bool TestExternalMutations = false);
 
     public sealed record ReservationItem(Guid FileId, [property: ApiValues(typeof(ReservationStates))] string State, string OnFailure, string? CommittedByStepId, DateTime? QuarantinedAt, DateTime? ExpiresAt);
 
@@ -190,7 +197,7 @@ public static class WorkflowEndpoints
         return Results.Created($"/api/v1/workflows/{workflow.Id}", await ItemAsync(db, workflow, ct));
     }
 
-    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, CancellationToken ct)
+    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, TimeZoneResolver zones, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -199,7 +206,13 @@ public static class WorkflowEndpoints
         var draft = await db.WorkflowDrafts.SingleAsync(d => d.WorkflowId == id, ct);
         var published = await PublishedAsync(db, workflow, ct);
         var result = await validator.ValidateAsync(draft.Definition, workflow.Kind, workflow.OwnerId, AuthPolicies.IsAdmin(user), ct);
-        return Results.Ok(new WorkflowDetail(await ItemAsync(db, workflow, ct), JsonNode.Parse(draft.Definition), published is null ? null : JsonNode.Parse(published.Definition), result.Issues, Shapes(result), draft.Layout is null ? null : JsonNode.Parse(draft.Layout)));
+        var definition = result.Definition;
+        var accountZone = definition is { Version: > 1 }
+            ? await db.Users.Where(u => u.Id == workflow.OwnerId).Select(u => u.TimeZone).SingleAsync(ct) : null;
+        return Results.Ok(new WorkflowDetail(await ItemAsync(db, workflow, ct), JsonNode.Parse(draft.Definition), published is null ? null : JsonNode.Parse(published.Definition), result.Issues, Shapes(result),
+            draft.Layout is null ? null : JsonNode.Parse(draft.Layout),
+            definition is null ? null : ZoneItem.From(zones.Resolve(definition, accountZone)),
+            definition?.Trigger.ParsedType?.Id == ScheduleTrigger.TypeId ? ZoneItem.From(zones.ForSchedule(definition, accountZone)) : null));
     }
 
     private static async Task<IResult> RenameAsync(Guid id, RenameRequest body, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
@@ -699,7 +712,7 @@ public static class WorkflowEndpoints
     private static RunItem RunItemOf(WorkflowRun r) => new(
         r.Id, r.WorkflowId, r.RevisionId, StateName(r.State), r.SubjectFileId, r.RetryNumber, r.CancelRequestedAt is not null,
         r.CreatedAt, r.StartedAt, r.CompletedAt, r.ErrorCode, r.ErrorMessage, r.HistoryDeletedAt is not null,
-        r.State == RunState.Failed && r.DataDeletedAt is null && !r.Test, r.Test, r.Intake, null, r.TestExternalProcessing, r.TestExternalMutations);
+        r.State == RunState.Failed && r.DataDeletedAt is null && !r.Test, r.Test, r.Intake, r.TimeZone, null, r.TestExternalProcessing, r.TestExternalMutations);
 
     private static Task<WorkflowRevision?> PublishedAsync(AvenvailDbContext db, Workflow w, CancellationToken ct) =>
         w.PublishedRevisionId is { } revisionId

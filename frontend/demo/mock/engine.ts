@@ -1,5 +1,5 @@
 import type * as Api from '~/api/generated'
-import { parseDate, parseDateTime, parseDuration } from '@internationalized/date'
+import { fromDate, parseDate, parseDateTime, parseDuration } from '@internationalized/date'
 import type { DemoFile, DemoStore, EventOrigin } from './store'
 import { addTag, setField } from './library'
 import { fold, typeOf, words } from './search'
@@ -15,6 +15,15 @@ import { randomCode, touch } from './views'
 
 export interface StepDef { id: string, type: string, settings?: Record<string, unknown>, onError?: string, name?: string }
 export interface Definition { schemaVersion: number, kind: string, trigger: Omit<StepDef, 'id'>, steps: StepDef[], edges: { from: string, port?: string, to: string }[], options?: Record<string, unknown> }
+
+export function definitionZones(definition: Definition): Pick<Api.WorkflowDetail, 'timeZone' | 'scheduleTimeZone'> {
+	const zone = (id: unknown, source: 'workflow' | 'schedule'): Api.ZoneItem =>
+		typeof id === 'string' && id ? { id, source } : { id: 'UTC', source: 'fallback' }
+	return {
+		timeZone: zone(definition.options?.timeZone, 'workflow'),
+		scheduleTimeZone: definition.trigger.type.startsWith('avenvail.core.schedule@') ? zone(definition.trigger.settings?.timeZone, 'schedule') : null,
+	}
+}
 
 export const simulatedLog = 'Simulated in the demo: this step didn\'t really run, and nothing was sent to an outside service. The outputs are samples of what the step returns.'
 const placeholderLog = 'The outputs are placeholders.'
@@ -74,25 +83,27 @@ export function addToDate(value: string, n: number, unit: string) {
 }
 
 /** Formats a date with the .NET custom format letters the server uses (yyyy, MM, dd, HH, mm, ss). */
-export function formatDate(iso: string, format: string) {
+export function formatDate(iso: string, format: string, timeZone = 'UTC') {
 	if (iso === '') return ''
-	const d = new Date(iso)
-	if (Number.isNaN(d.getTime())) throw new StepError('template_value_invalid', `'${iso}' isn't a date.`)
+	const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(iso)
+	const instant = new Date(dateOnly || /(?:Z|[+-]\d\d:\d\d)$/i.test(iso) ? iso : iso + 'Z')
+	if (Number.isNaN(instant.getTime())) throw new StepError('template_value_invalid', `'${iso}' isn't a date.`)
+	const d = fromDate(instant, dateOnly ? 'UTC' : timeZone)
 	const pad = (n: number, w = 2) => String(n).padStart(w, '0')
 	const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 	const tokens: Record<string, string> = {
-		yyyy: String(d.getUTCFullYear()),
-		yy: pad(d.getUTCFullYear() % 100),
-		MMMM: months[d.getUTCMonth()]!,
-		MMM: months[d.getUTCMonth()]!.slice(0, 3),
-		MM: pad(d.getUTCMonth() + 1),
-		M: String(d.getUTCMonth() + 1),
-		dd: pad(d.getUTCDate()),
-		d: String(d.getUTCDate()),
-		HH: pad(d.getUTCHours()),
-		H: String(d.getUTCHours()),
-		mm: pad(d.getUTCMinutes()),
-		ss: pad(d.getUTCSeconds()),
+		yyyy: String(d.year),
+		yy: pad(d.year % 100),
+		MMMM: months[d.month - 1]!,
+		MMM: months[d.month - 1]!.slice(0, 3),
+		MM: pad(d.month),
+		M: String(d.month),
+		dd: pad(d.day),
+		d: String(d.day),
+		HH: pad(d.hour),
+		H: String(d.hour),
+		mm: pad(d.minute),
+		ss: pad(d.second),
 	}
 	return format.replace(/'([^']*)'|yyyy|yy|MMMM|MMM|MM|M|dd|d|HH|H|mm|ss/g, (match, quoted: string | undefined) => quoted ?? tokens[match] ?? match)
 }
@@ -111,7 +122,7 @@ function size(bytes: number) {
 	return i === 0 ? `${Math.round(bytes)} B` : `${Math.round(bytes * 10) / 10} ${units[i]}`
 }
 
-export function render(template: string, values: Values) {
+export function render(template: string, values: Values, timeZone = 'UTC') {
 	return template.replace(/\{\{([^}]*)\}\}/g, (_, expression: string) => {
 		const [path, ...filters] = expression.split('|').map(p => p.trim())
 		let { found, value } = lookup(values, path!)
@@ -140,7 +151,7 @@ export function render(template: string, values: Values) {
 				case 'slug': value = slug(s); break
 				case 'truncate': value = s.slice(0, Number(args[0] ?? s.length)); break
 				case 'replace': value = args[0] ? s.split(args[0]).join(args[1] ?? '') : s; break
-				case 'date': value = formatDate(s, args[0] ?? 'yyyy-MM-dd'); break
+				case 'date': value = formatDate(s, args[0] ?? 'yyyy-MM-dd', timeZone); break
 				case 'add': value = addToDate(s, args.length < 1 || args.length > 2 ? Number.NaN : Number(args[0]), args[1] ?? 'days'); break
 				case 'size': value = typeof value === 'number' ? size(value) : s; break
 				case 'join': value = Array.isArray(value) ? value.map(text).join(args[0] ?? ', ') : s; break
@@ -156,8 +167,8 @@ export function render(template: string, values: Values) {
 }
 
 /** Resolves a step's settings: `{ ref }` reads a value, `{ template }` renders text, anything else is literal. */
-export function resolve(setting: unknown, values: Values): unknown {
-	if (Array.isArray(setting)) return setting.map(item => resolve(item, values))
+export function resolve(setting: unknown, values: Values, timeZone = 'UTC'): unknown {
+	if (Array.isArray(setting)) return setting.map(item => resolve(item, values, timeZone))
 	if (setting && typeof setting === 'object') {
 		const o = setting as Record<string, unknown>
 		const keys = Object.keys(o)
@@ -166,8 +177,8 @@ export function resolve(setting: unknown, values: Values): unknown {
 			if (!found) throw new StepError('input_missing', `'${o.ref}' has no value in this run.`)
 			return value
 		}
-		if (keys.length === 1 && typeof o.template === 'string') return render(o.template, values)
-		return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, resolve(v, values)]))
+		if (keys.length === 1 && typeof o.template === 'string') return render(o.template, values, timeZone)
+		return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, resolve(v, values, timeZone)]))
 	}
 	return setting
 }
@@ -722,6 +733,7 @@ export function startRunAsync(store: DemoStore, workflow: Api.WorkflowDetail, de
 			id: store.id(),
 			workflowId: workflow.workflow.id,
 			revisionId: store.id(),
+			timeZone: definitionZones(definition).timeZone!.id,
 			state: queued ? 'queued' : 'running',
 			subjectFileId: subject?.detail.id ?? null,
 			retryNumber: 0,
@@ -834,7 +846,7 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 		let log: string | null = null
 		try {
 			if (!node) throw new StepError('node_unknown', `There is no step type ${def.type}.`)
-			settings = resolve(def.settings ?? {}, values) as Record<string, unknown>
+			settings = resolve(def.settings ?? {}, values, run.run.timeZone) as Record<string, unknown>
 			const result = isSimulated(node)
 				? { ...sampleOutputs(store, node, settings, file), log: options.test ? placeholderLog : simulatedLog }
 				: runLibraryStep(store, node, settings, file, options.test, origin)

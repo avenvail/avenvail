@@ -82,6 +82,7 @@ public sealed class WorkflowRun
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid WorkflowId { get; init; }
     public Guid RevisionId { get; init; }
+    public string TimeZone { get; init; } = "UTC";
     public Guid OwnerId { get; init; }
     /// <summary>The outbox event that started the run; null for manual runs.</summary>
     public Guid? EventId { get; init; }

@@ -1146,11 +1146,13 @@ public sealed class IntakeTests : IDisposable
             { "id": "trim", "type": "avenvail.images.auto-crop@1", "settings": { "content": { "ref": "trigger.content" } } },
             { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.trim.content" }, "primary": true, "share": true } }
             """,
-            """{ "from": "trigger", "to": "trim" }, { "from": "trim", "to": "save" }"""));
+            """{ "from": "trigger", "to": "trim" }, { "from": "trim", "to": "save" }""",
+            options: """{ "timeZone": "Pacific/Kiritimati" }"""));
         var started = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/test", new { fileId = sample.GetProperty("id").GetGuid() });
         await DrainAsync();
         var run = await RunAsync(started.GetProperty("runId").GetGuid());
         Assert.Equal("succeeded", State(run));
+        Assert.Equal("Pacific/Kiritimati", run.GetProperty("run").GetProperty("timeZone").GetString());
         Assert.Equal(1, await WithDb(db => db.Files.CountAsync()));
         Assert.Equal(0, await WithDb(db => db.IntakeReservations.CountAsync()));
         Assert.Equal(0, await WithDb(db => db.WorkingItems.CountAsync()));
