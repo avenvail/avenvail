@@ -3,11 +3,13 @@
 		<AppIconButton
 			:tooltip="title(mode)"
 			:icon="raw && mode !== 'literal' ? 'i-lucide-code' : icons[mode]"
-			:variant="size === 'xs' ? 'ghost' : 'outline'"
+			:color="mode === 'literal' ? 'neutral' : 'primary'"
+			:variant="mode === 'literal' ? 'ghost' : 'soft'"
 			:size="size ?? 'md'"
 			square
 			:label="t('automations.values.mode', { name, mode: title(mode) })"
-			class="shrink-0 text-muted"
+			class="shrink-0"
+			:class="{ 'text-dimmed hover:text-default data-[state=open]:text-default': mode === 'literal' }"
 			data-testid="value-mode"
 			:data-mode="mode"
 		/>
