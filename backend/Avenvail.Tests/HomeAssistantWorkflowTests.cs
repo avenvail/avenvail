@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -21,6 +22,7 @@ public sealed partial class AiWorkflowTests
 
     /// <summary>When false, the fake answers like another app: JSON on /api/ but no Home Assistant configuration.</summary>
     private bool _homeAssistantConfig = true;
+    private int _peopleHome = 2;
 
     private static readonly string[] FakeCameras = ["front_door", "porch", "empty", "broken"];
 
@@ -76,7 +78,7 @@ public sealed partial class AiWorkflowTests
                     await ctx.Response.WriteAsJsonAsync(new { entity_id = id, state = "idle", attributes = new { friendly_name = id == "camera.front_door" ? "Front door" : null } });
                     return;
                 case "/api/states/zone.home":
-                    await ctx.Response.WriteAsJsonAsync(new { entity_id = "zone.home", state = "2", attributes = new { friendly_name = "Home", persons = new[] { "person.alex", "person.sam" } }, last_changed = "2026-12-20T18:04:11.123456+00:00" });
+                    await ctx.Response.WriteAsJsonAsync(new { entity_id = "zone.home", state = _peopleHome.ToString(CultureInfo.InvariantCulture), attributes = new { friendly_name = "Home", persons = new[] { "person.alex", "person.sam" } }, last_changed = "2026-12-20T18:04:11.123456+00:00" });
                     return;
                 case "/api/states/person.alex":
                     await ctx.Response.WriteAsJsonAsync(new { entity_id = "person.alex", state = "not_home", attributes = new { friendly_name = "Alex" } });
