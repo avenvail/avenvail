@@ -2,8 +2,8 @@
   "format": "avenvail.workflow-template",
   "version": 1,
   "id": "avenvail.homeassistant.warranty-reminders",
-  "name": "Remind me when a warranty runs out",
-  "description": "Reads each receipt photo you add to Warranties, saves when the warranty ends, and adds a to-do item due that day to a Home Assistant to-do list.",
+  "name": "Remind me before a warranty runs out",
+  "description": "Reads each receipt photo you add to Warranties, saves when the warranty ends, and adds a to-do item due a month before to a Home Assistant to-do list.",
   "icon": "shield-check",
   "category": "document-processing",
   "keywords": [
@@ -18,8 +18,9 @@
   ],
   "overview": [
     "A PNG, JPEG or WebP photo of a receipt is added to Warranties.",
-    "AI picks out what was bought, when, and when the warranty ends.",
-    "The end date is saved in the Warranty ends field, and a Home Assistant to-do list gets an item such as Warranty ends: Bosch dishwasher, due that day. Receipts without an end date change nothing."
+    "AI picks out what was bought, when, and when the warranty ends, if the receipt says.",
+    "The end date, or one year after the purchase when the receipt doesn't say, is saved in the Warranty ends field.",
+    "A Home Assistant to-do list gets an item such as Warranty ends 2028-03-01: Bosch dishwasher, due a month before. Receipts without a date change nothing."
   ],
   "inputs": [
     {
@@ -106,10 +107,9 @@
               "key": "warrantyEnds",
               "label": "Warranty ends",
               "type": "date",
-              "description": "The day the warranty ends: the end date printed on the receipt, or the purchase date plus the warranty period it prints."
+              "description": "The day the warranty ends: the end date printed on the receipt, or the purchase date plus the warranty period it prints. Empty when it prints neither."
             }
-          ],
-          "instructions": "When the receipt has a purchase date but no warranty period or end date, give warrantyEnds as one year after the purchase date."
+          ]
         }
       },
       {
@@ -149,13 +149,60 @@
             "input": "list"
           },
           "item": {
-            "template": "Warranty ends: {{ steps.extract.product | default: 'a purchase' }}"
+            "template": "Warranty ends {{ steps.extract.warrantyEnds }}: {{ steps.extract.product | default: 'a purchase' }}"
           },
           "due": {
-            "template": "{{ steps.extract.warrantyEnds }}"
+            "template": "{{ steps.extract.warrantyEnds | add: -1, 'months' }}"
           },
           "description": {
             "template": "The receipt is {{ trigger.file.name }} in Avenvail. Bought: {{ steps.extract.purchaseDate | default: 'date unknown' }}."
+          }
+        }
+      },
+      {
+        "id": "has-purchase",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.extract.purchaseDate"
+              },
+              "operator": "is-not-empty"
+            }
+          ]
+        }
+      },
+      {
+        "id": "set-assumed",
+        "type": "avenvail.core.set-field@1",
+        "settings": {
+          "field": {
+            "resource": "ends"
+          },
+          "value": {
+            "template": "{{ steps.extract.purchaseDate | add: 1, 'years' }}"
+          }
+        }
+      },
+      {
+        "id": "add-assumed",
+        "type": "avenvail.homeassistant.todo-item@1",
+        "settings": {
+          "connection": {
+            "resource": "homeassistant"
+          },
+          "list": {
+            "input": "list"
+          },
+          "item": {
+            "template": "Warranty ends {{ steps.extract.purchaseDate | add: 1, 'years' }}: {{ steps.extract.product | default: 'a purchase' }}"
+          },
+          "due": {
+            "template": "{{ steps.extract.purchaseDate | add: 11, 'months' }}"
+          },
+          "description": {
+            "template": "The receipt is {{ trigger.file.name }} in Avenvail. Bought: {{ steps.extract.purchaseDate | default: 'date unknown' }}. The receipt doesn't say how long the warranty is, so this assumes one year."
           }
         }
       }
@@ -181,6 +228,20 @@
       {
         "from": "set-ends",
         "to": "add"
+      },
+      {
+        "from": "has-end",
+        "port": "false",
+        "to": "has-purchase"
+      },
+      {
+        "from": "has-purchase",
+        "port": "true",
+        "to": "set-assumed"
+      },
+      {
+        "from": "set-assumed",
+        "to": "add-assumed"
       }
     ]
   }

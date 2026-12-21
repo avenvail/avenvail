@@ -2124,7 +2124,11 @@
       "fieldN": "Field {n}",
       "addField": "Add field",
       "clear": "Clear value",
-      "modeGroup": "How {name} is set"
+      "modeGroup": "How {name} is set",
+      "date": "Date",
+      "time": "Time",
+      "pickDate": "Pick a date",
+      "clearTime": "Clear the time"
     },
     "fields": {
       "file": "File",

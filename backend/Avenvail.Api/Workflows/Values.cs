@@ -130,7 +130,7 @@ public sealed partial class RunValues(JsonObject root)
 public static partial class Templates
 {
     public const int MaxOutput = 4096;
-    public static readonly string[] Filters = ["date", "lower", "upper", "slug", "truncate", "replace", "default", "optional", "size", "join", "json"];
+    public static readonly string[] Filters = ["date", "lower", "upper", "slug", "truncate", "replace", "default", "optional", "size", "join", "json", "add"];
 
     public sealed record Placeholder(string Path, IReadOnlyList<(string Name, IReadOnlyList<string> Args)> Filters);
 
@@ -165,6 +165,11 @@ public static partial class Templates
                     {
                         args.Add(a.Groups["s"].Success ? a.Groups["s"].Value : a.Groups["d"].Success ? a.Groups["d"].Value : a.Groups["n"].Value);
                     }
+                }
+                if (name == "add" && AddError(args) is { } addError)
+                {
+                    error = addError;
+                    return null;
                 }
                 filters.Add((name, args));
             }
@@ -241,6 +246,56 @@ public static partial class Templates
     /// <summary>Writes values for the <c>json</c> filter: valid JSON, with only what JSON requires escaped, so names stay readable.</summary>
     private static readonly JsonSerializerOptions JsonLiteral = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    private static readonly string[] AddUnits = ["days", "weeks", "months", "years"];
+
+    private static string? AddError(List<string> args) =>
+        args.Count is < 1 or > 2 || !int.TryParse(args[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n) || Math.Abs(n) > 10_000
+            ? "'add' takes a whole number, such as add: -30 or add: 1, 'years'."
+            : args.Count == 2 && !AddUnits.Contains(args[1])
+                ? $"'add' counts days, weeks, months or years, not '{args[1]}'."
+                : null;
+
+    /// <summary>
+    /// Moves a date by whole days, weeks, months or years. A date without a time stays a date, so it can't shift a day
+    /// across time zones; a date and time keeps its offset, or stays without one. Months and years end on the month's last day when needed.
+    /// </summary>
+    private static string Add(string s, List<string> args)
+    {
+        var n = int.Parse(args[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        var unit = args.ElementAtOrDefault(1) ?? "days";
+        if (DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+        {
+            return Move(day.ToDateTime(TimeOnly.MinValue), n, unit).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+        if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var local) && local.Kind == DateTimeKind.Unspecified)
+        {
+            return Move(local, n, unit).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
+        }
+        if (DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
+        {
+            return new DateTimeOffset(Move(at.DateTime, n, unit), at.Offset).ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
+        }
+        throw new NodeException("template_value_invalid", $"'{s}' isn't a date.");
+    }
+
+    private static DateTime Move(DateTime value, int n, string unit)
+    {
+        try
+        {
+            return unit switch
+            {
+                "weeks" => value.AddDays(7.0 * n),
+                "months" => value.AddMonths(n),
+                "years" => value.AddYears(n),
+                _ => value.AddDays(n),
+            };
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new NodeException("template_value_invalid", "The date moves outside the years 1 to 9999.");
+        }
+    }
+
     private static JsonNode Apply(string name, List<string> args, JsonNode value, TimeZoneInfo zone)
     {
         if (name == "json")
@@ -260,6 +315,8 @@ public static partial class Templates
                 ? TimeZoneInfo.ConvertTime(d, zone).ToString(args.FirstOrDefault() ?? "yyyy-MM-dd", CultureInfo.InvariantCulture)
                 : throw new NodeException("template_value_invalid", $"'{s}' isn't a date."),
             "size" => value is JsonValue v && v.TryGetValue<double>(out var bytes) ? Size(bytes) : s,
+            "add" when s.Length == 0 => s,
+            "add" => Add(s, args),
             "join" => value is JsonArray a ? string.Join(args.FirstOrDefault() ?? ", ", a.Select(i => i is null ? "" : Text(i))) : s,
             _ => s,
         };

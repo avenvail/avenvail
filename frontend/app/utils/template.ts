@@ -1,6 +1,6 @@
 /** Template text as the backend reads it (Avenvail.Api Templates): literal text with `{{ path | filter: args }}` placeholders. */
 
-export const templateFilters = ['date', 'lower', 'upper', 'slug', 'truncate', 'replace', 'default', 'optional', 'size', 'join', 'json'] as const
+export const templateFilters = ['date', 'lower', 'upper', 'slug', 'truncate', 'replace', 'default', 'optional', 'size', 'join', 'json', 'add'] as const
 
 const placeholderPattern = /\{\{([\s\S]*?)\}\}/g
 const pathPattern = /^(trigger|subject|run|owner|steps\.[a-z0-9][a-z0-9-]*)(\.[A-Za-z0-9_-]+){0,12}$/

@@ -53,6 +53,30 @@ export function text(value: unknown): string {
 	return JSON.stringify(value)
 }
 
+/** Moves a date like the server's `add` filter: a date stays a date, a date and time keeps its offset or lack of one. */
+export function addToDate(value: string, n: number, unit: string) {
+	if (value === '') return ''
+	const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?)?$/.exec(value)
+	if (!match) throw new StepError('template_value_invalid', `'${value}' isn't a date.`)
+	const [, y, mo, d, h, mi, sec, zone] = match
+	const date = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h ?? 0), Number(mi ?? 0), Number(sec ?? 0)))
+	if (unit === 'months' || unit === 'years') {
+		const day = date.getUTCDate()
+		date.setUTCDate(1)
+		date.setUTCMonth(date.getUTCMonth() + (unit === 'years' ? 12 * n : n))
+		const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()
+		date.setUTCDate(Math.min(day, last))
+	}
+	else {
+		date.setUTCDate(date.getUTCDate() + (unit === 'weeks' ? 7 * n : n))
+	}
+	const iso = date.toISOString()
+	if (h === undefined) return iso.slice(0, 10)
+	const local = iso.slice(0, 19)
+	if (zone === undefined) return local
+	return local + (zone === 'Z' ? '+00:00' : zone)
+}
+
 /** Formats a date with the .NET custom format letters the server uses (yyyy, MM, dd, HH, mm, ss). */
 export function formatDate(iso: string, format: string) {
 	if (iso === '') return ''
@@ -121,6 +145,7 @@ export function render(template: string, values: Values) {
 				case 'truncate': value = s.slice(0, Number(args[0] ?? s.length)); break
 				case 'replace': value = args[0] ? s.split(args[0]).join(args[1] ?? '') : s; break
 				case 'date': value = formatDate(s, args[0] ?? 'yyyy-MM-dd'); break
+				case 'add': value = addToDate(s, Number(args[0] ?? 0), args[1] ?? 'days'); break
 				case 'size': value = typeof value === 'number' ? size(value) : s; break
 				case 'join': value = Array.isArray(value) ? value.map(text).join(args[0] ?? ', ') : s; break
 				default: value = s

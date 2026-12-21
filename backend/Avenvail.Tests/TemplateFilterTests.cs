@@ -52,4 +52,25 @@ public sealed class TemplateFilterTests
         Assert.Equal("Front - Side/2027-01", Render("{{ steps.s.cameraName | replace: '/', '-' }}/2027-01", """{ "steps": { "s": { "cameraName": "Front / Side" } } }"""));
         Assert.Equal("Porch snapshot", Render("Porch {{ trigger.body.event | default: 'snapshot' }}", """{ "trigger": { "body": { "camera": "camera.porch" } } }"""));
     }
+
+    [Fact]
+    public void Add_moves_dates_by_days_weeks_months_and_years_without_shifting_the_day()
+    {
+        const string Values = """{ "steps": { "x": { "due": "2027-03-31", "at": "2027-01-15T09:00", "utc": "2027-01-15T23:30:00Z", "zoned": "2027-01-15T23:30:00-06:00", "empty": "", "bad": "soon" } } }""";
+        Assert.Equal("2027-03-01", Render("{{ steps.x.due | add: -30 }}", Values));
+        Assert.Equal("2027-04-14", Render("{{ steps.x.due | add: 2, 'weeks' }}", Values));
+        Assert.Equal("2027-02-28", Render("{{ steps.x.due | add: -1, 'months' }}", Values));
+        Assert.Equal("2029-03-31", Render("{{ steps.x.due | add: 2, 'years' }}", Values));
+        Assert.Equal("2027-01-16T09:00:00", Render("{{ steps.x.at | add: 1 }}", Values));
+        Assert.Equal("2027-01-16T23:30:00+00:00", Render("{{ steps.x.utc | add: 1 }}", Values));
+        Assert.Equal("2027-01-14T23:30:00-06:00", Render("{{ steps.x.zoned | add: -1 }}", Values));
+        Assert.Equal("Jan 2026", Render("{{ steps.x.due | add: -14, 'months' | date: 'MMM yyyy' }}", Values));
+        Assert.Equal("", Render("{{ steps.x.empty | add: 1 }}", Values));
+        Assert.Equal("", Render("{{ steps.x.missing | optional | add: 1 }}", Values));
+        Assert.Equal("template_value_invalid", Assert.Throws<NodeException>(() => Render("{{ steps.x.bad | add: 1 }}", Values)).Code);
+        Assert.Null(Templates.Parse("{{ steps.x.due | add: 'soon' }}", out var notNumber));
+        Assert.Contains("whole number", notNumber);
+        Assert.Null(Templates.Parse("{{ steps.x.due | add: 1, 'hours' }}", out var unit));
+        Assert.Contains("hours", unit);
+    }
 }
