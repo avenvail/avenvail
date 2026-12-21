@@ -1283,6 +1283,225 @@
     "layout": null
   },
   {
+    "id": "avenvail.homeassistant.bill-calendar",
+    "slug": "put-bills-on-your-home-assistant-calendar",
+    "pluginId": "avenvail.homeassistant",
+    "name": "Put bills on your Home Assistant calendar",
+    "description": "Reads each bill you add to Bills and puts it on a Home Assistant calendar on its due date, with who to pay and how much, so it shows on the family calendar and wall tablet.",
+    "icon": "calendar-plus",
+    "category": "document-processing",
+    "keywords": [
+      "home assistant",
+      "calendar",
+      "bills",
+      "due date",
+      "family calendar",
+      "wall tablet",
+      "reminder",
+      "invoices",
+      "smart home"
+    ],
+    "capabilities": [
+      "ai",
+      "avenvail.homeassistant.api"
+    ],
+    "overview": [
+      "A PDF or other document is added to Bills.",
+      "Avenvail reads the text it contains, and AI picks out who it\u0027s from, the amount and the due date. Scans without text are skipped.",
+      "Home Assistant gets a calendar event at 9:00 on the due date, such as Pay City Power, with the amount. Bills without a due date are left off the calendar."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.core.load-content@1",
+      "avenvail.documents.read-text@1",
+      "avenvail.ai.extract@1",
+      "avenvail.core.condition@1",
+      "avenvail.homeassistant.calendar-event@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "homeassistant",
+        "type": "connection",
+        "name": "Home Assistant connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "avenvail.homeassistant.api",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "bills",
+        "type": "folder",
+        "name": "Bills",
+        "description": "Bills added here go on the calendar.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      }
+    ],
+    "inputs": [
+      {
+        "key": "calendar",
+        "type": "text",
+        "name": "Calendar",
+        "description": "The Home Assistant calendar\u0027s entity id, such as calendar.family. Local calendars and Google calendars take new events.",
+        "required": true,
+        "default": "calendar.family",
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 255
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.homeassistant.warranty-reminders",
+    "slug": "remind-me-when-warranties-run-out",
+    "pluginId": "avenvail.homeassistant",
+    "name": "Remind me when a warranty runs out",
+    "description": "Reads each receipt photo you add to Warranties, saves when the warranty ends, and adds a to-do item due that day to a Home Assistant to-do list.",
+    "icon": "shield-check",
+    "category": "document-processing",
+    "keywords": [
+      "home assistant",
+      "warranty",
+      "receipt",
+      "appliance",
+      "to-do",
+      "reminder",
+      "purchase",
+      "smart home"
+    ],
+    "capabilities": [
+      "ai",
+      "avenvail.homeassistant.api"
+    ],
+    "overview": [
+      "A PNG, JPEG or WebP photo of a receipt is added to Warranties.",
+      "AI picks out what was bought, when, and when the warranty ends.",
+      "The end date is saved in the Warranty ends field, and a Home Assistant to-do list gets an item such as Warranty ends: Bosch dishwasher, due that day. Receipts without an end date change nothing."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.core.load-content@1",
+      "avenvail.ai.extract@1",
+      "avenvail.core.condition@1",
+      "avenvail.core.set-field@1",
+      "avenvail.homeassistant.todo-item@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [
+          "images"
+        ],
+        "limitsTrigger": false
+      },
+      {
+        "key": "homeassistant",
+        "type": "connection",
+        "name": "Home Assistant connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "avenvail.homeassistant.api",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "warranties",
+        "type": "folder",
+        "name": "Warranties",
+        "description": "Receipts added here get a warranty reminder.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      },
+      {
+        "key": "ends",
+        "type": "field",
+        "name": "Warranty ends",
+        "description": null,
+        "required": true,
+        "fieldKey": "warranty-ends",
+        "fieldType": "date",
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [
+      {
+        "key": "list",
+        "type": "text",
+        "name": "To-do list",
+        "description": "The Home Assistant to-do list\u0027s entity id, such as todo.household.",
+        "required": true,
+        "default": "todo.household",
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 255
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
     "id": "avenvail.homeassistant.camera-snapshots",
     "slug": "save-home-assistant-camera-snapshots",
     "pluginId": "avenvail.homeassistant",
@@ -1363,6 +1582,123 @@
       }
     ],
     "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.homeassistant.energy-bills",
+    "slug": "send-electricity-bills-to-home-assistant",
+    "pluginId": "avenvail.homeassistant",
+    "name": "Send electricity bills to Home Assistant",
+    "description": "Reads each electricity bill you add to Utility bills and writes the kWh used and the amount billed to Home Assistant number helpers, so your dashboards show what you were actually billed.",
+    "icon": "zap",
+    "category": "document-processing",
+    "keywords": [
+      "home assistant",
+      "energy",
+      "electricity",
+      "utility bill",
+      "kwh",
+      "energy dashboard",
+      "cost",
+      "input_number",
+      "smart home"
+    ],
+    "capabilities": [
+      "ai",
+      "avenvail.homeassistant.api"
+    ],
+    "overview": [
+      "A PDF or other document is added to Utility bills.",
+      "Avenvail reads the text it contains, and AI picks out the kWh used and the amount billed. Scans without text are skipped.",
+      "Home Assistant\u0027s kWh and cost number helpers are set to the billed figures. Bills without a kWh figure change nothing."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.core.load-content@1",
+      "avenvail.documents.read-text@1",
+      "avenvail.ai.extract@1",
+      "avenvail.core.condition@1",
+      "avenvail.homeassistant.set-value@1",
+      "avenvail.core.condition@1",
+      "avenvail.homeassistant.set-value@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "homeassistant",
+        "type": "connection",
+        "name": "Home Assistant connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "avenvail.homeassistant.api",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "bills",
+        "type": "folder",
+        "name": "Utility bills",
+        "description": "Electricity bills added here are sent to Home Assistant.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      }
+    ],
+    "inputs": [
+      {
+        "key": "usage",
+        "type": "text",
+        "name": "kWh helper",
+        "description": "The input_number helper that holds the kWh billed, such as input_number.electricity_billed_kwh.",
+        "required": true,
+        "default": "input_number.electricity_billed_kwh",
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 255
+      },
+      {
+        "key": "cost",
+        "type": "text",
+        "name": "Cost helper",
+        "description": "The input_number helper that holds the amount billed.",
+        "required": true,
+        "default": "input_number.electricity_billed_cost",
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 255
+      }
+    ],
     "definition": null,
     "layout": null
   },
