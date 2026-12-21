@@ -361,7 +361,7 @@ public static class ShareEndpoints
         return ToSharePage(token);
     }
 
-    private static async Task<IResult> SharePageAsync(string token, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, ShareAccess access, IOptions<AvenvailOptions> options, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
+    private static async Task<IResult> SharePageAsync(string token, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, ShareAccess access, IOptions<AvenvailOptions> options, TimeZoneResolver zones, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
     {
         var share = await ResolveShareAsync(db, token, ct);
         if (share is null)
@@ -378,7 +378,7 @@ public static class ShareEndpoints
         }
         if (share.File is null)
         {
-            return await CollectionPageAsync(token, share, ctx, db, options.Value, l, ct);
+            return await CollectionPageAsync(token, share, ctx, db, options.Value, zones, l, ct);
         }
         if (share.File.State == FileState.Pending)
         {
@@ -502,8 +502,9 @@ public static class ShareEndpoints
         var actions = $"<a class=\"btn primary\" href=\"{Enc(rawPath)}?download=1\">{DownloadIcon}{Enc(l["Download"])}</a>" +
             (copyable ? $"<button type=\"button\" class=\"btn\" id=\"copy\" data-done=\"{Enc(l["Copied"])}\" hidden>{CopyIcon}<span aria-live=\"polite\">{Enc(l["CopyText"])}</span></button>" : "") +
             (inline && !limited ? $"<a class=\"btn\" href=\"{Enc(rawPath)}\">{Enc(openLabel)}</a>" : "");
+        var owner = await OwnerAsync(db, zones, share.OwnerId, ct);
         var head = embed.Enabled
-            ? ShareEmbeds.TextTags(embed, ShareEmbeds.FileValues(file, await OwnerNameAsync(db, share.OwnerId, ct), FormatBytes(l, file.Size)), file.DisplayName, summaryText, o.Url($"/s/{token}")) + meta
+            ? ShareEmbeds.TextTags(embed, ShareEmbeds.FileValues(file, owner.Name, FormatBytes(l, file.Size), owner.Zone), file.DisplayName, summaryText, o.Url($"/s/{token}")) + meta
             : "";
         return Page(file.DisplayName, head,
             $"<main class=\"share\"><div class=\"bar head\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div>" +
@@ -561,8 +562,11 @@ public static class ShareEndpoints
         meta.Append($"<meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:image\" content=\"{Enc(url)}\">");
     }
 
-    private static async Task<string> OwnerNameAsync(AvenvailDbContext db, Guid ownerId, CancellationToken ct) =>
-        await db.Users.AsNoTracking().Where(u => u.Id == ownerId).Select(u => u.UserName).SingleOrDefaultAsync(ct) ?? "";
+    private static async Task<(string Name, TimeZoneInfo Zone)> OwnerAsync(AvenvailDbContext db, TimeZoneResolver zones, Guid ownerId, CancellationToken ct)
+    {
+        var owner = await db.Users.AsNoTracking().Where(u => u.Id == ownerId).Select(u => new { u.UserName, u.TimeZone }).SingleOrDefaultAsync(ct);
+        return (owner?.UserName ?? "", zones.ForAccount(owner?.TimeZone).Zone);
+    }
 
     /// <summary>Expiry and downloads left, each after a separator.</summary>
     private static string LinkDetails(IStringLocalizer l, Share share)
@@ -585,7 +589,7 @@ public static class ShareEndpoints
     public const int CollectionPageSize = 100;
 
     /// <summary>The list page of a folder or multi-file share: subfolders, files with thumbnails and a download each, and Download all.</summary>
-    private static async Task<IResult> CollectionPageAsync(string token, Share share, HttpContext ctx, AvenvailDbContext db, AvenvailOptions o, IStringLocalizer l, CancellationToken ct)
+    private static async Task<IResult> CollectionPageAsync(string token, Share share, HttpContext ctx, AvenvailDbContext db, AvenvailOptions o, TimeZoneResolver zones, IStringLocalizer l, CancellationToken ct)
     {
         var contents = await ShareContents.LoadAsync(db, share, ct);
         Guid? folderId = null;
@@ -624,7 +628,8 @@ public static class ShareEndpoints
         var embed = await ShareEmbeds.LoadAsync(db, share.OwnerId, ct);
         if (embed.Enabled)
         {
-            var values = ShareEmbeds.CollectionValues(title, FormatBytes(l, size), share.CreatedAt, await OwnerNameAsync(db, share.OwnerId, ct));
+            var owner = await OwnerAsync(db, zones, share.OwnerId, ct);
+            var values = ShareEmbeds.CollectionValues(title, FormatBytes(l, size), share.CreatedAt, owner.Name, owner.Zone);
             meta.Append(ShareEmbeds.TextTags(embed, values, title, null, o.Url(basePath)))
                 .Append("<meta property=\"og:type\" content=\"website\">");
             if (await contents.PreviewFileAsync(ct) is { } previewId)

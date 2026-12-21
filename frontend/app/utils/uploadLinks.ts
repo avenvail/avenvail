@@ -1,4 +1,3 @@
-import { getLocalTimeZone } from '@internationalized/date'
 import type * as Api from '~/api/generated'
 import type { ShareState } from './shares'
 
@@ -32,7 +31,7 @@ export function uploadLinkForm(): UploadLinkForm {
 
 export type UploadLinkFormError = 'titleRequired' | 'expiryInvalid' | 'filesInvalid' | 'sizeInvalid' | 'totalInvalid'
 
-export function uploadLinkFormError(form: UploadLinkForm, now = Date.now(), timeZone = getLocalTimeZone()): UploadLinkFormError | null {
+export function uploadLinkFormError(form: UploadLinkForm, now = Date.now(), timeZone = accountTimeZone()): UploadLinkFormError | null {
 	if (!form.title.trim()) return 'titleRequired'
 	if (expiryInvalid(form.expiryHours, form.expiresAt, now, timeZone)) return 'expiryInvalid'
 	if (form.maxFiles != null && (form.maxFiles < 1 || !Number.isInteger(form.maxFiles))) return 'filesInvalid'
@@ -41,7 +40,7 @@ export function uploadLinkFormError(form: UploadLinkForm, now = Date.now(), time
 	return null
 }
 
-export function uploadLinkBody(form: UploadLinkForm, now = Date.now(), timeZone = getLocalTimeZone()): Api.CreateUploadLinkRequest {
+export function uploadLinkBody(form: UploadLinkForm, now = Date.now(), timeZone = accountTimeZone()): Api.CreateUploadLinkRequest {
 	return {
 		title: form.title.trim(),
 		message: form.message.trim() || null,

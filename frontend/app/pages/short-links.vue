@@ -88,7 +88,7 @@
 									{{ t(`shortLinks.status.${shortLinkState(l)}`) }}
 								</UBadge>
 							</td>
-							<td class="px-3 py-2 text-muted text-end whitespace-nowrap tabular-nums hidden md:table-cell" :title="l.lastClickedAt ? t('shortLinks.lastClicked', { date: formatDate(l.lastClickedAt) }) : undefined">
+							<td class="px-3 py-2 text-muted text-end whitespace-nowrap tabular-nums hidden md:table-cell" :title="l.lastClickedAt ? t('shortLinks.lastClicked', { date: formatDateDetail(l.lastClickedAt) }) : undefined">
 								{{ l.clicks.toLocaleString() }}
 							</td>
 							<td class="px-3 py-2 text-muted whitespace-nowrap tabular-nums hidden lg:table-cell">

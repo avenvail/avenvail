@@ -135,23 +135,27 @@ public static partial class ShareEmbeds
     public static string Render(string template, IReadOnlyDictionary<string, string> values) =>
         VariablePattern().Replace(template, m => values.TryGetValue(m.Groups[1].Value, out var v) ? v : m.Value).Trim();
 
-    public static Dictionary<string, string> FileValues(StoredFile file, string ownerName, string size) => new()
+    // Apps cache a card and show it to everyone, so the date doesn't follow the language of whoever fetched it.
+    private static string Day(DateTime utc, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone).ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+
+    public static Dictionary<string, string> FileValues(StoredFile file, string ownerName, string size, TimeZoneInfo ownerZone) => new()
     {
         ["file.name"] = file.DisplayName,
         ["file.size"] = size,
         ["file.type"] = file.MimeType,
-        ["file.uploaded"] = file.CreatedAt.ToString("d", CultureInfo.CurrentCulture),
+        ["file.uploaded"] = Day(file.CreatedAt, ownerZone),
         ["file.width"] = file.Width?.ToString(CultureInfo.InvariantCulture) ?? "",
         ["file.height"] = file.Height?.ToString(CultureInfo.InvariantCulture) ?? "",
         ["user.name"] = ownerName,
     };
 
-    public static Dictionary<string, string> CollectionValues(string name, string size, DateTime created, string ownerName) => new()
+    public static Dictionary<string, string> CollectionValues(string name, string size, DateTime created, string ownerName, TimeZoneInfo ownerZone) => new()
     {
         ["file.name"] = name,
         ["file.size"] = size,
         ["file.type"] = "",
-        ["file.uploaded"] = created.ToString("d", CultureInfo.CurrentCulture),
+        ["file.uploaded"] = Day(created, ownerZone),
         ["file.width"] = "",
         ["file.height"] = "",
         ["user.name"] = ownerName,

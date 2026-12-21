@@ -29,13 +29,14 @@ const choice = computed({
 	set: (v: string) => {
 		const value = Number(v)
 		hours.value = value
-		if (value === customExpiry && !at.value) at.value = localDateTimeInput(new Date(Date.now() + 7 * 24 * 3600_000).toISOString())
+		if (value === customExpiry && !at.value) at.value = localDateTimeInput(new Date(Date.now() + 7 * 24 * 3600_000).toISOString(), accountTimeZone())
 	},
 })
 
-const min = ref(localDateTimeInput(new Date().toISOString()))
+const min = ref(localDateTimeInput(new Date().toISOString(), accountTimeZone()))
 const zone = computed(() => {
-	const instant = instantFromLocalInput(at.value)
-	return timeZoneName(undefined, locale.value, instant ? new Date(instant) : new Date())
+	const timeZone = accountTimeZone()
+	const instant = instantFromLocalInput(at.value, timeZone)
+	return timeZoneName(timeZone, locale.value, instant ? new Date(instant) : new Date())
 })
 </script>

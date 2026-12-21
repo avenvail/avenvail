@@ -124,7 +124,7 @@ const sampleValues = computed<Record<LinkPreviewVariable, string>>(() => ({
 	'file.name': t('linkPreviews.sampleName'),
 	'file.size': formatBytes(1_258_291),
 	'file.type': 'image/png',
-	'file.uploaded': new Date().toLocaleDateString(formatLocale()),
+	'file.uploaded': new Date().toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: accountTimeZone() }),
 	'file.width': '1920',
 	'file.height': '1080',
 	'user.name': me.value?.name ?? '',

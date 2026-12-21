@@ -91,7 +91,7 @@
 										</p>
 									</td>
 									<td class="px-3 py-2 text-muted whitespace-nowrap tabular-nums hidden lg:table-cell">
-										{{ formatDate(item.quarantinedAt) }}
+										<AppTime :value="item.quarantinedAt" />
 									</td>
 									<td class="px-3 py-2 text-muted whitespace-nowrap tabular-nums hidden lg:table-cell">
 										{{ formatDate(item.expiresAt) }}

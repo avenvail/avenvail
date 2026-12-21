@@ -51,6 +51,8 @@ export function demoHandlers(store: DemoStore, at = location.origin): HttpHandle
 export async function createStore(storage: Storage | null) {
 	const res = await fetch('/demo-seed.json')
 	const snapshot = withOrigin(await res.json() as Snapshot, location.origin)
+	// As if the visitor had picked their detected zone at setup.
+	snapshot.me.timeZone ??= Intl.DateTimeFormat().resolvedOptions().timeZone
 	const store = new DemoStore(snapshot, storage)
 	// Runs step through in the tab, so a reload stops any that were still going.
 	for (const run of store.state.runs) {

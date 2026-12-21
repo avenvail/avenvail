@@ -220,9 +220,9 @@
 				</template>
 			</div>
 		</div>
-		<p v-if="wait && mode === 'literal'" :id="waitHintId" class="mt-2 text-sm text-muted" data-testid="wait-zone">
-			{{ t('automations.waitZone', { zone: ctx.timeZone ?? 'UTC' }) }}
-			<span v-if="wait.offset">({{ wait.offset }})</span>
+		<p v-if="inputTime && mode === 'literal'" :id="zoneHintId" class="mt-2 text-sm text-muted" data-testid="date-zone">
+			{{ t('automations.dateZone', { zone: inputZone }) }}
+			<span v-if="inputTime.offset">({{ inputTime.offset }})</span>
 		</p>
 		<p v-if="warning && !error" class="mt-1 text-sm text-warning flex items-start gap-1">
 			<UIcon name="i-lucide-triangle-alert" class="size-4 shrink-0 mt-0.5" />
@@ -461,15 +461,16 @@ const boolValue = computed({
 	set: (v: boolean) => set(v),
 })
 
-const waitHintId = useId()
-const wait = computed(() => {
-	if (ctx.value.node?.id !== 'avenvail.core.wait' || props.path !== '/until') return null
-	return waitInputTime(typeof model.value === 'string' ? model.value : '', ctx.value.timeZone ?? 'UTC')
-})
+const zoneHintId = useId()
+const inputZone = computed(() => ctx.value.timeZone ?? 'UTC')
+const inputTime = computed(() => type.value === 'date-time' && !editor.value
+	? waitInputTime(typeof model.value === 'string' ? model.value : '', inputZone.value)
+	: null)
 
 const dateValue = computed({
-	get: () => wait.value?.input ?? (typeof model.value === 'string' ? localDateTimeInput(model.value) : ''),
-	set: (v: string) => set(wait.value ? v : v && instantFromLocalInput(v)),
+	get: () => inputTime.value?.input ?? '',
+	// Wait until keeps the clock reading, so a skipped time can be flagged. Comparisons store the instant.
+	set: (v: string) => set(ctx.value.node?.id === 'avenvail.core.wait' ? v : v && instantFromLocalInput(v, inputZone.value)),
 })
 
 const dayValue = computed({
@@ -517,5 +518,5 @@ function leave(e: FocusEvent) {
 
 const maxItems = computed(() => props.schema.maxItems ?? 20)
 const size = computed(() => props.compact ? 'sm' as const : 'md' as const)
-const describedby = computed(() => [help.value && helpId, wait.value && mode.value === 'literal' && waitHintId].filter(Boolean).join(' ') || undefined)
+const describedby = computed(() => [help.value && helpId, inputTime.value && mode.value === 'literal' && zoneHintId].filter(Boolean).join(' ') || undefined)
 </script>

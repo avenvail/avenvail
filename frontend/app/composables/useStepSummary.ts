@@ -1,3 +1,8 @@
+import type { ComputedRef, InjectionKey } from 'vue'
+
+/** The time zone that a workflow's fixed dates are shown in. */
+export const workflowZoneKey: InjectionKey<ComputedRef<string | undefined>> = Symbol('workflow-time-zone')
+
 const isoDate = /^\d{4}-\d{2}-\d{2}T/
 
 /** "purchaseDate" as "Purchase date". */
@@ -27,6 +32,7 @@ export function useStepSummary() {
 	const { byId: tagsById, loaded: tagsLoaded, ensure: ensureTags } = useTags()
 	const { path: folderPath, loaded: foldersLoaded, ensure: ensureFolders } = useFolders()
 	const { byId: fieldsById, loaded: fieldsLoaded, ensure: ensureFields } = useFields()
+	const timeZone = inject(workflowZoneKey, undefined)
 	/** Names of a template's folders, tags and fields, by resource key, for steps that point at {"resource": key}. */
 	let resourceNames: Record<string, string> = {}
 
@@ -124,11 +130,17 @@ export function useStepSummary() {
 		return t('automations.summary.more', { items: items.slice(0, max).join(', '), n: items.length - max })
 	}
 
+	/** A date alone or a time without an offset as written, and an instant in the workflow's time zone. */
+	function dateText(v: string) {
+		const { input } = waitInputTime(v, timeZone?.value ?? accountTimeZone())
+		return new Date(`${input}Z`).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: v.includes('T') ? 'short' : undefined, timeZone: 'UTC' })
+	}
+
 	/** A fixed value as a summary quotes it: text in quotes, dates formatted, other values as they are. */
 	function literal(v: unknown, sourceLabel: (source: string) => string, type?: ValueType, choices?: ValueChoice[]): string {
 		if (isRefBinding(v) || isTemplate(v)) return value(v, sourceLabel, choices)
 		if (typeof v === 'string') {
-			if ((type === 'date-time' || isoDate.test(v)) && !Number.isNaN(Date.parse(v))) return new Date(v).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
+			if ((type === 'date-time' || isoDate.test(v)) && !Number.isNaN(Date.parse(v))) return dateText(v)
 			return t('automations.conditions.quoted', { value: v })
 		}
 		if (typeof v === 'boolean') return t(`automations.conditions.${v}`)
@@ -224,7 +236,7 @@ export function useStepSummary() {
 			case 'avenvail.core.wait': {
 				const life = duration(s.duration)
 				if (life) return t('automations.summary.for', { duration: life })
-				const until = value(s.until, sourceLabel)
+				const until = typeof s.until === 'string' ? literal(s.until, sourceLabel, 'date-time') : value(s.until, sourceLabel)
 				return until ? t('automations.summary.until', { value: until }) : ''
 			}
 			case 'avenvail.core.stop':

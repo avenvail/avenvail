@@ -23,7 +23,7 @@ export function instantFromLocalInput(value: string, timeZone = getLocalTimeZone
 	}
 }
 
-/** Keep a Wait's local clock reading intact, even in a gap. Only an explicit offset fixes an instant. */
+/** Keep a local clock reading intact, even in a gap. Only an explicit offset fixes an instant. */
 export function waitInputTime(value: string, timeZone: string): { input: string, gap: boolean, offset?: string } {
 	try {
 		const instant = value.includes('T') && offsetPattern.test(value) ? parseAbsolute(value, timeZone) : null

@@ -14,6 +14,7 @@ const nodes = [
 	{ id: 'avenvail.core.file-uploaded', type: 'avenvail.core.file-uploaded@1', name: 'File uploaded' },
 	{ id: 'avenvail.core.file-processed', type: 'avenvail.core.file-processed@1', name: 'File processing completed' },
 	{ id: 'avenvail.core.paste-saved', type: 'avenvail.core.paste-saved@1', name: 'Paste saved' },
+	{ id: 'avenvail.core.wait', type: 'avenvail.core.wait@1', name: 'Wait' },
 	{ id: 'avenvail.core.tag-added', type: 'avenvail.core.tag-added@1', name: 'Tag added' },
 	{
 		id: 'avenvail.media.compress-video', type: 'avenvail.media.compress-video@1', name: 'Compress video',
@@ -54,6 +55,20 @@ describe('useStepSummary', () => {
 		folders.resolve({ data: { items: [{ id: 'f1', name: 'Receipts', parentId: null }, { id: 'f2', name: '2026', parentId: 'f1' }] } })
 		await flushPromises()
 		expect(summarize(move)).toBe('To Receipts/2026')
+	})
+
+	it('shows a fixed Wait in the workflow zone, and a date or local time as written', async () => {
+		const { result } = await withSetup(() => {
+			// The composable reads what an ancestor provides, so the page's zone goes on the app here.
+			useNuxtApp().vueApp.provide(workflowZoneKey, computed(() => 'Asia/Kathmandu'))
+			return useWorkflowNodes()
+		})
+		await result.load()
+		const summarize = await setup()
+		const until = (value: string) => summarize(step('avenvail.core.wait@1', { until: value })).replace(/\s/g, ' ')
+		expect(until('2027-01-15T21:30:00Z')).toBe('Until Jan 16, 2027, 3:15 AM')
+		expect(until('2027-01-15T09:00')).toBe('Until Jan 15, 2027, 9:00 AM')
+		expect(until('2027-01-15')).toBe('Until Jan 15, 2027')
 	})
 
 	it('names a summarized choice by its label', async () => {
