@@ -55,6 +55,7 @@ export function text(value: unknown): string {
 
 /** Moves a date like the server's `add` filter: a date stays a date, a date and time keeps its offset or lack of one. */
 export function addToDate(value: string, n: number, unit: string) {
+	value = value.trim()
 	if (value === '') return ''
 	const zone = /(?:Z|[+-]\d{2}:\d{2})$/.exec(value)?.[0]
 	const local = zone ? value.slice(0, -zone.length) : value
@@ -140,7 +141,7 @@ export function render(template: string, values: Values) {
 				case 'truncate': value = s.slice(0, Number(args[0] ?? s.length)); break
 				case 'replace': value = args[0] ? s.split(args[0]).join(args[1] ?? '') : s; break
 				case 'date': value = formatDate(s, args[0] ?? 'yyyy-MM-dd'); break
-				case 'add': value = addToDate(s, Number(args[0] ?? 0), args[1] ?? 'days'); break
+				case 'add': value = addToDate(s, args.length < 1 || args.length > 2 ? Number.NaN : Number(args[0]), args[1] ?? 'days'); break
 				case 'size': value = typeof value === 'number' ? size(value) : s; break
 				case 'join': value = Array.isArray(value) ? value.map(text).join(args[0] ?? ', ') : s; break
 				default: value = s
