@@ -31,6 +31,7 @@ export const templateCapabilities: { id: string, key: string, icon: string }[] =
 	{ id: 'avenvail.s3.objects', key: 's3', icon: 'i-lucide-cloud' },
 	{ id: 'avenvail.paperless.documents', key: 'paperless', icon: 'i-simple-icons-paperlessngx' },
 	{ id: 'avenvail.immich.photos', key: 'immich', icon: 'i-simple-icons-immich' },
+	{ id: 'avenvail.homeassistant.api', key: 'homeassistant', icon: 'i-simple-icons-homeassistant' },
 ]
 
 export function templateCapability(id: string) {

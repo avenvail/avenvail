@@ -27,6 +27,8 @@ export type ConnectionStatus = 'unknown' | 'missing' | 'ready'
 export interface InstanceConnection {
 	key: string
 	offers: string[][]
+	/** The service each instance connection was set up as, in the order of `offers`. */
+	services?: { typeId: string, presetId: string | null }[]
 }
 
 /**
@@ -53,9 +55,89 @@ export interface PickerEntry {
 	keywords: string[]
 	unavailable: Unavailable | null
 	connections: ConnectionNeed[]
-	needs: { name: string, status: ConnectionStatus }[]
+	needs: PickerNeed[]
+	/** Names of the integrations that can serve the step's connections, for search. */
+	integrationNames: string[]
 	reason: string
 	firstParty: boolean
+}
+
+export interface PickerNeed {
+	name: string
+	status: ConnectionStatus
+	/** Keys of the integrations (connection services) that can serve the connection, such as `avenvail.ai.anthropic:anthropic`. */
+	integrations: string[]
+	/** Keys of the integrations through which the person's own connections or an instance default already serve it. */
+	readyVia: string[]
+}
+
+export type AvailabilityFilter = 'all' | 'ready' | 'setup'
+
+export interface NodePickerFilters {
+	availability: AvailabilityFilter
+	integrations: string[]
+}
+
+export function anyFilters(filters: NodePickerFilters) {
+	return filters.availability !== 'all' || filters.integrations.length > 0
+}
+
+export const noFilters: NodePickerFilters = { availability: 'all', integrations: [] }
+
+/**
+ * A connection's status once integrations are chosen: a connection one of them can serve is only ready when one of them
+ * serves it, so a configured alternative doesn't count.
+ */
+export function needStatus(need: PickerNeed, integrations: string[]): ConnectionStatus {
+	if (!integrations.length || !need.integrations.some(i => integrations.includes(i))) return need.status
+	if (need.readyVia.some(i => integrations.includes(i))) return 'ready'
+	return need.status === 'unknown' ? 'unknown' : 'missing'
+}
+
+/** Whether a step can be used now: nothing restricts it and every connection it needs is ready. */
+export function isReady(entry: PickerEntry, integrations: string[] = []) {
+	return !entry.unavailable && entry.needs.every(n => needStatus(n, integrations) === 'ready')
+}
+
+/** Whether a step needs a connection the person hasn't set up. Unknown connections and restricted steps don't count. */
+export function needsSetup(entry: PickerEntry, integrations: string[] = []) {
+	return !entry.unavailable && entry.needs.some(n => needStatus(n, integrations) === 'missing')
+}
+
+export function supportsAny(entry: PickerEntry, integrations: string[]) {
+	return entry.needs.some(n => n.integrations.some(i => integrations.includes(i)))
+}
+
+/** Integrations are OR'd with each other and AND'd with availability. */
+export function matchesFilters(entry: PickerEntry, filters: NodePickerFilters) {
+	if (filters.integrations.length && !supportsAny(entry, filters.integrations)) return false
+	if (filters.availability === 'ready') return isReady(entry, filters.integrations)
+	if (filters.availability === 'setup') return needsSetup(entry, filters.integrations)
+	return true
+}
+
+/** A service a connection is made from, as the picker needs it to match steps. */
+export interface IntegrationService {
+	key: string
+	typeId: string
+	presetId: string | null
+	/** The capability keys it can offer, such as `ai.chat@1`. */
+	capabilities: string[]
+	/** The features its type can offer, by capability key. */
+	features: Record<string, string[]>
+}
+
+/** Services whose connections can fill one of the need's options, feature for feature. */
+export function needIntegrations(need: ConnectionNeed, services: IntegrationService[]) {
+	return services.filter(s => need.options.some((o) => {
+		const key = `${o.capability}@${o.version}`
+		return s.capabilities.includes(key) && o.features.every(f => s.features[key]?.includes(f))
+	})).map(s => s.key)
+}
+
+/** Compares names the way people read lists: by locale, ignoring case, with numbers in numeric order. */
+export function nameCollator(locale: string) {
+	return new Intl.Collator(locale, { sensitivity: 'base', numeric: true })
 }
 
 export function isFirstParty(pluginId: string) {
@@ -117,6 +199,7 @@ export function searchEntries(entries: PickerEntry[], rawQuery: string, boost?: 
 			...entry.aliases.map(text => ({ text, weight: 650 })),
 			{ text: entry.description, weight: 400 },
 			{ text: entry.categoryLabel, weight: 350 },
+			...entry.integrationNames.map(text => ({ text, weight: 380 })),
 			...entry.keywords.map(text => ({ text, weight: 300 })),
 		]
 		let score = Math.max(0, ...fields.map(f => phraseScore(f.text, query, f.weight)))

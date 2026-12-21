@@ -138,6 +138,7 @@
 					<AutomationsFieldsAiCategories v-else-if="editor === 'ai-categories' && type === 'list'" v-model="model" :schema="schema" :path="path" />
 					<AutomationsFieldsAiValues v-else-if="editor === 'ai-values' && type === 'list'" v-model="model" :schema="schema" :path="path" />
 					<AutomationsFieldsStructuredOutput v-else-if="editor === 'structured-output' && type === 'list'" v-model="model" :schema="schema" :names="names" :path="path" :required="required" />
+					<AutomationsFieldsConnectionOptions v-else-if="schema['x-connection-options']" :id="fieldId" :model-value="model" :options="schema['x-connection-options']" :siblings="siblingValues" :multiple="type === 'string-list'" :max="maxItems" :clearable="!required" :describedby="describedby" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" @update:model-value="set" />
 					<URadioGroup v-else-if="choiceItems.length > 1" :id="fieldId" v-model="choiceValue" :items="choiceItems" :disabled="ctx.readonly" variant="list" :size="size" :aria-describedby="describedby" data-testid="setting-choices" />
 					<p v-else-if="choiceItems.length === 1" class="text-sm text-default py-1">
 						{{ choiceItems[0]!.label }}

@@ -12786,6 +12786,99 @@
         ]
       }
     },
+    "/api/v1/connections/{id}/options/{list}": {
+      "get": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "List values a connection offers for a setting",
+        "description": "For step settings with x-connection-options: the values the connection suggests, such as a Home Assistant server's entities. Any other value can still be typed.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "ListConnectionOptions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "list",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemListOfConnectionOption"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/connections/{id}/usage": {
       "get": {
         "tags": [
@@ -17181,6 +17274,35 @@
           }
         }
       },
+      "ConnectionOption": {
+        "required": [
+          "value",
+          "label",
+          "description",
+          "group"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "group": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ConsentApproval": {
         "required": [
           "ticket"
@@ -19581,7 +19703,8 @@
       "InstanceConnectionItem": {
         "required": [
           "key",
-          "offers"
+          "offers",
+          "services"
         ],
         "type": "object",
         "properties": {
@@ -19598,6 +19721,13 @@
               }
             },
             "description": "The features of each instance connection the user's steps use when their connection is left empty. Empty when there's none."
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstanceServiceItem"
+            },
+            "description": "The service each of those connections was set up as, in the same order, so the step picker can tell which integration makes a step ready."
           }
         }
       },
@@ -19650,6 +19780,26 @@
           }
         }
       },
+      "InstanceServiceItem": {
+        "required": [
+          "typeId",
+          "presetId"
+        ],
+        "type": "object",
+        "properties": {
+          "typeId": {
+            "type": "string",
+            "description": "The connection type, such as `avenvail.media.worker`."
+          },
+          "presetId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The preset it was set up from, if any."
+          }
+        }
+      },
       "ItemListOfAuditItem": {
         "required": [
           "items"
@@ -19688,6 +19838,20 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ConnectionItem"
+            }
+          }
+        }
+      },
+      "ItemListOfConnectionOption": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionOption"
             }
           }
         }
@@ -20451,7 +20615,9 @@
               "data",
               "logic",
               "share-and-notify",
-              "storage"
+              "calendars-and-tasks",
+              "storage",
+              "smart-home"
             ],
             "type": "string"
           },

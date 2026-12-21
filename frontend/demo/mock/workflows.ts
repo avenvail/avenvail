@@ -212,7 +212,10 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleListWorkflowNodes, () => ({ items: store.catalog.nodes })),
 		on(H.handleListRecentWorkflowNodes, () => ({ items: store.state.recentNodes })),
 		on(H.handleListInstanceConnections, () => ({
-			items: ['media@1', 'transcription@1'].map(key => ({ key, offers: store.state.connections.filter(c => c.features[key]).map(c => c.features[key]!) })),
+			items: ['media@1', 'transcription@1'].map((key) => {
+				const own = store.state.connections.filter(c => c.features[key])
+				return { key, offers: own.map(c => c.features[key]!), services: own.map(c => ({ typeId: c.typeId, presetId: c.presetId })) }
+			}),
 		})),
 		on(H.handleRecordRecentWorkflowNode, async ({ request }) => {
 			const id = (await request.json()).id

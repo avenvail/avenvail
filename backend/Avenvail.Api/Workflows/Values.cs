@@ -130,7 +130,7 @@ public sealed partial class RunValues(JsonObject root)
 public static partial class Templates
 {
     public const int MaxOutput = 4096;
-    public static readonly string[] Filters = ["date", "lower", "upper", "slug", "truncate", "replace", "default", "optional", "size", "join"];
+    public static readonly string[] Filters = ["date", "lower", "upper", "slug", "truncate", "replace", "default", "optional", "size", "join", "json"];
 
     public sealed record Placeholder(string Path, IReadOnlyList<(string Name, IReadOnlyList<string> Args)> Filters);
 
@@ -238,8 +238,15 @@ public static partial class Templates
         return output;
     }
 
+    /// <summary>Writes values for the <c>json</c> filter: valid JSON, with only what JSON requires escaped, so names stay readable.</summary>
+    private static readonly JsonSerializerOptions JsonLiteral = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     private static JsonNode Apply(string name, List<string> args, JsonNode value, TimeZoneInfo zone)
     {
+        if (name == "json")
+        {
+            return value.ToJsonString(JsonLiteral);
+        }
         var s = Text(value);
         return name switch
         {

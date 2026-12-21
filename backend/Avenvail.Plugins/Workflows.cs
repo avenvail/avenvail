@@ -32,8 +32,12 @@ public enum NodeCategory
     Logic,
     /// <summary>Share links, notifications, email, webhooks and chats.</summary>
     ShareAndNotify,
+    /// <summary>Calendar events, to-do items and reminders in other apps.</summary>
+    CalendarsAndTasks,
     /// <summary>Other storage and libraries, such as S3, WebDAV, Immich and Paperless.</summary>
     Storage,
+    /// <summary>Smart home hubs and devices, such as Home Assistant.</summary>
+    SmartHome,
 }
 
 public enum RetrySafety

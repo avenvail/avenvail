@@ -1074,6 +1074,193 @@
       }
     ]
   },
+  "avenvail.homeassistant.calendar-event@1": {
+    "name": "Add to Home Assistant calendar",
+    "kind": "action",
+    "category": "calendars-and-tasks",
+    "workflowKinds": null,
+    "connection": "avenvail.homeassistant.api",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "metadata",
+    "mayCost": false,
+    "retrySafety": "unsafe",
+    "timeoutSeconds": 60,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "start",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "end",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "allDay",
+        "type": "boolean",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.homeassistant.call@1": {
+    "name": "Run Home Assistant action",
+    "kind": "action",
+    "category": "smart-home",
+    "workflowKinds": null,
+    "connection": "avenvail.homeassistant.api",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "metadata",
+    "mayCost": false,
+    "retrySafety": "unsafe",
+    "timeoutSeconds": 60,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "changed",
+        "type": "string-list",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "response",
+        "type": "any",
+        "mayBeEmpty": true
+      }
+    ]
+  },
+  "avenvail.homeassistant.camera-snapshot@1": {
+    "name": "Get camera snapshot",
+    "kind": "content",
+    "category": "images",
+    "workflowKinds": null,
+    "connection": "avenvail.homeassistant.api",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 60,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "image",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "camera",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "cameraName",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "takenAt",
+        "type": "date-time",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.homeassistant.fire-event@1": {
+    "name": "Fire Home Assistant event",
+    "kind": "action",
+    "category": "smart-home",
+    "workflowKinds": null,
+    "connection": "avenvail.homeassistant.api",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "metadata",
+    "mayCost": false,
+    "retrySafety": "unsafe",
+    "timeoutSeconds": 60,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "eventType",
+        "type": "string",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.homeassistant.notify@1": {
+    "name": "Send to the Home Assistant app",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": null,
+    "connection": "avenvail.homeassistant.api",
+    "internalMutation": true,
+    "externalMutation": true,
+    "dataTransmitted": "metadata",
+    "mayCost": false,
+    "retrySafety": "unsafe",
+    "timeoutSeconds": 60,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "link",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
+  "avenvail.homeassistant.set-value@1": {
+    "name": "Set a Home Assistant value",
+    "kind": "action",
+    "category": "smart-home",
+    "workflowKinds": null,
+    "connection": "avenvail.homeassistant.api",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "metadata",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 60,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "helper",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "value",
+        "type": "any",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.homeassistant.todo-item@1": {
+    "name": "Add Home Assistant to-do",
+    "kind": "action",
+    "category": "calendars-and-tasks",
+    "workflowKinds": null,
+    "connection": "avenvail.homeassistant.api",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "metadata",
+    "mayCost": false,
+    "retrySafety": "unsafe",
+    "timeoutSeconds": 60,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "item",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "due",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
   "avenvail.images.auto-crop@1": {
     "name": "Auto-crop image",
     "kind": "content",

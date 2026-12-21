@@ -462,6 +462,10 @@ public sealed class TranscriptionProcessingTests : IDisposable
 
         var offers = await OffersAsync();
         Assert.Equal(1, offers["transcription@1"]);
+        var listed = await (await SendAsync(HttpMethod.Get, "/api/v1/workflow-nodes/instance-connections", user: "sam")).Content.ReadFromJsonAsync<JsonElement>();
+        var speech = listed.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("key").GetString() == "transcription@1");
+        Assert.Equal(1, speech.GetProperty("services").GetArrayLength());
+        Assert.False(string.IsNullOrEmpty(speech.GetProperty("services")[0].GetProperty("typeId").GetString()));
         Assert.Equal(0, offers["media@1"]);
 
         Assert.Equal(HttpStatusCode.OK, (await UpdateOptionsAsync(new { audio = true, video = true, maxDurationSeconds = 3600, allowMembers = false })).StatusCode);
