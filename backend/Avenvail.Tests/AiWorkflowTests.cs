@@ -1092,7 +1092,7 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
     private async Task<Guid> WorkflowAsync(string name, object settings, string type) =>
         await WorkflowAsync(name, new JsonArray(new JsonObject { ["id"] = "ai", ["type"] = type, ["settings"] = JsonSerializer.SerializeToNode(settings) }), new JsonArray());
 
-    private async Task<Guid> WorkflowAsync(string name, JsonArray steps, JsonArray edges, bool publish = true)
+    private async Task<Guid> WorkflowAsync(string name, JsonArray steps, JsonArray edges, bool publish = true, string? timeZone = null)
     {
         edges.Insert(0, new JsonObject { ["from"] = "trigger", ["to"] = steps[0]!["id"]!.GetValue<string>() });
         var definition = new JsonObject
@@ -1103,6 +1103,10 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
             ["steps"] = steps,
             ["edges"] = edges,
         };
+        if (timeZone is not null)
+        {
+            definition["options"] = new JsonObject { ["timeZone"] = timeZone };
+        }
         var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name, definition }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
         if (publish)
         {

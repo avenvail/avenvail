@@ -5,7 +5,12 @@
 		:error="error"
 		:size="size"
 		:name="path"
-		:ui="{ container: hideLabel ? '' : 'mt-1', label: hideLabel ? 'sr-only' : 'inline-flex items-center gap-1' }"
+		:ui="{
+			root: aligned ? '@paired/settings:row-span-2 @paired/settings:grid @paired/settings:grid-cols-1 @paired/settings:grid-rows-subgrid' : undefined,
+			wrapper: aligned ? 'self-end' : undefined,
+			container: hideLabel ? '' : 'mt-1',
+			label: hideLabel ? 'sr-only' : 'inline-flex items-center gap-1',
+		}"
 		:data-testid="`setting-${path}`"
 		:data-issue="error ? 'error' : warning ? 'warning' : undefined"
 		@focusout="leave"
@@ -138,6 +143,7 @@
 					<AutomationsFieldsAiCategories v-else-if="editor === 'ai-categories' && type === 'list'" v-model="model" :schema="schema" :path="path" />
 					<AutomationsFieldsAiValues v-else-if="editor === 'ai-values' && type === 'list'" v-model="model" :schema="schema" :path="path" />
 					<AutomationsFieldsStructuredOutput v-else-if="editor === 'structured-output' && type === 'list'" v-model="model" :schema="schema" :names="names" :path="path" :required="required" />
+					<AutomationsFieldsDateOrTime v-else-if="editor === 'date' && type === 'date-time'" :id="fieldId" v-model="dayValue" date-only :clearable="!required" :describedby="describedby" :disabled="ctx.readonly" :size="size" />
 					<AutomationsFieldsDateOrTime v-else-if="editor === 'date-or-time'" :id="fieldId" :model-value="model as string | undefined" :clearable="!required" :describedby="describedby" :disabled="ctx.readonly" :size="size" @update:model-value="set" />
 					<AutomationsFieldsConnectionOptions v-else-if="schema['x-connection-options']" :id="fieldId" :model-value="model" :options="schema['x-connection-options']" :siblings="siblingValues" :multiple="type === 'string-list'" :max="maxItems" :clearable="!required" :describedby="describedby" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" @update:model-value="set" />
 					<URadioGroup v-else-if="choiceItems.length > 1" :id="fieldId" v-model="choiceValue" :items="choiceItems" :disabled="ctx.readonly" variant="list" :size="size" :aria-describedby="describedby" data-testid="setting-choices" />
@@ -161,7 +167,7 @@
 					</UFieldGroup>
 					<USwitch v-else-if="type === 'boolean'" :id="fieldId" v-model="boolValue" :disabled="ctx.readonly" :size="size" :aria-describedby="describedby" class="py-1" />
 					<UInputNumber v-else-if="type === 'number'" :id="fieldId" v-model="numberValue" :min="schema.minimum" :max="schema.maximum" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
-					<UInput v-else-if="type === 'date-time'" :id="fieldId" v-model="dateValue" type="datetime-local" :disabled="ctx.readonly" :size="size" class="w-full" />
+					<AutomationsFieldsDateOrTime v-else-if="type === 'date-time'" :id="fieldId" :model-value="dateValue || undefined" time-required :clearable="!required" :describedby="describedby" :disabled="ctx.readonly" :size="size" @update:model-value="dateValue = $event ?? ''" />
 					<AutomationsFieldsDuration v-else-if="type === 'duration'" :id="fieldId" v-model="literalText" :placeholder="placeholder" :default-unit="schema['x-unit']" :disabled="ctx.readonly" :size="size" />
 					<USelectMenu v-else-if="tokenPicker" :id="fieldId" v-model="listValue" :items="tokenItems" value-key="value" multiple :placeholder="t('automations.values.chooseTokens')" :disabled="ctx.readonly" class="w-full" />
 					<UInputTags v-else-if="type === 'string-list'" :id="fieldId" v-model="listValue" :max="maxItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
@@ -227,6 +233,8 @@ export interface FieldContext {
 	bindable: boolean
 	settings: Record<string, unknown>
 	workflowKind: string
+	/** The workflow's time zone, which reads saved instants as days. UTC when unset. */
+	timeZone?: string
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
 	usages?: (output: string, value: string) => string[]
@@ -250,6 +258,8 @@ const props = defineProps<{
 	preferReference?: boolean
 	autoOpen?: boolean
 	hideLabel?: boolean
+	/** Shares a row with another setting: lines the label and input up with the other setting's. */
+	aligned?: boolean
 	siblings?: Record<string, unknown>
 	/** Shows how the value is set as labeled buttons instead of an icon menu, and a picked value's type. */
 	labeled?: boolean
@@ -440,6 +450,17 @@ const dateValue = computed({
 	get: () => typeof model.value === 'string' ? localDateTimeInput(model.value) : '',
 	set: (v: string) => set(v ? instantFromLocalInput(v) : undefined),
 })
+
+const dayValue = computed({
+	get: () => typeof model.value === 'string' ? (savedDay(model.value) ?? model.value) : undefined,
+	set: (v: string | undefined) => set(v),
+})
+
+/** The day a saved value names in the workflow's time zone, or in UTC when that zone isn't known, as the step reads it. */
+function savedDay(value: string) {
+	const zone = ctx.value.timeZone
+	return ((zone ? calendarDate(value, zone) : null) ?? calendarDate(value, 'UTC'))?.toString()
+}
 
 const listValue = computed({
 	get: () => Array.isArray(model.value) ? model.value as string[] : [],

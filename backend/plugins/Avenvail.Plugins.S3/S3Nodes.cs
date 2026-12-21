@@ -37,8 +37,8 @@ public sealed class CopyToS3Node : S3NodeBase<CopyToS3Node.Settings>
 {
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose an S3 connection"), Required, Connection(S3Objects.CapabilityId, S3Objects.CapabilityVersion), Group("destination")] ConnectionRef Connection,
-        [property: Setting("Folder", Help = "Inside the connection's folder. Part of the object's key.", Placeholder = "The connection's folder"), Bindable, Summary, MaxLength(1000), Group("destination")] string? Folder = null,
-        [property: Setting("File name", Placeholder = "Keep the file's name"), Bindable, MaxLength(255), Group("destination")] string? Name = null,
+        [property: Setting("Folder", Help = "Inside the connection's folder. Part of the object's key.", Placeholder = "The connection's folder", Span = SettingSpan.Half), Bindable, Summary, MaxLength(1000), Group("destination")] string? Folder = null,
+        [property: Setting("File name", Placeholder = "Keep the file's name", Span = SettingSpan.Half), Bindable, MaxLength(255), Group("destination")] string? Name = null,
         [property: Setting("If the name is taken"), Group("destination"),
             Choice(RemoteConflict.Rename, "Add a number", Help = "Stores it as “name (2)”."),
             Choice(RemoteConflict.Replace, "Replace it"),
@@ -58,8 +58,8 @@ public sealed class MoveToS3Node : S3NodeBase<MoveToS3Node.Settings>
 {
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose an S3 connection"), Required, Connection(S3Objects.CapabilityId, S3Objects.CapabilityVersion), Group("destination")] ConnectionRef Connection,
-        [property: Setting("Folder", Help = "Inside the connection's folder. Part of the object's key.", Placeholder = "The connection's folder"), Bindable, Summary, MaxLength(1000), Group("destination")] string? Folder = null,
-        [property: Setting("File name", Placeholder = "Keep the file's name"), Bindable, MaxLength(255), Group("destination")] string? Name = null,
+        [property: Setting("Folder", Help = "Inside the connection's folder. Part of the object's key.", Placeholder = "The connection's folder", Span = SettingSpan.Half), Bindable, Summary, MaxLength(1000), Group("destination")] string? Folder = null,
+        [property: Setting("File name", Placeholder = "Keep the file's name", Span = SettingSpan.Half), Bindable, MaxLength(255), Group("destination")] string? Name = null,
         [property: Setting("If the name is taken"), Group("destination"),
             Choice(RemoteConflict.Rename, "Add a number", Help = "Stores it as “name (2)”."),
             Choice(RemoteConflict.Replace, "Replace it"),

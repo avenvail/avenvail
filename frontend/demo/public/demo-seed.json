@@ -7114,7 +7114,8 @@
 								"setting": "method",
 								"equals": "language"
 							},
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"maxOutputTokens": {
 							"x-type": "number",
@@ -7130,7 +7131,8 @@
 								"setting": "method",
 								"equals": "language"
 							},
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"maxInputCharacters": {
 							"x-type": "number",
@@ -7142,7 +7144,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"whenTooLong": {
 							"x-type": "string",
@@ -7156,7 +7159,8 @@
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-group": "generation"
+							"x-group": "generation",
+							"x-span": "half"
 						},
 						"requireStructuredOutput": {
 							"x-type": "boolean",
@@ -7221,7 +7225,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 2,
 						"addOptional": false
 					},
 					{
@@ -7231,7 +7234,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": true
 					},
 					{
@@ -7241,7 +7243,6 @@
 						"help": "Define the possible categories. The AI chooses the category that best matches your image or text. Later steps can use that result to organize your files.",
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -7251,7 +7252,6 @@
 						"help": "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories.",
 						"emptySummary": "None",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -7261,7 +7261,6 @@
 						"help": null,
 						"emptySummary": "Connection defaults",
 						"advanced": true,
-						"columns": 2,
 						"addOptional": false
 					}
 				],
@@ -7443,7 +7442,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "0.2"
+							"x-placeholder": "0.2",
+							"x-span": "half"
 						},
 						"maxOutputTokens": {
 							"x-type": "number",
@@ -7455,7 +7455,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"maxInputCharacters": {
 							"x-type": "number",
@@ -7467,7 +7468,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"whenTooLong": {
 							"x-type": "string",
@@ -7481,7 +7483,8 @@
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-group": "generation"
+							"x-group": "generation",
+							"x-span": "half"
 						}
 					},
 					"required": [
@@ -7530,7 +7533,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 2,
 						"addOptional": false
 					},
 					{
@@ -7540,7 +7542,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": true
 					},
 					{
@@ -7550,7 +7551,6 @@
 						"help": "This step only writes text. Add a Set field or Add attachment step to store it with the file.",
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -7560,7 +7560,6 @@
 						"help": "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories.",
 						"emptySummary": "None",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -7570,7 +7569,6 @@
 						"help": null,
 						"emptySummary": "Connection defaults",
 						"advanced": true,
-						"columns": 2,
 						"addOptional": false
 					}
 				],
@@ -7800,7 +7798,8 @@
 								"setting": "method",
 								"equals": "language"
 							},
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"maxOutputTokens": {
 							"x-type": "number",
@@ -7816,7 +7815,8 @@
 								"setting": "method",
 								"equals": "language"
 							},
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"maxInputCharacters": {
 							"x-type": "number",
@@ -7828,7 +7828,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"whenTooLong": {
 							"x-type": "string",
@@ -7842,7 +7843,8 @@
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-group": "generation"
+							"x-group": "generation",
+							"x-span": "half"
 						},
 						"requireStructuredOutput": {
 							"x-type": "boolean",
@@ -7909,7 +7911,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 2,
 						"addOptional": false
 					},
 					{
@@ -7919,7 +7920,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": true
 					},
 					{
@@ -7929,7 +7929,6 @@
 						"help": "Ask a question the content can answer with yes or no. Connect steps to the Yes, No and Unsure exits.",
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -7939,7 +7938,6 @@
 						"help": "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories.",
 						"emptySummary": "None",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -7949,7 +7947,6 @@
 						"help": null,
 						"emptySummary": "Connection defaults",
 						"advanced": true,
-						"columns": 2,
 						"addOptional": false
 					}
 				],
@@ -8209,7 +8206,8 @@
 								"setting": "method",
 								"equals": "language"
 							},
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"maxOutputTokens": {
 							"x-type": "number",
@@ -8225,7 +8223,8 @@
 								"setting": "method",
 								"equals": "language"
 							},
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"maxInputCharacters": {
 							"x-type": "number",
@@ -8237,7 +8236,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"whenTooLong": {
 							"x-type": "string",
@@ -8251,7 +8251,8 @@
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-group": "generation"
+							"x-group": "generation",
+							"x-span": "half"
 						},
 						"requireStructuredOutput": {
 							"x-type": "boolean",
@@ -8315,7 +8316,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 2,
 						"addOptional": false
 					},
 					{
@@ -8325,7 +8325,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": true
 					},
 					{
@@ -8335,7 +8334,6 @@
 						"help": "This step only reads values. Values the AI can't find stay empty, and nothing is guessed. Add a Save file or Set field step to store them.",
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -8345,7 +8343,6 @@
 						"help": "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories.",
 						"emptySummary": "None",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -8355,7 +8352,6 @@
 						"help": null,
 						"emptySummary": "Connection defaults",
 						"advanced": true,
-						"columns": 2,
 						"addOptional": false
 					}
 				],
@@ -8516,7 +8512,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "0.7"
+							"x-placeholder": "0.7",
+							"x-span": "half"
 						},
 						"maxOutputTokens": {
 							"x-type": "number",
@@ -8528,7 +8525,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"maxInputCharacters": {
 							"x-type": "number",
@@ -8540,7 +8538,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"whenTooLong": {
 							"x-type": "string",
@@ -8554,7 +8553,8 @@
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-group": "generation"
+							"x-group": "generation",
+							"x-span": "half"
 						}
 					},
 					"required": [
@@ -8603,7 +8603,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 2,
 						"addOptional": false
 					},
 					{
@@ -8613,7 +8612,6 @@
 						"help": "Say what to write and how. This step only writes text; later steps decide what to do with it.",
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -8623,7 +8621,6 @@
 						"help": "Optional material the text is about. It's sent separately from your instructions.",
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": true
 					},
 					{
@@ -8633,7 +8630,6 @@
 						"help": null,
 						"emptySummary": "Connection defaults",
 						"advanced": true,
-						"columns": 2,
 						"addOptional": false
 					}
 				],
@@ -8958,7 +8954,8 @@
 								"setting": "method",
 								"equals": "language"
 							},
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"maxOutputTokens": {
 							"x-type": "number",
@@ -8974,7 +8971,8 @@
 								"setting": "method",
 								"equals": "language"
 							},
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"maxInputCharacters": {
 							"x-type": "number",
@@ -8986,7 +8984,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"whenTooLong": {
 							"x-type": "string",
@@ -9000,7 +8999,8 @@
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-group": "generation"
+							"x-group": "generation",
+							"x-span": "half"
 						},
 						"requireStructuredOutput": {
 							"x-type": "boolean",
@@ -9062,7 +9062,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 2,
 						"addOptional": false
 					},
 					{
@@ -9072,7 +9071,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": true
 					},
 					{
@@ -9082,7 +9080,6 @@
 						"help": "This step only suggests tags. Add an Add tags step to tag the file, and give it New tags to create new ones. The names of the tags offered are sent to the connection.",
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -9092,7 +9089,6 @@
 						"help": "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories.",
 						"emptySummary": "None",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -9102,7 +9098,6 @@
 						"help": null,
 						"emptySummary": "Connection defaults",
 						"advanced": true,
-						"columns": 2,
 						"addOptional": false
 					}
 				],
@@ -9280,7 +9275,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "0.2"
+							"x-placeholder": "0.2",
+							"x-span": "half"
 						},
 						"maxOutputTokens": {
 							"x-type": "number",
@@ -9292,7 +9288,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"maxInputCharacters": {
 							"x-type": "number",
@@ -9304,7 +9301,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "generation",
-							"x-placeholder": "Use connection default"
+							"x-placeholder": "Use connection default",
+							"x-span": "half"
 						},
 						"whenTooLong": {
 							"x-type": "string",
@@ -9318,7 +9316,8 @@
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-group": "generation"
+							"x-group": "generation",
+							"x-span": "half"
 						}
 					},
 					"required": [
@@ -9365,7 +9364,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 2,
 						"addOptional": false
 					},
 					{
@@ -9375,7 +9373,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": true
 					},
 					{
@@ -9385,7 +9382,6 @@
 						"help": "This step only writes text. Use the summary in a later step, such as Send notification or Set field.",
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -9395,7 +9391,6 @@
 						"help": "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories.",
 						"emptySummary": "None",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -9405,7 +9400,6 @@
 						"help": null,
 						"emptySummary": "Connection defaults",
 						"advanced": true,
-						"columns": 2,
 						"addOptional": false
 					}
 				],
@@ -9792,7 +9786,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -10568,7 +10561,8 @@
 							"x-visible-when": {
 								"setting": "kind",
 								"equals": "text"
-							}
+							},
+							"x-span": "half"
 						},
 						"characters": {
 							"x-type": "string",
@@ -10590,7 +10584,8 @@
 							"x-visible-when": {
 								"setting": "kind",
 								"equals": "text"
-							}
+							},
+							"x-span": "half"
 						},
 						"customCharacters": {
 							"x-type": "string",
@@ -10617,7 +10612,8 @@
 							"x-visible-when": {
 								"setting": "kind",
 								"equals": "number"
-							}
+							},
+							"x-span": "half"
 						},
 						"max": {
 							"x-type": "number",
@@ -10630,7 +10626,8 @@
 							"x-visible-when": {
 								"setting": "kind",
 								"equals": "number"
-							}
+							},
+							"x-span": "half"
 						},
 						"decimals": {
 							"x-type": "number",
@@ -10908,7 +10905,8 @@
 							"description": "Leave empty for All files.",
 							"x-nullable": true,
 							"x-bindable": false,
-							"x-advanced": false
+							"x-advanced": false,
+							"x-span": "half"
 						},
 						"createPath": {
 							"x-type": "string",
@@ -10918,7 +10916,8 @@
 							"description": "Folders to create inside it, such as {{ trigger.file.createdAt | date: 'yyyy/MM' }}.",
 							"x-nullable": true,
 							"x-bindable": true,
-							"x-advanced": false
+							"x-advanced": false,
+							"x-span": "half"
 						},
 						"target": {
 							"x-type": "file",
@@ -11034,7 +11033,8 @@
 							"x-nullable": true,
 							"x-bindable": true,
 							"x-advanced": false,
-							"x-group": "options"
+							"x-group": "options",
+							"x-span": "half"
 						},
 						"link": {
 							"x-type": "string",
@@ -11046,7 +11046,8 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "options",
-							"x-placeholder": "https://"
+							"x-placeholder": "https://",
+							"x-span": "half"
 						},
 						"attachment": {
 							"x-type": "content",
@@ -11095,7 +11096,6 @@
 						"help": null,
 						"emptySummary": "None",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -11105,7 +11105,6 @@
 						"help": null,
 						"emptySummary": "None",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -11374,7 +11373,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -11696,7 +11694,8 @@
 									"equals": true,
 									"text": "Keep the upload's folder"
 								}
-							]
+							],
+							"x-span": "half"
 						},
 						"createPath": {
 							"x-type": "string",
@@ -11708,7 +11707,8 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "destination",
-							"x-placeholder": "None"
+							"x-placeholder": "None",
+							"x-span": "half"
 						},
 						"tags": {
 							"x-type": "list",
@@ -11939,7 +11939,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -11949,7 +11948,6 @@
 						"help": null,
 						"emptySummary": "None",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -11959,7 +11957,6 @@
 						"help": null,
 						"emptySummary": "None",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -11969,7 +11966,6 @@
 						"help": null,
 						"emptySummary": "None",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -11979,7 +11975,6 @@
 						"help": null,
 						"emptySummary": "Not shared",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -12160,7 +12155,8 @@
 								"setting": "files",
 								"equals": "search"
 							},
-							"x-placeholder": "Any time"
+							"x-placeholder": "Any time",
+							"x-span": "half"
 						},
 						"limit": {
 							"x-type": "number",
@@ -12176,7 +12172,8 @@
 							"x-visible-when": {
 								"setting": "files",
 								"equals": "search"
-							}
+							},
+							"x-span": "half"
 						}
 					},
 					"required": []
@@ -12319,7 +12316,8 @@
 							"title": "Method",
 							"x-nullable": false,
 							"x-bindable": false,
-							"x-advanced": true
+							"x-advanced": true,
+							"x-span": "half"
 						},
 						"path": {
 							"x-type": "string",
@@ -12329,7 +12327,8 @@
 							"description": "Added to the connection's address, such as /files.",
 							"x-nullable": true,
 							"x-bindable": true,
-							"x-advanced": true
+							"x-advanced": true,
+							"x-span": "half"
 						},
 						"headers": {
 							"x-type": "list",
@@ -13273,7 +13272,8 @@
 								"setting": "files",
 								"equals": "search"
 							},
-							"x-placeholder": "Any time"
+							"x-placeholder": "Any time",
+							"x-span": "half"
 						},
 						"limit": {
 							"x-type": "number",
@@ -13289,7 +13289,8 @@
 							"x-visible-when": {
 								"setting": "files",
 								"equals": "search"
-							}
+							},
+							"x-span": "half"
 						}
 					},
 					"required": []
@@ -13549,7 +13550,8 @@
 							"x-nullable": true,
 							"x-bindable": true,
 							"x-advanced": false,
-							"x-group": "recipients"
+							"x-group": "recipients",
+							"x-span": "half"
 						},
 						"bcc": {
 							"x-type": "string",
@@ -13560,7 +13562,8 @@
 							"x-nullable": true,
 							"x-bindable": true,
 							"x-advanced": false,
-							"x-group": "recipients"
+							"x-group": "recipients",
+							"x-span": "half"
 						},
 						"replyTo": {
 							"x-type": "string",
@@ -13626,7 +13629,6 @@
 						"help": null,
 						"emptySummary": "None",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -13636,7 +13638,6 @@
 						"help": null,
 						"emptySummary": "None",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -13886,7 +13887,8 @@
 							"title": "Format",
 							"x-nullable": false,
 							"x-bindable": false,
-							"x-advanced": false
+							"x-advanced": false,
+							"x-span": "half"
 						},
 						"quality": {
 							"x-type": "number",
@@ -13898,7 +13900,8 @@
 							"description": "For JPEG and WebP.",
 							"x-nullable": false,
 							"x-bindable": false,
-							"x-advanced": false
+							"x-advanced": false,
+							"x-span": "half"
 						}
 					},
 					"required": [
@@ -13987,7 +13990,8 @@
 							"title": "Max width",
 							"x-nullable": true,
 							"x-bindable": true,
-							"x-advanced": false
+							"x-advanced": false,
+							"x-span": "half"
 						},
 						"maxHeight": {
 							"x-type": "number",
@@ -13997,7 +14001,8 @@
 							"title": "Max height",
 							"x-nullable": true,
 							"x-bindable": true,
-							"x-advanced": false
+							"x-advanced": false,
+							"x-span": "half"
 						},
 						"enlarge": {
 							"x-type": "boolean",
@@ -14470,7 +14475,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -14480,7 +14484,6 @@
 						"help": null,
 						"emptySummary": "Keep it in Avenvail",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -14490,7 +14493,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -14665,7 +14667,8 @@
 							"x-nullable": true,
 							"x-bindable": false,
 							"x-advanced": true,
-							"x-placeholder": "From the quality"
+							"x-placeholder": "From the quality",
+							"x-span": "half"
 						},
 						"speed": {
 							"x-type": "string",
@@ -14682,7 +14685,8 @@
 							"description": "Slower encodes make smaller files at the same quality.",
 							"x-nullable": false,
 							"x-bindable": false,
-							"x-advanced": true
+							"x-advanced": true,
+							"x-span": "half"
 						},
 						"keepAllMetadata": {
 							"x-type": "boolean",
@@ -14763,7 +14767,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -14977,7 +14980,8 @@
 							"x-nullable": true,
 							"x-bindable": false,
 							"x-advanced": true,
-							"x-placeholder": "From the quality"
+							"x-placeholder": "From the quality",
+							"x-span": "half"
 						},
 						"speed": {
 							"x-type": "string",
@@ -14994,7 +14998,8 @@
 							"description": "Slower encodes make smaller files at the same quality.",
 							"x-nullable": false,
 							"x-bindable": false,
-							"x-advanced": true
+							"x-advanced": true,
+							"x-span": "half"
 						},
 						"keepAllSoundTracks": {
 							"x-type": "boolean",
@@ -15092,7 +15097,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -15310,7 +15314,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -15566,7 +15569,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -15719,7 +15721,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -15904,7 +15905,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -16074,7 +16074,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -16144,7 +16143,8 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-placeholder": "Any width",
-							"x-summary": true
+							"x-summary": true,
+							"x-span": "half"
 						},
 						"maxHeight": {
 							"x-type": "number",
@@ -16156,7 +16156,8 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-placeholder": "Any height",
-							"x-summary": true
+							"x-summary": true,
+							"x-span": "half"
 						},
 						"enlarge": {
 							"x-type": "boolean",
@@ -16250,7 +16251,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -16319,7 +16319,8 @@
 							"x-advanced": false,
 							"x-placeholder": "The beginning",
 							"x-unit": "seconds",
-							"x-summary": true
+							"x-summary": true,
+							"x-span": "half"
 						},
 						"end": {
 							"x-type": "duration",
@@ -16331,7 +16332,8 @@
 							"x-advanced": false,
 							"x-placeholder": "The end",
 							"x-unit": "seconds",
-							"x-summary": true
+							"x-summary": true,
+							"x-span": "half"
 						},
 						"length": {
 							"x-type": "duration",
@@ -16455,7 +16457,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -16796,7 +16797,8 @@
 							"x-nullable": true,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-placeholder": "480"
+							"x-placeholder": "480",
+							"x-span": "half"
 						},
 						"frameRate": {
 							"x-type": "number",
@@ -16808,7 +16810,8 @@
 							"x-nullable": true,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-placeholder": "12"
+							"x-placeholder": "12",
+							"x-span": "half"
 						},
 						"quality": {
 							"x-type": "string",
@@ -16960,7 +16963,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -17160,7 +17162,8 @@
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-group": "advanced"
+							"x-group": "advanced",
+							"x-span": "half"
 						},
 						"scale": {
 							"x-type": "number",
@@ -17173,7 +17176,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "advanced",
-							"x-placeholder": "Preset default"
+							"x-placeholder": "Preset default",
+							"x-span": "half"
 						},
 						"invert": {
 							"x-type": "string",
@@ -17189,7 +17193,8 @@
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-group": "advanced"
+							"x-group": "advanced",
+							"x-span": "half"
 						},
 						"threshold": {
 							"x-type": "string",
@@ -17205,7 +17210,8 @@
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-group": "advanced"
+							"x-group": "advanced",
+							"x-span": "half"
 						}
 					},
 					"required": [
@@ -17258,7 +17264,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 2,
 						"addOptional": false
 					},
 					{
@@ -17268,7 +17273,6 @@
 						"help": "Every connection reads images. Hosted services also read PDFs, and some read Office files.",
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -17278,7 +17282,6 @@
 						"help": "This step only reads text. Add an Add attachment step to store it with the file, where search finds it.",
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -17288,7 +17291,6 @@
 						"help": "Overrides how the preset prepares the image. Leave these alone unless text is being missed.",
 						"emptySummary": "Preset defaults",
 						"advanced": true,
-						"columns": 2,
 						"addOptional": false
 					}
 				],
@@ -17386,7 +17388,8 @@
 							"x-advanced": false,
 							"x-group": "document",
 							"x-placeholder": "Paperless decides",
-							"x-summary": true
+							"x-summary": true,
+							"x-span": "half"
 						},
 						"created": {
 							"x-type": "date-time",
@@ -17397,7 +17400,9 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "document",
-							"x-placeholder": "Paperless decides"
+							"x-placeholder": "Paperless decides",
+							"x-span": "half",
+							"x-editor": "date"
 						},
 						"correspondent": {
 							"x-type": "string",
@@ -17409,7 +17414,8 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "document",
-							"x-placeholder": "Paperless decides"
+							"x-placeholder": "Paperless decides",
+							"x-span": "half"
 						},
 						"documentType": {
 							"x-type": "string",
@@ -17420,7 +17426,8 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "document",
-							"x-placeholder": "Paperless decides"
+							"x-placeholder": "Paperless decides",
+							"x-span": "half"
 						},
 						"tags": {
 							"x-type": "string-list",
@@ -17550,7 +17557,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -17560,7 +17566,6 @@
 						"help": "Names are matched ignoring case. Empty settings are left to Paperless and its matching rules.",
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 2,
 						"addOptional": false
 					},
 					{
@@ -17570,7 +17575,6 @@
 						"help": null,
 						"emptySummary": "Wait for the link",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -17580,7 +17584,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -17679,7 +17682,8 @@
 							"x-advanced": false,
 							"x-group": "destination",
 							"x-placeholder": "The connection's folder",
-							"x-summary": true
+							"x-summary": true,
+							"x-span": "half"
 						},
 						"name": {
 							"x-type": "string",
@@ -17690,7 +17694,8 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "destination",
-							"x-placeholder": "Keep the file's name"
+							"x-placeholder": "Keep the file's name",
+							"x-span": "half"
 						},
 						"onConflict": {
 							"x-type": "string",
@@ -17815,7 +17820,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -17825,7 +17829,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -17924,7 +17927,8 @@
 							"x-advanced": false,
 							"x-group": "destination",
 							"x-placeholder": "The connection's folder",
-							"x-summary": true
+							"x-summary": true,
+							"x-span": "half"
 						},
 						"name": {
 							"x-type": "string",
@@ -17935,7 +17939,8 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "destination",
-							"x-placeholder": "Keep the file's name"
+							"x-placeholder": "Keep the file's name",
+							"x-span": "half"
 						},
 						"onConflict": {
 							"x-type": "string",
@@ -18045,7 +18050,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -18055,7 +18059,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -18166,7 +18169,8 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "destination",
-							"x-placeholder": "The recording's name"
+							"x-placeholder": "The recording's name",
+							"x-span": "half"
 						},
 						"folder": {
 							"x-type": "folder",
@@ -18182,7 +18186,8 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "destination",
-							"x-placeholder": "The recording's folder"
+							"x-placeholder": "The recording's folder",
+							"x-span": "half"
 						}
 					},
 					"required": []
@@ -18222,7 +18227,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -18232,7 +18236,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -18491,7 +18494,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 2,
 						"addOptional": false
 					},
 					{
@@ -18501,7 +18503,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -18590,7 +18591,8 @@
 							"x-advanced": false,
 							"x-group": "destination",
 							"x-placeholder": "The connection's folder",
-							"x-summary": true
+							"x-summary": true,
+							"x-span": "half"
 						},
 						"name": {
 							"x-type": "string",
@@ -18601,7 +18603,8 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "destination",
-							"x-placeholder": "Keep the file's name"
+							"x-placeholder": "Keep the file's name",
+							"x-span": "half"
 						},
 						"onConflict": {
 							"x-type": "string",
@@ -18720,7 +18723,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -18730,7 +18732,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					}
 				],
@@ -18819,7 +18820,8 @@
 							"x-advanced": false,
 							"x-group": "destination",
 							"x-placeholder": "The connection's folder",
-							"x-summary": true
+							"x-summary": true,
+							"x-span": "half"
 						},
 						"name": {
 							"x-type": "string",
@@ -18830,7 +18832,8 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "destination",
-							"x-placeholder": "Keep the file's name"
+							"x-placeholder": "Keep the file's name",
+							"x-span": "half"
 						},
 						"onConflict": {
 							"x-type": "string",
@@ -18934,7 +18937,6 @@
 						"help": null,
 						"emptySummary": null,
 						"advanced": false,
-						"columns": 1,
 						"addOptional": false
 					},
 					{
@@ -18944,7 +18946,6 @@
 						"help": null,
 						"emptySummary": "The run's file",
 						"advanced": true,
-						"columns": 1,
 						"addOptional": false
 					}
 				],

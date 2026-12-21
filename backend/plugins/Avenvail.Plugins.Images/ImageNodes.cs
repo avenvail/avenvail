@@ -49,8 +49,8 @@ public sealed class ResizeNode : ImageNode<ResizeNode.Settings>
 {
     public sealed record Settings(
         [property: Setting("Content"), Bindable, Required, Accepts(ValueFormats.Image)] ContentRef Content,
-        [property: Setting("Max width"), Bindable, Range(1, 20000)] int? MaxWidth = null,
-        [property: Setting("Max height"), Bindable, Range(1, 20000)] int? MaxHeight = null,
+        [property: Setting("Max width", Span = SettingSpan.Half), Bindable, Range(1, 20000)] int? MaxWidth = null,
+        [property: Setting("Max height", Span = SettingSpan.Half), Bindable, Range(1, 20000)] int? MaxHeight = null,
         [property: Setting("Enlarge smaller images"), Advanced] bool Enlarge = false);
 
     public override string Id => "avenvail.images.resize";
@@ -63,8 +63,8 @@ public sealed class ConvertNode : ImageNode<ConvertNode.Settings>
 {
     public sealed record Settings(
         [property: Setting("Content"), Bindable, Required, Accepts(ValueFormats.Image)] ContentRef Content,
-        [property: Setting("Format")] ImageFormat Format = ImageFormat.Webp,
-        [property: Setting("Quality", Help = "For JPEG and WebP."), Range(1, 100)] int Quality = 90);
+        [property: Setting("Format", Span = SettingSpan.Half)] ImageFormat Format = ImageFormat.Webp,
+        [property: Setting("Quality", Help = "For JPEG and WebP.", Span = SettingSpan.Half), Range(1, 100)] int Quality = 90);
 
     public override string Id => "avenvail.images.convert";
     public override string Name => "Convert image";

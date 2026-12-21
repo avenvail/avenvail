@@ -42,8 +42,8 @@ public sealed class ScheduleTrigger : PayloadTrigger<ScheduleTrigger.Settings>
         [property: Setting("Run on"), Choice(ScheduleFiles.None, "Nothing", Help = "One run each time, without a file."),
             Choice(ScheduleFiles.Search, "Each file a search finds", Help = "One run per matching file, each with that file.")] ScheduleFiles Files = ScheduleFiles.None,
         [property: Setting("Search", Placeholder = "Every file", Help = "The same syntax as the Files search, such as tag:inbox type:image."), VisibleWhen("files", ScheduleFiles.Search), MaxLength(500)] string? Search = null,
-        [property: Setting("Uploaded more than", Placeholder = "Any time", Help = "Only files uploaded at least this long ago."), VisibleWhen("files", ScheduleFiles.Search)] TimeSpan? OlderThan = null,
-        [property: Setting("At most", Help = "Files per scheduled time, up to 500. The oldest go first."), VisibleWhen("files", ScheduleFiles.Search), Range(1, TriggerFiles.MaxFiles)] int Limit = 100);
+        [property: Setting("Uploaded more than", Placeholder = "Any time", Help = "Only files uploaded at least this long ago.", Span = SettingSpan.Half), VisibleWhen("files", ScheduleFiles.Search)] TimeSpan? OlderThan = null,
+        [property: Setting("At most", Help = "Files per scheduled time, up to 500. The oldest go first.", Span = SettingSpan.Half), VisibleWhen("files", ScheduleFiles.Search), Range(1, TriggerFiles.MaxFiles)] int Limit = 100);
 
     public override string Id => TypeId;
 

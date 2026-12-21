@@ -44,7 +44,7 @@ public sealed class TranscribeNode : NodeDescriptor<TranscribeNode.Settings>
 
     public override IReadOnlyList<SettingGroup> Groups =>
     [
-        new("engine", "Transcription", Collapsible: false, Columns: 2),
+        new("engine", "Transcription", Collapsible: false),
         new("inputs", "Which recording?", EmptySummary: "The run's file"),
     ];
 
@@ -108,8 +108,8 @@ public sealed class SaveSubtitlesNode : NodeDescriptor<SaveSubtitlesNode.Setting
             Choice(SubtitleFormat.WebVtt, "WebVTT", Help = "For web players.")] SubtitleFormat Format = SubtitleFormat.Srt,
         [property: Setting("Transcript", Help = "A Transcribe step's Segments. Leave empty to use the file's saved transcript."), Bindable, Accepts(ValueFormats.TranscriptSegments), Group("inputs")] WorkingAttachmentRef? Segments = null,
         [property: Setting("File", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
-        [property: Setting("Name", Placeholder = "The recording's name"), Bindable, MaxLength(255), Group("destination")] string? Name = null,
-        [property: Setting("Folder", Placeholder = "The recording's folder"), Group("destination")] FolderRef? Folder = null);
+        [property: Setting("Name", Placeholder = "The recording's name", Span = SettingSpan.Half), Bindable, MaxLength(255), Group("destination")] string? Name = null,
+        [property: Setting("Folder", Placeholder = "The recording's folder", Span = SettingSpan.Half), Group("destination")] FolderRef? Folder = null);
 
     public override string Id => "avenvail.transcription.save-subtitles";
     public override int Version => 1;

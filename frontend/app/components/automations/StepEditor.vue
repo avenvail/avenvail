@@ -1,14 +1,14 @@
 <template>
 	<UModal
-		v-model:open="open"
+		v-model:open="dialogOpen"
 		:title="title"
 		:description="description || title"
 		:ui="{
-			content: 'w-[min(1040px,95vw)] max-w-none h-[min(760px,90dvh)] max-h-none sm:max-h-none divide-y-0 max-sm:w-screen max-sm:h-dvh max-sm:rounded-none max-sm:ring-0 overflow-hidden',
+			content: 'w-[min(1040px,95vw)] max-w-none max-h-none sm:max-h-none divide-y-0 max-sm:w-screen max-sm:h-dvh max-sm:rounded-none max-sm:ring-0 overflow-hidden',
 		}"
 	>
 		<template #content>
-			<div class="flex flex-col h-full min-h-0" data-testid="step-configure-dialog">
+			<div class="flex flex-col min-h-[min(24rem,90dvh)] max-h-[min(760px,90dvh)] max-sm:h-full max-sm:max-h-none" data-testid="step-configure-dialog">
 				<header class="shrink-0 flex items-start gap-3 px-6 pt-5 pb-3">
 					<UIcon :name="node?.icon || 'i-lucide-puzzle'" class="size-5 shrink-0 text-muted mt-0.5" />
 					<div class="min-w-0 flex-1">
@@ -37,7 +37,7 @@
 						class="max-sm:hidden"
 						data-testid="step-docs"
 					/>
-					<AppIconButton icon="i-lucide-x" size="sm" :label="t('automations.configure.close')" data-testid="inspector-close" @click="open = false" />
+					<AppIconButton icon="i-lucide-x" size="sm" :label="t('automations.configure.close')" data-testid="inspector-close" @click="dialogOpen = false" />
 				</header>
 
 				<UTabs
@@ -120,7 +120,7 @@
 										{{ sectionHelp(section) }}
 									</p>
 								</div>
-								<AutomationsStepFields :section="section" wide />
+								<AutomationsStepFields :section="section" />
 							</section>
 							<p v-if="!main.length && !ruleKey && !caseKey" class="py-6 text-sm text-muted">
 								{{ t('automations.configure.nothingHere') }}
@@ -146,33 +146,24 @@
 										{{ sectionHelp(section) }}
 									</p>
 								</div>
-								<AutomationsStepFields :section="section" wide />
+								<AutomationsStepFields :section="section" />
 							</section>
 							<section :id="anchor('advanced')" class="py-6 space-y-4 scroll-mt-2" data-testid="section-execution">
 								<h3 class="text-sm font-semibold text-highlighted">
 									{{ t('automations.configure.execution') }}
 								</h3>
-								<div class="grid gap-4 sm:grid-cols-2">
-									<AutomationsSettingField
-										v-for="[key, schema] in visible(execution)"
-										:key="key"
-										:model-value="step.settings[key]"
-										:schema="schema"
-										:name="key"
-										:names="[key]"
-										:path="`/${key}`"
-										:required="form.required.value.has(key)"
-										:class="{ 'sm:col-span-2': spansRow(schema) }"
-										@update:model-value="form.update(key, $event)"
-									/>
-									<UFormField v-if="!trigger" :label="t('automations.onError.label')" :help="t(`automations.onError.${step.onError ?? 'fail'}Help`)" data-testid="setting-/onError">
-										<USelect :model-value="step.onError ?? 'fail'" :items="onErrorItems" :disabled="readonly" class="w-full" data-testid="on-error" @update:model-value="setOnError($event as OnError)" />
-									</UFormField>
-									<UFormField :label="t('automations.inspector.stepId')" :help="t('automations.inspector.stepIdHelp', { id: step.id })">
-										<p class="font-mono text-sm text-default py-1.5" data-testid="step-id">
-											{{ step.id }}
-										</p>
-									</UFormField>
+								<AutomationsStepFields v-if="execution && visible(execution.fields).length" :section="execution" />
+								<div class="@container/settings">
+									<div class="grid gap-x-6 gap-y-4 @paired/settings:grid-cols-2">
+										<UFormField v-if="!trigger" :label="t('automations.onError.label')" :help="t(`automations.onError.${step.onError ?? 'fail'}Help`)" data-testid="setting-/onError">
+											<USelect :model-value="step.onError ?? 'fail'" :items="onErrorItems" :disabled="readonly" class="w-full" data-testid="on-error" @update:model-value="setOnError($event as OnError)" />
+										</UFormField>
+										<UFormField :label="t('automations.inspector.stepId')" :help="t('automations.inspector.stepIdHelp', { id: step.id })">
+											<p class="font-mono text-sm text-default py-1.5" data-testid="step-id">
+												{{ step.id }}
+											</p>
+										</UFormField>
+									</div>
 								</div>
 							</section>
 						</div>
@@ -214,7 +205,7 @@
 						data-testid="configure-problems"
 						@click="showFirstProblem"
 					/>
-					<UButton :label="t('automations.configure.done')" data-testid="configure-done" @click="open = false" />
+					<UButton :label="t('automations.configure.done')" data-testid="configure-done" @click="dialogOpen = false" />
 				</footer>
 			</div>
 		</template>
@@ -225,6 +216,20 @@
 import type { TabsItem } from '@nuxt/ui'
 
 const open = defineModel<boolean>('open', { default: false })
+const incomplete = new Map<symbol, () => void>()
+provide(incompleteInputsKey, incomplete)
+
+const dialogOpen = computed({
+	get: () => open.value,
+	set: (value: boolean) => {
+		const first = incomplete.values().next().value
+		if (!value && first) {
+			first()
+			return
+		}
+		open.value = value
+	},
+})
 const props = defineProps<{
 	step: StepDefinition
 	node: NodeItem | undefined
@@ -235,6 +240,8 @@ const props = defineProps<{
 	readonly: boolean
 	singlePort: boolean
 	workflowKind: string
+	/** The workflow's time zone, which reads saved instants as days. UTC when unset. */
+	timeZone?: string
 	strict: boolean
 	outputs: NodeOutput[]
 	testStep?: StepItem
@@ -268,7 +275,7 @@ const { sections, visible, ruleKey, caseKey, matchSchema, properties, fieldIssue
 
 const main = computed(() => sections.value.filter(s => !isAdvanced(s) && visible(s.fields).length))
 const advanced = computed(() => sections.value.filter(s => isAdvanced(s) && s.kind !== 'advanced' && visible(s.fields).length))
-const execution = computed(() => sections.value.find(s => s.kind === 'advanced')?.fields ?? [])
+const execution = computed(() => sections.value.find(s => s.kind === 'advanced'))
 
 const onErrorItems = computed(() => (['fail', 'continue', 'route'] as OnError[])
 	.filter(v => v !== 'continue' || props.singlePort)

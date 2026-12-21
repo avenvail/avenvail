@@ -1,5 +1,7 @@
 import { CalendarDate, getLocalTimeZone, parseAbsolute, parseDate, parseDateTime, Time, toCalendarDate, toCalendarDateTime, toZoned, today } from '@internationalized/date'
 
+const offsetPattern = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i
+
 /** An instant as the value of a datetime-local input in the browser's time zone, or '' when it isn't one. */
 export function localDateTimeInput(iso: string, timeZone = getLocalTimeZone()): string {
 	try {
@@ -20,10 +22,11 @@ export function instantFromLocalInput(value: string, timeZone = getLocalTimeZone
 	}
 }
 
-/** A calendar date from a date-only value (taken as it is) or an instant (taken in the given time zone). */
+/** A calendar date from a date-only value or a date and time without an offset (both taken as they are), or an instant (taken in the given time zone). */
 export function calendarDate(value: string, timeZone = getLocalTimeZone()): CalendarDate | null {
 	try {
-		return value.includes('T') ? toCalendarDate(parseAbsolute(value, timeZone)) : parseDate(value)
+		if (!value.includes('T')) return parseDate(value)
+		return offsetPattern.test(value) ? toCalendarDate(parseAbsolute(value, timeZone)) : toCalendarDate(parseDateTime(value))
 	}
 	catch {
 		return null

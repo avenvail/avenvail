@@ -36,8 +36,8 @@ public sealed class CopyToWebDavNode : WebDavNodeBase<CopyToWebDavNode.Settings>
 {
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose a WebDAV connection"), Required, Connection(WebDavFiles.CapabilityId, WebDavFiles.CapabilityVersion), Group("destination")] ConnectionRef Connection,
-        [property: Setting("Folder", Help = "Inside the connection's folder. Missing folders are created.", Placeholder = "The connection's folder"), Bindable, Summary, MaxLength(1000), Group("destination")] string? Folder = null,
-        [property: Setting("File name", Placeholder = "Keep the file's name"), Bindable, MaxLength(255), Group("destination")] string? Name = null,
+        [property: Setting("Folder", Help = "Inside the connection's folder. Missing folders are created.", Placeholder = "The connection's folder", Span = SettingSpan.Half), Bindable, Summary, MaxLength(1000), Group("destination")] string? Folder = null,
+        [property: Setting("File name", Placeholder = "Keep the file's name", Span = SettingSpan.Half), Bindable, MaxLength(255), Group("destination")] string? Name = null,
         [property: Setting("If the name is taken"), Group("destination"),
             Choice(RemoteConflict.Rename, "Add a number", Help = "Stores it as “name (2)”."),
             Choice(RemoteConflict.Replace, "Replace it"),
@@ -57,8 +57,8 @@ public sealed class MoveToWebDavNode : WebDavNodeBase<MoveToWebDavNode.Settings>
 {
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose a WebDAV connection"), Required, Connection(WebDavFiles.CapabilityId, WebDavFiles.CapabilityVersion), Group("destination")] ConnectionRef Connection,
-        [property: Setting("Folder", Help = "Inside the connection's folder. Missing folders are created.", Placeholder = "The connection's folder"), Bindable, Summary, MaxLength(1000), Group("destination")] string? Folder = null,
-        [property: Setting("File name", Placeholder = "Keep the file's name"), Bindable, MaxLength(255), Group("destination")] string? Name = null,
+        [property: Setting("Folder", Help = "Inside the connection's folder. Missing folders are created.", Placeholder = "The connection's folder", Span = SettingSpan.Half), Bindable, Summary, MaxLength(1000), Group("destination")] string? Folder = null,
+        [property: Setting("File name", Placeholder = "Keep the file's name", Span = SettingSpan.Half), Bindable, MaxLength(255), Group("destination")] string? Name = null,
         [property: Setting("If the name is taken"), Group("destination"),
             Choice(RemoteConflict.Rename, "Add a number", Help = "Stores it as “name (2)”."),
             Choice(RemoteConflict.Replace, "Replace it"),
