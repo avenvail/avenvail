@@ -417,6 +417,7 @@ const stepBindings = computed(() => {
 		readonly: false,
 		singlePort: (shapes.value.get(step.id)?.ports ?? nodeOf(step.id)?.ports ?? []).filter(p => p !== 'error').join() === 'next',
 		workflowKind: definition.value.kind,
+		timeZone: definition.value.options?.timeZone as string | undefined,
 		strict: attempted.value,
 		outputs: outputsOf(step.id),
 		testStep: testStep.value,

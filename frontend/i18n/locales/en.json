@@ -2129,7 +2129,8 @@
       "time": "Time",
       "pickDate": "Pick a date",
       "clearTime": "Clear the time",
-      "clearDate": "Clear the date"
+      "clearDate": "Clear the date",
+      "completeTime": "Enter a time to complete this date"
     },
     "fields": {
       "file": "File",

@@ -91,8 +91,8 @@ public sealed class RemoveTagsExecutor : INodeExecutor<RemoveTagsNode.Settings>
 public sealed class MoveToFolderNode : NodeDescriptor<MoveToFolderNode.Settings>
 {
     public sealed record Settings(
-        [property: Setting("Folder", Help = "Leave empty for All files.")] FolderRef? Folder = null,
-        [property: Setting("Subfolders", Help = "Folders to create inside it, such as {{ trigger.file.createdAt | date: 'yyyy/MM' }}."), Bindable, MaxLength(1000)] string? CreatePath = null,
+        [property: Setting("Folder", Help = "Leave empty for All files.", Span = SettingSpan.Half)] FolderRef? Folder = null,
+        [property: Setting("Subfolders", Help = "Folders to create inside it, such as {{ trigger.file.createdAt | date: 'yyyy/MM' }}.", Span = SettingSpan.Half), Bindable, MaxLength(1000)] string? CreatePath = null,
         [property: Setting("File", Help = "The run's file unless you choose another."), Bindable, Advanced] FileRef? Target = null);
 
     public override string Id => "avenvail.core.move-to-folder";

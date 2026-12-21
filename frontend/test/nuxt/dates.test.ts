@@ -34,6 +34,9 @@ describe('calendar days', () => {
 		expect(calendarDate('2026-12-04', 'America/Los_Angeles')?.toString()).toBe('2026-12-04')
 		expect(calendarDate('2026-12-04T03:00:00Z', 'America/Los_Angeles')?.toString()).toBe('2026-12-03')
 		expect(calendarDate('2026-02-30')).toBeNull()
+		expect(calendarDate('2026-12-04T23:30:00', 'Pacific/Kiritimati')?.toString()).toBe('2026-12-04')
+		expect(calendarDate('2026-12-04T23:30:00.1234567')?.toString()).toBe('2026-12-04')
+		expect(calendarDate('2026-12-04T22:00:00-06:00', 'UTC')?.toString()).toBe('2026-12-05')
 	})
 
 	it('counts days back to today', () => {

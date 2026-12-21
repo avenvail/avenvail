@@ -259,7 +259,7 @@ public sealed class WorkflowStepJob(
                         clients.Add(client);
                         return client;
                     },
-                    (keyed, token) => BeginExternalAsync(run.Id, step.Id, keyed, external, token));
+                    (keyed, token) => BeginExternalAsync(run.Id, step.Id, keyed, external, token), Zone(revision.Definition));
                 result = await (Task<NodeResult>)Invoke.MakeGenericMethod(descriptor.SettingsType).Invoke(null, [executor, context, settings, linked.Token])!;
             }
         }
@@ -406,13 +406,14 @@ public sealed class WorkflowStepJob(
             Connections = data.Connections,
             Http = data.Http,
             BeginExternal = data.BeginExternal,
+            TimeZone = data.TimeZone,
         };
         return await ((INodeExecutor<TSettings>)executor).ExecuteAsync(context, ct);
     }
 
     private sealed record StepContextData(
         Guid RunId, string StepId, int Attempt, Guid OwnerId, DateTime Deadline, FileRef? Subject, IWorkflowFiles Files, IWorkflowContent Content,
-        Action<string> Log, IWorkflowConnections Connections, Func<HttpClient> Http, Func<bool, CancellationToken, Task> BeginExternal);
+        Action<string> Log, IWorkflowConnections Connections, Func<HttpClient> Http, Func<bool, CancellationToken, Task> BeginExternal, TimeZoneInfo TimeZone);
 
     private sealed class ExternalMark
     {

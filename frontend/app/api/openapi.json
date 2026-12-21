@@ -22391,7 +22391,6 @@
           "help",
           "emptySummary",
           "advanced",
-          "columns",
           "addOptional"
         ],
         "type": "object",
@@ -22421,11 +22420,6 @@
           "advanced": {
             "type": "boolean",
             "default": false
-          },
-          "columns": {
-            "type": "integer",
-            "format": "int32",
-            "default": 1
           },
           "addOptional": {
             "type": "boolean",
