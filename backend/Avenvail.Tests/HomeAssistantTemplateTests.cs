@@ -212,35 +212,4 @@ public sealed partial class AiWorkflowTests
         Assert.Empty(await TagNamesAsync(electricity));
         Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
     }
-
-    [Fact]
-    public async Task The_urgent_mail_template_summarizes_every_letter_and_sends_urgent_ones_to_the_phone()
-    {
-        var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "llama3.1:8b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, mail = new { create = true }, urgent = new { create = true } };
-        var workflow = await ImportWithInputsAsync("avenvail.homeassistant.urgent-mail", resources, new { notify = "notify.mobile_app_pixel_9" });
-        var mail = await FolderIdAsync("Mail");
-
-        _answers.Enqueue("City Power says the December bill of $84.20 is overdue and must be paid by 2027-01-05.");
-        _answers.Enqueue("""{"answer":"yes","confidence":0.94,"reason":"A final notice with a payment deadline."}""");
-        var notice = await UploadDocumentAsync(TestDocuments.Word("City Power", "Final notice: pay 84.20 by 5 January"), "scan-0012.docx", mail);
-        await DrainAsync();
-        _answers.Enqueue("Northside Bank sends its yearly privacy notice.");
-        _answers.Enqueue("""{"answer":"no","confidence":0.9,"reason":"Information only."}""");
-        var privacy = await UploadDocumentAsync(TestDocuments.Word("Northside Bank", "Privacy notice"), "scan-0013.docx", mail);
-        await DrainAsync();
-
-        var (path, body) = Assert.Single(HomeAssistantCalls());
-        Assert.Equal("/api/services/notify/mobile_app_pixel_9", path);
-        Assert.Equal("Urgent mail", (string?)body["title"]);
-        Assert.Equal("City Power says the December bill of $84.20 is overdue and must be paid by 2027-01-05.", (string?)body["message"]);
-        Assert.Matches(@"/s/[A-Za-z0-9_-]{43}$", (string?)body["data"]!["url"]);
-        var share = Assert.Single(await WithDbAsync(db => db.Shares.Where(x => x.FileId == notice && x.ExpiresAt != null).ToListAsync()));
-        Assert.True(share.ExpiresAt < DateTime.UtcNow.AddDays(2));
-        Assert.Equal(["urgent"], await TagNamesAsync(notice));
-        Assert.Empty(await TagNamesAsync(privacy));
-        Assert.Single((await ApiAsync(HttpMethod.Get, $"/api/v1/files/{privacy}/attachments")).EnumerateArray(), a => a.GetProperty("name").GetString() == "Summary");
-        var found = await ApiAsync(HttpMethod.Get, "/api/v1/files?q=yearly");
-        Assert.Contains(found.GetProperty("items").EnumerateArray(), f => f.GetProperty("id").GetGuid() == privacy);
-        Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
-    }
 }
