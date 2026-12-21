@@ -123,14 +123,15 @@ describe('useWorkflowEditing', () => {
 		expect(library.definition.value!.steps.at(-1)!.settings).toEqual({})
 	})
 
-	it('leaves a setting picked from a connection\'s list for the picker', async () => {
+	it('leaves settings picked from a connection\'s list or a date picker for their editors', async () => {
 		const calendar = node('avenvail.homeassistant.calendar-event', {
 			settings: {
 				type: 'object',
-				required: ['calendar', 'title'],
+				required: ['calendar', 'title', 'starts'],
 				properties: {
 					calendar: { 'x-type': 'string', 'x-bindable': true, 'x-connection-options': { list: 'calendars', connection: 'connection' } },
 					title: { 'x-type': 'string', 'x-bindable': true },
+					starts: { 'x-type': 'string', 'x-bindable': true, 'x-editor': 'date-or-time' },
 				},
 			},
 		} as Partial<NodeItem>)

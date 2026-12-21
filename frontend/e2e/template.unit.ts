@@ -60,6 +60,13 @@ test('expressions parse like the backend', () => {
 	expect(parseExpression('{{ not a path }}').error).toBe('path')
 	expect(parseExpression('{{ subject.name | shout }}').error).toBe('filter')
 	expect(parseExpression('{{ subject.name | optional | json }}')).toMatchObject({ filters: [{ name: 'optional', args: [] }, { name: 'json', args: [] }], error: null })
+	expect(parseExpression('{{ steps.x.due | add: -1, \'months\' }}')).toMatchObject({ filters: [{ name: 'add', args: ['-1', 'months'] }], error: null })
+	expect(parseExpression('{{ steps.x.due | add: 30 }}').error).toBeNull()
+	expect(parseExpression('{{ steps.x.due | add: -1, months }}').error).toBe('add')
+	expect(parseExpression('{{ steps.x.due | add: 1, \'hours\' }}').error).toBe('add')
+	expect(parseExpression('{{ steps.x.due | add: \'soon\' }}').error).toBe('add')
+	expect(parseExpression('{{ steps.x.due | add: 20000 }}').error).toBe('add')
+	expect(parseExpression('{{ steps.x.due | add }}').error).toBe('add')
 })
 
 test('replacing a path keeps filters and spacing', () => {

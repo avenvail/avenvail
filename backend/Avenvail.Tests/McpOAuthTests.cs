@@ -236,6 +236,56 @@ public sealed class McpOAuthTests : IDisposable
     }
 
     [Fact]
+    public async Task Apps_that_send_a_client_secret_like_home_assistant_still_sign_in()
+    {
+        await _factory.SetAssistantsAsync(true);
+        var cookie = await _factory.ConfirmedLoginAsync();
+        const string redirect = "https://my.home-assistant.io/redirect/oauth";
+        var clientId = await RegisterAsync(redirect, "Home Assistant");
+
+        var back = await ApproveAsync(AuthorizeQuery(clientId, redirect), cookie, AvenvailClaims.FilesRead);
+        var tokens = await TokenAsync(new()
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = QueryHelpers.ParseQuery(back.Query)["code"].ToString(),
+            ["redirect_uri"] = redirect,
+            ["client_id"] = clientId,
+            ["client_secret"] = "typed into Home Assistant",
+            ["code_verifier"] = Verifier,
+            ["resource"] = Resource,
+        });
+        Assert.Equal(HttpStatusCode.OK, (await ListToolsAsync(tokens.GetProperty("access_token").GetString()!)).StatusCode);
+
+        var rotated = await TokenAsync(new()
+        {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = tokens.GetProperty("refresh_token").GetString()!,
+            ["client_id"] = clientId,
+            ["client_secret"] = "typed into Home Assistant",
+            ["resource"] = Resource,
+        });
+        var access = rotated.GetProperty("access_token").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, (await ListToolsAsync(access)).StatusCode);
+
+        using var http = _factory.AnonymousClient();
+        var revoked = await http.PostAsync(OAuthServer.RevokePath, new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = access, ["client_id"] = clientId, ["client_secret"] = "typed into Home Assistant" }));
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ListToolsAsync(access)).StatusCode);
+
+        var unverified = await ApproveAsync(AuthorizeQuery(clientId, redirect), cookie, AvenvailClaims.FilesRead);
+        await TokenAsync(new()
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = QueryHelpers.ParseQuery(unverified.Query)["code"].ToString(),
+            ["redirect_uri"] = redirect,
+            ["client_id"] = clientId,
+            ["client_secret"] = "typed into Home Assistant",
+            ["code_verifier"] = "not-the-verifier-not-the-verifier-not-the-verifier",
+            ["resource"] = Resource,
+        }, HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Connecting_again_replaces_the_earlier_connection()
     {
         await _factory.SetAssistantsAsync(true);

@@ -1,10 +1,13 @@
 /** Template text as the backend reads it (Avenvail.Api Templates): literal text with `{{ path | filter: args }}` placeholders. */
 
-export const templateFilters = ['date', 'lower', 'upper', 'slug', 'truncate', 'replace', 'default', 'optional', 'size', 'join', 'json'] as const
+export const templateFilters = ['date', 'lower', 'upper', 'slug', 'truncate', 'replace', 'default', 'optional', 'size', 'join', 'json', 'add'] as const
 
 const placeholderPattern = /\{\{([\s\S]*?)\}\}/g
 const pathPattern = /^(trigger|subject|run|owner|steps\.[a-z0-9][a-z0-9-]*)(\.[A-Za-z0-9_-]+){0,12}$/
 const argPattern = /'([^']*)'|"([^"]*)"|(-?[0-9]+(?:\.[0-9]+)?)/g
+const addUnits = ['days', 'weeks', 'months', 'years']
+const leftoverPattern = /[^,\s]/
+const wholeNumberPattern = /^-?\d+$/
 
 export interface TemplateFilter {
 	name: string
@@ -15,7 +18,7 @@ export interface TemplateExpression {
 	expression: string
 	path: string
 	filters: TemplateFilter[]
-	error: 'path' | 'filter' | null
+	error: 'path' | 'filter' | 'add' | null
 }
 
 export type TemplateSegment = { text: string } | { expression: string }
@@ -38,6 +41,13 @@ function splitPipes(inner: string) {
 	return parts
 }
 
+/** Matches the backend's check of add: a whole number from -10000 to 10000, then an optional quoted unit. */
+function validAdd(args: string[], text: string) {
+	if (leftoverPattern.test(text.replace(argPattern, ''))) return false
+	const n = Number(args[0])
+	return args.length >= 1 && args.length <= 2 && wholeNumberPattern.test(args[0]!) && Math.abs(n) <= 10000 && (args.length === 1 || addUnits.includes(args[1]!))
+}
+
 export function parseExpression(expression: string): TemplateExpression {
 	const inner = expression.startsWith('{{') && expression.endsWith('}}') ? expression.slice(2, -2) : expression
 	const parts = splitPipes(inner)
@@ -47,7 +57,9 @@ export function parseExpression(expression: string): TemplateExpression {
 		const colon = part.indexOf(':')
 		const name = (colon < 0 ? part : part.slice(0, colon)).trim()
 		if (!error && !(templateFilters as readonly string[]).includes(name)) error = 'filter'
-		const args = colon < 0 ? [] : [...part.slice(colon + 1).matchAll(argPattern)].map(m => m[1] ?? m[2] ?? m[3] ?? '')
+		const text = colon < 0 ? '' : part.slice(colon + 1)
+		const args = [...text.matchAll(argPattern)].map(m => m[1] ?? m[2] ?? m[3] ?? '')
+		if (!error && name === 'add' && !validAdd(args, text)) error = 'add'
 		return { name, args }
 	})
 	return { expression, path, filters, error }
