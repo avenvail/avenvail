@@ -123,6 +123,23 @@ describe('useWorkflowEditing', () => {
 		expect(library.definition.value!.steps.at(-1)!.settings).toEqual({})
 	})
 
+	it('leaves a setting picked from a connection\'s list for the picker', async () => {
+		const calendar = node('avenvail.homeassistant.calendar-event', {
+			settings: {
+				type: 'object',
+				required: ['calendar', 'title'],
+				properties: {
+					calendar: { 'x-type': 'string', 'x-bindable': true, 'x-connection-options': { list: 'calendars', connection: 'connection' } },
+					title: { 'x-type': 'string', 'x-bindable': true },
+				},
+			},
+		} as Partial<NodeItem>)
+		const { editing, definition } = await setup({ outputsOf: id => id === 'trigger' ? [{ name: 'name', type: 'string' }] as NodeOutput[] : [] })
+		editing.openPicker('a')
+		editing.pick(calendar)
+		expect(definition.value!.steps.at(-1)!.settings).toEqual({ title: { ref: 'trigger.name' } })
+	})
+
 	it('lets an inserted content step take over only the reads that accept its format', async () => {
 		const content = (accepts?: string[]) => ({ 'x-type': 'content', 'x-bindable': true, ...(accepts ? { 'x-accepts': accepts } : {}) })
 		const reader = (id: string, accepts?: string[]) => node(id, { settings: { type: 'object', properties: { content: content(accepts) } } } as Partial<NodeItem>)

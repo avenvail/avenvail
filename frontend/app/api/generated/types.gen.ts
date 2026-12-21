@@ -1041,6 +1041,10 @@ export type InstanceConnectionItem = {
      * The features of each instance connection the user's steps use when their connection is left empty. Empty when there's none.
      */
     offers: Array<Array<string>>;
+    /**
+     * The service each of those connections was set up as, in the same order, so the step picker can tell which integration makes a step ready.
+     */
+    services: Array<InstanceServiceItem>;
 };
 
 export type InstanceInfo = {
@@ -1052,6 +1056,17 @@ export type InstanceInfo = {
     trashRetentionDays: number;
     storage: null | StorageInfo;
     shortLinkUrl: string;
+};
+
+export type InstanceServiceItem = {
+    /**
+     * The connection type, such as `avenvail.media.worker`.
+     */
+    typeId: string;
+    /**
+     * The preset it was set up from, if any.
+     */
+    presetId: null | string;
 };
 
 export type ItemListOfAuditItem = {

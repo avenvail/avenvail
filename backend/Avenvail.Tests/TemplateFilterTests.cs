@@ -33,6 +33,20 @@ public sealed class TemplateFilterTests
     }
 
     [Fact]
+    public void The_json_filter_escapes_control_characters_and_keeps_types_from_earlier_filters()
+    {
+        const string Values = """{ "trigger": { "file": { "name": "C:\\bills\r\n\ttab.pdf", "shared": true } }, "steps": { "x": {} } }""";
+        var rendered = Render("""[{{ trigger.file.name | json }}, {{ trigger.file.shared | json }}, {{ steps.x.missing | optional | json }}, {{ steps.x.missing | default: 0 | json }}, {{ trigger.file.name | truncate: 2 | json }}]""", Values);
+        var parsed = JsonNode.Parse(rendered)!.AsArray();
+        Assert.Equal("C:\\bills\r\n\ttab.pdf", (string?)parsed[0]);
+        Assert.True((bool)parsed[1]!);
+        Assert.Equal("", (string?)parsed[2]);
+        Assert.Equal("0", (string?)parsed[3]);
+        Assert.Equal("C:", (string?)parsed[4]);
+        Assert.Throws<NodeException>(() => Render("{{ steps.x.missing | json | optional }}", Values));
+    }
+
+    [Fact]
     public void Replace_turns_slashes_in_a_name_into_dashes_and_default_fills_a_missing_value()
     {
         Assert.Equal("Front - Side/2027-01", Render("{{ steps.s.cameraName | replace: '/', '-' }}/2027-01", """{ "steps": { "s": { "cameraName": "Front / Side" } } }"""));

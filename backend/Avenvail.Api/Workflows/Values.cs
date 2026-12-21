@@ -243,6 +243,10 @@ public static partial class Templates
 
     private static JsonNode Apply(string name, List<string> args, JsonNode value, TimeZoneInfo zone)
     {
+        if (name == "json")
+        {
+            return value.ToJsonString(JsonLiteral);
+        }
         var s = Text(value);
         return name switch
         {
