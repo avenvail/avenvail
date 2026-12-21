@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.FileData;
@@ -98,5 +99,58 @@ public sealed partial class AiWorkflowTests
         Assert.Contains("2028-03-01", saved.Value);
         Assert.Equal(0, await WithDbAsync(db => db.Set<FileField>().CountAsync(f => f.FileId == undated)));
         Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
+    }
+
+    [Fact]
+    public async Task The_package_photo_template_sends_packages_to_the_phone_and_skips_the_rest()
+    {
+        var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, deliveries = new { create = true }, package = new { create = true } };
+        var workflow = await ImportWithInputsAsync("avenvail.homeassistant.package-photos", resources, new { notify = "notify.mobile_app_pixel_9" });
+        var hook = new Uri((await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/webhook")).GetProperty("url").GetString()!).AbsolutePath;
+        using var client = _factory.AnonymousClient();
+
+        _answers.Enqueue("""{"answer":"no","confidence":0.95,"reason":"Only a person at the door."}""");
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(hook, JsonContent.Create(new { camera = "camera.front_door" }))).StatusCode);
+        await DrainAsync();
+        _answers.Enqueue("""{"answer":"unsure","confidence":0.4,"reason":"The doormat is too dark to see."}""");
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(hook, JsonContent.Create(new { camera = "camera.front_door" }))).StatusCode);
+        await DrainAsync();
+        Assert.Empty(HomeAssistantCalls());
+
+        _answers.Enqueue("""{"answer":"yes","confidence":0.92,"reason":"A cardboard box is on the doormat."}""");
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(hook, JsonContent.Create(new { camera = "camera.front_door" }))).StatusCode);
+        await DrainAsync();
+
+        var (path, body) = Assert.Single(HomeAssistantCalls());
+        Assert.Equal("/api/services/notify/mobile_app_pixel_9", path);
+        Assert.Equal("Package at Front door", (string?)body["title"]);
+        Assert.Equal("A cardboard box is on the doormat.", (string?)body["message"]);
+        var link = (string?)body["data"]!["url"];
+        Assert.Matches(@"/s/[A-Za-z0-9_-]{43}$", link);
+        Assert.Equal(link, (string?)body["data"]!["clickAction"]);
+        Assert.Equal(link + "/raw", (string?)body["data"]!["image"]);
+
+        using var raw = await client.GetAsync(new Uri(link!).PathAndQuery + "/raw");
+        Assert.Equal(HttpStatusCode.OK, raw.StatusCode);
+        Assert.StartsWith("image/", raw.Content.Headers.ContentType?.MediaType);
+        var deliveries = await FolderIdAsync("Deliveries");
+        var month = Assert.Single(await WithDbAsync(db => db.Folders.Where(f => f.ParentId == deliveries).ToListAsync()));
+        Assert.Equal(DateTime.UtcNow.ToString("yyyy-MM"), month.Name);
+        var photo = Assert.Single(await WithDbAsync(db => db.Files.Where(f => f.FolderId == month.Id).ToListAsync()));
+        Assert.StartsWith("Package at Front door ", photo.DisplayName);
+        Assert.Equal(["package"], await WithDbAsync(db => db.FileTags.Where(t => t.FileId == photo.Id).Select(t => t.Tag.Name).ToListAsync()));
+        var share = Assert.Single(await WithDbAsync(db => db.Shares.Where(x => x.FileId == photo.Id).ToListAsync()));
+        Assert.NotNull(share.ExpiresAt);
+        Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
+    }
+
+    [Fact]
+    public async Task The_package_photo_template_imports_without_a_phone_and_waits_for_one()
+    {
+        var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, deliveries = new { create = true }, package = new { create = true } };
+        var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.homeassistant.package-photos", resources, inputs = new { } }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var refused = await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/publish", expected: HttpStatusCode.UnprocessableEntity);
+        var issue = Assert.Single(refused.GetProperty("args").GetProperty("issues").EnumerateArray());
+        Assert.Equal("/phone", issue.GetProperty("path").GetString());
     }
 }
