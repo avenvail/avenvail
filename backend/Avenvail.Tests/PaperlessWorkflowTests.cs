@@ -202,15 +202,18 @@ public sealed partial class AiWorkflowTests
         Assert.Equal("date", paperless.GetProperty("settings").GetProperty("properties").GetProperty("created").GetProperty("x-editor").GetString());
     }
 
-    [Fact]
-    public async Task Send_to_Paperless_reads_a_saved_instant_as_its_day_in_the_workflow_time_zone()
+    [Theory]
+    [InlineData("2027-01-16T04:00:00Z", "2027-01-15")]
+    [InlineData("2027-01-15T22:00:00-06:00", "2027-01-15")]
+    [InlineData("2027-01-16T04:00:00", "2027-01-16")]
+    public async Task Send_to_Paperless_reads_a_saved_date_and_time_as_its_day_in_the_workflow_time_zone(string saved, string sent)
     {
         var connection = await PaperlessConnectionAsync();
-        var step = new JsonObject { ["id"] = "ai", ["type"] = "avenvail.paperless.send@1", ["settings"] = JsonSerializer.SerializeToNode(new { connection = new { id = connection }, created = "2027-01-16T04:00:00Z", wait = false }) };
+        var step = new JsonObject { ["id"] = "ai", ["type"] = "avenvail.paperless.send@1", ["settings"] = JsonSerializer.SerializeToNode(new { connection = new { id = connection }, created = saved, wait = false }) };
         var workflow = await WorkflowAsync("Paperless Chicago", new JsonArray(step), new JsonArray(), timeZone: "America/Chicago");
         var run = await StartAsync(workflow, await UploadAsync());
         Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
         var upload = _paperless!.Requests.Single(r => r.Path == "/api/documents/post_document/");
-        Assert.Contains("name=created\r\n\r\n2027-01-15\r\n", upload.Body);
+        Assert.Contains($"name=created\r\n\r\n{sent}\r\n", upload.Body);
     }
 }

@@ -20,6 +20,20 @@ async function mountField(initial?: unknown, required = false, fieldSchema: Sett
 	return { wrapper, value }
 }
 
+type Mounted = Awaited<ReturnType<typeof mountField>>['wrapper']
+
+const segment = (wrapper: Mounted, part: string) => wrapper.get('[data-testid="date-or-time"]').element.querySelector<HTMLElement>(`[data-reka-time-field-segment="${part}"]`)!
+
+async function backspace(wrapper: Mounted, part: string, times = 1) {
+	for (let i = 0; i < times; i++) {
+		const el = segment(wrapper, part)
+		el.focus()
+		el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }))
+		await new Promise(resolve => setTimeout(resolve, 0))
+		await wrapper.vm.$nextTick()
+	}
+}
+
 describe('SettingField date or time', () => {
 	it('picks a date, adds a time and clears it again', async () => {
 		const { wrapper, value } = await mountField()
@@ -32,7 +46,9 @@ describe('SettingField date or time', () => {
 		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', new Time(9, 0))
 		expect(value.value).toBe('2027-01-15T09:00')
 		await wrapper.vm.$nextTick()
-		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', undefined)
+		await backspace(wrapper, 'minute', 2)
+		expect(value.value).toBe('2027-01-15T09:00')
+		await backspace(wrapper, 'hour', 2)
 		expect(value.value).toBe('2027-01-15')
 	})
 
@@ -118,6 +134,12 @@ describe('SettingField date-only', () => {
 		const utc = await mountField('2027-01-16T04:00:00Z', false, day)
 		expect(utc.wrapper.findComponent({ name: 'UInputDate' }).props('modelValue')?.toString()).toBe('2027-01-16')
 	})
+
+	it('shows a date and time saved without an offset as its own day, as the step sends it', async () => {
+		const { wrapper, value } = await mountField('2027-01-16T04:00:00', false, day, undefined, 'America/Chicago')
+		expect(wrapper.findComponent({ name: 'UInputDate' }).props('modelValue')?.toString()).toBe('2027-01-16')
+		expect(value.value).toBe('2027-01-16T04:00:00')
+	})
 })
 
 describe('SettingField incomplete exact date', () => {
@@ -150,5 +172,41 @@ describe('SettingField incomplete exact date', () => {
 		incomplete.values().next().value!()
 		await wrapper.vm.$nextTick()
 		expect(wrapper.find('[data-testid="date-incomplete"]').exists()).toBe(true)
+	})
+})
+
+describe('SettingField time edited from the keyboard', () => {
+	const instant = { 'x-type': 'date-time', 'x-bindable': true } as SettingSchema
+
+	it('asks for the time when a saved time loses its minutes, and keeps the dialog open', async () => {
+		const saved = instantFromLocalInput('2027-01-15T09:05')!
+		const incomplete = new Map<symbol, () => void>()
+		const { wrapper, value } = await mountField(saved, false, instant, incomplete)
+		await backspace(wrapper, 'minute', 2)
+		expect(segment(wrapper, 'minute').hasAttribute('data-placeholder')).toBe(true)
+		expect(incomplete.size).toBe(1)
+
+		await wrapper.get('[data-testid="date-or-time"]').trigger('focusout', { relatedTarget: null })
+		expect(wrapper.get('[data-testid="date-incomplete"]').text()).toBe('Enter a time to complete this date')
+		expect(value.value).toBe(saved)
+
+		const minute = segment(wrapper, 'minute')
+		minute.focus()
+		minute.dispatchEvent(new KeyboardEvent('keydown', { key: '7', bubbles: true }))
+		await new Promise(resolve => setTimeout(resolve, 0))
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe(instantFromLocalInput('2027-01-15T09:07'))
+		expect(wrapper.find('[data-testid="date-incomplete"]').exists()).toBe(false)
+		expect(incomplete.size).toBe(0)
+	})
+
+	it('keeps an optional time\'s date and asks for the rest when only part of the time is cleared', async () => {
+		const incomplete = new Map<symbol, () => void>()
+		const { wrapper, value } = await mountField('2027-01-15T09:05', false, schema, incomplete)
+		await backspace(wrapper, 'minute', 2)
+		expect(incomplete.size).toBe(1)
+		await wrapper.get('[data-testid="date-or-time"]').trigger('focusout', { relatedTarget: null })
+		expect(wrapper.find('[data-testid="date-incomplete"]').exists()).toBe(true)
+		expect(value.value).toBe('2027-01-15T09:05')
 	})
 })

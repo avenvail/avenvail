@@ -24,6 +24,7 @@
 				:describedby="showIncomplete ? `${id}-incomplete` : describedby"
 				:invalid="showIncomplete"
 				class="shrink-0"
+				@incomplete="timeIncomplete = $event"
 			/>
 		</div>
 		<p v-if="showIncomplete" :id="`${id}-incomplete`" class="mt-2 text-sm text-error" data-testid="date-incomplete">
@@ -55,13 +56,15 @@ const typing = ref(false)
 const custom = computed(() => typing.value || (!!model.value && !parsed.value))
 
 const pending = ref<CalendarDate>()
+const timeIncomplete = ref(false)
 watch(model, () => { pending.value = undefined })
+const unfinished = computed(() => !!pending.value || timeIncomplete.value)
 
 const root = useTemplateRef<HTMLElement>('root')
 const timeInput = useTemplateRef<{ focus: () => void }>('timeInput')
 const left = ref(false)
-const showIncomplete = computed(() => left.value && !!pending.value)
-watch(pending, (v) => { if (!v) left.value = false })
+const showIncomplete = computed(() => left.value && unfinished.value)
+watch(unfinished, (v) => { if (!v) left.value = false })
 
 function leave(event: FocusEvent) {
 	const next = event.relatedTarget as Node | null
@@ -77,7 +80,7 @@ function reveal() {
 
 const incomplete = inject(incompleteInputsKey, null)
 const key = Symbol('date-or-time')
-watch(pending, (v) => {
+watch(unfinished, (v) => {
 	if (v) incomplete?.set(key, reveal)
 	else incomplete?.delete(key)
 })
