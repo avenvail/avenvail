@@ -75,7 +75,12 @@ public static class WorkflowEndpoints
 
     /// <param name="Key">A capability, such as <c>media@1</c>.</param>
     /// <param name="Offers">The features of each instance connection the user's steps use when their connection is left empty. Empty when there's none.</param>
-    public sealed record InstanceConnectionItem(string Key, IReadOnlyList<IReadOnlyList<string>> Offers);
+    /// <param name="Services">The service each of those connections was set up as, in the same order, so the step picker can tell which integration makes a step ready.</param>
+    public sealed record InstanceConnectionItem(string Key, IReadOnlyList<IReadOnlyList<string>> Offers, IReadOnlyList<InstanceServiceItem> Services);
+
+    /// <param name="TypeId">The connection type, such as <c>avenvail.media.worker</c>.</param>
+    /// <param name="PresetId">The preset it was set up from, if any.</param>
+    public sealed record InstanceServiceItem(string TypeId, string? PresetId);
 
     public sealed record NodeItem(
         string Type, string Id, int Version, [property: ApiValues(typeof(NodeKind))] string Kind,
@@ -566,17 +571,21 @@ public static class WorkflowEndpoints
         TranscriptionProcessing transcription, CancellationToken ct)
     {
         var instance = await transcription.InstanceAsync(ct);
-        IReadOnlyList<IReadOnlyList<string>> speech = instance is not null
+        IReadOnlyList<Connection> speech = instance is not null
             && TranscriptionProcessing.MayUse(instance, TranscriptionOrigin.Workflow, AuthPolicies.IsAdmin(user))
-            && ConnectionService.FeaturesOf(instance.Connection).TryGetValue(SpeechTranscription.CapabilityKey, out var offered)
-            ? [offered]
+            && ConnectionService.FeaturesOf(instance.Connection).ContainsKey(SpeechTranscription.CapabilityKey)
+            ? [instance.Connection]
             : [];
         List<InstanceConnectionItem> items =
         [
-            new(MediaProcessing.CapabilityKey, await processors.OffersAsync(db, MediaProcessing.CapabilityKey, ct)),
-            new(SpeechTranscription.CapabilityKey, speech),
+            Item(MediaProcessing.CapabilityKey, await processors.CandidatesAsync(db, MediaProcessing.CapabilityKey, ct)),
+            Item(SpeechTranscription.CapabilityKey, speech),
         ];
         return Results.Json(new { items }, WorkflowJson.Options);
+
+        static InstanceConnectionItem Item(string key, IReadOnlyList<Connection> connections) => new(key,
+            [.. connections.Select(c => ConnectionService.FeaturesOf(c)[key])],
+            [.. connections.Select(c => new InstanceServiceItem(c.TypeId, c.PresetId))]);
     }
 
     public const string RecentNodesKey = "workflow-nodes.recent";
