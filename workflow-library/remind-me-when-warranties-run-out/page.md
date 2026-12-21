@@ -11,7 +11,7 @@ When the receipt doesn't say how long the warranty is, the step asks AI to count
 ## Make it yours
 
 - Find receipts by end date: filter Files by **Warranty ends** to see what's still covered.
-- Read PDF receipts too: add documents to the trigger's file types, put **Read document text** before **AI extract** and give it the text instead of the image.
+- Read PDF receipts instead: copy the workflow (or change the trigger's file types to documents), put **Read document text** before **AI extract** and give it the text instead of the image.
 - Use a calendar instead: replace the last step with **Add to Home Assistant calendar**, so the date shows on the family calendar.
 
 ## Set it up
