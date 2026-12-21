@@ -92,8 +92,8 @@ public sealed class UserTests : IDisposable
         Assert.Null((await Json(await Get("/api/v1/auth/me", admin))).GetProperty("timeZone").GetString());
         var listed = (await Json(await Get("/api/v1/users", admin))).GetProperty("items").EnumerateArray().Single(u => u.GetProperty("id").GetGuid() == memberId);
         Assert.Equal("Pacific/Kiritimati", listed.GetProperty("timeZone").GetString());
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, path, member, new { timeZone = "EST" })).StatusCode);
-        Assert.Equal("EST", (await Json(await Get("/api/v1/auth/me", member))).GetProperty("timeZone").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, path, member, new { timeZone = "Etc/UTC" })).StatusCode);
+        Assert.Equal("Etc/UTC", (await Json(await Get("/api/v1/auth/me", member))).GetProperty("timeZone").GetString());
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, path, member, new { timeZone = "" })).StatusCode);
         Assert.Null((await Json(await Get("/api/v1/auth/me", member))).GetProperty("timeZone").GetString());
     }

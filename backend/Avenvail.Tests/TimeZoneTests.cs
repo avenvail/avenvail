@@ -25,8 +25,6 @@ public sealed class TimeZoneTests
     [InlineData("Etc/UTC")]
     [InlineData("Etc/GMT+5")]
     [InlineData("GMT")]
-    [InlineData("EST")]
-    [InlineData("CST6CDT")]
     public void Installed_iana_names_outside_the_picker_work_for_server_and_account_defaults(string id)
     {
         var options = new AvenvailOptions { BaseUrl = AvenvailFactory.BaseUrl, DefaultTimeZone = id };
@@ -36,6 +34,16 @@ public sealed class TimeZoneTests
         Assert.Equal("server", zones.ForAccount(null).Source);
         Assert.Equal(id, zones.ForAccount(id).Id);
         Assert.Equal("account", zones.ForAccount(id).Source);
+    }
+
+    [Theory]
+    [InlineData("EST")]
+    [InlineData("CST6CDT")]
+    public void Legacy_iana_names_are_accepted_only_when_installed(string id)
+    {
+        // Some distributions ship these names separately from the main zone database.
+        var installed = TimeZoneInfo.TryFindSystemTimeZoneById(id, out _);
+        Assert.Equal(installed, TimeZoneResolver.IsSupported(id));
     }
 
     [Theory]

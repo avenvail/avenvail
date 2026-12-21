@@ -205,10 +205,10 @@ public sealed class WorkflowTriggerTests : IDisposable
     public async Task Saved_iana_names_outside_the_picker_still_publish_and_schedule()
     {
         var definition = JsonNode.Parse(Definition(ScheduleTrigger.TypeId, """{ "timeZone": "Etc/GMT+5", "at": "03:00" }""", "x"))!;
-        definition["options"] = new JsonObject { ["timeZone"] = "CST6CDT" };
+        definition["options"] = new JsonObject { ["timeZone"] = "GMT" };
         var id = await CreateAsync(definition.ToJsonString());
         var detail = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflows/{id}");
-        Assert.Equal("CST6CDT", detail.GetProperty("timeZone").GetProperty("id").GetString());
+        Assert.Equal("GMT", detail.GetProperty("timeZone").GetProperty("id").GetString());
         Assert.Equal("Etc/GMT+5", detail.GetProperty("scheduleTimeZone").GetProperty("id").GetString());
 
         var start = new DateTime(2027, 1, 15, 0, 0, 0, DateTimeKind.Utc);
