@@ -1,0 +1,268 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.homeassistant.appointments",
+  "name": "Put appointments on your Home Assistant calendar",
+  "description": "Reads each photo of an appointment card or letter you add to Appointments and puts the appointment on a Home Assistant calendar with its time and place. The photo is renamed after it and keeps the date in a field.",
+  "icon": "calendar-clock",
+  "category": "document-processing",
+  "keywords": [
+    "home assistant",
+    "calendar",
+    "appointment",
+    "appointment card",
+    "letter",
+    "doctor",
+    "dentist",
+    "hospital",
+    "vet",
+    "family calendar",
+    "wall tablet",
+    "smart home"
+  ],
+  "overview": [
+    "A PNG, JPEG or WebP photo of an appointment card or letter is added to Appointments.",
+    "AI reads what the appointment is, the date, the time, the place and what to bring.",
+    "The file is renamed after the appointment, such as 2027-01-15 Dentist check-up, and the date is saved in the Appointment field.",
+    "Home Assistant gets a calendar event at that time, with the place and what to bring. Appointments without a time become all-day events, and letters without a date change nothing."
+  ],
+  "inputs": [
+    {
+      "key": "calendar",
+      "type": "text",
+      "name": "Calendar",
+      "description": "The Home Assistant calendar's entity id, such as calendar.family. Local calendars and Google calendars take new events.",
+      "default": "calendar.family",
+      "maxLength": 255
+    }
+  ],
+  "resources": [
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "homeassistant",
+      "type": "connection",
+      "name": "Home Assistant connection"
+    },
+    {
+      "key": "appointments",
+      "type": "folder",
+      "name": "Appointments",
+      "description": "Appointment cards and letters added here go on the calendar."
+    },
+    {
+      "key": "date",
+      "type": "field",
+      "name": "Appointment",
+      "fieldKey": "appointment",
+      "fieldType": "date"
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "image/png",
+          "image/jpeg",
+          "image/webp"
+        ],
+        "folder": {
+          "resource": "appointments"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "load",
+        "type": "avenvail.core.load-content@1",
+        "settings": {}
+      },
+      {
+        "id": "extract",
+        "type": "avenvail.ai.extract@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "image": {
+            "ref": "steps.load.content"
+          },
+          "fields": [
+            {
+              "key": "what",
+              "label": "Appointment",
+              "type": "text",
+              "description": "What the appointment is and with whom, in a few words, such as Dentist check-up with Dr Patel."
+            },
+            {
+              "key": "date",
+              "label": "Date",
+              "type": "date",
+              "description": "The day of the appointment. When there are several, the next one."
+            },
+            {
+              "key": "time",
+              "label": "Time",
+              "type": "text",
+              "description": "When it starts, in 24-hour time as HH:mm, such as 09:30. Empty when no time is given."
+            },
+            {
+              "key": "place",
+              "label": "Place",
+              "type": "text",
+              "description": "Where it is: the clinic or office and its address, as written. Empty when not given."
+            },
+            {
+              "key": "notes",
+              "label": "Notes",
+              "type": "text",
+              "description": "What to bring or do beforehand, such as arrive 15 minutes early or don't eat after midnight, in one or two short sentences. Empty when the letter doesn't say."
+            }
+          ]
+        }
+      },
+      {
+        "id": "has-date",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.extract.date"
+              },
+              "operator": "is-not-empty"
+            }
+          ]
+        }
+      },
+      {
+        "id": "set-date",
+        "type": "avenvail.core.set-field@1",
+        "settings": {
+          "field": {
+            "resource": "date"
+          },
+          "value": {
+            "ref": "steps.extract.date"
+          }
+        }
+      },
+      {
+        "id": "rename",
+        "type": "avenvail.core.rename@1",
+        "settings": {
+          "name": {
+            "template": "{{ steps.extract.date }} {{ steps.extract.what | default: 'Appointment' }}"
+          }
+        }
+      },
+      {
+        "id": "has-time",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.extract.time"
+              },
+              "operator": "matches",
+              "operand": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            }
+          ]
+        }
+      },
+      {
+        "id": "add",
+        "type": "avenvail.homeassistant.calendar-event@1",
+        "settings": {
+          "connection": {
+            "resource": "homeassistant"
+          },
+          "calendar": {
+            "input": "calendar"
+          },
+          "title": {
+            "template": "{{ steps.extract.what | default: 'Appointment' }}"
+          },
+          "starts": {
+            "template": "{{ steps.extract.date }}T{{ steps.extract.time }}"
+          },
+          "location": {
+            "template": "{{ steps.extract.place | optional }}"
+          },
+          "description": {
+            "template": "{{ steps.extract.notes | optional }}\n\nThe photo is {{ steps.rename.name }} in Avenvail."
+          }
+        }
+      },
+      {
+        "id": "add-all-day",
+        "type": "avenvail.homeassistant.calendar-event@1",
+        "settings": {
+          "connection": {
+            "resource": "homeassistant"
+          },
+          "calendar": {
+            "input": "calendar"
+          },
+          "title": {
+            "template": "{{ steps.extract.what | default: 'Appointment' }}"
+          },
+          "starts": {
+            "template": "{{ steps.extract.date }}"
+          },
+          "location": {
+            "template": "{{ steps.extract.place | optional }}"
+          },
+          "description": {
+            "template": "{{ steps.extract.notes | optional }}\n\nThe letter doesn't give a time. The photo is {{ steps.rename.name }} in Avenvail."
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "load"
+      },
+      {
+        "from": "load",
+        "to": "extract"
+      },
+      {
+        "from": "extract",
+        "to": "has-date"
+      },
+      {
+        "from": "has-date",
+        "port": "true",
+        "to": "set-date"
+      },
+      {
+        "from": "set-date",
+        "to": "rename"
+      },
+      {
+        "from": "rename",
+        "to": "has-time"
+      },
+      {
+        "from": "has-time",
+        "port": "true",
+        "to": "add"
+      },
+      {
+        "from": "has-time",
+        "port": "false",
+        "to": "add-all-day"
+      }
+    ]
+  }
+}

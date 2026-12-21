@@ -5656,6 +5656,11 @@
             "description": {
               "title": "Description",
               "placeholder": "None"
+            },
+            "location": {
+              "title": "Location",
+              "description": "Where it is, such as an address.",
+              "placeholder": "None"
             }
           },
           "keywords": "home assistant hass smart home home automation calendar event due date reminder schedule",
@@ -5684,7 +5689,7 @@
         },
         "todo-item": {
           "name": "Add Home Assistant to-do",
-          "description": "Adds an item to a Home Assistant to-do list, with a due date if you give one.",
+          "description": "Adds an item, or a list of items, to a Home Assistant to-do list, with a due date if you give one.",
           "settings": {
             "connection": {
               "title": "Connection",
@@ -5696,7 +5701,8 @@
               "placeholder": "todo.household"
             },
             "item": {
-              "title": "Item"
+              "title": "Item",
+              "description": "Leave empty when Items lists them."
             },
             "due": {
               "title": "Due",
@@ -5706,6 +5712,11 @@
             "description": {
               "title": "Description",
               "placeholder": "None"
+            },
+            "items": {
+              "title": "Items",
+              "description": "Several items at once, such as the tasks an AI extract step found, instead of Item. Each gets the same due date and description. An empty list adds nothing.",
+              "placeholder": "Only Item"
             }
           },
           "keywords": "home assistant hass smart home home automation todo to-do task list shopping list reminder due date",
@@ -5716,12 +5727,23 @@
             },
             "item": {
               "label": "Item"
+            },
+            "items": {
+              "label": "Several items"
             }
           },
           "outputs": {
             "item": {
               "label": "Item",
-              "description": "The item that was added."
+              "description": "The item that was added, or the first of several."
+            },
+            "items": {
+              "label": "Items",
+              "description": "Every item that was added."
+            },
+            "count": {
+              "label": "Count",
+              "description": "How many items were added."
             },
             "due": {
               "label": "Due",

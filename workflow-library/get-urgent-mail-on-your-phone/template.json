@@ -1,0 +1,218 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.homeassistant.urgent-mail",
+  "name": "Get urgent mail on your phone",
+  "description": "Reads each letter you scan or forward into Mail, saves a one-sentence summary with it that search finds, and when AI thinks it needs action soon, tags it urgent and sends the summary to your phone through the Home Assistant app.",
+  "icon": "mail-warning",
+  "category": "notifications",
+  "keywords": [
+    "home assistant",
+    "mail",
+    "post",
+    "letter",
+    "scan",
+    "urgent",
+    "deadline",
+    "final notice",
+    "bills",
+    "paperwork",
+    "summary",
+    "notification",
+    "phone",
+    "companion app",
+    "smart home"
+  ],
+  "overview": [
+    "A PDF or other document, such as a scanned or emailed letter, is added to Mail.",
+    "Avenvail reads the text it contains. Scans without text are tagged No text.",
+    "AI writes one sentence on who it's from, what it's about and any deadline or amount, saved with the letter as a Summary attachment that search finds.",
+    "AI decides whether the letter needs action soon, such as a payment due, a deadline, a final notice or an appointment.",
+    "Letters that do, and letters AI isn't sure about, are tagged urgent and sent to your phone through the Home Assistant app, with a link to the letter that lasts a day."
+  ],
+  "inputs": [
+    {
+      "key": "notify",
+      "type": "text",
+      "name": "Phone",
+      "description": "Your phone's notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone. Leave it empty to choose the phone in the editor.",
+      "required": false,
+      "maxLength": 200
+    }
+  ],
+  "resources": [
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "homeassistant",
+      "type": "connection",
+      "name": "Home Assistant connection"
+    },
+    {
+      "key": "mail",
+      "type": "folder",
+      "name": "Mail",
+      "description": "Letters added here are summarized, and urgent ones sent to your phone."
+    },
+    {
+      "key": "urgent",
+      "type": "tag",
+      "name": "urgent"
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "document"
+        ],
+        "folder": {
+          "resource": "mail"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "load",
+        "type": "avenvail.core.load-content@1",
+        "settings": {}
+      },
+      {
+        "id": "read",
+        "type": "avenvail.documents.read-text@1",
+        "settings": {
+          "content": {
+            "ref": "steps.load.content"
+          }
+        }
+      },
+      {
+        "id": "tag-scan",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "names": [
+            "No text"
+          ]
+        }
+      },
+      {
+        "id": "summarize",
+        "type": "avenvail.ai.summarize@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "text": {
+            "ref": "steps.read.text"
+          },
+          "length": "sentence",
+          "instructions": "This is a letter. Say who it's from and what it's about, with any deadline, date or amount it gives.",
+          "whenTooLong": "use-start"
+        }
+      },
+      {
+        "id": "attach",
+        "type": "avenvail.core.add-attachment@1",
+        "settings": {
+          "name": "Summary",
+          "content": {
+            "ref": "steps.summarize.summary"
+          },
+          "kind": "text"
+        }
+      },
+      {
+        "id": "urgent",
+        "type": "avenvail.ai.detect@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "question": "Does this letter need action within the next two weeks?",
+          "instructions": "Yes for a payment that's due or overdue, a deadline to reply or send something, a final notice, a court, tax or government letter that asks for something, or an appointment. No for statements, receipts, newsletters, adverts and letters that only inform.",
+          "text": {
+            "ref": "steps.read.text"
+          },
+          "whenTooLong": "use-start"
+        }
+      },
+      {
+        "id": "tag-urgent",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "tags": [
+            {
+              "resource": "urgent"
+            }
+          ]
+        }
+      },
+      {
+        "id": "notify",
+        "type": "avenvail.homeassistant.notify@1",
+        "settings": {
+          "connection": {
+            "resource": "homeassistant"
+          },
+          "phone": {
+            "input": "notify"
+          },
+          "title": "Urgent mail",
+          "message": {
+            "ref": "steps.summarize.summary"
+          },
+          "attachFile": true,
+          "linkExpiresIn": "P1D"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "load"
+      },
+      {
+        "from": "load",
+        "to": "read"
+      },
+      {
+        "from": "read",
+        "port": "no-text",
+        "to": "tag-scan"
+      },
+      {
+        "from": "read",
+        "to": "summarize"
+      },
+      {
+        "from": "summarize",
+        "to": "attach"
+      },
+      {
+        "from": "attach",
+        "to": "urgent"
+      },
+      {
+        "from": "urgent",
+        "port": "yes",
+        "to": "tag-urgent"
+      },
+      {
+        "from": "urgent",
+        "port": "unsure",
+        "to": "tag-urgent"
+      },
+      {
+        "from": "tag-urgent",
+        "to": "notify"
+      }
+    ]
+  }
+}

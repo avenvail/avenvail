@@ -299,6 +299,9 @@ public sealed partial class AiWorkflowTests
         Assert.Contains("setting_pattern_invalid", await CheckAsync("calendar-event", new { connection = new { id = connection }, calendar = "todo.household", title = "Bill", starts = "2027-01-15" }));
         Assert.DoesNotContain("setting_pattern_invalid", await CheckAsync("calendar-event", new { connection = new { id = connection }, calendar = new { template = "{{ trigger.file.name }}" }, title = "Bill", starts = "2027-01-15" }));
         Assert.Contains("setting_pattern_invalid", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "calendar.family", item = "Milk" }));
+        Assert.Contains("setting_required", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "todo.household" }));
+        Assert.Contains("setting_required", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", item = " " }));
+        Assert.DoesNotContain("setting_required", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", items = new { @ref = "trigger.file.tags" } }));
         Assert.Contains("setting_pattern_invalid", await CheckAsync("set-value", new { connection = new { id = connection }, helper = "sensor.temperature", value = "1" }));
         Assert.Contains("setting_pattern_invalid", await CheckAsync("state", new { connection = new { id = connection }, entity = "zone" }));
         Assert.DoesNotContain("setting_pattern_invalid", await CheckAsync("state", new { connection = new { id = connection }, entity = "zone.home" }));
@@ -351,7 +354,11 @@ public sealed partial class AiWorkflowTests
         Assert.Equal("2027-01-15", (string?)body["start_date"]);
         Assert.Equal("2027-01-16", (string?)body["end_date"]);
         Assert.Equal("Due", (string?)body["description"]);
+        Assert.Null(body["location"]);
         Assert.True(Outputs(allDay).GetProperty("allDay").GetBoolean());
+
+        await HomeAssistantStepAsync("calendar-event", new { connection = new { id = connection }, calendar = "calendar.family", title = "Dentist", starts = "2027-01-15T09:30", location = " Smile Dental, 12 High St " });
+        Assert.Equal("Smile Dental, 12 High St", (string?)LastActionBody(Create)["location"]);
 
         var timed = await HomeAssistantStepAsync("calendar-event", new { connection = new { id = connection }, calendar = "calendar.family", title = "Call", starts = "2027-01-15T09:00" });
         Assert.Equal("succeeded", timed.GetProperty("run").GetProperty("state").GetString());
@@ -400,6 +407,32 @@ public sealed partial class AiWorkflowTests
         body = LastActionBody(Add);
         Assert.Null(body["due_date"]);
         Assert.Null(body["due_datetime"]);
+    }
+
+    [Fact]
+    public async Task Add_Home_Assistant_to_do_adds_each_of_several_items()
+    {
+        var connection = await HomeAssistantConnectionAsync();
+        const string Add = "/api/services/todo/add_item";
+        var before = _homeAssistant!.Requests.Count(r => r.Path == Add);
+        var run = await HomeAssistantStepAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", items = new[] { "Call the plumber", " ", "Buy filters ", "Call the plumber" }, due = "2027-03-01", description = "From a memo" });
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        var bodies = _homeAssistant.Requests.Where(r => r.Path == Add).Skip(before).Select(r => JsonNode.Parse(r.Body)!).ToList();
+        Assert.Equal(["Call the plumber", "Buy filters"], bodies.Select(b => (string?)b["item"]));
+        Assert.All(bodies, b => Assert.Equal("2027-03-01", (string?)b["due_date"]));
+        Assert.All(bodies, b => Assert.Equal("From a memo", (string?)b["description"]));
+        Assert.Equal(2, Outputs(run).GetProperty("count").GetInt32());
+        Assert.Equal("Call the plumber", Outputs(run).GetProperty("item").GetString());
+
+        before = _homeAssistant.Requests.Count(r => r.Path == Add);
+        var none = await HomeAssistantStepAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", items = Array.Empty<string>() });
+        Assert.Equal("succeeded", none.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal(0, Outputs(none).GetProperty("count").GetInt32());
+        Assert.Equal(before, _homeAssistant.Requests.Count(r => r.Path == Add));
+
+        var tooLong = await HomeAssistantStepAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", items = new[] { "Fine", new string('x', 501) } });
+        Assert.Equal("input_invalid", Step(tooLong).GetProperty("errorCode").GetString());
+        Assert.Equal(before, _homeAssistant.Requests.Count(r => r.Path == Add));
     }
 
     [Fact]

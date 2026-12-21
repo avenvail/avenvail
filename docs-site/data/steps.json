@@ -1298,6 +1298,16 @@
       {
         "name": "item",
         "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "items",
+        "type": "string-list",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "count",
+        "type": "number",
         "mayBeEmpty": false
       },
       {
