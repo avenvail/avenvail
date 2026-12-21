@@ -159,4 +159,40 @@ public sealed partial class AiWorkflowTests
         var issue = Assert.Single(refused.GetProperty("args").GetProperty("issues").EnumerateArray());
         Assert.Equal("/phone", issue.GetProperty("path").GetString());
     }
+
+    [Fact]
+    public async Task The_camera_log_template_saves_a_searchable_description_only_while_nobody_is_home()
+    {
+        var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, alerts = new { create = true }, alert = new { create = true } };
+        var workflow = await ImportWithInputsAsync("avenvail.homeassistant.camera-log", resources, new { notify = "notify.mobile_app_pixel_9" });
+        var hook = new Uri((await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/webhook")).GetProperty("url").GetString()!).AbsolutePath;
+        using var client = _factory.AnonymousClient();
+
+        _peopleHome = 2;
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(hook, JsonContent.Create(new { camera = "camera.front_door" }))).StatusCode);
+        await DrainAsync();
+        Assert.Empty(HomeAssistantCalls());
+        Assert.DoesNotContain(_homeAssistant!.Requests, r => r.Path.StartsWith("/api/camera_proxy/", StringComparison.Ordinal));
+
+        _peopleHome = 0;
+        _answers.Enqueue("A person in a red jacket is walking up the driveway.");
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(hook, JsonContent.Create(new { camera = "camera.front_door" }))).StatusCode);
+        await DrainAsync();
+
+        var (path, body) = Assert.Single(HomeAssistantCalls());
+        Assert.Equal("/api/services/notify/mobile_app_pixel_9", path);
+        Assert.Equal("Front door", (string?)body["title"]);
+        Assert.Equal("A person in a red jacket is walking up the driveway.", (string?)body["message"]);
+        Assert.EndsWith("/raw", (string?)body["data"]!["image"]);
+        var alerts = await FolderIdAsync("Camera alerts");
+        var month = Assert.Single(await WithDbAsync(db => db.Folders.Where(f => f.ParentId == alerts).ToListAsync()));
+        var photo = Assert.Single(await WithDbAsync(db => db.Files.Where(f => f.FolderId == month.Id).ToListAsync()));
+        Assert.StartsWith("Front door ", photo.DisplayName);
+        Assert.Equal(["camera alert"], await WithDbAsync(db => db.FileTags.Where(t => t.FileId == photo.Id).Select(t => t.Tag.Name).ToListAsync()));
+        var description = Assert.Single((await ApiAsync(HttpMethod.Get, $"/api/v1/files/{photo.Id}/attachments")).EnumerateArray());
+        Assert.Equal("Description", description.GetProperty("name").GetString());
+        var found = await ApiAsync(HttpMethod.Get, "/api/v1/files?q=red%20jacket");
+        Assert.Contains(found.GetProperty("items").EnumerateArray(), f => f.GetProperty("id").GetGuid() == photo.Id);
+        Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
+    }
 }
