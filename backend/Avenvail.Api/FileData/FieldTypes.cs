@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.FileData;
 
@@ -55,7 +56,7 @@ public static partial class FieldTypes
     /// Text that reads as the type is accepted (a number in a string, "yes" for a yes/no field), so values from other
     /// fields, templates and models convert.
     /// </summary>
-    public static JsonNode? Normalize(string type, IReadOnlyList<string> choices, JsonNode value, out string? error)
+    public static JsonNode? Normalize(string type, IReadOnlyList<string> choices, JsonNode value, out string? error, TimeZoneInfo? calendarZone = null)
     {
         error = null;
         var text = AsText(value);
@@ -87,6 +88,10 @@ public static partial class FieldTypes
                 error = "must be a number";
                 return null;
             case Date:
+                if (calendarZone is not null && text is not null && WorkflowDate.TryParse(text, out var date))
+                {
+                    return date.Day(calendarZone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                }
                 if (text is not null && DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
                 {
                     return d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

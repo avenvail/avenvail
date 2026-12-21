@@ -127,6 +127,7 @@ public static class WorkflowWarnings
     {
         var graph = new WorkflowGraph(new WorkflowDefinition
         {
+            Version = definition.Version,
             Kind = definition.Kind,
             Trigger = definition.Trigger,
             Steps = definition.Steps,

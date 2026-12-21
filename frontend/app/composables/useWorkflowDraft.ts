@@ -27,6 +27,33 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 	const loadError = ref<unknown>(null)
 	const editKey = ref(0)
 	const saveState = ref<'saved' | 'saving' | 'failed'>('saved')
+	const legacyDates = ref(false)
+	let published: string | undefined
+	let originalSettings: WorkflowDefinition['trigger']['settings']
+
+	// An unpublished draft has no revision to compare against after a reload.
+	const upgradeKey = computed(() => `avenvail:workflow-date-upgrade:${o.id()}`)
+
+	function replaceDefinition(draft: WorkflowDefinition) {
+		// The step inspector needs a settings object even when the original JSON omitted it.
+		originalSettings = draft.trigger.settings
+		draft.trigger.settings ??= {}
+		definition.value = draft
+	}
+
+	function forSave(draft: WorkflowDefinition) {
+		if (originalSettings == null && !Object.keys(draft.trigger.settings ?? {}).length) {
+			return { ...draft, trigger: { ...draft.trigger, settings: originalSettings } }
+		}
+		return draft
+	}
+
+	function onPublished() {
+		if (!definition.value) return
+		published = JSON.stringify(forSave(definition.value))
+		legacyDates.value = definition.value.schemaVersion === 1
+		writeStored(upgradeKey.value, null)
+	}
 
 	function applyValidation(result: { issues: ValidationIssue[], steps: StepShape[] }) {
 		serverIssues.value = result.issues
@@ -40,9 +67,10 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 	async function load() {
 		try {
 			const [detail] = await Promise.all([Api.getWorkflow({ path: { id: o.id() } }).then(r => r.data as WorkflowDetail), o.loadNodes()])
-			detail.draft.trigger.settings ??= {}
+			legacyDates.value = (detail.published ?? detail.draft).schemaVersion === 1 || (!detail.published && readStored(upgradeKey.value) === '1')
+			published = JSON.stringify(detail.published)
 			workflow.value = detail.workflow
-			definition.value = detail.draft
+			replaceDefinition(detail.draft)
 			layout.value = withPositions(detail.draft, detail.layout)
 			applyValidation(detail)
 			resetHistory()
@@ -88,8 +116,13 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 		if (!definition.value) return
 		const seq = ++saveSeq
 		try {
-			const { data: result } = await Api.saveWorkflowDraft({ path: { id: o.id() }, body: { definition: definition.value, layout: layout.value } })
+			const { data: result } = await Api.saveWorkflowDraft({ path: { id: o.id() }, body: { definition: forSave(definition.value), layout: layout.value } })
 			if (seq === saveSeq && !saveTimer) {
+				if (result.upgradedDefinition) {
+					if (legacyDates.value && workflow.value?.publishedRevision == null) writeStored(upgradeKey.value, '1')
+					replaceDefinition(result.upgradedDefinition as unknown as WorkflowDefinition)
+					snapshot = currentSnapshot()
+				}
 				applyValidation(result)
 				saveState.value = 'saved'
 			}
@@ -163,13 +196,14 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 
 	function restore(state: string) {
 		const parsed = JSON.parse(state) as { definition: WorkflowDefinition, layout: WorkflowLayout }
-		definition.value = parsed.definition
+		// Undo edits, not the migration. Only discarding the draft restores version 1.
+		definition.value = definition.value?.schemaVersion === 2 ? upgradeWorkflowDefinition(parsed.definition) : parsed.definition
 		layout.value = parsed.layout
-		snapshot = state
+		snapshot = currentSnapshot()
 		lastRecord = 0
 		editKey.value++
 		o.onRestored()
-		if (workflow.value) workflow.value.draftChanged = true
+		if (workflow.value) workflow.value.draftChanged = JSON.stringify(forSave(definition.value)) !== published
 		schedule()
 	}
 
@@ -192,6 +226,8 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 	return {
 		workflow,
 		definition,
+		legacyDates: computed(() => legacyDates.value),
+		onPublished,
 		layout,
 		serverIssues: computed(() => serverIssues.value),
 		shapes: computed(() => shapes.value),

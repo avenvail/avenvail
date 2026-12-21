@@ -88,7 +88,7 @@ class Client:
                 rate = dict(id="rate", type="avenvail.media.change-frame-rate@1",
                             settings=dict(content={"ref": "steps.resize.content"}, maxFrameRate=24))
                 compress["settings"]["content"] = {"ref": "steps.rate.content"}
-                definition = dict(schemaVersion=1, kind="intake", steps=[resize, rate, compress, dict(
+                definition = dict(schemaVersion=2, kind="intake", steps=[resize, rate, compress, dict(
                     id="save", type="avenvail.core.save-file@1",
                     settings=dict(content={"ref": "steps.compress.content"}, primary=True))],
                     trigger=dict(type="avenvail.core.file-received@1", settings=dict(mimeTypes=["video/*"])),
@@ -96,7 +96,7 @@ class Client:
                            {"from": "rate", "to": "compress"}, {"from": "compress", "to": "save"}])
             else:
                 compress["settings"].update(quality="higher", speed="slow")
-                definition = dict(schemaVersion=1, kind="library", steps=[compress],
+                definition = dict(schemaVersion=2, kind="library", steps=[compress],
                                   trigger=dict(type="avenvail.core.manual@1"),
                                   edges=[{"from": "trigger", "to": "compress"}])
             self.workflow = self.api("workflows", dict(name="bench", definition=definition))["id"]

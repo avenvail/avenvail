@@ -319,7 +319,7 @@ async function create() {
 	try {
 		const body = createKind.value === 'intake'
 			? { name, kind: 'intake' }
-			: { name, kind: 'library', definition: { schemaVersion: 1, kind: 'library', trigger: { type: createTrigger.value }, steps: [], edges: [] } satisfies WorkflowDefinition }
+			: { name, kind: 'library', definition: { schemaVersion: 2, kind: 'library', trigger: { type: createTrigger.value }, steps: [], edges: [] } satisfies WorkflowDefinition }
 		const { data: created } = await Api.createWorkflow({ body })
 		createOpen.value = false
 		await navigateTo(`/automations/${created.id}`)

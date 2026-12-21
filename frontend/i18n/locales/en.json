@@ -1889,6 +1889,12 @@
     "publish": "Publish",
     "published": "Published",
     "publishedHelp": "Turn it on with the Active switch when you're ready.",
+    "dateRules": {
+      "before": "After your next edit, publishing will switch this workflow to the new date rules.",
+      "after": "This draft uses the new date rules. Publish to apply them to future runs.",
+      "title": "Publish with the new date rules?",
+      "description": "Future runs will use the workflow time zone for local times, waits and date fields. Conditions and switches will compare calendar dates by day. Runs already in progress will keep their original rules."
+    },
     "publishError": "Couldn't publish",
     "discard": "Discard changes",
     "discardTitle": "Discard unpublished changes?",
@@ -2551,7 +2557,8 @@
         "fail-if-setHelp": "Stop with an error when the field has a value."
       },
       "timeZone": "Time zone",
-      "timeZoneHelp": "Used for dates in text templates.",
+      "timeZoneHelp": "Used for dates and local times in this workflow.",
+      "accountZone": "Account default",
       "utc": "UTC",
       "searchZones": "Search time zones",
       "onFailure": {
@@ -3635,7 +3642,7 @@
             "timeZone": {
               "title": "Time zone",
               "description": "An IANA time zone, such as Europe/Berlin or America/New_York.",
-              "placeholder": "UTC"
+              "placeholder": "America/Chicago"
             },
             "files": {
               "title": "Run on",

@@ -25757,6 +25757,16 @@
             "items": {
               "$ref": "#/components/schemas/ShapeItem"
             }
+          },
+          "upgradedDefinition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
           }
         }
       },

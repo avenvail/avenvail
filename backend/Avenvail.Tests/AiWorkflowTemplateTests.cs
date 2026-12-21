@@ -146,6 +146,8 @@ public sealed partial class AiWorkflowTests
     {
         var later = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.receipts", resources = new { } }, HttpStatusCode.Created);
         var laterDetail = await ApiAsync(HttpMethod.Get, $"/api/v1/workflows/{later.GetProperty("id").GetGuid()}");
+        Assert.Equal(2, laterDetail.GetProperty("draft").GetProperty("schemaVersion").GetInt32());
+        Assert.DoesNotContain("\"timeZone\"", laterDetail.GetProperty("draft").GetRawText());
         Assert.DoesNotContain("\"resource\"", laterDetail.GetProperty("draft").GetRawText());
         Assert.Contains("setting_required", laterDetail.GetProperty("issues").EnumerateArray().Select(i => i.GetProperty("code").GetString()));
         Assert.Equal(0, await WithDbAsync(db => db.Folders.CountAsync()));

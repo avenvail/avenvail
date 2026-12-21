@@ -38,7 +38,7 @@ public sealed class ScheduleTrigger : PayloadTrigger<ScheduleTrigger.Settings>
             RegularExpression(@"^([01][0-9]|2[0-3]):[0-5][0-9]$")] string? At = "03:00",
         [property: Setting("Every", Help = "At least 5 minutes. Counted from when the workflow is published."), VisibleWhen("repeat", ScheduleRepeat.Interval)] TimeSpan? Every = null,
         [property: Setting("Cron expression", Placeholder = "0 9 * * 1", Help = "0 9 * * 1 runs on Mondays at 09:00."), VisibleWhen("repeat", ScheduleRepeat.Cron), MaxLength(100)] string? Cron = null,
-        [property: Setting("Time zone", Placeholder = "UTC", Help = "An IANA time zone, such as Europe/Berlin or America/New_York."), MaxLength(64)] string? TimeZone = null,
+        [property: Setting("Time zone", Placeholder = "America/Chicago", Help = "An IANA name such as Europe/Berlin. Leave empty to follow the workflow zone in version 2."), MaxLength(64)] string? TimeZone = null,
         [property: Setting("Run on"), Choice(ScheduleFiles.None, "Nothing", Help = "One run each time, without a file."),
             Choice(ScheduleFiles.Search, "Each file a search finds", Help = "One run per matching file, each with that file.")] ScheduleFiles Files = ScheduleFiles.None,
         [property: Setting("Search", Placeholder = "Every file", Help = "The same syntax as the Files search, such as tag:inbox type:image."), VisibleWhen("files", ScheduleFiles.Search), MaxLength(500)] string? Search = null,
@@ -139,6 +139,10 @@ public sealed class WorkflowSchedule
     public string ResolvedTimeZone { get; set; } = "UTC";
     public DateTime? NextRunAt { get; set; }
     public DateTime? LastRunAt { get; set; }
+
+    // A missed occurrence is owed even if the zone changed while the scheduler was offline.
+    public bool NeedsRecalculation(JsonObject settings, ResolvedTimeZone zone, DateTime now) =>
+        NextRunAt > now && ResolvedTimeZone != zone.Id && TriggerSettings.Read<ScheduleTrigger.Settings>(settings).Repeat != ScheduleRepeat.Interval;
 }
 
 /// <summary>
@@ -176,6 +180,13 @@ public sealed class WorkflowScheduler(AvenvailDbContext db, JobQueue queue, Time
                 schedule.AnchorAt = now;
                 schedule.ResolvedTimeZone = zone.Id;
                 schedule.NextRunAt = ScheduleTrigger.Next(settings, now, now, zone.Zone);
+                await db.SaveChangesAsync(ct);
+                continue;
+            }
+            if (schedule.NeedsRecalculation(settings, zone, now))
+            {
+                schedule.ResolvedTimeZone = zone.Id;
+                schedule.NextRunAt = ScheduleTrigger.Next(settings, now, schedule.AnchorAt, zone.Zone);
                 await db.SaveChangesAsync(ct);
                 continue;
             }

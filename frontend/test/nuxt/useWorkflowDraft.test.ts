@@ -26,8 +26,8 @@ function saved(...issues: ValidationIssue[]) {
 
 const cleanups: (() => void)[] = []
 
-async function setup() {
-	getWorkflow.mockResolvedValue({ data: { workflow: { id: 'w1', draftChanged: false }, draft: definition(), layout: null, issues: [], steps: [] } })
+async function setup(draft = definition(), published: WorkflowDefinition | null = definition()) {
+	getWorkflow.mockResolvedValue({ data: { workflow: { id: 'w1', draftChanged: false, publishedRevision: published ? 1 : null }, draft, published, layout: null, issues: [], steps: [] } })
 	const onRestored = vi.fn()
 	const { result, unmount } = await withSetup(() => useWorkflowDraft({ id: () => 'w1', loadNodes: async () => {}, onRestored }))
 	cleanups.push(unmount)
@@ -51,6 +51,68 @@ afterEach(() => {
 })
 
 describe('useWorkflowDraft', () => {
+	it('preserves omitted trigger settings and the published version on layout-only saves and undo', async () => {
+		const { draft } = await setup()
+		saveDraft.mockResolvedValue(saved())
+		draft.layout.value.positions!.rename = { x: 400, y: 300 }
+		draft.moved()
+		await draft.flush()
+		expect(JSON.parse(JSON.stringify(saveDraft.mock.calls[0]![0].body.definition))).toStrictEqual(definition())
+		draft.undo()
+		await draft.flush()
+		expect(draft.workflow.value?.draftChanged).toBe(false)
+		expect(draft.legacyDates.value).toBe(true)
+		expect(draft.definition.value?.schemaVersion).toBe(1)
+	})
+
+	it('adopts upgraded settings on save and keeps the pinned schedule zone across undo, redo and later autosaves', async () => {
+		const original = { ...definition(), options: { timeZone: 'America/Chicago' }, trigger: { type: 'avenvail.core.schedule@1' } }
+		const { draft } = await setup(original)
+		const upgradedDefinition = {
+			...definition('renamed.txt'),
+			schemaVersion: 2,
+			options: original.options,
+			trigger: { ...original.trigger, settings: { timeZone: 'UTC' } },
+		}
+		saveDraft.mockResolvedValueOnce({ data: { ...saved().data, upgradedDefinition } }).mockResolvedValue(saved())
+		rename(draft, 'renamed.txt')
+		draft.changed()
+		await draft.flush()
+		expect(draft.definition.value).toEqual(upgradedDefinition)
+		expect(draft.legacyDates.value).toBe(true)
+		draft.undo()
+		await draft.flush()
+		expect(saveDraft.mock.calls[1]![0].body.definition).toEqual({ ...upgradedDefinition, steps: definition().steps })
+		draft.redo()
+		await draft.flush()
+		expect(saveDraft.mock.calls[2]![0].body.definition).toEqual(upgradedDefinition)
+		draft.onPublished()
+		expect(draft.legacyDates.value).toBe(false)
+	})
+
+	it('remembers a never-published upgrade across reloads until first publication', async () => {
+		const { draft } = await setup(definition(), null)
+		const upgradedDefinition: WorkflowDefinition = { ...definition('new.txt'), schemaVersion: 2, options: { timeZone: 'UTC' } }
+		saveDraft.mockResolvedValueOnce({ data: { ...saved().data, upgradedDefinition } })
+		rename(draft, 'new.txt')
+		draft.changed()
+		await draft.flush()
+		const reopened = await setup(upgradedDefinition, null)
+		expect(reopened.draft.legacyDates.value).toBe(true)
+		reopened.draft.onPublished()
+		expect(localStorage.getItem('avenvail:workflow-date-upgrade:w1')).toBeNull()
+	})
+
+	it('recognizes an already upgraded draft and returns to legacy rules when it is discarded', async () => {
+		const { draft } = await setup({ ...definition(), schemaVersion: 2 })
+		expect(draft.legacyDates.value).toBe(true)
+		getWorkflow.mockResolvedValue({ data: { workflow: { id: 'w1', draftChanged: false }, draft: definition(), published: definition(), layout: null, issues: [], steps: [] } })
+		await draft.reload()
+		expect(draft.definition.value?.schemaVersion).toBe(1)
+		expect(draft.legacyDates.value).toBe(true)
+		expect(draft.canUndo.value).toBe(false)
+	})
+
 	it('loads the draft with a position for every step and a clean history', async () => {
 		const { draft } = await setup()
 		expect(draft.workflow.value?.id).toBe('w1')
