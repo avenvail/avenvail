@@ -897,6 +897,12 @@ public sealed class EditorAttribute(string editor) : Attribute
     /// </summary>
     public const string FileTypes = "file-types";
 
+    /// <summary>
+    /// On a string: a date such as <c>2027-01-15</c>, or a date and time such as <c>2027-01-15T09:00</c>, with no time
+    /// zone, picked with a date and an optional time. Other text, such as a value with an offset, is edited as text.
+    /// </summary>
+    public const string DateOrTime = "date-or-time";
+
     public string Editor { get; } = editor;
 
     /// <summary>Other settings this editor also edits. They aren't shown on their own.</summary>

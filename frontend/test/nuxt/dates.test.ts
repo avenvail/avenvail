@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { formatCompactDate, formatDay, formatNearDate } from '~/composables/useApi'
-import { calendarDate, daysAgo, instantFromLocalInput, localDateTimeInput } from '~/utils/dates'
+import { CalendarDate, Time } from '@internationalized/date'
+import { calendarDate, daysAgo, instantFromLocalInput, localDateTimeInput, parseDateOrTime, writeDateOrTime } from '~/utils/dates'
 
 describe('datetime-local values', () => {
 	it('shows an instant in the given time zone', () => {
@@ -76,5 +77,19 @@ describe('formatNearDate', () => {
 	it('shows the month and day this year, and the year otherwise', () => {
 		expect(formatNearDate('2026-12-12T12:00:00Z', now)).toBe(new Date('2026-12-12T12:00:00Z').toLocaleDateString(navigator.language, { month: 'short', day: 'numeric' }))
 		expect(formatNearDate('2027-01-20T12:00:00Z', now)).toBe(new Date('2027-01-20T12:00:00Z').toLocaleDateString(navigator.language, { dateStyle: 'medium' }))
+	})
+})
+
+describe('date or date and time values', () => {
+	it('reads a date or a wall-clock date and time, and leaves anything else as text', () => {
+		expect(parseDateOrTime('2027-01-15')).toEqual({ date: new CalendarDate(2027, 1, 15) })
+		expect(parseDateOrTime('2027-01-15T09:30')).toEqual({ date: new CalendarDate(2027, 1, 15), time: new Time(9, 30) })
+		for (const text of ['2027-01-15T09:30:00', '2027-01-15T09:30Z', '2027-02-30', '2027-01-15T25:00', '{{ steps.x.due }}', '', undefined])
+			expect(parseDateOrTime(text)).toBeNull()
+	})
+
+	it('writes a date, or a date and time without a time zone', () => {
+		expect(writeDateOrTime(new CalendarDate(2027, 3, 5))).toBe('2027-03-05')
+		expect(writeDateOrTime(new CalendarDate(2027, 3, 5), new Time(7, 5))).toBe('2027-03-05T07:05')
 	})
 })

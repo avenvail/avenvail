@@ -69,34 +69,40 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
-    public async Task The_warranty_template_saves_the_end_date_and_adds_a_to_do()
+    public async Task The_warranty_template_saves_the_end_date_and_adds_a_to_do_a_month_before()
     {
         var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, warranties = new { create = true }, ends = new { create = true } };
         var workflow = await ImportWithInputsAsync("avenvail.homeassistant.warranty-reminders", resources, new { list = "todo.household" });
 
         var warranties = await FolderIdAsync("Warranties");
-        _answers.Enqueue("""{"product":"Bosch dishwasher","purchaseDate":"2026-03-01","warrantyEnds":"2028-03-01"}""");
+        _answers.Enqueue("""{"product":"Bosch dishwasher","purchaseDate":"2026-03-01","warrantyEnds":"2028-03-31"}""");
         var receipt = await UploadDocumentAsync(Pixel, "receipt.png", warranties);
         await DrainAsync();
         _answers.Enqueue("""{"product":"Kettle","purchaseDate":"2026-05-02","warrantyEnds":null}""");
-        var undated = await UploadDocumentAsync(Pixel, "kettle.png", warranties);
+        var assumed = await UploadDocumentAsync(Pixel, "kettle.png", warranties);
         await DrainAsync();
         _answers.Enqueue("""{"product":"Drill","purchaseDate":null,"warrantyEnds":"2029-06-30"}""");
         await UploadDocumentAsync(Pixel, "drill.png", warranties);
         await DrainAsync();
+        _answers.Enqueue("""{"product":"Gift card","purchaseDate":null,"warrantyEnds":null}""");
+        var undated = await UploadDocumentAsync(Pixel, "card.png", warranties);
+        await DrainAsync();
 
         var calls = HomeAssistantCalls();
-        Assert.Equal(2, calls.Count);
+        Assert.Equal(3, calls.Count);
         var (path, body) = calls[0];
         Assert.Equal("/api/services/todo/add_item", path);
         Assert.Equal("todo.household", (string?)body["entity_id"]);
-        Assert.Equal("Warranty ends: Bosch dishwasher", (string?)body["item"]);
-        Assert.Equal("2028-03-01", (string?)body["due_date"]);
+        Assert.Equal("Warranty ends 2028-03-31: Bosch dishwasher", (string?)body["item"]);
+        Assert.Equal("2028-02-29", (string?)body["due_date"]);
         Assert.Equal("The receipt is receipt.png in Avenvail. Bought: 2026-03-01.", (string?)body["description"]);
-        Assert.Equal("Warranty ends: Drill", (string?)calls[1].Body["item"]);
-        Assert.Equal("The receipt is drill.png in Avenvail. Bought: date unknown.", (string?)calls[1].Body["description"]);
-        var saved = Assert.Single(await WithDbAsync(db => db.Set<FileField>().Where(f => f.FileId == receipt).ToListAsync()));
-        Assert.Contains("2028-03-01", saved.Value);
+        Assert.Equal("Warranty ends 2027-05-02: Kettle", (string?)calls[1].Body["item"]);
+        Assert.Equal("2027-04-02", (string?)calls[1].Body["due_date"]);
+        Assert.EndsWith("so this assumes one year.", (string?)calls[1].Body["description"]);
+        Assert.Equal("Warranty ends 2029-06-30: Drill", (string?)calls[2].Body["item"]);
+        Assert.Equal("The receipt is drill.png in Avenvail. Bought: date unknown.", (string?)calls[2].Body["description"]);
+        Assert.Contains("2028-03-31", Assert.Single(await WithDbAsync(db => db.Set<FileField>().Where(f => f.FileId == receipt).ToListAsync())).Value);
+        Assert.Contains("2027-05-02", Assert.Single(await WithDbAsync(db => db.Set<FileField>().Where(f => f.FileId == assumed).ToListAsync())).Value);
         Assert.Equal(0, await WithDbAsync(db => db.Set<FileField>().CountAsync(f => f.FileId == undated)));
         Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
     }

@@ -1,5 +1,5 @@
 import type * as Api from '~/api/generated'
-import { parseDuration } from '@internationalized/date'
+import { parseDate, parseDateTime, parseDuration } from '@internationalized/date'
 import type { DemoFile, DemoStore, EventOrigin } from './store'
 import { addTag, setField } from './library'
 import { fold, typeOf, words } from './search'
@@ -51,6 +51,26 @@ export function text(value: unknown): string {
 	if (Array.isArray(value)) return value.map(text).join(', ')
 	if (typeof value === 'object' && typeof (value as { name?: unknown }).name === 'string') return (value as { name: string }).name
 	return JSON.stringify(value)
+}
+
+/** Moves a date like the server's `add` filter: a date stays a date, a date and time keeps its offset or lack of one. */
+export function addToDate(value: string, n: number, unit: string) {
+	value = value.trim()
+	if (value === '') return ''
+	const zone = /(?:Z|[+-]\d{2}:\d{2})$/.exec(value)?.[0]
+	const local = zone ? value.slice(0, -zone.length) : value
+	if (!Number.isInteger(n) || Math.abs(n) > 10000 || !['days', 'weeks', 'months', 'years'].includes(unit)) {
+		throw new StepError('template_invalid', '\'add\' takes a whole number and days, weeks, months or years.')
+	}
+	const amount = { [unit]: n }
+	try {
+		if (local.length === 10 && !zone) return parseDate(local).add(amount).toString()
+		const moved = parseDateTime(local).add(amount).set({ millisecond: 0 }).toString()
+		return zone === undefined ? moved : moved + (zone === 'Z' ? '+00:00' : zone)
+	}
+	catch {
+		throw new StepError('template_value_invalid', `'${value}' isn't a date.`)
+	}
 }
 
 /** Formats a date with the .NET custom format letters the server uses (yyyy, MM, dd, HH, mm, ss). */
@@ -121,6 +141,7 @@ export function render(template: string, values: Values) {
 				case 'truncate': value = s.slice(0, Number(args[0] ?? s.length)); break
 				case 'replace': value = args[0] ? s.split(args[0]).join(args[1] ?? '') : s; break
 				case 'date': value = formatDate(s, args[0] ?? 'yyyy-MM-dd'); break
+				case 'add': value = addToDate(s, args.length < 1 || args.length > 2 ? Number.NaN : Number(args[0]), args[1] ?? 'days'); break
 				case 'size': value = typeof value === 'number' ? size(value) : s; break
 				case 'join': value = Array.isArray(value) ? value.map(text).join(args[0] ?? ', ') : s; break
 				default: value = s
