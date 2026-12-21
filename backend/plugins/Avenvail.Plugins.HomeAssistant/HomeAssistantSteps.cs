@@ -179,8 +179,8 @@ public sealed class AddHomeAssistantEventNode : NodeDescriptor<AddHomeAssistantE
         [property: Setting("Connection", Placeholder = HomeAssistantSteps.ConnectionPlaceholder), Required, Connection(HomeAssistantApi.CapabilityId, HomeAssistantApi.CapabilityVersion), Group("homeassistant")] ConnectionRef Connection,
         [property: Setting("Calendar", Help = "A calendar that takes new events, such as a Local calendar.", Placeholder = "calendar.family"), Required, ConnectionOptions(HomeAssistantLists.Calendars), Bindable, Summary, MaxLength(255), Group("event")] string Calendar,
         [property: Setting("Title"), Required, Bindable, MaxLength(500), Group("event")] string Title,
-        [property: Setting("Starts", Help = "A date such as 2027-01-15 for an all-day event, or a date and time such as 2027-01-15T09:00 in Home Assistant's time zone."), Required, Bindable, MaxLength(100), Group("event")] string Starts,
-        [property: Setting("Ends", Help = "Empty means an hour later, or the end of the day for an all-day event.", Placeholder = "An hour after it starts"), Bindable, MaxLength(100), Group("event")] string? Ends = null,
+        [property: Setting("Starts", Help = "A date such as 2027-01-15 for an all-day event, or a date and time such as 2027-01-15T09:00 in Home Assistant's time zone."), Required, Bindable, Editor(EditorAttribute.DateOrTime), MaxLength(100), Group("event")] string Starts,
+        [property: Setting("Ends", Help = "Empty means an hour later, or the end of the day for an all-day event.", Placeholder = "An hour after it starts"), Bindable, Editor(EditorAttribute.DateOrTime), MaxLength(100), Group("event")] string? Ends = null,
         [property: Setting("Description", Placeholder = "None"), Bindable, MaxLength(4000), Group("event")] string? Description = null);
 
     public override string Id => "avenvail.homeassistant.calendar-event";
@@ -255,7 +255,7 @@ public sealed class AddHomeAssistantToDoNode : NodeDescriptor<AddHomeAssistantTo
         [property: Setting("Connection", Placeholder = HomeAssistantSteps.ConnectionPlaceholder), Required, Connection(HomeAssistantApi.CapabilityId, HomeAssistantApi.CapabilityVersion), Group("homeassistant")] ConnectionRef Connection,
         [property: Setting("To-do list", Help = "A list that takes new items, such as a Local to-do list or Shopping list.", Placeholder = "todo.household"), Required, ConnectionOptions(HomeAssistantLists.ToDoLists), Bindable, Summary, MaxLength(255), Group("item")] string List,
         [property: Setting("Item"), Required, Bindable, MaxLength(500), Group("item")] string Item,
-        [property: Setting("Due", Help = "A date such as 2027-01-15, or a date and time such as 2027-01-15T09:00. Empty means no due date.", Placeholder = "No due date"), Bindable, MaxLength(100), Group("item")] string? Due = null,
+        [property: Setting("Due", Help = "A date such as 2027-01-15, or a date and time such as 2027-01-15T09:00. Empty means no due date.", Placeholder = "No due date"), Bindable, Editor(EditorAttribute.DateOrTime), MaxLength(100), Group("item")] string? Due = null,
         [property: Setting("Description", Placeholder = "None"), Bindable, MaxLength(4000), Group("item")] string? Description = null);
 
     public override string Id => "avenvail.homeassistant.todo-item";

@@ -2124,7 +2124,12 @@
       "fieldN": "Field {n}",
       "addField": "Add field",
       "clear": "Clear value",
-      "modeGroup": "How {name} is set"
+      "modeGroup": "How {name} is set",
+      "date": "Date",
+      "time": "Time",
+      "pickDate": "Pick a date",
+      "clearTime": "Clear the time",
+      "clearDate": "Clear the date"
     },
     "fields": {
       "file": "File",
@@ -2621,6 +2626,7 @@
       "missing": "This value isn't available here. Its step may have been removed or moved after this one. Replace or remove it.",
       "invalid": "This isn't a value path Avenvail knows. Edit it as an expression, or replace or remove it.",
       "invalidFilter": "This expression uses a filter Avenvail doesn't know. Edit it as an expression, or remove it.",
+      "invalidAdd": "add needs a whole number and, optionally, a unit in quotes, such as add: -1, 'months'. Edit it as an expression.",
       "format": {
         "bold": "Bold",
         "italic": "Italic",

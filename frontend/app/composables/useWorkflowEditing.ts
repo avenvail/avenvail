@@ -108,7 +108,7 @@ export function useWorkflowEditing(o: WorkflowEditingOptions) {
 	const suggested = ref(new Map<string, Set<string>>())
 
 	/**
-	 * Fills required settings with the closest matching value, except ones picked from a connection's list. In an intake workflow, a step that reads the run's file
+	 * Fills required settings with the closest matching value, except ones picked from a connection's list or a date picker. In an intake workflow, a step that reads the run's file
 	 * unless given content also gets content, since the upload isn't a saved file yet.
 	 */
 	function suggest(stepId: string, node: NodeItem, settings: Record<string, unknown>) {
@@ -120,7 +120,7 @@ export function useWorkflowEditing(o: WorkflowEditingOptions) {
 			const wanted = node.settings.required?.includes(key) || (readsUpload && schema['x-type'] === 'content')
 			if (!wanted || settings[key] !== undefined) continue
 			if (schema['x-type'] === 'list' && !scalarItem(schema)) settings[key] = [{}]
-			if (!schema['x-bindable'] || schema['x-connection-options']) continue
+			if (!schema['x-bindable'] || schema['x-connection-options'] || schema['x-editor'] === 'date-or-time') continue
 			const path = suggestValue(choices, schema['x-type'], schema['x-accepts'])
 			if (path) {
 				settings[key] = { ref: path }

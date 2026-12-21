@@ -1504,10 +1504,10 @@
   },
   {
     "id": "avenvail.homeassistant.warranty-reminders",
-    "slug": "remind-me-when-warranties-run-out",
+    "slug": "remind-me-before-warranties-run-out",
     "pluginId": "avenvail.homeassistant",
-    "name": "Remind me when a warranty runs out",
-    "description": "Reads each receipt photo you add to Warranties, saves when the warranty ends, and adds a to-do item due that day to a Home Assistant to-do list.",
+    "name": "Remind me before a warranty runs out",
+    "description": "Reads each receipt photo you add to Warranties, saves when the warranty ends, and adds a to-do item due a month before to a Home Assistant to-do list.",
     "icon": "shield-check",
     "category": "document-processing",
     "keywords": [
@@ -1526,14 +1526,18 @@
     ],
     "overview": [
       "A PNG, JPEG or WebP photo of a receipt is added to Warranties.",
-      "AI picks out what was bought, when, and when the warranty ends.",
-      "The end date is saved in the Warranty ends field, and a Home Assistant to-do list gets an item such as Warranty ends: Bosch dishwasher, due that day. Receipts without an end date change nothing."
+      "AI picks out what was bought, when, and when the warranty ends, if the receipt says.",
+      "The end date, or one year after the purchase when the receipt doesn\u0027t say, is saved in the Warranty ends field.",
+      "A Home Assistant to-do list gets an item such as Warranty ends 2028-03-01: Bosch dishwasher, due a month before. Receipts without a date change nothing."
     ],
     "kind": "library",
     "triggerType": "avenvail.core.file-uploaded@1",
     "stepTypes": [
       "avenvail.core.load-content@1",
       "avenvail.ai.extract@1",
+      "avenvail.core.condition@1",
+      "avenvail.core.set-field@1",
+      "avenvail.homeassistant.todo-item@1",
       "avenvail.core.condition@1",
       "avenvail.core.set-field@1",
       "avenvail.homeassistant.todo-item@1"
