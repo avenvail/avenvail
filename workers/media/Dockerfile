@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build from the repository root: docker build -f workers/media/Dockerfile .
 
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS build
 ARG TARGETARCH
 WORKDIR /src
 COPY global.json Directory.Build.props ./
@@ -16,7 +16,7 @@ RUN dotnet publish workers/media/Avenvail.Media.Worker/Avenvail.Media.Worker.csp
     -r "$(cat /rid)" --self-contained false -p:UseAppHost=false -p:InformationalVersion=$VERSION
 
 # Runs the worker's tests against the same ffmpeg package the image ships: docker build --target test -f workers/media/Dockerfile .
-FROM mcr.microsoft.com/dotnet/sdk:10.0-resolute@sha256:825d585ec4050d57b672947fb76ecd299c780d65142daada24b20b13cbadcca3 AS test
+FROM mcr.microsoft.com/dotnet/sdk:10.0-resolute@sha256:a291396c6f8008e53f2feae3c2b1a5f6e7413207ca56b21e72536e41a6215ac1 AS test
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY global.json Directory.Build.props ./
@@ -24,7 +24,7 @@ COPY workers/shared/ workers/shared/
 COPY workers/media/ workers/media/
 RUN dotnet test workers/media/Avenvail.Media.Worker.Tests -c Release --blame-hang-timeout 5m --blame-hang-dump-type none
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:f198eefd7be1ca040f297ebad00bd4b61537fb3e827971b0ae83e5be87bf99a6
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:624589046f9171f87f3976dedc1467a3d1ae34898cf3fbe7056e7164b86271eb
 # Ubuntu 26.04's ffmpeg (8.0): fixes arrive with normal image rebuilds, for amd64 and arm64 alike.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
