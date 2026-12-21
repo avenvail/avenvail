@@ -1,17 +1,18 @@
 {
   "format": "avenvail.workflow-template",
   "version": 1,
-  "id": "avenvail.homeassistant.camera-alerts",
-  "name": "Send camera alerts that say what's happening",
-  "description": "When Home Assistant calls the workflow, such as when a camera sees motion while nobody's home, AI describes the camera's image and your phone shows the photo and the description through the Home Assistant app.",
+  "id": "avenvail.homeassistant.camera-log",
+  "name": "Keep a searchable log of camera alerts",
+  "description": "When Home Assistant calls the workflow while nobody's home, such as when a camera sees motion, saves the camera's image with an AI description that search finds, and sends both to your phone through the Home Assistant app.",
   "icon": "cctv",
   "category": "notifications",
-  "keywords": ["home assistant", "camera", "security", "motion", "alert", "away", "nobody home", "describe", "notification", "phone", "companion app", "smart home"],
+  "keywords": ["log", "history", "search", "home assistant", "camera", "security", "motion", "alert", "away", "nobody home", "describe", "notification", "phone", "companion app", "smart home"],
   "overview": [
     "Home Assistant calls the workflow's webhook with a camera, such as camera.driveway, when an automation runs.",
-    "Avenvail checks zone.home and stops when someone is home, unless you turn that check off.",
-    "Avenvail gets the camera's current image and AI writes one sentence on who or what is there.",
-    "The image is saved in Camera alerts with a share link that lasts a week, and your phone shows it with the description."
+    "Avenvail checks zone.home and stops when someone is home.",
+    "Avenvail gets the camera's current image and AI describes who or what is there.",
+    "The image is saved in Camera alerts with the description as an attachment, so searching for something like a delivery van finds it later.",
+    "Your phone shows the photo and the description through the Home Assistant app, with a share link that lasts a week."
   ],
   "inputs": [
     {
@@ -21,13 +22,6 @@
       "description": "Your phone's notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone. Leave it empty to choose the phone in the editor.",
       "required": false,
       "maxLength": 200
-    },
-    {
-      "key": "only-away",
-      "type": "boolean",
-      "name": "Only when nobody's home",
-      "description": "Uses zone.home, which counts the people Home Assistant sees at home. Turn it off to get an alert every time the camera calls.",
-      "default": true
     }
   ],
   "resources": [
@@ -61,14 +55,8 @@
               "value": { "ref": "steps.home.number" },
               "operator": "equals",
               "operand": 0
-            },
-            {
-              "value": { "input": "only-away" },
-              "operator": "equals",
-              "operand": false
             }
-          ],
-          "match": "any"
+          ]
         }
       },
       {
@@ -85,8 +73,8 @@
         "settings": {
           "connection": { "resource": "ai" },
           "image": { "ref": "steps.snapshot.image" },
-          "length": "alt-text",
-          "instructions": "This is a security camera picture. Say who or what is there and what they are doing, such as a person carrying a box to the door, a car in the driveway or a cat on the porch. When nothing is moving or no one is there, say so."
+          "length": "short",
+          "instructions": "This is a security camera picture. Say who or what is there and what they are doing, such as a person carrying a box to the door, a white van in the driveway or a cat on the porch, with details that help find it later, such as clothing, colours and vehicles. When nothing is moving or no one is there, say so."
         }
       },
       {
@@ -104,6 +92,16 @@
           "tags": [
             { "resource": "alert" }
           ]
+        }
+      },
+      {
+        "id": "attach",
+        "type": "avenvail.core.add-attachment@1",
+        "settings": {
+          "name": "Description",
+          "content": { "ref": "steps.describe.description" },
+          "kind": "text",
+          "target": { "ref": "steps.save.file" }
         }
       },
       {
@@ -128,7 +126,8 @@
       { "from": "away", "port": "true", "to": "snapshot" },
       { "from": "snapshot", "to": "describe" },
       { "from": "describe", "to": "save" },
-      { "from": "save", "to": "notify" }
+      { "from": "save", "to": "attach" },
+      { "from": "attach", "to": "notify" }
     ]
   }
 }

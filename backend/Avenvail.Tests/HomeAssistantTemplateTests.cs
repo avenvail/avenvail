@@ -159,11 +159,12 @@ public sealed partial class AiWorkflowTests
         var issue = Assert.Single(refused.GetProperty("args").GetProperty("issues").EnumerateArray());
         Assert.Equal("/phone", issue.GetProperty("path").GetString());
     }
+
     [Fact]
-    public async Task The_camera_alert_template_describes_the_camera_only_while_nobody_is_home()
+    public async Task The_camera_log_template_saves_a_searchable_description_only_while_nobody_is_home()
     {
         var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, alerts = new { create = true }, alert = new { create = true } };
-        var workflow = await ImportWithInputsAsync("avenvail.homeassistant.camera-alerts", resources, new { notify = "notify.mobile_app_pixel_9" });
+        var workflow = await ImportWithInputsAsync("avenvail.homeassistant.camera-log", resources, new { notify = "notify.mobile_app_pixel_9" });
         var hook = new Uri((await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/webhook")).GetProperty("url").GetString()!).AbsolutePath;
         using var client = _factory.AnonymousClient();
 
@@ -188,24 +189,10 @@ public sealed partial class AiWorkflowTests
         var photo = Assert.Single(await WithDbAsync(db => db.Files.Where(f => f.FolderId == month.Id).ToListAsync()));
         Assert.StartsWith("Front door ", photo.DisplayName);
         Assert.Equal(["camera alert"], await WithDbAsync(db => db.FileTags.Where(t => t.FileId == photo.Id).Select(t => t.Tag.Name).ToListAsync()));
+        var description = Assert.Single((await ApiAsync(HttpMethod.Get, $"/api/v1/files/{photo.Id}/attachments")).EnumerateArray());
+        Assert.Equal("Description", description.GetProperty("name").GetString());
+        var found = await ApiAsync(HttpMethod.Get, "/api/v1/files?q=red%20jacket");
+        Assert.Contains(found.GetProperty("items").EnumerateArray(), f => f.GetProperty("id").GetGuid() == photo.Id);
         Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
-    }
-
-    [Fact]
-    public async Task The_camera_alert_template_alerts_while_people_are_home_when_the_check_is_off()
-    {
-        var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, alerts = new { create = true }, alert = new { create = true } };
-        var inputs = new Dictionary<string, object> { ["notify"] = "notify.mobile_app_pixel_9", ["only-away"] = false };
-        var workflow = await ImportWithInputsAsync("avenvail.homeassistant.camera-alerts", resources, inputs);
-        var hook = new Uri((await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/webhook")).GetProperty("url").GetString()!).AbsolutePath;
-        using var client = _factory.AnonymousClient();
-
-        _peopleHome = 2;
-        _answers.Enqueue("A cat is sitting on the porch.");
-        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(hook, JsonContent.Create(new { camera = "camera.porch" }))).StatusCode);
-        await DrainAsync();
-
-        var (_, body) = Assert.Single(HomeAssistantCalls());
-        Assert.Equal("A cat is sitting on the porch.", (string?)body["message"]);
     }
 }

@@ -1283,142 +1283,6 @@
     "layout": null
   },
   {
-    "id": "avenvail.homeassistant.camera-alerts",
-    "slug": "camera-alerts-on-your-phone",
-    "pluginId": "avenvail.homeassistant",
-    "name": "Send camera alerts that say what\u0027s happening",
-    "description": "When Home Assistant calls the workflow, such as when a camera sees motion while nobody\u0027s home, AI describes the camera\u0027s image and your phone shows the photo and the description through the Home Assistant app.",
-    "icon": "cctv",
-    "category": "notifications",
-    "keywords": [
-      "home assistant",
-      "camera",
-      "security",
-      "motion",
-      "alert",
-      "away",
-      "nobody home",
-      "describe",
-      "notification",
-      "phone",
-      "companion app",
-      "smart home"
-    ],
-    "capabilities": [
-      "ai",
-      "avenvail.homeassistant.api"
-    ],
-    "overview": [
-      "Home Assistant calls the workflow\u0027s webhook with a camera, such as camera.driveway, when an automation runs.",
-      "Avenvail checks zone.home and stops when someone is home, unless you turn that check off.",
-      "Avenvail gets the camera\u0027s current image and AI writes one sentence on who or what is there.",
-      "The image is saved in Camera alerts with a share link that lasts a week, and your phone shows it with the description."
-    ],
-    "kind": "library",
-    "triggerType": "avenvail.core.webhook@1",
-    "stepTypes": [
-      "avenvail.homeassistant.state@1",
-      "avenvail.core.condition@1",
-      "avenvail.homeassistant.camera-snapshot@1",
-      "avenvail.ai.describe-image@1",
-      "avenvail.core.save-file@1",
-      "avenvail.homeassistant.notify@1"
-    ],
-    "available": true,
-    "unavailable": null,
-    "missing": [],
-    "resources": [
-      {
-        "key": "ai",
-        "type": "connection",
-        "name": "AI connection",
-        "description": null,
-        "required": true,
-        "fieldKey": null,
-        "fieldType": null,
-        "fieldOptions": null,
-        "capability": "ai.chat",
-        "capabilityVersion": 1,
-        "features": [
-          "images"
-        ],
-        "limitsTrigger": false
-      },
-      {
-        "key": "homeassistant",
-        "type": "connection",
-        "name": "Home Assistant connection",
-        "description": null,
-        "required": true,
-        "fieldKey": null,
-        "fieldType": null,
-        "fieldOptions": null,
-        "capability": "avenvail.homeassistant.api",
-        "capabilityVersion": 1,
-        "features": [],
-        "limitsTrigger": false
-      },
-      {
-        "key": "alerts",
-        "type": "folder",
-        "name": "Camera alerts",
-        "description": "Alert photos go in a folder per month inside it.",
-        "required": true,
-        "fieldKey": null,
-        "fieldType": null,
-        "fieldOptions": null,
-        "capability": null,
-        "capabilityVersion": null,
-        "features": null,
-        "limitsTrigger": false
-      },
-      {
-        "key": "alert",
-        "type": "tag",
-        "name": "camera alert",
-        "description": null,
-        "required": true,
-        "fieldKey": null,
-        "fieldType": null,
-        "fieldOptions": null,
-        "capability": null,
-        "capabilityVersion": null,
-        "features": null,
-        "limitsTrigger": false
-      }
-    ],
-    "inputs": [
-      {
-        "key": "notify",
-        "type": "text",
-        "name": "Phone",
-        "description": "Your phone\u0027s notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone. Leave it empty to choose the phone in the editor.",
-        "required": false,
-        "default": null,
-        "options": null,
-        "min": null,
-        "max": null,
-        "integer": false,
-        "maxLength": 200
-      },
-      {
-        "key": "only-away",
-        "type": "boolean",
-        "name": "Only when nobody\u0027s home",
-        "description": "Uses zone.home, which counts the people Home Assistant sees at home. Turn it off to get an alert every time the camera calls.",
-        "required": true,
-        "default": true,
-        "options": null,
-        "min": null,
-        "max": null,
-        "integer": false,
-        "maxLength": null
-      }
-    ],
-    "definition": null,
-    "layout": null
-  },
-  {
     "id": "avenvail.homeassistant.package-photos",
     "slug": "package-photos-on-your-phone",
     "pluginId": "avenvail.homeassistant",
@@ -1840,6 +1704,134 @@
       }
     ],
     "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.homeassistant.camera-log",
+    "slug": "searchable-camera-log",
+    "pluginId": "avenvail.homeassistant",
+    "name": "Keep a searchable log of camera alerts",
+    "description": "When Home Assistant calls the workflow while nobody\u0027s home, such as when a camera sees motion, saves the camera\u0027s image with an AI description that search finds, and sends both to your phone through the Home Assistant app.",
+    "icon": "cctv",
+    "category": "notifications",
+    "keywords": [
+      "log",
+      "history",
+      "search",
+      "home assistant",
+      "camera",
+      "security",
+      "motion",
+      "alert",
+      "away",
+      "nobody home",
+      "describe",
+      "notification",
+      "phone",
+      "companion app",
+      "smart home"
+    ],
+    "capabilities": [
+      "ai",
+      "avenvail.homeassistant.api"
+    ],
+    "overview": [
+      "Home Assistant calls the workflow\u0027s webhook with a camera, such as camera.driveway, when an automation runs.",
+      "Avenvail checks zone.home and stops when someone is home.",
+      "Avenvail gets the camera\u0027s current image and AI describes who or what is there.",
+      "The image is saved in Camera alerts with the description as an attachment, so searching for something like a delivery van finds it later.",
+      "Your phone shows the photo and the description through the Home Assistant app, with a share link that lasts a week."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.webhook@1",
+    "stepTypes": [
+      "avenvail.homeassistant.state@1",
+      "avenvail.core.condition@1",
+      "avenvail.homeassistant.camera-snapshot@1",
+      "avenvail.ai.describe-image@1",
+      "avenvail.core.save-file@1",
+      "avenvail.core.add-attachment@1",
+      "avenvail.homeassistant.notify@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [
+          "images"
+        ],
+        "limitsTrigger": false
+      },
+      {
+        "key": "homeassistant",
+        "type": "connection",
+        "name": "Home Assistant connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "avenvail.homeassistant.api",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "alerts",
+        "type": "folder",
+        "name": "Camera alerts",
+        "description": "Alert photos go in a folder per month inside it.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      },
+      {
+        "key": "alert",
+        "type": "tag",
+        "name": "camera alert",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [
+      {
+        "key": "notify",
+        "type": "text",
+        "name": "Phone",
+        "description": "Your phone\u0027s notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone. Leave it empty to choose the phone in the editor.",
+        "required": false,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 200
+      }
+    ],
     "definition": null,
     "layout": null
   },

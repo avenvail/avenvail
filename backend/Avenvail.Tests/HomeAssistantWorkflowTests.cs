@@ -78,7 +78,7 @@ public sealed partial class AiWorkflowTests
                     await ctx.Response.WriteAsJsonAsync(new { entity_id = id, state = "idle", attributes = new { friendly_name = id == "camera.front_door" ? "Front door" : null } });
                     return;
                 case "/api/states/zone.home":
-                    await ctx.Response.WriteAsJsonAsync(new { entity_id = "zone.home", state = _peopleHome.ToString(CultureInfo.InvariantCulture), attributes = new { friendly_name = "Home", persons = new[] { "person.alex", "person.sam" } }, last_changed = "2026-12-20T18:04:11.123456+00:00" });
+                    await ctx.Response.WriteAsJsonAsync(new { entity_id = "zone.home", state = _peopleHome.ToString(CultureInfo.InvariantCulture), attributes = new { friendly_name = "Home", persons = _peopleHome == 0 ? Array.Empty<string>() : new[] { "person.alex", "person.sam" } }, last_changed = "2026-12-20T18:04:11.123456+00:00" });
                     return;
                 case "/api/states/sensor.odd":
                     await ctx.Response.WriteAsync("""{"entity_id":"sensor.odd","state":"NaN","attributes":null}""");
