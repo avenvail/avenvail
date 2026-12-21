@@ -15,6 +15,8 @@ describe('demo templates', () => {
 		expect(render('{{ trigger.file.missing | default: \'none\' }}', values)).toBe('none')
 		expect(() => render('{{ trigger.file.missing }}', values)).toThrow(/default/)
 		expect(render('{{ trigger.file.missing | optional | date: \'yyyy\' }} receipt', values)).toBe(' receipt')
+		expect(JSON.parse(render('{ "name": {{ trigger.file.name | json }}, "size": {{ trigger.file.size | json }}, "tags": {{ trigger.file.tags | json }}, "quote": {{ trigger.file.quote | json }}, "none": {{ trigger.file.missing | optional | json }} }', { trigger: { file: { ...values.trigger.file, quote: 'Bob\'s "bill"\n' } } })))
+			.toEqual({ name: 'Tea with lemon.jpg', size: 2048, tags: ['food', 'drinks'], quote: 'Bob\'s "bill"\n', none: '' })
 	})
 
 	it('evaluates condition rules', () => {

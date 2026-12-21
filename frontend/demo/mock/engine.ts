@@ -109,6 +109,10 @@ export function render(template: string, values: Values) {
 				continue
 			}
 			if (!found || value === null || value === undefined) break
+			if (name === 'json') {
+				value = JSON.stringify(value)
+				continue
+			}
 			const s = text(value)
 			switch (name) {
 				case 'lower': value = s.toLowerCase(); break
