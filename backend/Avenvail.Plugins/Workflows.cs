@@ -343,6 +343,9 @@ public sealed class NodeContext<TSettings>
     /// <summary>A client for addresses that aren't a connection's. It applies the outbound rules; never create your own.</summary>
     public required Func<HttpClient> Http { get; init; }
 
+    /// <summary>The workflow's time zone (UTC unless its settings name one), for reading an instant as a day or time of day.</summary>
+    public TimeZoneInfo TimeZone { get; init; } = TimeZoneInfo.Utc;
+
     /// <summary>
     /// Records that an outside change is about to be made. For a node with <c>ExternalMutation</c>, Avenvail records it
     /// by itself before the first request a connection or <see cref="Http"/> sends, so it can't be forgotten; call this

@@ -78,7 +78,7 @@ public sealed class SendToPaperlessExecutor : INodeExecutor<SendToPaperlessNode.
         int? correspondent = string.IsNullOrWhiteSpace(s.Correspondent) ? null : await client.ResolveAsync(PaperlessKind.Correspondent, s.Correspondent.Trim(), s.CreateMissing, ct);
         int? type = string.IsNullOrWhiteSpace(s.DocumentType) ? null : await client.ResolveAsync(PaperlessKind.DocumentType, s.DocumentType.Trim(), s.CreateMissing, ct);
         var title = string.IsNullOrWhiteSpace(s.Title) ? null : s.Title.Trim();
-        var taskId = await client.UploadAsync(new PaperlessDocument(file.File, title, s.Created is { } created ? DateOnly.FromDateTime(created) : null, correspondent, type, tags), ct);
+        var taskId = await client.UploadAsync(new PaperlessDocument(file.File, title, s.Created is { } created ? Day(created, step.TimeZone) : null, correspondent, type, tags), ct);
 
         var status = "queued";
         int? documentId = null;
@@ -124,4 +124,8 @@ public sealed class SendToPaperlessExecutor : INodeExecutor<SendToPaperlessNode.
         }
         return NodeResult.Next(new { status, documentId, url, taskId });
     }
+
+    /// <summary>A day as written, or the day an instant falls on in the workflow's time zone.</summary>
+    internal static DateOnly Day(DateTime value, TimeZoneInfo zone) =>
+        DateOnly.FromDateTime(value.Kind == DateTimeKind.Unspecified ? value : TimeZoneInfo.ConvertTimeFromUtc(value.ToUniversalTime(), zone));
 }

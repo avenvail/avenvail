@@ -240,6 +240,8 @@ const props = defineProps<{
 	readonly: boolean
 	singlePort: boolean
 	workflowKind: string
+	/** The workflow's time zone, which reads saved instants as days. UTC when unset. */
+	timeZone?: string
 	strict: boolean
 	outputs: NodeOutput[]
 	testStep?: StepItem

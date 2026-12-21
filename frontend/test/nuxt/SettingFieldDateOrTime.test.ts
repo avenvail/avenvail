@@ -7,12 +7,12 @@ import type { SettingSchema } from '~/utils/workflow'
 
 const schema = { 'x-type': 'string', 'x-bindable': true, 'x-editor': 'date-or-time' } as SettingSchema
 
-async function mountField(initial?: unknown, required = false, fieldSchema: SettingSchema = schema, incomplete?: Map<symbol, () => void>) {
+async function mountField(initial?: unknown, required = false, fieldSchema: SettingSchema = schema, incomplete?: Map<symbol, () => void>, timeZone?: string) {
 	const value = ref<unknown>(initial)
 	const Host = defineComponent({
 		setup() {
 			if (incomplete) provide(incompleteInputsKey, incomplete)
-			provide('workflow-field', computed(() => ({ node: undefined, stepId: 'step', choices: [], issues: [], suggested: new Set<string>(), readonly: false, bindable: true, settings: {}, workflowKind: 'library', sourceLabel: (s: string) => s, sourceIcon: () => undefined, unsuggest: () => {}, touch: () => {}, update: () => {} })))
+			provide('workflow-field', computed(() => ({ node: undefined, stepId: 'step', choices: [], issues: [], suggested: new Set<string>(), readonly: false, bindable: true, settings: {}, workflowKind: 'library', timeZone, sourceLabel: (s: string) => s, sourceIcon: () => undefined, unsuggest: () => {}, touch: () => {}, update: () => {} })))
 			return () => h(AutomationsSettingField, { 'schema': fieldSchema, 'required': required, 'name': 'starts', 'names': ['starts'], 'path': '/starts', 'modelValue': value.value, 'onUpdate:modelValue': (v: unknown) => { value.value = v } })
 		},
 	})
@@ -112,9 +112,11 @@ describe('SettingField date-only', () => {
 		expect(value.value).toBe('2027-01-15')
 	})
 
-	it('shows an instant saved before as its day in local time', async () => {
-		const { wrapper } = await mountField(instantFromLocalInput('2027-01-15T22:00'), false, day)
-		expect(wrapper.findComponent({ name: 'UInputDate' }).props('modelValue')?.toString()).toBe('2027-01-15')
+	it('shows an instant saved before as the day the step sends: its day in the workflow\'s time zone', async () => {
+		const chicago = await mountField('2027-01-16T04:00:00Z', false, day, undefined, 'America/Chicago')
+		expect(chicago.wrapper.findComponent({ name: 'UInputDate' }).props('modelValue')?.toString()).toBe('2027-01-15')
+		const utc = await mountField('2027-01-16T04:00:00Z', false, day)
+		expect(utc.wrapper.findComponent({ name: 'UInputDate' }).props('modelValue')?.toString()).toBe('2027-01-16')
 	})
 })
 

@@ -9,6 +9,7 @@ export interface StepFormProps {
 	suggested: Set<string>
 	readonly: boolean
 	workflowKind: string
+	timeZone?: string
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
 	usages?: (output: string, value: string) => string[]
@@ -62,6 +63,7 @@ export function useStepForm(props: StepFormProps, events: StepFormEvents) {
 		bindable: !props.trigger,
 		settings: props.step.settings,
 		workflowKind: props.workflowKind,
+		timeZone: props.timeZone,
 		sourceLabel: props.sourceLabel,
 		sourceIcon: props.sourceIcon,
 		usages: props.usages,

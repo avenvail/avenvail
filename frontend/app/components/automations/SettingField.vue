@@ -233,6 +233,8 @@ export interface FieldContext {
 	bindable: boolean
 	settings: Record<string, unknown>
 	workflowKind: string
+	/** The workflow's time zone, which reads saved instants as days. UTC when unset. */
+	timeZone?: string
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
 	usages?: (output: string, value: string) => string[]
@@ -450,7 +452,7 @@ const dateValue = computed({
 })
 
 const dayValue = computed({
-	get: () => typeof model.value === 'string' ? calendarDate(model.value)?.toString() : undefined,
+	get: () => typeof model.value === 'string' ? calendarDate(model.value, ctx.value.timeZone || 'UTC')?.toString() : undefined,
 	set: (v: string | undefined) => set(v),
 })
 
