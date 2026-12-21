@@ -1,8 +1,9 @@
 <template>
-	<UInput v-if="custom" :id="id" v-model="model" :disabled="disabled" :size="size" class="w-full font-mono" />
+	<UInput v-if="custom" :id="id" v-model="model" :disabled="disabled" :size="size" :aria-describedby="describedby" class="w-full font-mono" @focus="typing = true" @blur="typing = false" />
 	<div v-else class="flex flex-wrap items-center gap-2" data-testid="date-or-time">
-		<UInputDate :id="id" v-model="day" :disabled="disabled" :size="size" :aria-label="t('automations.values.date')" class="min-w-40 flex-1">
+		<UInputDate :id="id" v-model="day" :disabled="disabled" :size="size" :aria-label="t('automations.values.date')" :aria-describedby="describedby" class="min-w-40 flex-1">
 			<template #trailing>
+				<AppIconButton v-if="clearable && day" icon="i-lucide-x" :label="t('automations.values.clearDate')" variant="link" size="sm" class="px-0" :disabled="disabled" @click="day = undefined" />
 				<UPopover v-model:open="calendarOpen">
 					<AppIconButton icon="i-lucide-calendar" :label="t('automations.values.pickDate')" variant="link" size="sm" class="px-0" :disabled="disabled" />
 					<template #content>
@@ -11,24 +12,21 @@
 				</UPopover>
 			</template>
 		</UInputDate>
-		<UInputTime v-model="time" :disabled="disabled || !day" :size="size" :aria-label="t('automations.values.time')" class="w-32">
-			<template v-if="time" #trailing>
-				<AppIconButton icon="i-lucide-x" :label="t('automations.values.clearTime')" variant="link" size="sm" class="px-0" :disabled="disabled" @click="time = undefined" />
-			</template>
-		</UInputTime>
+		<AutomationsFieldsTimeOfDay :id="id && `${id}-time`" v-model="time" :disabled="disabled || !day" :size="size" :describedby="describedby" />
 	</div>
 </template>
 
 <script setup lang="ts">
 import type { CalendarDate, Time } from '@internationalized/date'
 
-defineProps<{ id?: string, disabled?: boolean, size?: 'sm' | 'md' }>()
+defineProps<{ id?: string, disabled?: boolean, size?: 'sm' | 'md', clearable?: boolean, describedby?: string }>()
 const model = defineModel<string | undefined>()
 const { t } = useI18n()
 const calendarOpen = ref(false)
 
 const parsed = computed(() => parseDateOrTime(model.value))
-const custom = computed(() => !!model.value && !parsed.value)
+const typing = ref(false)
+const custom = computed(() => typing.value || (!!model.value && !parsed.value))
 
 const day = computed({
 	get: () => parsed.value?.date,

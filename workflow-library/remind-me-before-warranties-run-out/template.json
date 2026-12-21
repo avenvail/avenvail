@@ -199,7 +199,7 @@
             "template": "Warranty ends {{ steps.extract.purchaseDate | add: 1, 'years' }}: {{ steps.extract.product | default: 'a purchase' }}"
           },
           "due": {
-            "template": "{{ steps.extract.purchaseDate | add: 11, 'months' }}"
+            "template": "{{ steps.extract.purchaseDate | add: 1, 'years' | add: -1, 'months' }}"
           },
           "description": {
             "template": "The receipt is {{ trigger.file.name }} in Avenvail. Bought: {{ steps.extract.purchaseDate | default: 'date unknown' }}. The receipt doesn't say how long the warranty is, so this assumes one year."

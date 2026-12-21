@@ -72,5 +72,39 @@ public sealed class TemplateFilterTests
         Assert.Contains("whole number", notNumber);
         Assert.Null(Templates.Parse("{{ steps.x.due | add: 1, 'hours' }}", out var unit));
         Assert.Contains("hours", unit);
+        Assert.Null(Templates.Parse("{{ steps.x.due | add: -1, months }}", out var unquoted));
+        Assert.Contains("quotes", unquoted);
+        Assert.Null(Templates.Parse("{{ steps.x.due | add: -2147483648 }}", out var huge));
+        Assert.Contains("whole number", huge);
+    }
+
+    [Theory]
+    [InlineData("1.5")]
+    [InlineData("12:30")]
+    [InlineData("2027-02-30")]
+    [InlineData("2027-01-15 09:00 tomorrow")]
+    public void Add_refuses_values_that_are_not_ISO_dates(string value)
+    {
+        var json = new JsonObject { ["steps"] = new JsonObject { ["x"] = new JsonObject { ["v"] = value } } }.ToJsonString();
+        Assert.Equal("template_value_invalid", Assert.Throws<NodeException>(() => Render("{{ steps.x.v | add: 1 }}", json)).Code);
+    }
+
+    [Fact]
+    public void Add_trims_dates_and_refuses_to_leave_the_years_1_to_9999()
+    {
+        Assert.Equal("2027-04-30", Render("{{ steps.x.due | add: 1, 'months' }}", """{ "steps": { "x": { "due": " 2027-03-31 " } } }"""));
+        var edge = Assert.Throws<NodeException>(() => Render("{{ steps.x.at | add: -1 }}", """{ "steps": { "x": { "at": "0001-01-02T01:00:00+06:00" } } }"""));
+        Assert.Equal("template_value_invalid", edge.Code);
+        Assert.Equal("template_value_invalid", Assert.Throws<NodeException>(() => Render("{{ steps.x.due | add: 1 }}", """{ "steps": { "x": { "due": "9999-12-31" } } }""")).Code);
+    }
+
+    [Fact]
+    public void Date_keeps_a_date_without_a_time_on_its_day_in_any_time_zone()
+    {
+        var chicago = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+        var values = new RunValues(JsonNode.Parse("""{ "steps": { "x": { "due": "2028-03-01", "at": "2028-03-01T03:00:00Z" } } }""")!.AsObject());
+        Assert.Equal("Feb 1, 2028", Templates.Render("{{ steps.x.due | add: -1, 'months' | date: 'MMM d, yyyy' }}", values, chicago));
+        Assert.Equal("Mar 1, 2028", Templates.Render("{{ steps.x.due | date: 'MMM d, yyyy' }}", values, chicago));
+        Assert.Equal("Feb 29, 2028", Templates.Render("{{ steps.x.at | date: 'MMM d, yyyy' }}", values, chicago));
     }
 }

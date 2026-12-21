@@ -166,7 +166,7 @@ public static partial class Templates
                         args.Add(a.Groups["s"].Success ? a.Groups["s"].Value : a.Groups["d"].Success ? a.Groups["d"].Value : a.Groups["n"].Value);
                     }
                 }
-                if (name == "add" && AddError(args) is { } addError)
+                if (name == "add" && AddError(args, colon < 0 ? "" : f[(colon + 1)..]) is { } addError)
                 {
                     error = addError;
                     return null;
@@ -248,12 +248,14 @@ public static partial class Templates
 
     private static readonly string[] AddUnits = ["days", "weeks", "months", "years"];
 
-    private static string? AddError(List<string> args) =>
-        args.Count is < 1 or > 2 || !int.TryParse(args[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n) || Math.Abs(n) > 10_000
-            ? "'add' takes a whole number, such as add: -30 or add: 1, 'years'."
-            : args.Count == 2 && !AddUnits.Contains(args[1])
-                ? $"'add' counts days, weeks, months or years, not '{args[1]}'."
-                : null;
+    private static string? AddError(List<string> args, string text) =>
+        ArgPattern().Replace(text, "").Any(c => c != ',' && !char.IsWhiteSpace(c))
+            ? "Put the unit in quotes, such as add: -1, 'months'."
+            : args.Count is < 1 or > 2 || !int.TryParse(args[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n) || n is < -10_000 or > 10_000
+                ? "'add' takes a whole number, such as add: -30 or add: 1, 'years'."
+                : args.Count == 2 && !AddUnits.Contains(args[1])
+                    ? $"'add' counts days, weeks, months or years, not '{args[1]}'."
+                    : null;
 
     /// <summary>
     /// Moves a date by whole days, weeks, months or years. A date without a time stays a date, so it can't shift a day
@@ -263,6 +265,11 @@ public static partial class Templates
     {
         var n = int.Parse(args[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
         var unit = args.ElementAtOrDefault(1) ?? "days";
+        s = s.Trim();
+        if (!IsoDatePattern().IsMatch(s))
+        {
+            throw new NodeException("template_value_invalid", $"'{s}' isn't a date.");
+        }
         if (DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
         {
             return Move(day.ToDateTime(TimeOnly.MinValue), n, unit).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -273,7 +280,15 @@ public static partial class Templates
         }
         if (DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
         {
-            return new DateTimeOffset(Move(at.DateTime, n, unit), at.Offset).ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
+            var moved = Move(at.DateTime, n, unit);
+            try
+            {
+                return new DateTimeOffset(moved, at.Offset).ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                throw new NodeException("template_value_invalid", "The date moves outside the years 1 to 9999.");
+            }
         }
         throw new NodeException("template_value_invalid", $"'{s}' isn't a date.");
     }
@@ -311,6 +326,8 @@ public static partial class Templates
             "truncate" => int.TryParse(args.FirstOrDefault(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && s.Length > n ? s[..n] : s,
             "replace" => args.Count >= 1 && args[0].Length > 0 ? s.Replace(args[0], args.ElementAtOrDefault(1) ?? "", StringComparison.Ordinal) : s,
             "date" when s.Length == 0 => s,
+            "date" when DateOnly.TryParseExact(s.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) =>
+                day.ToDateTime(TimeOnly.MinValue).ToString(args.FirstOrDefault() ?? "yyyy-MM-dd", CultureInfo.InvariantCulture),
             "date" => DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d)
                 ? TimeZoneInfo.ConvertTime(d, zone).ToString(args.FirstOrDefault() ?? "yyyy-MM-dd", CultureInfo.InvariantCulture)
                 : throw new NodeException("template_value_invalid", $"'{s}' isn't a date."),
@@ -394,6 +411,9 @@ public static partial class Templates
 
     [GeneratedRegex("\\{\\{(.*?)\\}\\}", RegexOptions.Singleline)]
     private static partial Regex PlaceholderPattern();
+
+    [GeneratedRegex("^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,7})?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?$")]
+    private static partial Regex IsoDatePattern();
 
     [GeneratedRegex("'(?<s>[^']*)'|\"(?<d>[^\"]*)\"|(?<n>-?[0-9]+(\\.[0-9]+)?)")]
     private static partial Regex ArgPattern();

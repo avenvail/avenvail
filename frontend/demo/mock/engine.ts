@@ -1,5 +1,5 @@
 import type * as Api from '~/api/generated'
-import { parseDuration } from '@internationalized/date'
+import { parseDate, parseDateTime, parseDuration } from '@internationalized/date'
 import type { DemoFile, DemoStore, EventOrigin } from './store'
 import { addTag, setField } from './library'
 import { fold, typeOf, words } from './search'
@@ -56,25 +56,20 @@ export function text(value: unknown): string {
 /** Moves a date like the server's `add` filter: a date stays a date, a date and time keeps its offset or lack of one. */
 export function addToDate(value: string, n: number, unit: string) {
 	if (value === '') return ''
-	const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?)?$/.exec(value)
-	if (!match) throw new StepError('template_value_invalid', `'${value}' isn't a date.`)
-	const [, y, mo, d, h, mi, sec, zone] = match
-	const date = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h ?? 0), Number(mi ?? 0), Number(sec ?? 0)))
-	if (unit === 'months' || unit === 'years') {
-		const day = date.getUTCDate()
-		date.setUTCDate(1)
-		date.setUTCMonth(date.getUTCMonth() + (unit === 'years' ? 12 * n : n))
-		const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()
-		date.setUTCDate(Math.min(day, last))
+	const zone = /(?:Z|[+-]\d{2}:\d{2})$/.exec(value)?.[0]
+	const local = zone ? value.slice(0, -zone.length) : value
+	if (!Number.isInteger(n) || Math.abs(n) > 10000 || !['days', 'weeks', 'months', 'years'].includes(unit)) {
+		throw new StepError('template_invalid', '\'add\' takes a whole number and days, weeks, months or years.')
 	}
-	else {
-		date.setUTCDate(date.getUTCDate() + (unit === 'weeks' ? 7 * n : n))
+	const amount = { [unit]: n }
+	try {
+		if (local.length === 10 && !zone) return parseDate(local).add(amount).toString()
+		const moved = parseDateTime(local).add(amount).set({ millisecond: 0 }).toString()
+		return zone === undefined ? moved : moved + (zone === 'Z' ? '+00:00' : zone)
 	}
-	const iso = date.toISOString()
-	if (h === undefined) return iso.slice(0, 10)
-	const local = iso.slice(0, 19)
-	if (zone === undefined) return local
-	return local + (zone === 'Z' ? '+00:00' : zone)
+	catch {
+		throw new StepError('template_value_invalid', `'${value}' isn't a date.`)
+	}
 }
 
 /** Formats a date with the .NET custom format letters the server uses (yyyy, MM, dd, HH, mm, ss). */

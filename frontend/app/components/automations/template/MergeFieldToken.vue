@@ -111,7 +111,10 @@ const readonly = computed(() => ctx.readonly() || !props.editor.isEditable)
 
 const filterText = computed(() => info.value.filters.map(f => f.args.length ? `${f.name}: ${f.args.map(a => `'${a}'`).join(', ')}` : f.name).join(' · '))
 const problem = computed(() => {
-	if (info.value.state === 'invalid') return t(parseExpression(expression.value).error === 'filter' ? 'automations.template.invalidFilter' : 'automations.template.invalid')
+	if (info.value.state === 'invalid') {
+		const error = parseExpression(expression.value).error
+		return t(error === 'filter' ? 'automations.template.invalidFilter' : error === 'add' ? 'automations.template.invalidAdd' : 'automations.template.invalid')
+	}
 	if (info.value.state === 'missing') return t('automations.template.missing')
 	if (info.value.state === 'maybe') return t('automations.values.mayBeMissingHelp')
 	return ''

@@ -11,10 +11,10 @@ When the receipt doesn't say how long the warranty is, Avenvail counts one year 
 ## Make it yours
 
 - Get reminded earlier or later: change `add: -1, 'months'` in **Due** on both to-do steps, such as `add: -2, 'weeks'`.
-- Assume a longer warranty: change `add: 1, 'years'` and `add: 11, 'months'` on the steps for receipts without one.
+- Assume a longer warranty: change each `add: 1, 'years'` on the steps for receipts without one, such as to `add: 2, 'years'`.
 - Find receipts by end date: filter Files by **Warranty ends** to see what's still covered.
 - Read PDF receipts instead: copy the workflow (or change the trigger's file types to documents), put **Read document text** before **AI extract** and give it the text instead of the image.
-- Use a calendar instead: replace the last step with **Add to Home Assistant calendar**, so the date shows on the family calendar.
+- Use a calendar instead: replace both **Add Home Assistant to-do** steps with **Add to Home Assistant calendar**, so the date shows on the family calendar.
 
 ## Set it up
 
