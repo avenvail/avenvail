@@ -43,7 +43,7 @@ public sealed class SendToPaperlessNode : NodeDescriptor<SendToPaperlessNode.Set
     public override IReadOnlyList<SettingGroup> Groups =>
     [
         new("paperless", "Paperless", Collapsible: false),
-        new("document", "How should Paperless file it?", Collapsible: false, Columns: 2,
+        new("document", "How should Paperless file it?", Collapsible: false,
             Help: "Names are matched ignoring case. Empty settings are left to Paperless and its matching rules."),
         new("result", "When it's filed", EmptySummary: "Wait for the link"),
         new("source", "Which file?", EmptySummary: "The run's file", Advanced: true),

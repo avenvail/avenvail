@@ -65,12 +65,12 @@ public sealed class ExtractTextNode : NodeDescriptor<ExtractTextNode.Settings>
 
     public override IReadOnlyList<SettingGroup> Groups =>
     [
-        new("engine", "OCR", Collapsible: false, Columns: 2),
+        new("engine", "OCR", Collapsible: false),
         new("inputs", "Which file should be read?", Collapsible: false,
             Help: "Every connection reads images. Hosted services also read PDFs, and some read Office files."),
         new("recognition", "What kind of image is it?", Collapsible: false,
             Help: "This step only reads text. Add an Add attachment step to store it with the file, where search finds it."),
-        new("advanced", "Preprocessing", EmptySummary: "Preset defaults", Advanced: true, Columns: 2,
+        new("advanced", "Preprocessing", EmptySummary: "Preset defaults", Advanced: true,
             Help: "Overrides how the preset prepares the image. Leave these alone unless text is being missed."),
     ];
 

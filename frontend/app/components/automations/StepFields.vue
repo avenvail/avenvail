@@ -1,45 +1,55 @@
 <template>
-	<div :class="columns > 1 ? 'grid gap-4 sm:grid-cols-2' : 'space-y-4'">
-		<div
-			v-for="[key, schema] in shown"
-			:key="key"
-			class="relative min-w-0"
-			:class="{ 'sm:col-span-2': spans(schema) }"
-		>
-			<AutomationsSettingField
-				:model-value="settings[key]"
-				:schema="schema"
-				:name="key"
-				:names="[key]"
-				:path="`/${key}`"
-				:required="form.required.value.has(key)"
-				:hide-label="form.hideLabel(section, key, schema)"
-				:prefer-reference="optional(key) && preferReference(schema)"
-				:auto-open="added === key"
-				@update:model-value="form.update(key, $event)"
-			/>
-			<AppIconButton
-				v-if="optional(key) && !form.ctx.value.readonly"
-				icon="i-lucide-x"
-				size="xs"
-				class="absolute top-0 end-0"
-				:label="t('automations.inspector.removeSetting', { name: title(key, schema) })"
-				:data-testid="`remove-${key}`"
-				@click="dismiss(key)"
-			/>
-		</div>
-		<div v-if="addable.length" class="flex flex-wrap gap-2" :class="{ 'sm:col-span-2': columns > 1 }">
-			<UButton
-				v-for="[key, schema] in addable"
-				:key="key"
-				icon="i-lucide-plus"
-				size="sm"
-				color="neutral"
-				variant="ghost"
-				:label="addLabel(key, schema)"
-				:data-testid="`add-${key}`"
-				@click="reveal(key)"
-			/>
+	<div class="@container/settings">
+		<div class="flex flex-col gap-4" data-testid="setting-rows">
+			<div
+				v-for="row in rows"
+				:key="row.items[0]![0]"
+				:class="row.paired ? 'grid gap-4 @paired/settings:grid-cols-2 @paired/settings:gap-y-0' : undefined"
+				:data-paired="row.paired || undefined"
+			>
+				<div
+					v-for="[key, schema] in row.items"
+					:key="key"
+					class="relative min-w-0"
+					:class="{ '@paired/settings:row-span-2 @paired/settings:grid @paired/settings:grid-rows-subgrid': row.paired }"
+				>
+					<AutomationsSettingField
+						:model-value="settings[key]"
+						:schema="schema"
+						:name="key"
+						:names="[key]"
+						:path="`/${key}`"
+						:required="form.required.value.has(key)"
+						:hide-label="form.hideLabel(section, key, schema)"
+						:prefer-reference="optional(key) && preferReference(schema)"
+						:auto-open="added === key"
+						:aligned="row.paired"
+						@update:model-value="form.update(key, $event)"
+					/>
+					<AppIconButton
+						v-if="optional(key) && !form.ctx.value.readonly"
+						icon="i-lucide-x"
+						size="xs"
+						class="absolute top-0 end-0"
+						:label="t('automations.inspector.removeSetting', { name: title(key, schema) })"
+						:data-testid="`remove-${key}`"
+						@click="dismiss(key)"
+					/>
+				</div>
+			</div>
+			<div v-if="addable.length" class="flex flex-wrap gap-2">
+				<UButton
+					v-for="[key, schema] in addable"
+					:key="key"
+					icon="i-lucide-plus"
+					size="sm"
+					color="neutral"
+					variant="ghost"
+					:label="addLabel(key, schema)"
+					:data-testid="`add-${key}`"
+					@click="reveal(key)"
+				/>
+			</div>
 		</div>
 	</div>
 </template>
@@ -47,7 +57,7 @@
 <script setup lang="ts">
 import type { StepForm } from '~/composables/useStepForm'
 
-const props = defineProps<{ section: InspectorSection, wide?: boolean }>()
+const props = defineProps<{ section: InspectorSection }>()
 const form = inject<StepForm>('workflow-step-form')!
 const { t } = useI18n()
 const catalogue = useWorkflowNodes()
@@ -55,7 +65,6 @@ const catalogue = useWorkflowNodes()
 const settings = computed(() => form.ctx.value.settings)
 const node = computed(() => form.ctx.value.node)
 const addOptional = computed(() => !!props.section.group?.addOptional)
-const columns = computed(() => props.wide ? Math.min(Math.max(props.section.group?.columns ?? 1, 1), 2) : 1)
 const revealed = useState<Set<string>>(`step-revealed:${form.ctx.value.stepId}`, () => new Set())
 
 function hasIssue(key: string) {
@@ -69,6 +78,7 @@ function optional(key: string) {
 const all = computed(() => form.visible(props.section.fields))
 const shown = computed(() => all.value.filter(([key, schema]) =>
 	!optional(key) || isConfigured(settings.value[key], schema) || revealed.value.has(key) || hasIssue(key)))
+const rows = computed(() => settingRows(props.section.fields, ([, schema]) => schema, entry => shown.value.includes(entry)))
 const addable = computed(() => addOptional.value && !form.ctx.value.readonly ? all.value.filter(entry => !shown.value.includes(entry)) : [])
 
 const added = ref<string | null>(null)
@@ -91,10 +101,6 @@ function dismiss(key: string) {
 	next.delete(key)
 	revealed.value = next
 	form.update(key, undefined)
-}
-
-function spans(schema: SettingSchema) {
-	return columns.value > 1 && spansRow(schema)
 }
 
 function preferReference(schema: SettingSchema) {

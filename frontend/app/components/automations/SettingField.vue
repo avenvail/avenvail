@@ -5,7 +5,12 @@
 		:error="error"
 		:size="size"
 		:name="path"
-		:ui="{ container: hideLabel ? '' : 'mt-1', label: hideLabel ? 'sr-only' : 'inline-flex items-center gap-1' }"
+		:ui="{
+			root: aligned ? '@paired/settings:row-span-2 @paired/settings:grid @paired/settings:grid-rows-subgrid' : undefined,
+			wrapper: aligned ? 'self-end' : undefined,
+			container: hideLabel ? '' : 'mt-1',
+			label: hideLabel ? 'sr-only' : 'inline-flex items-center gap-1',
+		}"
 		:data-testid="`setting-${path}`"
 		:data-issue="error ? 'error' : warning ? 'warning' : undefined"
 		@focusout="leave"
@@ -250,6 +255,8 @@ const props = defineProps<{
 	preferReference?: boolean
 	autoOpen?: boolean
 	hideLabel?: boolean
+	/** Shares a row with another setting: lines the label and input up with the other setting's. */
+	aligned?: boolean
 	siblings?: Record<string, unknown>
 	/** Shows how the value is set as labeled buttons instead of an icon menu, and a picked value's type. */
 	labeled?: boolean

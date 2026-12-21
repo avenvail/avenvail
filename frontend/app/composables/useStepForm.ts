@@ -34,14 +34,6 @@ function isCaseList(schema: SettingSchema) {
 	return schema['x-type'] === 'list' && !!item?.value && !!item.port
 }
 
-const wideEditors = new Set(['ai-categories', 'ai-values', 'structured-output', 'tags'])
-
-/** Whether a setting needs a whole row in a two-column layout. */
-export function spansRow(schema: SettingSchema) {
-	const type = schema['x-type']
-	return !!schema['x-multiline'] || type === 'list' || type === 'object' || wideEditors.has(schema['x-editor'] ?? '')
-}
-
 /** The settings form of one step, shared by the inspector and the larger editor. Both edit the same draft. */
 export function useStepForm(props: StepFormProps, events: StepFormEvents) {
 	const { t } = useI18n()

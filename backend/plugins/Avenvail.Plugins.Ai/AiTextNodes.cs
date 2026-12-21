@@ -215,11 +215,11 @@ public sealed class GenerateTextNode : AiNodeDescriptor<GenerateTextNode.Setting
 
     public override IReadOnlyList<SettingGroup> Groups =>
     [
-        new("model", "Model", Collapsible: false, Columns: 2),
+        new("model", "Model", Collapsible: false),
         Task,
         new("inputs", InputsLabel, Collapsible: false, AddOptional: true,
             Help: "Optional material the text is about. It's sent separately from your instructions."),
-        new("generation", "Generation settings", EmptySummary: "Connection defaults", Advanced: true, Columns: 2),
+        new("generation", "Generation settings", EmptySummary: "Connection defaults", Advanced: true),
     ];
 
     protected override string InputsLabel => "What is it about?";

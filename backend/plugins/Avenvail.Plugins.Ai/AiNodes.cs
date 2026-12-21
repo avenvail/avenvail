@@ -38,12 +38,12 @@ public abstract class AiNodeDescriptor<TSettings> : NodeDescriptor<TSettings>
 
     public override IReadOnlyList<SettingGroup> Groups =>
     [
-        new("model", "Model", Collapsible: false, Columns: 2),
+        new("model", "Model", Collapsible: false),
         new("inputs", InputsLabel, Collapsible: false, AddOptional: true),
         Task,
         new("instructions", "Additional instructions", EmptySummary: "None", Advanced: true,
             Help: "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."),
-        new("generation", "Generation settings", EmptySummary: "Connection defaults", Advanced: true, Columns: 2),
+        new("generation", "Generation settings", EmptySummary: "Connection defaults", Advanced: true),
     ];
 
     public override IReadOnlyList<string> ConnectionFeaturesFor(string setting, JsonObject settings) =>

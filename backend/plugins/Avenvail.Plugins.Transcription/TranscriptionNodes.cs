@@ -44,7 +44,7 @@ public sealed class TranscribeNode : NodeDescriptor<TranscribeNode.Settings>
 
     public override IReadOnlyList<SettingGroup> Groups =>
     [
-        new("engine", "Transcription", Collapsible: false, Columns: 2),
+        new("engine", "Transcription", Collapsible: false),
         new("inputs", "Which recording?", EmptySummary: "The run's file"),
     ];
 

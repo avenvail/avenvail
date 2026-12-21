@@ -120,7 +120,7 @@
 										{{ sectionHelp(section) }}
 									</p>
 								</div>
-								<AutomationsStepFields :section="section" wide />
+								<AutomationsStepFields :section="section" />
 							</section>
 							<p v-if="!main.length && !ruleKey && !caseKey" class="py-6 text-sm text-muted">
 								{{ t('automations.configure.nothingHere') }}
@@ -146,33 +146,24 @@
 										{{ sectionHelp(section) }}
 									</p>
 								</div>
-								<AutomationsStepFields :section="section" wide />
+								<AutomationsStepFields :section="section" />
 							</section>
 							<section :id="anchor('advanced')" class="py-6 space-y-4 scroll-mt-2" data-testid="section-execution">
 								<h3 class="text-sm font-semibold text-highlighted">
 									{{ t('automations.configure.execution') }}
 								</h3>
-								<div class="grid gap-4 sm:grid-cols-2">
-									<AutomationsSettingField
-										v-for="[key, schema] in visible(execution)"
-										:key="key"
-										:model-value="step.settings[key]"
-										:schema="schema"
-										:name="key"
-										:names="[key]"
-										:path="`/${key}`"
-										:required="form.required.value.has(key)"
-										:class="{ 'sm:col-span-2': spansRow(schema) }"
-										@update:model-value="form.update(key, $event)"
-									/>
-									<UFormField v-if="!trigger" :label="t('automations.onError.label')" :help="t(`automations.onError.${step.onError ?? 'fail'}Help`)" data-testid="setting-/onError">
-										<USelect :model-value="step.onError ?? 'fail'" :items="onErrorItems" :disabled="readonly" class="w-full" data-testid="on-error" @update:model-value="setOnError($event as OnError)" />
-									</UFormField>
-									<UFormField :label="t('automations.inspector.stepId')" :help="t('automations.inspector.stepIdHelp', { id: step.id })">
-										<p class="font-mono text-sm text-default py-1.5" data-testid="step-id">
-											{{ step.id }}
-										</p>
-									</UFormField>
+								<AutomationsStepFields v-if="execution && visible(execution.fields).length" :section="execution" />
+								<div class="@container/settings">
+									<div class="grid gap-4 @paired/settings:grid-cols-2">
+										<UFormField v-if="!trigger" :label="t('automations.onError.label')" :help="t(`automations.onError.${step.onError ?? 'fail'}Help`)" data-testid="setting-/onError">
+											<USelect :model-value="step.onError ?? 'fail'" :items="onErrorItems" :disabled="readonly" class="w-full" data-testid="on-error" @update:model-value="setOnError($event as OnError)" />
+										</UFormField>
+										<UFormField :label="t('automations.inspector.stepId')" :help="t('automations.inspector.stepIdHelp', { id: step.id })">
+											<p class="font-mono text-sm text-default py-1.5" data-testid="step-id">
+												{{ step.id }}
+											</p>
+										</UFormField>
+									</div>
 								</div>
 							</section>
 						</div>
@@ -268,7 +259,7 @@ const { sections, visible, ruleKey, caseKey, matchSchema, properties, fieldIssue
 
 const main = computed(() => sections.value.filter(s => !isAdvanced(s) && visible(s.fields).length))
 const advanced = computed(() => sections.value.filter(s => isAdvanced(s) && s.kind !== 'advanced' && visible(s.fields).length))
-const execution = computed(() => sections.value.find(s => s.kind === 'advanced')?.fields ?? [])
+const execution = computed(() => sections.value.find(s => s.kind === 'advanced'))
 
 const onErrorItems = computed(() => (['fail', 'continue', 'route'] as OnError[])
 	.filter(v => v !== 'continue' || props.singlePort)
