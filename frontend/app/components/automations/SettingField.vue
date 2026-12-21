@@ -114,6 +114,16 @@
 					:detailed="labeled"
 				/>
 
+				<TimeZoneSelect
+					v-else-if="ctx.scheduleZone && path === '/timeZone' && ctx.node?.id === 'avenvail.core.schedule'"
+					:id="fieldId"
+					:model-value="ctx.scheduleZone.value"
+					inherit="workflow"
+					:inherit-zone="ctx.timeZone"
+					:disabled="ctx.readonly"
+					:aria-describedby="describedby"
+					@update:model-value="ctx.scheduleZone.set"
+				/>
 				<AutomationsTemplateField
 					v-else-if="textEditor"
 					:id="fieldId"
@@ -210,6 +220,10 @@
 				</template>
 			</div>
 		</div>
+		<p v-if="wait && mode === 'literal'" :id="waitHintId" class="mt-2 text-sm text-muted" data-testid="wait-zone">
+			{{ t('automations.waitZone', { zone: ctx.timeZone ?? 'UTC' }) }}
+			<span v-if="wait.offset">({{ wait.offset }})</span>
+		</p>
 		<p v-if="warning && !error" class="mt-1 text-sm text-warning flex items-start gap-1">
 			<UIcon name="i-lucide-triangle-alert" class="size-4 shrink-0 mt-0.5" />
 			<span>{{ warning }}</span>
@@ -235,6 +249,7 @@ export interface FieldContext {
 	workflowKind: string
 	/** The workflow's time zone, which reads saved instants as days. UTC when unset. */
 	timeZone?: string
+	scheduleZone?: { value: string | null, set: (zone: string | null) => void }
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
 	usages?: (output: string, value: string) => string[]
@@ -446,9 +461,15 @@ const boolValue = computed({
 	set: (v: boolean) => set(v),
 })
 
+const waitHintId = useId()
+const wait = computed(() => {
+	if (ctx.value.node?.id !== 'avenvail.core.wait' || props.path !== '/until') return null
+	return waitInputTime(typeof model.value === 'string' ? model.value : '', ctx.value.timeZone ?? 'UTC')
+})
+
 const dateValue = computed({
-	get: () => typeof model.value === 'string' ? localDateTimeInput(model.value) : '',
-	set: (v: string) => set(v ? instantFromLocalInput(v) : undefined),
+	get: () => wait.value?.input ?? (typeof model.value === 'string' ? localDateTimeInput(model.value) : ''),
+	set: (v: string) => set(wait.value ? v : v && instantFromLocalInput(v)),
 })
 
 const dayValue = computed({
@@ -496,5 +517,5 @@ function leave(e: FocusEvent) {
 
 const maxItems = computed(() => props.schema.maxItems ?? 20)
 const size = computed(() => props.compact ? 'sm' as const : 'md' as const)
-const describedby = computed(() => help.value ? helpId : undefined)
+const describedby = computed(() => [help.value && helpId, wait.value && mode.value === 'literal' && waitHintId].filter(Boolean).join(' ') || undefined)
 </script>

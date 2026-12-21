@@ -1,13 +1,19 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SetupPage from '~/pages/setup.vue'
 import * as Api from '~/api/generated'
+import { browserZone, timeZoneList } from './helpers'
 
 type Fn = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
 const mocked = (fn: unknown) => fn as Fn
 
+beforeEach(() => {
+	mocked(Api.listTimeZones).mockResolvedValue(timeZoneList())
+})
+
 afterEach(() => {
 	document.body.innerHTML = ''
+	mocked(Api.listTimeZones).mockReset()
 	for (const fn of [Api.completeSetup, Api.getMe, Api.getInstance, Api.createToken, Api.confirmIdentity, Api.getSignInOptions]) mocked(fn).mockReset()
 })
 
@@ -39,6 +45,7 @@ describe('setup wizard', () => {
 		fill(inputs[3]!, 'a long enough passphrase')
 		document.body.querySelector('form')!.requestSubmit()
 		await vi.waitFor(() => expect(button('Continue')).toBeTruthy())
+		expect(Api.completeSetup).toHaveBeenCalledWith({ body: expect.objectContaining({ timeZone: browserZone }) })
 		button('Continue')!.click()
 		await vi.waitFor(() => expect(button('Continue')).toBeTruthy())
 		button('Continue')!.click()

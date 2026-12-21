@@ -1,4 +1,5 @@
 import { CalendarDate, getLocalTimeZone, parseAbsolute, parseDate, parseDateTime, Time, toCalendarDate, toCalendarDateTime, toZoned, today } from '@internationalized/date'
+import { utcOffsetLabel } from './timeZones'
 
 const offsetPattern = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i
 
@@ -19,6 +20,23 @@ export function instantFromLocalInput(value: string, timeZone = getLocalTimeZone
 	}
 	catch {
 		return undefined
+	}
+}
+
+/** Keep a Wait's local clock reading intact, even in a gap. Only an explicit offset fixes an instant. */
+export function waitInputTime(value: string, timeZone: string): { input: string, gap: boolean, offset?: string } {
+	try {
+		const instant = value.includes('T') && offsetPattern.test(value) ? parseAbsolute(value, timeZone) : null
+		const wall = instant ? toCalendarDateTime(instant) : parseDateTime(value)
+		const input = wall.toString().slice(0, 16)
+		const earlier = toZoned(wall, timeZone, 'earlier')
+		if (!instant && toCalendarDateTime(earlier).compare(wall) !== 0) return { input, gap: true }
+		if (earlier.offset === toZoned(wall, timeZone, 'later').offset) return { input, gap: false }
+		return { input, gap: false, offset: utcOffsetLabel((instant ?? earlier).offset / 60000) }
+	}
+	catch {
+		// An imported value or zone unknown to this browser can still be edited as text.
+		return { input: value, gap: false }
 	}
 }
 

@@ -192,11 +192,18 @@
 						v-if="selectedStep && stepBindings"
 						:key="`${selectedStep.id}${selectedStep.type}${editKey}`"
 						v-bind="stepBindings"
+						:schedule-zone="scheduleZone"
 						v-on="stepEvents"
 						@close="selected = null"
 					>
 						<template v-if="workflow" #trigger>
-							<AutomationsTriggerPanel :node-id="stepBindings.node?.id" :workflow="workflow" />
+							<AutomationsTriggerPanel
+								:node-id="stepBindings.node?.id"
+								:workflow="workflow"
+								:override="scheduleZone.value"
+								:workflow-zone="workflowZone"
+								:published-zone="draft.publishedScheduleZone.value ?? inheritedZone.id"
+							/>
 						</template>
 					</AutomationsStepSettings>
 					<div v-else class="p-4 space-y-4 overflow-y-auto" data-testid="inspector-empty">
@@ -214,6 +221,8 @@
 				v-else-if="workflow && definition && tab === 'settings'"
 				:workflow="workflow"
 				:definition="definition"
+				:zone="draft.workflowZone.value"
+				:inherited-zone="inheritedZone"
 				:issues="issues"
 				:toggling="toggling"
 				:allowing="allowing"
@@ -221,6 +230,7 @@
 				@set-enabled="setEnabled"
 				@set-allow-assistants="setAllowAssistants"
 				@set-options="setOptions"
+				@set-zone="draft.setZone('workflow', $event)"
 				@change="changed(true)"
 			/>
 
@@ -287,7 +297,7 @@ import type { DropdownMenuItem, TabsItem } from '@nuxt/ui'
 
 const route = useRoute()
 const docs = useDocs()
-const me = useState<Me | null>('me')
+const { accountZone, accountSource } = useTimeZones()
 const { t } = useI18n()
 const catalogue = useWorkflowNodes()
 const id = computed(() => String(route.params.id))
@@ -304,8 +314,15 @@ const draft = useWorkflowDraft({
 	},
 })
 const { workflow, definition, legacyDates, layout, shapes, loadError, editKey, saveState, canUndo, canRedo, load, changed, moved, flush } = draft
+const inheritedZone = computed(() => draft.inheritedZone.value ?? { id: accountZone.value, source: accountSource.value })
+const workflowZone = computed(() => draft.workflowZone.value ?? inheritedZone.value.id)
+const scheduleZone = computed(() => ({
+	value: draft.scheduleZone.value,
+	set: (zone: string | null) => draft.setZone('schedule', zone),
+}))
 const { graph, nodeOf, portsOf, outputsOf, sourceIcon, sourceLabel } = useWorkflowGraph({ definition, shapes, catalogue })
 const { issues, attempted, problemsOpen, touch, shown, blocked, fromProblem } = useWorkflowIssues({
+	waitZone: () => definition.value?.schemaVersion === 2 ? workflowZone.value : null,
 	serverIssues: draft.serverIssues,
 	applyIssues: draft.applyIssues,
 	steps: () => (definition.value?.steps ?? []).map(step => ({ id: step.id, node: catalogue.find(step.type), settings: step.settings })),
@@ -340,7 +357,7 @@ const selectedIssues = computed(() => issues.value.filter(i => i.stepId === sele
 
 async function openTest() {
 	await flush()
-	if (!blocked()) testOpen.value = true
+	if (saveState.value === 'saved' && !blocked()) testOpen.value = true
 }
 
 function undo() {
@@ -433,8 +450,7 @@ const stepBindings = computed(() => {
 		readonly: false,
 		singlePort: (shapes.value.get(step.id)?.ports ?? nodeOf(step.id)?.ports ?? []).filter(p => p !== 'error').join() === 'next',
 		workflowKind: definition.value.kind,
-		timeZone: (definition.value.options?.timeZone as string | undefined)
-			|| (definition.value.schemaVersion === 1 ? 'UTC' : me.value?.timeZone || me.value?.defaultTimeZone),
+		timeZone: workflowZone.value,
 		strict: attempted.value,
 		outputs: outputsOf(step.id),
 		testStep: testStep.value,
@@ -462,8 +478,9 @@ const stepEvents = computed(() => {
 			configureFocus.value = focus ?? null
 			configureOpen.value = true
 		},
-		test: () => {
-			if (blocked()) return
+		test: async () => {
+			await flush()
+			if (saveState.value !== 'saved' || blocked()) return
 			returnToConfigure = configureOpen.value
 			configureOpen.value = false
 			testOpen.value = true

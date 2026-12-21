@@ -1,4 +1,12 @@
 {
+  "timeZones": {
+    "server": "Use server default ({zone})",
+    "account": "Account default ({zone})",
+    "workflow": "Workflow time zone ({zone})",
+    "search": "Search by city, region or UTC offset",
+    "detected": "{zone} (Detected)",
+    "retry": "Couldn’t load time zones. Try again"
+  },
   "common": {
     "today": "Today",
     "yesterday": "Yesterday",
@@ -89,6 +97,8 @@
     "user_self_change": "You can't change your own role, disable or delete yourself, or reset your own password here.",
     "last_admin": "At least one active administrator must remain.",
     "setup_link_invalid": "This link has expired or was already used. Ask your administrator for a new one.",
+    "time_zone_invalid": "Choose a supported time zone, such as America/Chicago.",
+    "time_zone_already_set": "Your time zone has already been saved. Reload to see your current choice.",
     "invalid_job_state": "That job state is not recognized.",
     "job_not_failed": "Only failed jobs can be retried.",
     "job_active": "A queued or running job can't be removed.",
@@ -287,6 +297,7 @@
     "users": "Users",
     "operations": "Operations",
     "docs": "Documentation",
+    "preferences": "Preferences",
     "security": "Sign-in and security",
     "imports": "Imports",
     "watchedFolders": "Watched folders",
@@ -1886,6 +1897,8 @@
       "failed": "Not saved"
     },
     "saveError": "Couldn't save the draft",
+    "waitZone": "Workflow time zone · {zone}",
+    "waitTimeInvalid": "{time} does not exist in {zone} because the clocks move forward. Choose another time.",
     "publish": "Publish",
     "published": "Published",
     "publishedHelp": "Turn it on with the Active switch when you're ready.",
@@ -2558,9 +2571,12 @@
       },
       "timeZone": "Time zone",
       "timeZoneHelp": "Used for dates and local times in this workflow.",
-      "accountZone": "Account default",
-      "utc": "UTC",
-      "searchZones": "Search time zones",
+      "zoneSource": {
+        "account": "Account default · {zone}",
+        "server": "Server default · {zone}",
+        "fallback": "Fallback · {zone}",
+        "workflow": "Workflow default · {zone}"
+      },
       "onFailure": {
         "label": "When a run fails",
         "help": "What happens to an upload whose run fails or doesn't save it.",
@@ -7335,6 +7351,16 @@
       "unknown": "not known",
       "connection": "this kind of connection can't"
     }
+  },
+  "preferences": {
+    "timeZone": "Time zone",
+    "timeZoneHelp": "Workflows and schedules use this time zone unless they have their own. Runs already in progress keep their original time zone.",
+    "saved": "Time zone saved",
+    "saveError": "Couldn't save your time zone",
+    "notice": "Use your browser's time zone for your account?",
+    "noticeHelp": "You're using the server default ({zone}). You can change this anytime in Preferences.",
+    "useDetected": "Use {zone}",
+    "keepDefault": "Keep server default"
   },
   "security": {
     "title": "Sign-in and security",

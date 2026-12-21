@@ -51,6 +51,46 @@ afterEach(() => {
 })
 
 describe('useWorkflowDraft', () => {
+	it('pins the schedule to UTC when the first legacy edit changes the workflow zone', async () => {
+		const { draft } = await setup({ ...definition(), trigger: { type: 'avenvail.core.schedule@1' } })
+		draft.setZone('workflow', 'Europe/London')
+		expect(draft.scheduleZone.value).toBe('UTC')
+		expect(draft.definition.value?.trigger.settings?.timeZone).toBe('UTC')
+		saveDraft.mockResolvedValue(saved())
+		await draft.flush()
+	})
+
+	it('keeps the published zone for the next run while the draft changes its overrides', async () => {
+		const original = { ...definition(), options: { timeZone: 'America/Chicago' }, trigger: { type: 'avenvail.core.schedule@1' } }
+		const { draft } = await setup(original, original)
+		expect(draft.workflowZone.value).toBe('America/Chicago')
+		expect(draft.scheduleZone.value).toBe('UTC')
+		draft.setZone('schedule', null)
+		expect(draft.definition.value?.schemaVersion).toBe(2)
+		expect(draft.scheduleZone.value).toBeNull()
+		expect(draft.publishedScheduleZone.value).toBe('UTC')
+		saveDraft.mockResolvedValue(saved())
+		await draft.flush()
+		draft.onPublished()
+		expect(draft.publishedScheduleZone.value).toBe('America/Chicago')
+		draft.setZone('workflow', null)
+		expect(draft.workflowZone.value).toBeNull()
+		expect(draft.definition.value?.options).toBeUndefined()
+		await draft.flush()
+	})
+
+	it('uses the inherited zone from workflow detail even when returning to it after edits', async () => {
+		const { draft } = await setup()
+		const timeZone = { id: 'Pacific/Kiritimati', source: 'account' }
+		getWorkflow.mockResolvedValue({ data: { workflow: { id: 'w1' }, draft: { ...definition(), schemaVersion: 2 }, timeZone, published: null, layout: null, issues: [], steps: [] } })
+		await draft.reload()
+		draft.setZone('workflow', 'Europe/London')
+		draft.setZone('workflow', null)
+		expect(draft.inheritedZone.value).toEqual(timeZone)
+		saveDraft.mockResolvedValue(saved())
+		await draft.flush()
+	})
+
 	it('preserves omitted trigger settings and the published version on layout-only saves and undo', async () => {
 		const { draft } = await setup()
 		saveDraft.mockResolvedValue(saved())
@@ -181,12 +221,16 @@ describe('useWorkflowDraft', () => {
 		expect(draft.saveState.value).toBe('saving')
 	})
 
-	it('marks a failed latest save', async () => {
+	it('retries a failed save when the editor flushes before publishing or testing', async () => {
 		const { draft } = await setup()
 		saveDraft.mockRejectedValue(new Error('offline'))
 		draft.changed()
 		await vi.advanceTimersByTimeAsync(500)
 		expect(draft.saveState.value).toBe('failed')
+		saveDraft.mockResolvedValue(saved())
+		await draft.flush()
+		expect(saveDraft).toHaveBeenCalledTimes(2)
+		expect(draft.saveState.value).toBe('saved')
 	})
 
 	it('sends a waiting save at once on flush and waits for it', async () => {

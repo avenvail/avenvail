@@ -37,8 +37,21 @@ test('the schedule inherits the workflow zone and a legacy edit keeps its UTC sc
 		expect((await enabled.json()).nextRunAt).toContain('T19:00:00')
 		await page.goto(`/automations/${id}`)
 		await page.getByTestId('node-trigger').click()
-		await expect(page.getByTestId('schedule-next')).toContainText('Next run')
+		await expect(page.getByTestId('schedule-zone')).toContainText('Workflow default · Pacific/Kiritimati (UTC+14:00)')
+		await expect(page.getByTestId('schedule-next')).toContainText(/9:00\s*AM GMT\+14/)
 		await expect(page.getByTestId('date-rules-note')).toHaveCount(0)
+		const zone = page.getByTestId('setting-/timeZone').getByRole('button', { name: 'Time zone', exact: true })
+		await zone.click()
+		await page.getByPlaceholder('Search by city, region or UTC offset').fill('Kathmandu')
+		await page.getByRole('option', { name: /Asia\/Kathmandu/ }).click()
+		await expect(zone).toContainText('Asia/Kathmandu')
+		// Until publish, the preview continues to describe the active revision.
+		await expect(page.getByTestId('schedule-next')).toContainText(/9:00\s*AM GMT\+14/)
+		await zone.click()
+		await page.getByPlaceholder('Search by city, region or UTC offset').fill('Workflow time zone')
+		await page.getByRole('option', { name: 'Workflow time zone (Pacific/Kiritimati)' }).click()
+		await expect(page.getByTestId('schedule-zone')).toBeVisible()
+		await expect(page.getByTestId('save-state')).toHaveText('Draft saved')
 
 		// New API submissions always upgrade, so supply the pre-upgrade revision on this read only.
 		await page.route(url => url.pathname === path, async (route) => {
@@ -63,6 +76,32 @@ test('the schedule inherits the workflow zone and a legacy edit keeps its UTC sc
 		const result = await (await page.request.get(path)).json()
 		expect(result.workflow.nextRunAt).toContain('T11:00:00')
 		expect(result.scheduleTimeZone).toEqual({ id: 'UTC', source: 'schedule' })
+
+		// On the browser's clock this is an ordinary time. It falls in a gap on the account's clock.
+		const wait = await page.request.post('/api/v1/workflows', {
+			headers,
+			data: {
+				name: 'Local wait',
+				definition: { ...definition, steps: [{ id: 'wait', type: 'avenvail.core.wait@1', settings: { until: '2027-03-14T02:30' } }] },
+			},
+		})
+		expect(wait.status()).toBe(201)
+		await page.goto(`/automations/${(await wait.json()).id}?tab=settings`)
+		await page.getByTestId('option-timeZone').getByRole('button', { name: 'Time zone', exact: true }).click()
+		await page.getByPlaceholder('Search by city, region or UTC offset').fill('Account default')
+		await page.getByRole('option', { name: 'Account default (America/Chicago)' }).click()
+		await expect(page.getByTestId('workflow-zone')).toContainText('Account default · America/Chicago')
+		await page.getByRole('tab', { name: 'Editor' }).click()
+		await page.getByTestId('node-wait').click()
+		await expect(page.getByTestId('wait-zone')).toContainText('America/Chicago')
+		const gap = '2027-03-14 02:30 does not exist in America/Chicago'
+		await expect(page.getByTestId('setting-/until')).toContainText(gap)
+		await page.getByTestId('workflow-test').click()
+		await expect(page.getByTestId('problem-list')).toContainText(gap)
+		await expect(page.getByRole('dialog')).toHaveCount(0)
+		await page.getByTestId('problems-toggle').click()
+		await page.getByTestId('workflow-publish').click()
+		await expect(page.getByTestId('problem-list')).toContainText(gap)
 	}
 	finally {
 		await context.close()

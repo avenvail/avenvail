@@ -3,6 +3,7 @@ import type * as Api from '~/api/generated'
 import type { Definition } from './engine'
 import type { DemoStore } from './store'
 import * as H from '~/api/generated/msw.gen'
+import { waitInputTime } from '~/utils/dates'
 import { upgradeWorkflowDefinition } from '~/utils/workflowUpgrade'
 import { definitionZones, isTerminal, mayStart, nodeOf, startRun, startRunAsync, triggerAccepts } from './engine'
 import { notFound, on, Problem, query, unavailable } from './http'
@@ -91,6 +92,12 @@ export function validate(store: DemoStore, definition: Definition, kind: string)
 			if (typeof id !== 'string') continue
 			const missing = !store.state.connections.some(c => c.id === id) && !store.folder(id) && !store.state.tags.some(t => t.id === id) && !store.state.fields.some(f => f.id === id)
 			if (missing) issue('resource_missing', 'This no longer exists. Choose another.', step.id, `/${key}`)
+		}
+		if (definition.schemaVersion === 2 && node.id === 'avenvail.core.wait' && typeof step.settings?.until === 'string') {
+			const { timeZone } = definitionZones(definition, store.state.me)
+			if (waitInputTime(step.settings.until, timeZone.id).gap) {
+				issue('wait_time_invalid', `${step.settings.until} does not exist in ${timeZone.id} due to daylight saving time. Choose another time.`, step.id, '/until')
+			}
 		}
 		if (node.id === 'avenvail.core.switch' && Array.isArray(step.settings?.cases)) {
 			(step.settings.cases as { port?: unknown }[]).forEach((c, i) => {

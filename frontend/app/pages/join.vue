@@ -20,6 +20,9 @@
 				<p class="text-muted">
 					{{ options?.sso ? (passwordLogin ? t('join.introWithSso') : t('join.ssoOnlyIntro')) : t('join.intro') }}
 				</p>
+				<UFormField v-if="isNew" :label="t('preferences.timeZone')" name="timeZone">
+					<TimeZoneSelect v-model="timeZone" />
+				</UFormField>
 				<template v-if="options?.sso">
 					<UButton block color="neutral" variant="outline" icon="i-lucide-key-round" :loading="ssoLoading" @click="continueWithSso">
 						{{ t('join.sso', { name: options.sso.name }) }}
@@ -54,6 +57,9 @@ const { t } = useI18n()
 
 const token = ref('')
 const userName = ref<string | null>(null)
+const isNew = ref(false)
+const timeZone = ref<string | null>(null)
+const { load, detected } = useTimeZones()
 const invalid = ref(false)
 const checking = ref(true)
 const password = ref('')
@@ -68,7 +74,13 @@ onMounted(async () => {
 	token.value = window.location.hash.slice(1)
 	history.replaceState(history.state, '', window.location.pathname)
 	try {
-		userName.value = (await Api.checkAccountSetup({ body: { token: token.value } })).data.userName
+		const { data } = await Api.checkAccountSetup({ body: { token: token.value } })
+		userName.value = data.userName
+		isNew.value = data.isNew
+		if (isNew.value) {
+			await load()
+			timeZone.value = detected.value
+		}
 	}
 	catch {
 		invalid.value = true
@@ -82,7 +94,7 @@ async function continueWithSso() {
 	error.value = null
 	ssoLoading.value = true
 	try {
-		await Api.prepareAccountSetupSso({ body: { token: token.value } })
+		await Api.prepareAccountSetupSso({ body: { token: token.value, timeZone: isNew.value ? timeZone.value : undefined } })
 		window.location.href = '/api/v1/auth/sso/start?intent=setup'
 	}
 	catch (e) {
@@ -99,7 +111,7 @@ async function submit() {
 	}
 	loading.value = true
 	try {
-		await Api.completeAccountSetup({ body: { token: token.value, password: password.value } })
+		await Api.completeAccountSetup({ body: { token: token.value, password: password.value, timeZone: isNew.value ? timeZone.value : undefined } })
 		useState<Me | null>('me').value = (await Api.getMe()).data
 		await navigateTo('/')
 	}

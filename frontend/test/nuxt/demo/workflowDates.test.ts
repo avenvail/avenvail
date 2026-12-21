@@ -10,6 +10,22 @@ const chicago = 'America/Chicago'
 const kiritimati = 'Pacific/Kiritimati'
 
 describe('demo workflow versions', () => {
+	it('saves the account zone and rejects a fixed wait in a gap in that zone', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const path = '/api/v1/account/time-zone'
+		expect((await api('PUT', path, { timeZone: chicago })).status).toBe(204)
+		expect((await api('GET', '/api/v1/auth/me')).body).toMatchObject({ timeZone: chicago, timeZoneNoticePending: false })
+		const wait: Definition = {
+			...schedule,
+			steps: [{ id: 'wait', type: 'avenvail.core.wait@1', settings: { until: '2026-03-08T02:30' } }],
+			edges: [{ from: 'trigger', to: 'wait' }],
+		}
+		expect(validate(store, wait, 'library')).toMatchObject([{ code: 'wait_time_invalid', stepId: 'wait', path: '/until' }])
+		expect((await api('PUT', path, { timeZone: null })).status).toBe(204)
+		expect(validate(store, wait, 'library')).toEqual([])
+	})
+
 	it('allows installed aliases but rejects unknown zones and fixed offsets', () => {
 		const store = demoStore()
 		const check = (timeZone: string) => validate(store, {
