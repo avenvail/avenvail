@@ -17,7 +17,7 @@
     { "key": "notify", "type": "connection", "name": "Notification connection", "description": "Where summaries are sent, such as a Discord webhook or an ntfy topic." }
   ],
   "definition": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "kind": "library",
     "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": { "mimeTypes": ["image/png", "image/jpeg", "image/webp"] } },
     "steps": [

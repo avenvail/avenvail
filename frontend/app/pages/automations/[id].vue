@@ -39,7 +39,7 @@
 						:loading="publishing"
 						:disabled="!workflow.draftChanged && workflow.publishedRevision !== null"
 						data-testid="workflow-publish"
-						@click="publish"
+						@click="publish()"
 					>
 						{{ t('automations.publish') }}
 					</UButton>
@@ -103,6 +103,10 @@
 
 			<template v-else-if="workflow && definition && tab === 'editor'">
 				<div class="flex-1 min-w-0 flex flex-col">
+					<div v-if="legacyDates" class="flex flex-wrap items-center gap-x-2 border-b border-default bg-elevated/50 px-4 py-2 text-sm text-muted" data-testid="date-rules-note">
+						{{ t(definition.schemaVersion === 1 ? 'automations.dateRules.before' : 'automations.dateRules.after') }}
+						<AppDocsLink path="/automations/editor#date-rules" />
+					</div>
 					<div class="flex-1 min-h-0 relative" :class="{ 'overflow-y-auto p-4': view === 'outline' }">
 						<div
 							v-if="testRun"
@@ -247,6 +251,17 @@
 			/>
 
 			<AppConfirmDialog
+				v-model:open="confirmDatesOpen"
+				:title="t('automations.dateRules.title')"
+				:description="t('automations.dateRules.description')"
+				:confirm-label="t('automations.publish')"
+				:busy="publishing"
+				color="primary"
+				confirm-testid="publish-dates-confirm"
+				@confirm="publish(true)"
+			/>
+
+			<AppConfirmDialog
 				v-model:open="discardOpen"
 				:title="t('automations.discardTitle')"
 				:description="t('automations.discardHelp')"
@@ -272,6 +287,7 @@ import type { DropdownMenuItem, TabsItem } from '@nuxt/ui'
 
 const route = useRoute()
 const docs = useDocs()
+const me = useState<Me | null>('me')
 const { t } = useI18n()
 const catalogue = useWorkflowNodes()
 const id = computed(() => String(route.params.id))
@@ -287,7 +303,7 @@ const draft = useWorkflowDraft({
 		selectedEdge.value = null
 	},
 })
-const { workflow, definition, layout, shapes, loadError, editKey, saveState, canUndo, canRedo, load, changed, moved, flush } = draft
+const { workflow, definition, legacyDates, layout, shapes, loadError, editKey, saveState, canUndo, canRedo, load, changed, moved, flush } = draft
 const { graph, nodeOf, portsOf, outputsOf, sourceIcon, sourceLabel } = useWorkflowGraph({ definition, shapes, catalogue })
 const { issues, attempted, problemsOpen, touch, shown, blocked, fromProblem } = useWorkflowIssues({
 	serverIssues: draft.serverIssues,
@@ -417,7 +433,8 @@ const stepBindings = computed(() => {
 		readonly: false,
 		singlePort: (shapes.value.get(step.id)?.ports ?? nodeOf(step.id)?.ports ?? []).filter(p => p !== 'error').join() === 'next',
 		workflowKind: definition.value.kind,
-		timeZone: definition.value.options?.timeZone as string | undefined,
+		timeZone: (definition.value.options?.timeZone as string | undefined)
+			|| (definition.value.schemaVersion === 1 ? 'UTC' : me.value?.timeZone || me.value?.defaultTimeZone),
 		strict: attempted.value,
 		outputs: outputsOf(step.id),
 		testStep: testStep.value,
@@ -463,13 +480,15 @@ const { testing, testRun, needsTag, needsFile, sampleBody, testStates, testStep,
 	onStarted: () => { testOpen.value = false },
 })
 
-const { publishing, publish, toggling, setEnabled, allowing, setAllowAssistants, rename: renameWorkflow, discardOpen, discard, deleteOpen, remove: deleteWorkflow, downloadTemplate } = useWorkflowLifecycle({
+const { publishing, publish, confirmDatesOpen, toggling, setEnabled, allowing, setAllowAssistants, rename: renameWorkflow, discardOpen, discard, deleteOpen, remove: deleteWorkflow, downloadTemplate } = useWorkflowLifecycle({
 	id: () => id.value,
 	workflow,
 	flush,
 	settle: draft.settle,
 	reload: draft.reload,
-	blocked,
+	blocked: () => saveState.value !== 'saved' || blocked(),
+	needsDateConfirmation: () => legacyDates.value && definition.value?.schemaVersion === 2,
+	onPublished: draft.onPublished,
 	fromProblem,
 	onDiscarded: () => {
 		selected.value = null

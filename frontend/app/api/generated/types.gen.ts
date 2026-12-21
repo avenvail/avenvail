@@ -2647,6 +2647,7 @@ export type ValidationResponse = {
     valid: boolean;
     issues: Array<ValidationIssue>;
     steps: Array<ShapeItem>;
+    upgradedDefinition?: null | JsonObject;
 };
 
 export type WatchedFolderItem = {

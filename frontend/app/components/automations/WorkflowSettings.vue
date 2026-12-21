@@ -98,7 +98,7 @@
 				<USelectMenu
 					:model-value="(options.timeZone as string | undefined)"
 					:items="zones"
-					:placeholder="t('automations.settings.utc')"
+					:placeholder="t(definition.schemaVersion === 1 ? 'automations.settings.utc' : 'automations.settings.accountZone')"
 					:search-input="{ placeholder: t('automations.settings.searchZones') }"
 					clear
 					class="w-full"
@@ -159,5 +159,5 @@ const failureItems = computed(() => ['quarantine', 'discard', 'save-received'].m
 	description: t(`automations.settings.onFailure.${value}Help`),
 })))
 
-const zones = import.meta.client && typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
+const zones = import.meta.client && typeof Intl.supportedValuesOf === 'function' ? ['UTC', ...Intl.supportedValuesOf('timeZone')] : ['UTC']
 </script>

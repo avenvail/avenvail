@@ -35,7 +35,8 @@ public sealed record RunIdentity(
     bool Test = false,
     FieldWriteMode FieldWrites = FieldWriteMode.KeepUserValues,
     Guid? RevisionId = null,
-    string? NodeType = null)
+    string? NodeType = null,
+    TimeZoneInfo? CalendarZone = null)
 {
     /// <summary>
     /// Where a field value or attachment this step writes came from, as stored provenance. <paramref name="contentFrom"/>
@@ -411,7 +412,7 @@ public sealed class WorkflowFiles(
             try
             {
                 outcome = await FieldStore.WriteAsync(db, f.Id, run.OwnerId, definition, FieldValueNodes.From(value), mode ?? run.FieldWrites,
-                    ProvenanceSources.Workflow, run.Provenance(), payload => Event(db, FieldStore.ChangedEvent, payload), ct);
+                    ProvenanceSources.Workflow, run.Provenance(), payload => Event(db, FieldStore.ChangedEvent, payload), ct, run.CalendarZone);
             }
             catch (FieldWriteException e)
             {

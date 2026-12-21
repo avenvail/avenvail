@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
+using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.FileData;
 using Avenvail.Api.Files;
@@ -81,7 +82,7 @@ public static class WorkflowTemplateEndpoints
     /// Creates an unpublished workflow from a template. Each resource is an existing one (<c>{"id": …}</c>), one to
     /// create or reuse by name (<c>{"create": true}</c>; not connections), or left out, which leaves its settings empty.
     /// </summary>
-    private static async Task<IResult> ImportAsync(ImportRequest body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowTemplateRegistry registry, NodeRegistry nodes, CancellationToken ct, string? locale = null)
+    private static async Task<IResult> ImportAsync(ImportRequest body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowTemplateRegistry registry, NodeRegistry nodes, TimeZoneResolver zones, CancellationToken ct, string? locale = null)
     {
         var issues = new List<ValidationIssue>();
         var missing = new List<string>();
@@ -164,7 +165,7 @@ public static class WorkflowTemplateEndpoints
         db.WorkflowDrafts.Add(new WorkflowDraft { WorkflowId = workflow.Id, Definition = definition, Layout = layout?.Length > WorkflowEndpoints.MaxLayoutLength ? null : layout });
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return Results.Created($"/api/v1/workflows/{workflow.Id}", await WorkflowEndpoints.ItemAsync(db, workflow, ct));
+        return Results.Created($"/api/v1/workflows/{workflow.Id}", await WorkflowEndpoints.ItemAsync(db, workflow, zones, ct));
     }
 
     /// <summary>The workflow's draft as a template: ids become resources named after what they point to, and chosen files are left out.</summary>

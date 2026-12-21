@@ -130,7 +130,7 @@ public sealed class ReadWordsExecutor : INodeExecutor<ReadWordsNode.Settings>
     public Task<NodeResult> ExecuteAsync(NodeContext<ReadWordsNode.Settings> step, CancellationToken ct) => Task.FromResult(NodeResult.Next());
 }
 
-public sealed class WorkflowTests : IDisposable
+public sealed partial class WorkflowTests : IDisposable
 {
     private readonly List<AvenvailFactory> _factories = [];
     private AvenvailFactory _factory;
@@ -265,8 +265,8 @@ public sealed class WorkflowTests : IDisposable
     private async Task<Guid> TagAsync(string name) =>
         (await ApiJsonAsync(HttpMethod.Post, "/api/v1/tags", new { name }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
 
-    private static string Manual(string steps, string edges, string options = "{}") =>
-        $$"""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" }, "steps": [{{steps}}], "edges": [{{edges}}], "options": {{options}} }""";
+    private static string Manual(string steps, string edges, string options = "{}", int version = 1) =>
+        $$"""{ "schemaVersion": {{version}}, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" }, "steps": [{{steps}}], "edges": [{{edges}}], "options": {{options}} }""";
 
     private async Task<IReadOnlyList<JsonElement>> IssuesAsync(string definition)
     {
@@ -950,10 +950,15 @@ public sealed class WorkflowTests : IDisposable
         _factory.Dispose();
         _factory = Create(dataDir, keepData: true);
         var file = await UploadAsync(ProcessingTests.Png(10, 10), "a.png");
+        await ApiJsonAsync(HttpMethod.Put, "/api/v1/account/time-zone", new { timeZone = "Europe/London" }, HttpStatusCode.NoContent);
         var workflow = await PublishAsync(Manual(
-            """{ "id": "w", "type": "avenvail.core.wait@1", "settings": { "duration": "PT1H" } }, { "id": "r", "type": "avenvail.core.rename@1", "settings": { "name": "later" } }""",
-            """{ "from": "trigger", "to": "w" }, { "from": "w", "to": "r" }""",
-            """{ "timeZone": "Europe/London" }"""));
+            """
+            { "id": "w", "type": "avenvail.core.wait@1", "settings": { "duration": "PT1H" } },
+            { "id": "source", "type": "avenvail.core.set-values@1", "settings": { "values": [{ "name": "at", "value": "2027-01-15T20:00:00Z" }] } },
+            { "id": "r", "type": "avenvail.core.rename@1", "settings": { "name": { "template": "{{ steps.source.at | date }}" } } }
+            """,
+            """{ "from": "trigger", "to": "w" }, { "from": "w", "to": "source" }, { "from": "source", "to": "r" }""",
+            version: 2));
         var runId = await RunOnAsync(workflow, file);
         await DrainAsync();
         var waiting = await RunAsync(runId);
@@ -975,7 +980,7 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal("succeeded", State(done));
         Assert.Equal("Europe/London", done.GetProperty("run").GetProperty("timeZone").GetString());
         Assert.Equal(1, Steps(done)["w"].GetProperty("attempts").GetInt32());
-        Assert.Equal("later.png", (await FileAsync(file)).DisplayName);
+        Assert.Equal("2027-01-15.png", (await FileAsync(file)).DisplayName); // Already January 16 in Kiritimati.
     }
 
     [Fact]

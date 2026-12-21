@@ -343,7 +343,10 @@ public sealed class NodeContext<TSettings>
     /// <summary>A client for addresses that aren't a connection's. It applies the outbound rules; never create your own.</summary>
     public required Func<HttpClient> Http { get; init; }
 
-    /// <summary>The workflow's time zone (UTC unless its settings name one), for reading an instant as a day or time of day.</summary>
+    /// <summary>The definition schema version determines the date rules applied by built-in nodes.</summary>
+    public int DefinitionVersion { get; init; } = 1;
+
+    /// <summary>The run's time zone, fixed when the run starts.</summary>
     public TimeZoneInfo TimeZone { get; init; } = TimeZoneInfo.Utc;
 
     /// <summary>
