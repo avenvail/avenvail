@@ -7,10 +7,11 @@ import type { SettingSchema } from '~/utils/workflow'
 
 const schema = { 'x-type': 'string', 'x-bindable': true, 'x-editor': 'date-or-time' } as SettingSchema
 
-async function mountField(initial?: unknown, required = false, fieldSchema: SettingSchema = schema) {
+async function mountField(initial?: unknown, required = false, fieldSchema: SettingSchema = schema, incomplete?: Map<symbol, () => void>) {
 	const value = ref<unknown>(initial)
 	const Host = defineComponent({
 		setup() {
+			if (incomplete) provide(incompleteInputsKey, incomplete)
 			provide('workflow-field', computed(() => ({ node: undefined, stepId: 'step', choices: [], issues: [], suggested: new Set<string>(), readonly: false, bindable: true, settings: {}, workflowKind: 'library', sourceLabel: (s: string) => s, sourceIcon: () => undefined, unsuggest: () => {}, touch: () => {}, update: () => {} })))
 			return () => h(AutomationsSettingField, { 'schema': fieldSchema, 'required': required, 'name': 'starts', 'names': ['starts'], 'path': '/starts', 'modelValue': value.value, 'onUpdate:modelValue': (v: unknown) => { value.value = v } })
 		},
@@ -98,5 +99,54 @@ describe('SettingField exact date and time', () => {
 		await wrapper.vm.$nextTick()
 		await wrapper.find('button[aria-label="Clear the date"]').trigger('click')
 		expect(value.value).toBeUndefined()
+	})
+})
+
+describe('SettingField date-only', () => {
+	const day = { 'x-type': 'date-time', 'x-bindable': true, 'x-editor': 'date' } as SettingSchema
+
+	it('saves the picked day with no time, so no time zone moves it', async () => {
+		const { wrapper, value } = await mountField(undefined, false, day)
+		expect(wrapper.findComponent({ name: 'UInputTime' }).exists()).toBe(false)
+		wrapper.findComponent({ name: 'UInputDate' }).vm.$emit('update:modelValue', new CalendarDate(2027, 1, 15))
+		expect(value.value).toBe('2027-01-15')
+	})
+
+	it('shows an instant saved before as its day in local time', async () => {
+		const { wrapper } = await mountField(instantFromLocalInput('2027-01-15T22:00'), false, day)
+		expect(wrapper.findComponent({ name: 'UInputDate' }).props('modelValue')?.toString()).toBe('2027-01-15')
+	})
+})
+
+describe('SettingField incomplete exact date', () => {
+	const instant = { 'x-type': 'date-time', 'x-bindable': true } as SettingSchema
+
+	it('asks for a time when focus leaves a date without one, and lets a dialog keep it open', async () => {
+		const incomplete = new Map<symbol, () => void>()
+		const { wrapper, value } = await mountField(undefined, false, instant, incomplete)
+		wrapper.findComponent({ name: 'UInputDate' }).vm.$emit('update:modelValue', new CalendarDate(2027, 1, 15))
+		await wrapper.vm.$nextTick()
+		expect(wrapper.find('[data-testid="date-incomplete"]').exists()).toBe(false)
+		expect(incomplete.size).toBe(1)
+
+		await wrapper.get('[data-testid="date-or-time"]').trigger('focusout', { relatedTarget: null })
+		expect(wrapper.get('[data-testid="date-incomplete"]').text()).toBe('Enter a time to complete this date')
+		expect(value.value).toBeUndefined()
+
+		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', new Time(9, 0))
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe(instantFromLocalInput('2027-01-15T09:00'))
+		expect(wrapper.find('[data-testid="date-incomplete"]').exists()).toBe(false)
+		expect(incomplete.size).toBe(0)
+	})
+
+	it('shows the message when a dialog asks before closing', async () => {
+		const incomplete = new Map<symbol, () => void>()
+		const { wrapper } = await mountField(undefined, false, instant, incomplete)
+		wrapper.findComponent({ name: 'UInputDate' }).vm.$emit('update:modelValue', new CalendarDate(2027, 1, 15))
+		await wrapper.vm.$nextTick()
+		incomplete.values().next().value!()
+		await wrapper.vm.$nextTick()
+		expect(wrapper.find('[data-testid="date-incomplete"]').exists()).toBe(true)
 	})
 })

@@ -143,6 +143,7 @@
 					<AutomationsFieldsAiCategories v-else-if="editor === 'ai-categories' && type === 'list'" v-model="model" :schema="schema" :path="path" />
 					<AutomationsFieldsAiValues v-else-if="editor === 'ai-values' && type === 'list'" v-model="model" :schema="schema" :path="path" />
 					<AutomationsFieldsStructuredOutput v-else-if="editor === 'structured-output' && type === 'list'" v-model="model" :schema="schema" :names="names" :path="path" :required="required" />
+					<AutomationsFieldsDateOrTime v-else-if="editor === 'date' && type === 'date-time'" :id="fieldId" v-model="dayValue" date-only :clearable="!required" :describedby="describedby" :disabled="ctx.readonly" :size="size" />
 					<AutomationsFieldsDateOrTime v-else-if="editor === 'date-or-time'" :id="fieldId" :model-value="model as string | undefined" :clearable="!required" :describedby="describedby" :disabled="ctx.readonly" :size="size" @update:model-value="set" />
 					<AutomationsFieldsConnectionOptions v-else-if="schema['x-connection-options']" :id="fieldId" :model-value="model" :options="schema['x-connection-options']" :siblings="siblingValues" :multiple="type === 'string-list'" :max="maxItems" :clearable="!required" :describedby="describedby" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" @update:model-value="set" />
 					<URadioGroup v-else-if="choiceItems.length > 1" :id="fieldId" v-model="choiceValue" :items="choiceItems" :disabled="ctx.readonly" variant="list" :size="size" :aria-describedby="describedby" data-testid="setting-choices" />
@@ -446,6 +447,11 @@ const boolValue = computed({
 const dateValue = computed({
 	get: () => typeof model.value === 'string' ? localDateTimeInput(model.value) : '',
 	set: (v: string) => set(v ? instantFromLocalInput(v) : undefined),
+})
+
+const dayValue = computed({
+	get: () => typeof model.value === 'string' ? calendarDate(model.value)?.toString() : undefined,
+	set: (v: string | undefined) => set(v),
 })
 
 const listValue = computed({

@@ -1,6 +1,6 @@
 <template>
 	<UModal
-		v-model:open="open"
+		v-model:open="dialogOpen"
 		:title="title"
 		:description="description || title"
 		:ui="{
@@ -37,7 +37,7 @@
 						class="max-sm:hidden"
 						data-testid="step-docs"
 					/>
-					<AppIconButton icon="i-lucide-x" size="sm" :label="t('automations.configure.close')" data-testid="inspector-close" @click="open = false" />
+					<AppIconButton icon="i-lucide-x" size="sm" :label="t('automations.configure.close')" data-testid="inspector-close" @click="dialogOpen = false" />
 				</header>
 
 				<UTabs
@@ -205,7 +205,7 @@
 						data-testid="configure-problems"
 						@click="showFirstProblem"
 					/>
-					<UButton :label="t('automations.configure.done')" data-testid="configure-done" @click="open = false" />
+					<UButton :label="t('automations.configure.done')" data-testid="configure-done" @click="dialogOpen = false" />
 				</footer>
 			</div>
 		</template>
@@ -216,6 +216,20 @@
 import type { TabsItem } from '@nuxt/ui'
 
 const open = defineModel<boolean>('open', { default: false })
+const incomplete = new Map<symbol, () => void>()
+provide(incompleteInputsKey, incomplete)
+
+const dialogOpen = computed({
+	get: () => open.value,
+	set: (value: boolean) => {
+		const first = incomplete.values().next().value
+		if (!value && first) {
+			first()
+			return
+		}
+		open.value = value
+	},
+})
 const props = defineProps<{
 	step: StepDefinition
 	node: NodeItem | undefined

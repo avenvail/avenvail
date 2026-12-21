@@ -12,7 +12,7 @@ public sealed class SendToPaperlessNode : NodeDescriptor<SendToPaperlessNode.Set
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose a Paperless connection"), Required, Connection(PaperlessDocuments.CapabilityId, PaperlessDocuments.CapabilityVersion), Group("paperless")] ConnectionRef Connection,
         [property: Setting("Title", Placeholder = "Paperless decides", Span = SettingSpan.Half), Bindable, Summary, MaxLength(128), Group("document")] string? Title = null,
-        [property: Setting("Date", Help = "The document's own date, such as a receipt's. Paperless reads it from the document when empty.", Placeholder = "Paperless decides", Span = SettingSpan.Half), Bindable, Group("document")] DateTime? Created = null,
+        [property: Setting("Date", Help = "The document's own date, such as a receipt's. Paperless reads it from the document when empty.", Placeholder = "Paperless decides", Span = SettingSpan.Half), Bindable, Editor(EditorAttribute.Date), Group("document")] DateTime? Created = null,
         [property: Setting("Correspondent", Help = "A name, such as a value an AI step extracted.", Placeholder = "Paperless decides", Span = SettingSpan.Half), Bindable, MaxLength(128), Group("document")] string? Correspondent = null,
         [property: Setting("Document type", Placeholder = "Paperless decides", Span = SettingSpan.Half), Bindable, MaxLength(128), Group("document")] string? DocumentType = null,
         [property: Setting("Tags", Help = "Tag names. Paperless adds its own matching tags too."), Bindable, MaxLength(MaxTags), Group("document")] IReadOnlyList<string>? Tags = null,

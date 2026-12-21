@@ -187,4 +187,18 @@ public sealed partial class AiWorkflowTests
         Assert.Equal("2bd1f5b4-4c8e-4f3a-9f39-0c7d0e1f0a11", Outputs(run).GetProperty("taskId").GetString());
         Assert.DoesNotContain(_paperless!.Requests, r => r.Path.StartsWith("/api/tasks/", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task Send_to_Paperless_sends_a_picked_date_as_that_day()
+    {
+        var connection = await PaperlessConnectionAsync();
+        var run = await PaperlessRunAsync(new { connection = new { id = connection }, created = "2027-01-15", wait = false });
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        var upload = _paperless!.Requests.Single(r => r.Path == "/api/documents/post_document/");
+        Assert.Contains("name=created\r\n\r\n2027-01-15\r\n", upload.Body);
+
+        var nodes = await ApiAsync(HttpMethod.Get, "/api/v1/workflow-nodes");
+        var paperless = nodes.GetProperty("items").EnumerateArray().Single(n => n.GetProperty("type").GetString() == "avenvail.paperless.send@1");
+        Assert.Equal("date", paperless.GetProperty("settings").GetProperty("properties").GetProperty("created").GetProperty("x-editor").GetString());
+    }
 }

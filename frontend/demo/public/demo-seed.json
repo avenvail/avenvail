@@ -17401,7 +17401,8 @@
 							"x-advanced": false,
 							"x-group": "document",
 							"x-placeholder": "Paperless decides",
-							"x-span": "half"
+							"x-span": "half",
+							"x-editor": "date"
 						},
 						"correspondent": {
 							"x-type": "string",

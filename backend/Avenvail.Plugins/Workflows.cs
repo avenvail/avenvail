@@ -916,6 +916,12 @@ public sealed class EditorAttribute(string editor) : Attribute
     /// </summary>
     public const string DateOrTime = "date-or-time";
 
+    /// <summary>
+    /// On a date and time setting that only uses the day: picked as a calendar date and saved as <c>2027-01-15</c>, so
+    /// no time zone moves it to another day. An instant saved before is shown as its day in the browser's time zone.
+    /// </summary>
+    public const string Date = "date";
+
     public string Editor { get; } = editor;
 
     /// <summary>Other settings this editor also edits. They aren't shown on their own.</summary>
