@@ -173,7 +173,7 @@
         "type": "avenvail.core.rename@1",
         "settings": {
           "name": {
-            "template": "{{ steps.extract.meter | default: 'unknown' }} meter {{ trigger.file.createdAt | date: 'yyyy-MM-dd' }}"
+            "template": "{{ steps.extract.meter | default: 'unknown' | lower }} meter {{ trigger.file.createdAt | date: 'yyyy-MM-dd' }}"
           }
         }
       },

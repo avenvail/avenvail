@@ -303,9 +303,13 @@ public sealed class AddHomeAssistantToDoNode : NodeDescriptor<AddHomeAssistantTo
             JsonValue v when v.TryGetValue<string>(out var text) => !string.IsNullOrWhiteSpace(text),
             _ => true,
         };
-        return hasItem || settings["items"] is not null
-            ? problems
-            : [.. problems, new SettingProblem("/item", "setting_required", "Enter an item, or give a list in Items.")];
+        var hasItems = settings["items"] is not (null or JsonArray { Count: 0 });
+        return (hasItem, hasItems) switch
+        {
+            (true, true) => [.. problems, new SettingProblem("/items", "items_conflict", "Use Item for one item or Items for several, not both.")],
+            (false, false) => [.. problems, new SettingProblem("/item", "setting_required", "Enter an item, or give a list in Items.")],
+            _ => problems,
+        };
     }
 }
 
@@ -315,13 +319,13 @@ public sealed class AddHomeAssistantToDoExecutor : INodeExecutor<AddHomeAssistan
     {
         var s = step.Settings;
         var list = HomeAssistantSteps.Entity(s.List, "to-do list", "todo.household", "todo");
+        if (s.Items is not null && HomeAssistantSteps.Clean(s.Item) is not null)
+        {
+            throw new NodeException("settings_invalid", "Use Item for one item or Items for several, not both.");
+        }
         List<string> items = s.Items is { } many
             ? [.. many.Select(HomeAssistantSteps.Clean).OfType<string>().Distinct(StringComparer.Ordinal)]
-            : [HomeAssistantSteps.Clean(s.Item) ?? throw new NodeException("input_invalid", "The item is empty.")];
-        if (items.Count > AddHomeAssistantToDoNode.MaxItems)
-        {
-            throw new NodeException("input_invalid", $"Items has {items.Count} items. Up to {AddHomeAssistantToDoNode.MaxItems} can be added at once.");
-        }
+            : [HomeAssistantSteps.Clean(s.Item) ?? throw new NodeException("input_invalid", "The item is empty, and Items has no list.")];
         if (items.FirstOrDefault(i => i.Length > AddHomeAssistantToDoNode.MaxItemLength) is { } longest)
         {
             throw new NodeException("input_invalid", $"“{Outbound.Sanitize(longest[..40])}…” is longer than {AddHomeAssistantToDoNode.MaxItemLength} characters.");
@@ -339,18 +343,36 @@ public sealed class AddHomeAssistantToDoExecutor : INodeExecutor<AddHomeAssistan
         {
             step.Log("Items is empty, so nothing was added.");
         }
-        foreach (var item in items)
+        else
         {
-            var data = new JsonObject { ["entity_id"] = list, ["item"] = item };
-            if (due is not null)
+            var client = await step.Connections.GetAsync<IHomeAssistantClient>(s.Connection, ct);
+            await step.BeginExternalAsync(ct);
+            var added = 0;
+            foreach (var item in items)
             {
-                data[dueKey] = due;
+                var data = new JsonObject { ["entity_id"] = list, ["item"] = item };
+                if (due is not null)
+                {
+                    data[dueKey] = due;
+                }
+                if (description is not null)
+                {
+                    data["description"] = description;
+                }
+                try
+                {
+                    await client.CallActionAsync("todo", "add_item", data, false, ct);
+                }
+                catch (NodeException e) when (added > 0 && e.Outcome != ExternalOutcome.Uncertain && (e.Retryable || e.RetryAfter is not null || e.RetryAt is not null))
+                {
+                    throw PartlyAdded(e.Code, e.Message, added, items.Count, e.Detail);
+                }
+                catch (RetryLaterException e) when (added > 0)
+                {
+                    throw PartlyAdded(e.Code, e.Message, added, items.Count, null);
+                }
+                added++;
             }
-            if (description is not null)
-            {
-                data["description"] = description;
-            }
-            await HomeAssistantSteps.RunAsync(step, s.Connection, "todo.add_item", data, ct);
         }
         return NodeResult.Next(new JsonObject
         {
@@ -360,6 +382,13 @@ public sealed class AddHomeAssistantToDoExecutor : INodeExecutor<AddHomeAssistan
             ["due"] = due,
         });
     }
+
+    /// <summary>
+    /// A failure after some items were added. Trying the step again would add those again, so it stops for
+    /// confirmation instead of retrying by itself.
+    /// </summary>
+    private static NodeException PartlyAdded(string code, string message, int added, int total, string? detail) =>
+        Outbound.Classified(code, $"{added} of {total} items were added before this failed, so trying again adds those again. {message}", ExternalOutcome.Uncertain, detail: detail);
 }
 
 public sealed class SetHomeAssistantValueNode : NodeDescriptor<SetHomeAssistantValueNode.Settings>

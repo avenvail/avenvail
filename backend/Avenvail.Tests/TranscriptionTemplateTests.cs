@@ -318,6 +318,11 @@ public sealed class TranscriptionTemplateTests : IAsyncLifetime
         _answers.Enqueue("""{"tasks":[]}""");
         await UploadAsync("New Recording 13.m4a", memos);
         await DrainAsync();
+        await LastRunAsync(workflow);
+        _answers.Enqueue("Shower thoughts");
+        _answers.Enqueue("""{"tasks":null}""");
+        await UploadAsync("New Recording 14.m4a", memos);
+        await DrainAsync();
 
         Assert.Equal("Budget review prep.m4a", await WithDb(db => db.Files.Where(f => f.Id == memo).Select(f => f.DisplayName).SingleAsync()));
         var added = homeAssistant.Requests.Where(r => r.Path == "/api/services/todo/add_item").Select(r => JsonNode.Parse(r.Body)!).ToList();

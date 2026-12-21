@@ -1329,6 +1329,7 @@
       "avenvail.ai.generate-text@1",
       "avenvail.core.rename@1",
       "avenvail.ai.extract@1",
+      "avenvail.core.condition@1",
       "avenvail.homeassistant.todo-item@1"
     ],
     "available": true,

@@ -187,6 +187,20 @@
         }
       },
       {
+        "id": "has-tasks",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.tasks.tasks"
+              },
+              "operator": "is-not-empty"
+            }
+          ]
+        }
+      },
+      {
         "id": "add",
         "type": "avenvail.homeassistant.todo-item@1",
         "settings": {
@@ -239,6 +253,11 @@
       },
       {
         "from": "tasks",
+        "to": "has-tasks"
+      },
+      {
+        "from": "has-tasks",
+        "port": "true",
         "to": "add"
       }
     ]

@@ -108,6 +108,16 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task The_camera_log_template_imports_without_a_phone_and_waits_for_one()
+    {
+        var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, alerts = new { create = true }, alert = new { create = true } };
+        var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.homeassistant.camera-log", resources, inputs = new { } }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var refused = await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/publish", expected: HttpStatusCode.UnprocessableEntity);
+        var issue = Assert.Single(refused.GetProperty("args").GetProperty("issues").EnumerateArray());
+        Assert.Equal("/phone", issue.GetProperty("path").GetString());
+    }
+
+    [Fact]
     public async Task The_camera_log_template_saves_a_searchable_description_only_while_nobody_is_home()
     {
         var resources = new { ai = new { id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b") }, homeassistant = new { id = await HomeAssistantConnectionAsync() }, alerts = new { create = true }, alert = new { create = true } };
@@ -142,6 +152,7 @@ public sealed partial class AiWorkflowTests
         Assert.Contains(found.GetProperty("items").EnumerateArray(), f => f.GetProperty("id").GetGuid() == photo.Id);
         Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
     }
+
     private Task<string> DisplayNameAsync(Guid file) => WithDbAsync(db => db.Files.Where(f => f.Id == file).Select(f => f.DisplayName).SingleAsync());
 
     [Fact]
@@ -192,7 +203,7 @@ public sealed partial class AiWorkflowTests
         var electricity = await UploadDocumentAsync(Pixel, "PXL_1.png", meters);
         await DrainAsync();
         _answers.Enqueue("""{"meter":"Gas","reading":1290.415}""");
-        await UploadDocumentAsync(Pixel, "PXL_2.png", meters);
+        var gas = await UploadDocumentAsync(Pixel, "PXL_2.png", meters);
         await DrainAsync();
         _answers.Enqueue("""{"meter":"water","reading":null}""");
         var blurry = await UploadDocumentAsync(Pixel, "PXL_3.png", meters);
@@ -206,6 +217,7 @@ public sealed partial class AiWorkflowTests
         Assert.Equal(["input_number.electricity_meter", "input_number.gas_meter"], calls.Select(c => (string?)c.Body["entity_id"]));
         Assert.Equal([48213.6, 1290.415], calls.Select(c => (double)c.Body["value"]!));
         Assert.StartsWith("electricity meter ", await DisplayNameAsync(electricity));
+        Assert.StartsWith("gas meter ", await DisplayNameAsync(gas));
         Assert.Contains("48213.6", Assert.Single(await WithDbAsync(db => db.Set<FileField>().Where(f => f.FileId == electricity).ToListAsync())).Value);
         Assert.Equal(["Check reading"], await TagNamesAsync(blurry));
         Assert.Equal(["Check reading"], await TagNamesAsync(oil));
