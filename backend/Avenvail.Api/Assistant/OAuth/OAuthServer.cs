@@ -94,6 +94,18 @@ public static class OAuthServer
                 // The base URL decides https; behind a reverse proxy the request itself may arrive over http.
                 o.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough().DisableTransportSecurityRequirement();
                 o.AddEventHandler(ClientDocumentHandler.Descriptor);
+                // Every client is public and PKCE protects the code, so a secret is ignored rather than refused: Home
+                // Assistant's application credentials can't be saved without one and send whatever was typed.
+                o.AddEventHandler<ExtractTokenRequestContext>(b => b.UseInlineHandler(ctx =>
+                {
+                    ctx.Request?.ClientSecret = null;
+                    return default;
+                }).SetOrder(int.MaxValue));
+                o.AddEventHandler<ExtractRevocationRequestContext>(b => b.UseInlineHandler(ctx =>
+                {
+                    ctx.Request?.ClientSecret = null;
+                    return default;
+                }).SetOrder(int.MaxValue));
                 // Endpoint addresses come from the base URL like the issuer, never from the request, which may reach
                 // Avenvail over http behind a TLS proxy. Every client is public, so none is the only way to authenticate.
                 o.AddEventHandler<HandleConfigurationRequestContext>(b => b.UseInlineHandler(ctx =>
