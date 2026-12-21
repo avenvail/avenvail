@@ -198,6 +198,7 @@ public static class ConnectionCategories
     public const string Email = "email";
     public const string Storage = "storage";
     public const string Libraries = "libraries";
+    public const string SmartHome = "smart-home";
     public const string Webhooks = "webhooks";
     public const string Other = "other";
 }
@@ -488,6 +489,36 @@ public sealed class ConnectionWhenAttribute(string setting, object? value, strin
 
     public ConnectionAttribute Connection => new(Capability, Version) { Features = Features };
 }
+
+/// <summary>
+/// Offers values for a string or string list setting from the connection in another setting of the same step, such as
+/// the entities on a Home Assistant server. The connection's client implements <see cref="IConnectionOptions"/>. The
+/// editor suggests them but still takes any text, so the setting validates its values itself.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
+public sealed class ConnectionOptionsAttribute(string list) : Attribute
+{
+    /// <summary>Which list to ask the connection for, such as <c>entities</c>.</summary>
+    public string List { get; } = list;
+
+    /// <summary>The connection setting's name, in camelCase.</summary>
+    public string Connection { get; init; } = "connection";
+
+    /// <summary>Another setting, in camelCase, whose value narrows the list, such as the action whose targets are listed.</summary>
+    public string? FilterBy { get; init; }
+}
+
+/// <summary>Lists values a setting with <see cref="ConnectionOptionsAttribute"/> can take. Must change nothing outside.</summary>
+public interface IConnectionOptions
+{
+    /// <param name="list">The attribute's <see cref="ConnectionOptionsAttribute.List"/>.</param>
+    /// <param name="filter">The value of the <see cref="ConnectionOptionsAttribute.FilterBy"/> setting, or null.</param>
+    Task<IReadOnlyList<ConnectionOption>> ListOptionsAsync(string list, string? filter, CancellationToken ct);
+}
+
+/// <param name="Value">What the setting stores.</param>
+/// <param name="Group">A heading the option is listed under, such as a domain.</param>
+public sealed record ConnectionOption(string Value, string Label, string? Description = null, string? Group = null);
 
 public sealed record ConnectionRef(Guid Id);
 

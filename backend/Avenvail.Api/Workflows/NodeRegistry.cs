@@ -35,7 +35,8 @@ public sealed record SettingSpec(
     SettingPresentation? Presentation = null,
     IReadOnlyList<ConnectionWhen>? ConnectionsWhen = null,
     IReadOnlyList<string>? Accepts = null,
-    bool Integer = false)
+    bool Integer = false,
+    Avenvail.Plugins.Connections.ConnectionOptionsAttribute? Suggestions = null)
 {
     public bool HasDefault => Default is not null || !Required;
 
@@ -170,6 +171,21 @@ public sealed class NodeRegistry
             {
                 throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' refers to '{when.Setting}', which isn't another of its settings.");
             }
+            if (s.Suggestions is { } suggest)
+            {
+                if (suggest.List.Length is 0 or > 64 || !suggest.List.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+                {
+                    throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' asks for options list '{suggest.List}'. Use up to 64 letters, digits, '-' and '_'.");
+                }
+                if (settings.FirstOrDefault(o => o.Name == suggest.Connection) is not { Type: WorkflowType.Connection })
+                {
+                    throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' takes options from '{suggest.Connection}', which isn't one of its connection settings.");
+                }
+                if (suggest.FilterBy is { } by && (by == s.Name || !names.Contains(by)))
+                {
+                    throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' refers to '{by}', which isn't another of its settings.");
+                }
+            }
             if (s.Presentation is not { } view)
             {
                 continue;
@@ -266,7 +282,8 @@ public static class SettingsSchema
                     Attr<TextFormatAttribute>()),
                 ConnectionsWhen(kind, [.. property.GetCustomAttributes<Avenvail.Plugins.Connections.ConnectionWhenAttribute>(), .. parameter?.GetCustomAttributes<Avenvail.Plugins.Connections.ConnectionWhenAttribute>() ?? []]),
                 Accepts(kind, Attr<AcceptsAttribute>()),
-                Integer: clr == typeof(int)));
+                Integer: clr == typeof(int),
+                Suggestions: Suggestions(kind, Attr<Avenvail.Plugins.Connections.ConnectionOptionsAttribute>())));
         }
         return specs;
     }
@@ -283,6 +300,11 @@ public static class SettingsSchema
         }
         return accepts.Formats;
     }
+
+    private static Avenvail.Plugins.Connections.ConnectionOptionsAttribute? Suggestions(WorkflowType kind, Avenvail.Plugins.Connections.ConnectionOptionsAttribute? options) =>
+        options is null || kind is WorkflowType.String or WorkflowType.StringList
+            ? options
+            : throw new InvalidOperationException("[ConnectionOptions] only applies to string and string list settings.");
 
     private static IReadOnlyList<ConnectionWhen>? ConnectionsWhen(WorkflowType kind, IReadOnlyList<Avenvail.Plugins.Connections.ConnectionWhenAttribute> attributes)
     {
@@ -440,6 +462,10 @@ public static class SettingsSchema
                 p["type"] = "object";
                 p["properties"] = new JsonObject { ["id"] = new JsonObject { ["type"] = "string", ["format"] = "uuid" } };
                 break;
+        }
+        if (s.Suggestions is { } suggest)
+        {
+            p["x-connection-options"] = new JsonObject { ["list"] = suggest.List, ["connection"] = suggest.Connection, ["filterBy"] = suggest.FilterBy };
         }
         if (s.Connection is { } connection)
         {

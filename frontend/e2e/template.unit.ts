@@ -59,6 +59,7 @@ test('expressions parse like the backend', () => {
 	expect(parseExpression('{{ steps.save-file.file.name }}').error).toBeNull()
 	expect(parseExpression('{{ not a path }}').error).toBe('path')
 	expect(parseExpression('{{ subject.name | shout }}').error).toBe('filter')
+	expect(parseExpression('{{ subject.name | optional | json }}')).toMatchObject({ filters: [{ name: 'optional', args: [] }, { name: 'json', args: [] }], error: null })
 })
 
 test('replacing a path keeps filters and spacing', () => {
