@@ -23,7 +23,7 @@ export function useWorkflowIssues(o: WorkflowIssuesOptions) {
 			const { input, gap } = waitInputTime(value, zone)
 			if (gap) result.push({
 				severity: 'error', code: 'wait_time_invalid', stepId: step.id, path: '/until',
-				message: t('automations.waitTimeInvalid', { time: input.replace('T', ' '), zone }),
+				message: t('timeZones.skippedTime', { time: input.replace('T', ' '), zone }),
 			})
 		}
 		return result

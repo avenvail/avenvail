@@ -1,5 +1,8 @@
 {
   "timeZones": {
+    "skippedTime": "{time} does not exist in {zone} because the clocks move forward. Choose another time.",
+    "unknownZone": "Your browser doesn't support the time zone {zone}, so this date can't be changed here. Choose another time zone for the workflow.",
+    "invalidTime": "Enter a valid date and time.",
     "choose": "Choose a time zone",
     "useServer": "Use server default",
     "server": "Use server default ({zone})",
@@ -1899,8 +1902,7 @@
       "failed": "Not saved"
     },
     "saveError": "Couldn't save the draft",
-    "waitZone": "Workflow time zone · {zone}",
-    "waitTimeInvalid": "{time} does not exist in {zone} because the clocks move forward. Choose another time.",
+    "dateZone": "Workflow time zone · {zone}",
     "publish": "Publish",
     "published": "Published",
     "publishedHelp": "Turn it on with the Active switch when you're ready.",
@@ -2265,6 +2267,7 @@
       "retry": "Retry",
       "retryError": "Couldn't retry the run",
       "completed": "Finished",
+      "timeZone": "Time zone",
       "retries": "Retries",
       "history": "Steps",
       "stepHistory": "Step: {name}",
@@ -5928,6 +5931,7 @@
     "limitsHelp": "A step that reaches a limit waits instead of failing. Every request counts, retries and tests included.",
     "perMinute": "Requests a minute",
     "perDay": "Requests a day",
+    "dailyReset": "Resets at midnight UTC.",
     "concurrent": "At the same time",
     "privateNetwork": "Allow private network addresses",
     "privateNetworkHelp": "Lets this connection reach services on your own network, such as a home server. Only admins can turn this on.",
@@ -6115,7 +6119,9 @@
       "tokens14": "Tokens, 14 days",
       "noUsage": "No requests in the last 14 days.",
       "unknownTokens": "{n} request didn't report token counts. | {n} requests didn't report token counts.",
-      "limits": "Limits: {perMinute} a minute, {perDay} a day, {concurrent} at once. Days are UTC.",
+      "limits": "Limits: {perMinute} a minute, {perDay} a day, {concurrent} at once.",
+      "reset": "Daily counts reset at midnight UTC, {time} in {zone}.",
+      "resetUtc": "Daily counts reset at midnight UTC.",
       "followsDefault": "Follows the default model",
       "noWorkflows": "No workflow uses this connection yet."
     },
@@ -7356,11 +7362,11 @@
   },
   "preferences": {
     "timeZone": "Time zone",
-    "timeZoneHelp": "Workflows and schedules use this time zone unless they have their own. Runs already in progress keep their original time zone.",
+    "timeZoneHelp": "Dates and times are shown in this time zone. Workflows and schedules use it unless they have their own. Runs already in progress keep their original time zone.",
     "saved": "Time zone saved",
     "saveError": "Couldn't save your time zone",
     "notice": "Use your browser's time zone for your account?",
-    "noticeHelp": "You're using the server default ({zone}). You can change this anytime in Preferences.",
+    "noticeHelp": "Dates and times are shown in the server default ({zone}). You can change this anytime in Preferences.",
     "useDetected": "Use {zone}",
     "keepDefault": "Keep server default"
   },

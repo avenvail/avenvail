@@ -1,7 +1,7 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { CalendarDate, Time } from '@internationalized/date'
 import { describe, expect, it } from 'vitest'
-import { computed, defineComponent, h, provide, ref } from 'vue'
+import { computed, defineComponent, h, provide, reactive, ref } from 'vue'
 import { AutomationsFieldsDateOrTime, AutomationsSettingField } from '#components'
 import type { SettingSchema } from '~/utils/workflow'
 
@@ -93,7 +93,7 @@ describe('SettingField exact date and time', () => {
 
 	it('reads a Wait instant in the workflow zone and keeps edits as local clock readings', async () => {
 		const { wrapper, value } = await mountField('2027-01-15T21:30:00Z', false, instant, undefined, 'Asia/Kathmandu', true)
-		expect(wrapper.get('[data-testid="wait-zone"]').text()).toContain('Asia/Kathmandu')
+		expect(wrapper.get('[data-testid="date-zone"]').text()).toContain('Asia/Kathmandu')
 		expect(wrapper.findComponent(AutomationsFieldsDateOrTime).props('modelValue')).toBe('2027-01-16T03:15')
 		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', new Time(3, 45))
 		expect(value.value).toBe('2027-01-16T03:45')
@@ -101,10 +101,95 @@ describe('SettingField exact date and time', () => {
 
 	it('shows the earlier offset for an ambiguous Wait and preserves the offset of a saved instant', async () => {
 		const { wrapper, value } = await mountField('2027-11-07T01:30', false, instant, undefined, 'America/Chicago', true)
-		expect(wrapper.get('[data-testid="wait-zone"]').text()).toContain('UTC−05:00')
+		expect(wrapper.get('[data-testid="date-zone"]').text()).toContain('UTC−05:00')
 		value.value = '2027-11-07T07:30:00Z'
 		await wrapper.vm.$nextTick()
-		expect(wrapper.get('[data-testid="wait-zone"]').text()).toContain('UTC−06:00')
+		expect(wrapper.get('[data-testid="date-zone"]').text()).toContain('UTC−06:00')
+	})
+
+	it('reads and writes a comparison date as an instant in the workflow zone, not the browser\'s', async () => {
+		const { wrapper, value } = await mountField('2027-01-15T21:30:00Z', false, instant, undefined, 'Asia/Kathmandu')
+		expect(wrapper.get('[data-testid="date-zone"]').text()).toContain('Asia/Kathmandu')
+		expect(wrapper.findComponent(AutomationsFieldsDateOrTime).props('modelValue')).toBe('2027-01-16T03:15')
+		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', new Time(3, 45))
+		expect(value.value).toBe('2027-01-15T22:00:00.000Z')
+		value.value = '2027-01-15T09:00'
+		await wrapper.vm.$nextTick()
+		expect(wrapper.findComponent(AutomationsFieldsDateOrTime).props('modelValue')).toBe('2027-01-15T09:00')
+	})
+
+	it('keeps a condition\'s date when the clocks skip the new time, and asks for another', async () => {
+		const incomplete = new Map<symbol, () => void>()
+		const saved = '2027-03-14T14:30:00Z'
+		const { wrapper, value } = await mountField(saved, false, instant, incomplete, 'America/Chicago')
+		const time = () => wrapper.findComponent({ name: 'UInputTime' })
+		time().vm.$emit('update:modelValue', new Time(2, 30))
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe(saved)
+		expect(wrapper.text()).toContain('2027-03-14 02:30 does not exist in America/Chicago')
+		expect(time().props('modelValue')).toEqual(new Time(2, 30))
+		expect(incomplete.size).toBe(1)
+
+		time().vm.$emit('update:modelValue', new Time(3, 30))
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe('2027-03-14T08:30:00.000Z')
+		expect(wrapper.text()).not.toContain('does not exist')
+		expect(incomplete.size).toBe(0)
+	})
+
+	it('lets go of a refused date when the setting turns into another type', async () => {
+		const incomplete = new Map<symbol, () => void>()
+		const fieldSchema = reactive({ ...instant }) as SettingSchema
+		const { wrapper, value } = await mountField('2027-03-14T14:30:00Z', false, fieldSchema, incomplete, 'America/Chicago')
+		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', new Time(2, 30))
+		await wrapper.vm.$nextTick()
+		expect(incomplete.size).toBe(1)
+		fieldSchema['x-type'] = 'string'
+		await wrapper.vm.$nextTick()
+		await wrapper.vm.$nextTick()
+		expect(wrapper.text()).not.toContain('does not exist')
+		expect(incomplete.size).toBe(0)
+		expect(value.value).toBe('2027-03-14T14:30:00Z')
+	})
+
+	it('moves to the time when a dialog asks about a refused date', async () => {
+		const incomplete = new Map<symbol, () => void>()
+		const { wrapper } = await mountField('2027-03-14T14:30:00Z', false, instant, incomplete, 'America/Chicago')
+		document.body.append(wrapper.element)
+		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', new Time(2, 30))
+		await wrapper.vm.$nextTick()
+		incomplete.values().next().value!()
+		expect(document.activeElement).toBe(segment(wrapper, 'hour'))
+		wrapper.element.remove()
+	})
+
+	it('goes back to the saved date when a refused time is changed to it', async () => {
+		const { wrapper, value } = await mountField('2027-03-14T14:30:00.000Z', false, instant, undefined, 'America/Chicago')
+		const time = () => wrapper.findComponent({ name: 'UInputTime' })
+		time().vm.$emit('update:modelValue', new Time(2, 30))
+		await wrapper.vm.$nextTick()
+		time().vm.$emit('update:modelValue', new Time(9, 30))
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe('2027-03-14T14:30:00.000Z')
+		expect(wrapper.text()).not.toContain('does not exist')
+	})
+
+	it('keeps a condition\'s date when the browser doesn\'t know the zone', async () => {
+		const saved = '2027-01-15T21:30:00Z'
+		const { wrapper, value } = await mountField(saved, false, instant, undefined, 'Factory')
+		const field = wrapper.findComponent(AutomationsFieldsDateOrTime)
+		field.vm.$emit('update:modelValue', '2027-01-15T09:30')
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe(saved)
+		expect(wrapper.text()).toContain('Your browser doesn\'t support the time zone Factory')
+		expect(field.props('modelValue')).toBe('2027-01-15T09:30')
+
+		field.vm.$emit('update:modelValue', '2027-01-15T22:00:00Z')
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe('2027-01-15T22:00:00Z')
+		expect(wrapper.text()).not.toContain('Your browser')
+		field.vm.$emit('update:modelValue', undefined)
+		expect(value.value).toBeUndefined()
 	})
 
 	it('detects gaps and overlaps without assuming a one-hour change', () => {
@@ -115,7 +200,7 @@ describe('SettingField exact date and time', () => {
 	})
 
 	it('waits for a time before saving a date, and keeps the time required', async () => {
-		const { wrapper, value } = await mountField(undefined, false, instant)
+		const { wrapper, value } = await mountField(undefined, false, instant, undefined, 'Asia/Kathmandu')
 		expect(wrapper.findComponent(AutomationsFieldsDateOrTime).exists()).toBe(true)
 
 		wrapper.findComponent({ name: 'UInputDate' }).vm.$emit('update:modelValue', new CalendarDate(2027, 1, 15))
@@ -125,18 +210,17 @@ describe('SettingField exact date and time', () => {
 
 		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', new Time(9, 30))
 		await wrapper.vm.$nextTick()
-		expect(value.value).toBe(instantFromLocalInput('2027-01-15T09:30'))
+		expect(value.value).toBe('2027-01-15T03:45:00.000Z')
 		expect(wrapper.find('button[aria-label="Clear the time"]').exists()).toBe(false)
 		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', undefined)
-		expect(value.value).toBe(instantFromLocalInput('2027-01-15T09:30'))
+		expect(value.value).toBe('2027-01-15T03:45:00.000Z')
 	})
 
-	it('shows a saved instant in local time and keeps its time when the date changes', async () => {
-		const saved = instantFromLocalInput('2027-03-02T18:45')!
-		const { wrapper, value } = await mountField(saved, false, instant)
+	it('shows a saved instant in the workflow zone and keeps its time when the date changes', async () => {
+		const { wrapper, value } = await mountField('2027-03-02T13:00:00Z', false, instant, undefined, 'Asia/Kathmandu')
 		expect(wrapper.findComponent({ name: 'UInputTime' }).props('modelValue')).toEqual(new Time(18, 45))
 		wrapper.findComponent({ name: 'UInputDate' }).vm.$emit('update:modelValue', new CalendarDate(2027, 3, 3))
-		expect(value.value).toBe(instantFromLocalInput('2027-03-03T18:45'))
+		expect(value.value).toBe('2027-03-03T13:00:00.000Z')
 		await wrapper.vm.$nextTick()
 		await wrapper.find('button[aria-label="Clear the date"]').trigger('click')
 		expect(value.value).toBeUndefined()
@@ -172,7 +256,7 @@ describe('SettingField incomplete exact date', () => {
 
 	it('asks for a time when focus leaves a date without one, and lets a dialog keep it open', async () => {
 		const incomplete = new Map<symbol, () => void>()
-		const { wrapper, value } = await mountField(undefined, false, instant, incomplete)
+		const { wrapper, value } = await mountField(undefined, false, instant, incomplete, 'Asia/Kathmandu')
 		wrapper.findComponent({ name: 'UInputDate' }).vm.$emit('update:modelValue', new CalendarDate(2027, 1, 15))
 		await wrapper.vm.$nextTick()
 		expect(wrapper.find('[data-testid="date-incomplete"]').exists()).toBe(false)
@@ -184,7 +268,7 @@ describe('SettingField incomplete exact date', () => {
 
 		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', new Time(9, 0))
 		await wrapper.vm.$nextTick()
-		expect(value.value).toBe(instantFromLocalInput('2027-01-15T09:00'))
+		expect(value.value).toBe('2027-01-15T03:15:00.000Z')
 		expect(wrapper.find('[data-testid="date-incomplete"]').exists()).toBe(false)
 		expect(incomplete.size).toBe(0)
 	})

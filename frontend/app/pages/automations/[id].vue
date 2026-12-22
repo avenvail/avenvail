@@ -316,6 +316,7 @@ const draft = useWorkflowDraft({
 const { workflow, definition, legacyDates, layout, shapes, loadError, editKey, saveState, canUndo, canRedo, load, changed, moved, flush } = draft
 const inheritedZone = computed(() => draft.inheritedZone.value ?? { id: accountZone.value, source: accountSource.value })
 const workflowZone = computed(() => draft.workflowZone.value ?? inheritedZone.value.id)
+provide(workflowZoneKey, workflowZone)
 const scheduleZone = computed(() => ({
 	value: draft.scheduleZone.value,
 	set: (zone: string | null) => draft.setZone('schedule', zone),

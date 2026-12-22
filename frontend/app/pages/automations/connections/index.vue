@@ -110,7 +110,7 @@
 								{{ item.usedBy.length }}
 							</td>
 							<td class="px-3 py-2 hidden md:table-cell whitespace-nowrap text-sm" data-testid="connection-status">
-								<span v-if="item.lastTest" class="inline-flex items-center gap-1.5" :title="formatDate(item.lastTest.at)">
+								<span v-if="item.lastTest" class="inline-flex items-center gap-1.5" :title="formatDateDetail(item.lastTest.at)">
 									<UIcon :name="statusStyles[item.lastTest.status].icon" class="size-4" :class="statusStyles[item.lastTest.status].class" />
 									<span>{{ t(`connections.lastTest.${item.lastTest.status}`) }}</span>
 									<span class="text-muted">· {{ formatRelative(item.lastTest.at) }}</span>

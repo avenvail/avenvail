@@ -35,6 +35,12 @@ test('the schedule inherits the workflow zone and a legacy edit keeps its UTC sc
 		expect((await page.request.post(`${path}/publish`, { headers })).ok()).toBe(true)
 		const enabled = await page.request.post(`${path}/enable`, { headers })
 		expect((await enabled.json()).nextRunAt).toContain('T19:00:00')
+		// The browser, server, account and workflow are all in different zones here. The list follows the account.
+		await page.goto('/automations')
+		const next = page.getByTestId('workflow-next-run')
+		const at = new Date((await enabled.json()).nextRunAt)
+		await expect(next).toContainText(at.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Chicago' }))
+		await expect(next).toHaveAttribute('title', /America\/Chicago \(UTC\u22120[56]:00\)/)
 		await page.goto(`/automations/${id}`)
 		await page.getByTestId('node-trigger').click()
 		await expect(page.getByTestId('schedule-zone')).toContainText('Workflow default · Pacific/Kiritimati (UTC+14:00)')
@@ -93,7 +99,7 @@ test('the schedule inherits the workflow zone and a legacy edit keeps its UTC sc
 		await expect(page.getByTestId('workflow-zone')).toContainText('Account default · America/Chicago')
 		await page.getByRole('tab', { name: 'Editor' }).click()
 		await page.getByTestId('node-wait').click()
-		await expect(page.getByTestId('wait-zone')).toContainText('America/Chicago')
+		await expect(page.getByTestId('date-zone')).toContainText('America/Chicago')
 		const gap = '2027-03-14 02:30 does not exist in America/Chicago'
 		await expect(page.getByTestId('setting-/until')).toContainText(gap)
 		await page.getByTestId('workflow-test').click()

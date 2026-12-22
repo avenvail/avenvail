@@ -3,7 +3,7 @@ import { utcOffsetLabel } from './timeZones'
 
 const offsetPattern = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i
 
-/** An instant as the value of a datetime-local input in the browser's time zone, or '' when it isn't one. */
+/** An instant as the value of a datetime-local input in the given time zone (the browser's by default), or '' when it isn't one. */
 export function localDateTimeInput(iso: string, timeZone = getLocalTimeZone()): string {
 	try {
 		return toCalendarDateTime(parseAbsolute(iso, timeZone)).toString().slice(0, 16)
@@ -13,17 +13,29 @@ export function localDateTimeInput(iso: string, timeZone = getLocalTimeZone()): 
 	}
 }
 
-/** A datetime-local input value, read in the browser's time zone, as a UTC instant. */
+/** A datetime-local input value, read in the given time zone (the browser's by default), as a UTC instant. Undefined for a time the clocks skip there. */
 export function instantFromLocalInput(value: string, timeZone = getLocalTimeZone()): string | undefined {
 	try {
-		return toZoned(parseDateTime(value), timeZone).toAbsoluteString()
+		const wall = parseDateTime(value)
+		const at = toZoned(wall, timeZone)
+		return toCalendarDateTime(at).compare(wall) === 0 ? at.toAbsoluteString() : undefined
 	}
 	catch {
 		return undefined
 	}
 }
 
-/** Keep a Wait's local clock reading intact, even in a gap. Only an explicit offset fixes an instant. */
+/** Whether the text is a date and time with its own offset, which needs no time zone to be an instant. */
+export function hasOffset(value: string): boolean {
+	try {
+		return value.includes('T') && offsetPattern.test(value) && !!parseAbsolute(value, 'UTC')
+	}
+	catch {
+		return false
+	}
+}
+
+/** Keep a local clock reading intact, even in a gap. Only an explicit offset fixes an instant. */
 export function waitInputTime(value: string, timeZone: string): { input: string, gap: boolean, offset?: string } {
 	try {
 		const instant = value.includes('T') && offsetPattern.test(value) ? parseAbsolute(value, timeZone) : null

@@ -166,7 +166,7 @@
 									</UBadge>
 									<span v-else class="inline-block text-muted first-letter:uppercase">{{ expiresLabel(s) }}</span>
 								</td>
-								<td class="px-4 py-2 text-end text-muted tabular-nums hidden md:table-cell" :title="s.lastAccessedAt ? t('shares.lastOpened', { date: formatDate(s.lastAccessedAt) }) : undefined">
+								<td class="px-4 py-2 text-end text-muted tabular-nums hidden md:table-cell" :title="s.lastAccessedAt ? t('shares.lastOpened', { date: formatDateDetail(s.lastAccessedAt) }) : undefined">
 									{{ s.views }}
 								</td>
 								<td class="px-4 py-2 text-end text-muted tabular-nums whitespace-nowrap hidden md:table-cell">
@@ -316,8 +316,8 @@ function libraryLink(s: SharedLink) {
 }
 
 function createdLabel(iso: string) {
-	const days = daysAgo(iso)
-	const time = new Date(iso).toLocaleTimeString(formatLocale(), { timeStyle: 'short' })
+	const days = daysAgo(iso, accountTimeZone())
+	const time = new Date(iso).toLocaleTimeString(formatLocale(), { timeStyle: 'short', timeZone: accountTimeZone() })
 	if (days === 0) return t('shares.createdToday', { time })
 	if (days === 1) return t('shares.createdYesterday', { time })
 	return t('shares.createdOn', { date: formatCompactDate(iso) })
@@ -334,9 +334,9 @@ function expiresLabel(s: SharedLink) {
 }
 
 function expiresTitle(s: SharedLink) {
-	if (s.revokedAt) return t('fileDetail.revokedOn', { date: formatDate(s.revokedAt) })
+	if (s.revokedAt) return t('fileDetail.revokedOn', { date: formatDateDetail(s.revokedAt) })
 	if (!s.expiresAt) return undefined
-	return t(s.active || Date.parse(s.expiresAt) > Date.now() ? 'fileDetail.expiresOn' : 'fileDetail.expiredOn', { date: formatDate(s.expiresAt) })
+	return t(s.active || Date.parse(s.expiresAt) > Date.now() ? 'fileDetail.expiresOn' : 'fileDetail.expiredOn', { date: formatDateDetail(s.expiresAt) })
 }
 
 function rowActions(s: SharedLink): DropdownMenuItem[][] {
