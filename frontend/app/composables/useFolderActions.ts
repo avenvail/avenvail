@@ -31,6 +31,7 @@ export function useFolderActions(o: FolderActionsOptions) {
 		return id ? byId.value.get(id)?.name ?? t('files.title') : t('files.title')
 	}
 
+	const bulk = useBulkRun()
 	const nameDialog = ref<NameDialog | null>(null)
 	const nameDialogOpen = computed({
 		get: () => !!nameDialog.value,
@@ -50,7 +51,7 @@ export function useFolderActions(o: FolderActionsOptions) {
 
 	async function submitName(name: string) {
 		const dialog = nameDialog.value
-		if (!dialog) return
+		if (!dialog || (dialog.mode === 'create' && dialog.moveIds && bulk.blocked())) return
 		nameBusy.value = true
 		nameError.value = null
 		try {
@@ -99,12 +100,14 @@ export function useFolderActions(o: FolderActionsOptions) {
 	}
 
 	async function moveFilesTo(ids: string[], destination: string | null) {
-		const { data: result } = await Api.bulkFiles({ body: { action: 'move', ids, folderId: destination } })
+		const result = await bulk.sendAll(ids, batch => Api.bulkFiles({ body: { action: 'move', ids: batch, folderId: destination } }))
+		if (!result) return
 		bulkToast(toast, t, result, t('move.moved', { name: folderName(destination) }), t('bulk.files', { n: result.succeeded }, result.succeeded))
 		await o.afterBulk()
 	}
 
 	async function moveToNew(name: string) {
+		if (moving.value?.kind === 'files' && bulk.blocked()) return
 		moveBusy.value = true
 		let folder: Folder
 		try {
@@ -125,6 +128,7 @@ export function useFolderActions(o: FolderActionsOptions) {
 		moveBusy.value = true
 		try {
 			if (target.kind === 'files') {
+				if (bulk.blocked()) return
 				moving.value = null
 				await moveFilesTo(target.ids, destination)
 				return

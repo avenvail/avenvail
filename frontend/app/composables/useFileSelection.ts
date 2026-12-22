@@ -6,10 +6,13 @@ export type BulkResult = Api.BulkResult
 type Toast = ReturnType<typeof useToast>
 type Translate = ReturnType<typeof useI18n>['t']
 
-/** A success toast for a bulk result, or a warning that names how many items failed. */
-export function bulkToast(toast: Toast, t: Translate, result: BulkResult, title: string, description: string, actions?: { label: string, onClick: () => void }[]) {
-	if (result.failed) {
-		toast.add({ title, description: t('bulk.partial', { ok: result.succeeded, failed: result.failed }, result.failed), color: 'warning', icon: 'i-lucide-triangle-alert', actions: actions?.map(a => ({ ...a, color: 'neutral' as const, variant: 'outline' as const })) })
+/** A success toast for a bulk result, or a warning that says how many items failed or why it stopped partway. */
+export function bulkToast(toast: Toast, t: Translate, result: BatchedBulkResult, title: string, description: string, actions?: { label: string, onClick: () => void }[]) {
+	if (result.failed || result.error) {
+		const problem = result.error
+			? t('bulk.stopped', { ok: result.succeeded, left: result.failed + result.unsent, reason: problemMessage(result.error) })
+			: t('bulk.partial', { ok: result.succeeded, failed: result.failed }, result.failed)
+		toast.add({ title, description: problem, color: 'warning', icon: 'i-lucide-triangle-alert', actions: actions?.map(a => ({ ...a, color: 'neutral' as const, variant: 'outline' as const })) })
 	}
 	else {
 		toast.add({ title, description, color: 'success', icon: 'i-lucide-check', actions: actions?.map(a => ({ ...a, color: 'neutral' as const, variant: 'outline' as const })) })
