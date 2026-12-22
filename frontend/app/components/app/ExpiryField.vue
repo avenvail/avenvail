@@ -1,5 +1,5 @@
 <template>
-	<UFormField :label="label" :name="name" :error="error">
+	<UFormField :label="label" :name="name" :error="skipped ?? error">
 		<USelect v-model="choice" :items="items" class="w-full" data-testid="expiry-select" />
 		<div v-if="hours === customExpiry" class="mt-2 space-y-1">
 			<UInput v-model="at" type="datetime-local" :min="min" class="w-full" :aria-label="t('expiry.atLabel')" data-testid="expiry-at" />
@@ -38,5 +38,11 @@ const zone = computed(() => {
 	const timeZone = accountTimeZone()
 	const instant = instantFromLocalInput(at.value, timeZone)
 	return timeZoneName(timeZone, locale.value, instant ? new Date(instant) : new Date())
+})
+const skipped = computed(() => {
+	const timeZone = accountTimeZone()
+	return hours.value === customExpiry && waitInputTime(at.value, timeZone).gap
+		? t('timeZones.skippedTime', { time: at.value.replace('T', ' '), zone: timeZone })
+		: undefined
 })
 </script>

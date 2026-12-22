@@ -1,5 +1,8 @@
 {
   "timeZones": {
+    "skippedTime": "{time} does not exist in {zone} because the clocks move forward. Choose another time.",
+    "unknownZone": "Your browser doesn't support the time zone {zone}, so this date can't be changed here. Choose another time zone for the workflow.",
+    "invalidTime": "Enter a valid date and time.",
     "choose": "Choose a time zone",
     "useServer": "Use server default",
     "server": "Use server default ({zone})",
@@ -1900,7 +1903,6 @@
     },
     "saveError": "Couldn't save the draft",
     "dateZone": "Workflow time zone · {zone}",
-    "waitTimeInvalid": "{time} does not exist in {zone} because the clocks move forward. Choose another time.",
     "publish": "Publish",
     "published": "Published",
     "publishedHelp": "Turn it on with the Active switch when you're ready.",

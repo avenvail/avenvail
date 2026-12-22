@@ -313,7 +313,7 @@ const placeholder = computed(() => {
 })
 const modelChecks = new Set(['model_feature_unsupported', 'model_feature_unknown'])
 const issues = computed(() => ctx.value.issues.filter(i => !modelChecks.has(i.code) && (i.path === props.path || (i.path?.startsWith(`${props.path}/`) && !hasChildren.value))))
-const error = computed(() => issues.value.find(i => i.severity === 'error')?.message)
+const error = computed(() => rejectedMessage.value ?? issues.value.find(i => i.severity === 'error')?.message)
 const warning = computed(() => issues.value.find(i => i.severity === 'warning')?.message)
 const suggested = computed(() => ctx.value.suggested.has(props.path))
 const hasChildren = computed(() => type.value === 'object' || (type.value === 'list' && !scalarItem(props.schema)))
@@ -343,6 +343,7 @@ if (tokenPicker.value) {
 function set(value: unknown) {
 	ctx.value.unsuggest(props.path)
 	ctx.value.touch(props.path)
+	rejected.value = undefined
 	model.value = value === '' || value === undefined || (Array.isArray(value) && value.length === 0 && !props.required) ? undefined : value
 }
 
@@ -468,10 +469,34 @@ const inputTime = computed(() => type.value === 'date-time' && !editor.value
 	: null)
 
 const dateValue = computed({
-	get: () => inputTime.value?.input ?? '',
+	get: () => rejected.value ?? inputTime.value?.input ?? '',
 	// Wait until keeps the clock reading, so a skipped time can be flagged. Comparisons store the instant.
-	set: (v: string) => set(ctx.value.node?.id === 'avenvail.core.wait' ? v : v && instantFromLocalInput(v, inputZone.value)),
+	set: (v: string) => {
+		const value = !v || ctx.value.node?.id === 'avenvail.core.wait' || hasOffset(v) ? v : instantFromLocalInput(v, inputZone.value)
+		if (value === undefined) rejected.value = v
+		else set(value)
+	},
 })
+
+/** A date that can't be saved. It stays in the input with a message, and the setting keeps its last value. */
+const rejected = ref<string>()
+const rejectedMessage = computed(() => {
+	if (rejected.value === undefined) return undefined
+	const zone = inputZone.value
+	if (!browserKnows(zone)) return t('timeZones.unknownZone', { zone })
+	return waitInputTime(rejected.value, zone).gap
+		? t('timeZones.skippedTime', { time: rejected.value.replace('T', ' '), zone })
+		: t('timeZones.invalidTime')
+})
+watch([model, inputZone], () => { rejected.value = undefined })
+
+const incomplete = inject(incompleteInputsKey, null)
+const rejectedKey = Symbol('rejected-date')
+watch(rejected, (v) => {
+	if (v === undefined) incomplete?.delete(rejectedKey)
+	else incomplete?.set(rejectedKey, () => document.getElementById(fieldId)?.focus())
+})
+onBeforeUnmount(() => incomplete?.delete(rejectedKey))
 
 const dayValue = computed({
 	get: () => typeof model.value === 'string' ? (savedDay(model.value) ?? model.value) : undefined,

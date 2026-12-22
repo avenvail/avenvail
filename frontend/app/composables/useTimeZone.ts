@@ -2,7 +2,7 @@ import { fromDate, getLocalTimeZone } from '@internationalized/date'
 
 const known = new Map<string, boolean>()
 
-function browserKnows(timeZone: string) {
+export function browserKnows(timeZone: string) {
 	let supported = known.get(timeZone)
 	if (supported === undefined) {
 		try {

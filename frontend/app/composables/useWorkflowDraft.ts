@@ -14,7 +14,8 @@ function withPositions(d: WorkflowDefinition, saved: WorkflowLayout | null): Wor
 	return { ...saved, positions }
 }
 
-function zoneOverride(d: WorkflowDefinition | null, scope: 'workflow' | 'schedule') {
+/** The zone a definition sets itself, or null when it follows the account. Version 1 without one means UTC. */
+export function zoneOverride(d: WorkflowDefinition | null, scope: 'workflow' | 'schedule') {
 	const value = scope === 'workflow' ? d?.options?.timeZone : d?.trigger.settings?.timeZone
 	return typeof value === 'string' && value ? value : d?.schemaVersion === 1 ? 'UTC' : null
 }

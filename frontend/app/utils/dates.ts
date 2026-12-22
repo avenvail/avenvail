@@ -13,13 +13,25 @@ export function localDateTimeInput(iso: string, timeZone = getLocalTimeZone()): 
 	}
 }
 
-/** A datetime-local input value, read in the browser's time zone, as a UTC instant. */
+/** A datetime-local input value, read in the browser's time zone, as a UTC instant. Undefined for a time the clocks skip there. */
 export function instantFromLocalInput(value: string, timeZone = getLocalTimeZone()): string | undefined {
 	try {
-		return toZoned(parseDateTime(value), timeZone).toAbsoluteString()
+		const wall = parseDateTime(value)
+		const at = toZoned(wall, timeZone)
+		return toCalendarDateTime(at).compare(wall) === 0 ? at.toAbsoluteString() : undefined
 	}
 	catch {
 		return undefined
+	}
+}
+
+/** Whether the text is a date and time with its own offset, which needs no time zone to be an instant. */
+export function hasOffset(value: string): boolean {
+	try {
+		return value.includes('T') && offsetPattern.test(value) && !!parseAbsolute(value, 'UTC')
+	}
+	catch {
+		return false
 	}
 }
 

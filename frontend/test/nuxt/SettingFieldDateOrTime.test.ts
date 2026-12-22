@@ -118,6 +118,54 @@ describe('SettingField exact date and time', () => {
 		expect(wrapper.findComponent(AutomationsFieldsDateOrTime).props('modelValue')).toBe('2027-01-15T09:00')
 	})
 
+	it('keeps a condition\'s date when the clocks skip the new time, and asks for another', async () => {
+		const incomplete = new Map<symbol, () => void>()
+		const saved = '2027-03-14T14:30:00Z'
+		const { wrapper, value } = await mountField(saved, false, instant, incomplete, 'America/Chicago')
+		const time = () => wrapper.findComponent({ name: 'UInputTime' })
+		time().vm.$emit('update:modelValue', new Time(2, 30))
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe(saved)
+		expect(wrapper.text()).toContain('2027-03-14 02:30 does not exist in America/Chicago')
+		expect(time().props('modelValue')).toEqual(new Time(2, 30))
+		expect(incomplete.size).toBe(1)
+
+		time().vm.$emit('update:modelValue', new Time(3, 30))
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe('2027-03-14T08:30:00.000Z')
+		expect(wrapper.text()).not.toContain('does not exist')
+		expect(incomplete.size).toBe(0)
+	})
+
+	it('goes back to the saved date when a refused time is changed to it', async () => {
+		const { wrapper, value } = await mountField('2027-03-14T14:30:00.000Z', false, instant, undefined, 'America/Chicago')
+		const time = () => wrapper.findComponent({ name: 'UInputTime' })
+		time().vm.$emit('update:modelValue', new Time(2, 30))
+		await wrapper.vm.$nextTick()
+		time().vm.$emit('update:modelValue', new Time(9, 30))
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe('2027-03-14T14:30:00.000Z')
+		expect(wrapper.text()).not.toContain('does not exist')
+	})
+
+	it('keeps a condition\'s date when the browser doesn\'t know the zone', async () => {
+		const saved = '2027-01-15T21:30:00Z'
+		const { wrapper, value } = await mountField(saved, false, instant, undefined, 'Factory')
+		const field = wrapper.findComponent(AutomationsFieldsDateOrTime)
+		field.vm.$emit('update:modelValue', '2027-01-15T09:30')
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe(saved)
+		expect(wrapper.text()).toContain('Your browser doesn\'t support the time zone Factory')
+		expect(field.props('modelValue')).toBe('2027-01-15T09:30')
+
+		field.vm.$emit('update:modelValue', '2027-01-15T22:00:00Z')
+		await wrapper.vm.$nextTick()
+		expect(value.value).toBe('2027-01-15T22:00:00Z')
+		expect(wrapper.text()).not.toContain('Your browser')
+		field.vm.$emit('update:modelValue', undefined)
+		expect(value.value).toBeUndefined()
+	})
+
 	it('detects gaps and overlaps without assuming a one-hour change', () => {
 		expect(waitInputTime('2027-10-03T02:15', 'Australia/Lord_Howe')).toEqual({ input: '2027-10-03T02:15', gap: true })
 		expect(waitInputTime('2027-04-04T01:45', 'Australia/Lord_Howe').offset).toBe('UTC+11:00')
