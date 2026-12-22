@@ -92,7 +92,7 @@
 			</template>
 
 			<template v-else>
-				<div v-if="external || stepIssues.length || surface === 'both'" class="px-4 pt-4 space-y-3">
+				<div v-if="external || stepIssues.length || surface === 'both'" class="p-4 space-y-3">
 					<UButton
 						v-if="surface === 'both'"
 						icon="i-lucide-sliders-horizontal"
