@@ -3316,6 +3316,9 @@
               "title": "Folder",
               "description": "Leave empty for All files."
             },
+            "originalFolder": {
+              "title": "Same folder as the original file"
+            },
             "createPath": {
               "title": "Subfolders",
               "description": "Folders to create inside it, such as {'{{'} trigger.file.createdAt {'|'} date: 'yyyy/MM' {'}}'}."
@@ -3421,9 +3424,27 @@
                 }
               }
             },
+            "replace": {
+              "title": "Save as",
+              "choices": {
+                "false": {
+                  "label": "A new file",
+                  "help": "Leaves the original file as it is."
+                },
+                "true": {
+                  "label": "The original file",
+                  "help": "Replaces the content of the run's file. Its links, tags and fields stay, and the previous version goes to Trash."
+                }
+              }
+            },
             "name": {
               "title": "Name",
-              "placeholder": "Keep the content's name"
+              "placeholder": "Keep the content's name",
+              "placeholderWhen": {
+                "replace": {
+                  "true": "Keep the original's name"
+                }
+              }
             },
             "folder": {
               "title": "Folder",
@@ -3431,8 +3452,14 @@
               "placeholderWhen": {
                 "primary": {
                   "true": "Keep the upload's folder"
+                },
+                "replace": {
+                  "true": "Keep the original's folder"
                 }
               }
+            },
+            "originalFolder": {
+              "title": "Same folder as the original file"
             },
             "createPath": {
               "title": "Subfolders",

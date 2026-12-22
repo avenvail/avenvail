@@ -86,6 +86,10 @@ function linesOf(key: string, schema: SettingSchema): Line[] {
 		const names = [...summaries.tags(v), ...(Array.isArray(settings.value[schema['x-editor-with']?.[0] ?? '']) ? settings.value[schema['x-editor-with']![0]!] as string[] : [])]
 		return names.length ? [{ text: names.join(', ') }] : []
 	}
+	if (editor === 'folder') {
+		const original = summaries.originalFolder(n, schema, settings.value)
+		if (original) return [{ label, text: original }]
+	}
 	if (!set && !(schema['x-type'] === 'boolean' && schema.default === true) && !schema['x-choices']) {
 		if (!needed) return []
 		return [{ label, text: t('automations.configure.notSet'), tone: issueAt(key) ? 'error' : 'warning' }]

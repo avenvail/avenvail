@@ -181,7 +181,7 @@
 					<AutomationsFieldsDuration v-else-if="type === 'duration'" :id="fieldId" v-model="literalText" :placeholder="placeholder" :default-unit="schema['x-unit']" :disabled="ctx.readonly" :size="size" />
 					<USelectMenu v-else-if="tokenPicker" :id="fieldId" v-model="listValue" :items="tokenItems" value-key="value" multiple :placeholder="t('automations.values.chooseTokens')" :disabled="ctx.readonly" class="w-full" />
 					<UInputTags v-else-if="type === 'string-list'" :id="fieldId" v-model="listValue" :max="maxItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
-					<AutomationsFieldsFolder v-else-if="type === 'folder'" :id="fieldId" v-model="model" :placeholder="placeholder" :size="size" />
+					<AutomationsFieldsFolder v-else-if="type === 'folder'" :id="fieldId" v-model="model" :schema="schema" :placeholder="placeholder" :size="size" />
 					<USelectMenu v-else-if="type === 'field'" :id="fieldId" v-model="idValue" :items="fieldItems" value-key="value" :placeholder="placeholder ?? t('automations.values.chooseField')" :disabled="ctx.readonly" :size="size" class="w-full">
 						<template #empty>
 							<NuxtLink to="/settings/fields" class="text-sm text-muted hover:text-highlighted">

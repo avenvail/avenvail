@@ -401,6 +401,27 @@ public sealed class WorkflowContentStore(
         await CheckCountAsync(db, ct);
         var id = Guid.CreateVersion7();
         var path = WorkingStorage.WorkingPath(run.RunId, id);
+        if (await SimulatedAsync(db, file, ct) is { } simulated)
+        {
+            if (!await scope.ServiceProvider.GetRequiredService<StagingAccounting>().FitsAsync(run.OwnerId, simulated.Item.Size, ct))
+            {
+                throw new NodeException("staging_full", "There's no room to stage more working files right now.", retryable: true);
+            }
+            try
+            {
+                await using (var saved = await WorkingItems.OpenAsync(scope.ServiceProvider, simulated.Item, ct))
+                await using (var output = storage.Create(path))
+                {
+                    await saved.CopyToAsync(output, ct);
+                }
+                return await AddAsync(scope.ServiceProvider, db, id, path, simulated.Name, baseline: true, simulated.Item.Sha256, ct);
+            }
+            catch
+            {
+                storage.Delete(path);
+                throw;
+            }
+        }
         var (source, blob) = await ReferenceAsync(db, file, id, path, ct);
         try
         {
@@ -441,6 +462,27 @@ public sealed class WorkflowContentStore(
             await db.WorkingItems.Where(i => i.Id == id).ExecuteDeleteAsync(CancellationToken.None);
             throw;
         }
+    }
+
+    /// <summary>What a simulated Save file stored in the file earlier in this test, with the name the file has in the test.</summary>
+    private async Task<(WorkingItem Item, string Name)?> SimulatedAsync(AvenvailDbContext db, FileRef file, CancellationToken ct)
+    {
+        if (!run.Test || await db.WorkflowTestFiles.AsNoTracking()
+            .SingleOrDefaultAsync(f => f.RunId == run.RunId && f.FileId == file.Id, ct) is not { } row)
+        {
+            return null;
+        }
+        var unavailable = new NodeException("resource_unavailable", "The file isn't available: it was deleted, trashed or belongs to someone else.");
+        if (row.Trashed)
+        {
+            throw unavailable;
+        }
+        if (row.ContentId is not { } contentId)
+        {
+            return null;
+        }
+        var item = await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == contentId && i.RunId == run.RunId && i.OwnerId == run.OwnerId, ct) ?? throw unavailable;
+        return (item, JsonSerializer.Deserialize<WorkflowFile>(row.Value, WorkflowJson.Options)!.Name);
     }
 
     /// <summary>Adds the loading item, holding the file's blob, only while the file and its blob are still active.</summary>
@@ -494,6 +536,10 @@ public sealed class WorkflowContentStore(
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        if (await SimulatedAsync(db, file, ct) is { } simulated)
+        {
+            return await WorkingItems.OpenAsync(scope.ServiceProvider, simulated.Item, ct);
+        }
         var key = await db.Files.AsNoTracking()
             .Where(f => f.Id == file.Id && f.OwnerId == run.OwnerId && f.State == FileState.Active && f.Blob != null)
             .Select(f => f.Blob!.ObjectKey)

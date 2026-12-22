@@ -124,6 +124,10 @@ public sealed class WorkflowStarter(
                 Source = item.Source,
                 Baseline = true,
             });
+            if (await TestWorkflowFiles.SampleAsync(db, run.Id, fileId, workflow.OwnerId, ct) is { } sample)
+            {
+                db.WorkflowTestFiles.Add(sample);
+            }
             await db.SaveChangesAsync(ct);
             working.Move(incoming, path);
             var held = true;

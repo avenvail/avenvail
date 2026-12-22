@@ -991,7 +991,7 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 		}
 		case 'avenvail.core.move-to-folder': {
 			const f = requireSubject(file)
-			let folderId = (s.folder as { id?: string } | undefined)?.id ?? null
+			let folderId = s.originalFolder === true ? f.detail.folderId ?? null : (s.folder as { id?: string } | undefined)?.id ?? null
 			const base = folderId ? store.folder(folderId) : null
 			if (folderId && !base) throw new StepError('resource_missing', 'The folder no longer exists.')
 			for (const part of text(s.createPath).split('/').map(p => p.trim()).filter(Boolean)) {

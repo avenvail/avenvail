@@ -141,7 +141,8 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     /// Adds jobs and run records to the context, with a live notice that the file changed when a processor starts, so Files
     /// shows the processing; the caller saves. An automatic request joins the attempt already queued
     /// or running for the file, which reads the file and settings as they are when it gets to them. A manual request
-    /// always starts a new attempt, so it can't be lost to a job that has already decided.
+    /// always starts a new attempt, so it can't be lost to a job that has already decided. A file in Trash gets no jobs:
+    /// what would have run is recorded as skipped, and restoring the file queues it.
     /// </summary>
     /// <param name="announce">
     /// When every processor is queued, adds the <see cref="AvenvailEvents.FileProcessed"/> event if none of them has
@@ -171,6 +172,10 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
                 if (reason is null && !await ConnectedAsync(processor, ct))
                 {
                     reason = ProcessorSkipReasons.NeedsConnection;
+                }
+                if (reason is null && file.State == FileState.Trashed)
+                {
+                    reason = ProcessorSkipReasons.Trashed;
                 }
                 if (reason is not null)
                 {

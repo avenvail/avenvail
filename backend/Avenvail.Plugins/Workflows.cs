@@ -681,8 +681,12 @@ public sealed record WorkflowContent(
 
 /// <param name="Name">The saved file's name; the content's name when null.</param>
 /// <param name="KeepExtension">Adds the content's extension when <paramref name="Name"/> lacks it.</param>
-/// <param name="Folder">The folder to save into. When null, a primary save keeps the folder chosen at upload and other saves use All files.</param>
+/// <param name="Folder">The folder to save into. When null, a save with <paramref name="Primary"/> or <paramref name="Replaces"/> keeps the folder the file is in, and other saves use All files.</param>
 /// <param name="Primary">Commits into the run's reserved upload instead of creating a new file. Intake workflows only.</param>
+/// <param name="Replaces">
+/// A library file that gets the content instead of a new file. It keeps its id, links, tags and fields, and its
+/// previous content goes to Trash as a file of its own.
+/// </param>
 public sealed record SaveFileRequest(
     ContentRef Content,
     string? Name = null,
@@ -693,7 +697,8 @@ public sealed record SaveFileRequest(
     IReadOnlyList<string>? TagNames = null,
     bool Share = false,
     TimeSpan? ShareExpiresIn = null,
-    bool Primary = false);
+    bool Primary = false,
+    FileRef? Replaces = null);
 
 public sealed record SavedFile(WorkflowFile File, string? ShareUrl);
 
@@ -751,6 +756,11 @@ public interface IWorkflowFiles
     /// <summary>The owner's tags, most used first, at most <paramref name="limit"/>. With <paramref name="only"/>, just those of them that still exist.</summary>
     Task<IReadOnlyList<TagValue>> ListTagsAsync(IReadOnlyList<TagRef>? only, int limit, CancellationToken ct);
 
+    /// <summary>
+    /// The folder the file is in, or null for the root. For an upload that isn't saved yet, the folder it was uploaded to.
+    /// </summary>
+    Task<FolderRef?> GetFolderAsync(FileRef file, CancellationToken ct);
+
     /// <summary>Moves the file into <paramref name="folder"/> (the root when null), creating <paramref name="createPath"/> under it first.</summary>
     Task<FolderValue?> MoveAsync(FileRef file, FolderRef? folder, string? createPath, CancellationToken ct);
 
@@ -758,7 +768,10 @@ public interface IWorkflowFiles
 
     Task TrashAsync(FileRef file, CancellationToken ct);
 
-    /// <summary>Saves working content as a library file, or with <see cref="SaveFileRequest.Primary"/> as the run's reserved upload.</summary>
+    /// <summary>
+    /// Saves working content as a library file, with <see cref="SaveFileRequest.Primary"/> as the run's reserved upload,
+    /// or with <see cref="SaveFileRequest.Replaces"/> as the new content of a file already in the library.
+    /// </summary>
     Task<SavedFile> SaveAsync(SaveFileRequest request, CancellationToken ct);
 
     /// <summary>
@@ -897,6 +910,12 @@ public sealed class EditorAttribute(string editor) : Attribute
 
     /// <summary>On a tag list: one editor for existing tags and, with <see cref="With"/>, the tag names setting.</summary>
     public const string Tags = "tags";
+
+    /// <summary>
+    /// On a folder: a folder picker that also offers the folder of the run's file, saved in the boolean setting that
+    /// <see cref="With"/> names.
+    /// </summary>
+    public const string Folder = "folder";
 
     /// <summary>An image sent to an AI model, chosen explicitly from the run's content.</summary>
     public const string AiImage = "ai-image";
