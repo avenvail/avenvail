@@ -1,3 +1,4 @@
+import { fromDate } from '@internationalized/date'
 import { accountHeaders, csrfHeaders, handleResponseError, isAccountChanged } from '~/api/client'
 import * as Api from '~/api/generated'
 import { formatLocaleFor } from '~~/i18n/locales'
@@ -346,22 +347,27 @@ export function formatLocale(): string {
 }
 
 export function formatDate(iso: string | null): string {
-	return iso ? new Date(iso).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : i18n().t('common.never')
+	return iso ? new Date(iso).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: accountTimeZone() }) : i18n().t('common.never')
+}
+
+export function formatDateOnly(iso: string): string {
+	return new Date(iso).toLocaleDateString(formatLocale(), { dateStyle: 'medium', timeZone: accountTimeZone() })
 }
 
 /** The time for an instant within a day of now, else the date, for tight rows. */
 export function formatCompactDate(iso: string, now = Date.now()): string {
 	const date = new Date(iso)
 	const soon = Math.abs(date.getTime() - now) < 86_400_000
-	return date.toLocaleString(formatLocale(), soon ? { timeStyle: 'short' } : { dateStyle: 'medium' })
+	return soon ? date.toLocaleTimeString(formatLocale(), { timeStyle: 'short', timeZone: accountTimeZone() }) : formatDateOnly(iso)
 }
 
 /** "in 2 hours" within a day of now, else a short date, with the year only when it isn't this year. */
 export function formatNearDate(iso: string, now = Date.now()): string {
 	const date = new Date(iso)
 	if (Math.abs(date.getTime() - now) < 86_400_000) return formatRelative(iso, now)
-	const sameYear = date.getFullYear() === new Date(now).getFullYear()
-	return date.toLocaleDateString(formatLocale(), sameYear ? { month: 'short', day: 'numeric' } : { dateStyle: 'medium' })
+	const timeZone = accountTimeZone()
+	const sameYear = fromDate(date, timeZone).year === fromDate(new Date(now), timeZone).year
+	return sameYear ? date.toLocaleDateString(formatLocale(), { month: 'short', day: 'numeric', timeZone }) : formatDateOnly(iso)
 }
 
 /** Such as "3 hours ago", for times that matter mostly by how recent they are. */
@@ -382,14 +388,14 @@ export function formatTakenAt(iso: string): string {
 
 /** "Today", "Yesterday" or the date, for an instant or a date-only value such as "2026-12-04". */
 export function formatDay(value: string): string {
-	const days = daysAgo(value)
+	const days = daysAgo(value, accountTimeZone())
 	if (days === 0) return i18n().t('common.today')
 	if (days === 1) return i18n().t('common.yesterday')
 	return formatCalendarDate(value)
 }
 
 function formatCalendarDate(value: string): string {
-	const date = calendarDate(value)
+	const date = calendarDate(value, accountTimeZone())
 	return date ? date.toDate('UTC').toLocaleDateString(formatLocale(), { dateStyle: 'medium', timeZone: 'UTC' }) : value
 }
 

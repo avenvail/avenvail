@@ -196,6 +196,7 @@ export class DemoStore {
 			const saved = this.storage?.getItem(storageKey)
 			const state = saved ? JSON.parse(saved) as DemoState : null
 			if (state?.version !== stateVersion) return null
+			state.me.timeZoneNoticePending ??= false
 			for (const w of state.workflows) w.draft ??= structuredClone(w.published)
 			return state
 		}

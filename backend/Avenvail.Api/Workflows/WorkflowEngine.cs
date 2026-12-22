@@ -45,14 +45,23 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
             return loaded;
         }
         var revision = await db.WorkflowRevisions.AsNoTracking().SingleAsync(r => r.Id == revisionId, ct);
+        return LoadRevision(revision);
+    }
+
+    internal static LoadedRevision LoadRevision(WorkflowRevision revision)
+    {
+        if (Revisions.TryGetValue(revision.Id, out var loaded))
+        {
+            return loaded;
+        }
         var definition = WorkflowDefinition.Parse(revision.Definition, [])
-            ?? throw new InvalidOperationException($"Revision {revisionId} doesn't parse.");
+            ?? throw new InvalidOperationException($"Revision {revision.Id} doesn't parse.");
         loaded = new LoadedRevision(revision, definition, new WorkflowGraph(definition));
         if (Revisions.Count > 1000)
         {
             Revisions.Clear();
         }
-        return Revisions.GetOrAdd(revisionId, loaded);
+        return Revisions.GetOrAdd(revision.Id, loaded);
     }
 
     /// <summary>Adds a run with a step row for every step, the trigger already succeeded with the trigger data.</summary>

@@ -95,15 +95,15 @@
 				/>
 			</UFormField>
 			<UFormField :label="t('automations.settings.timeZone')" :help="t('automations.settings.timeZoneHelp')" :error="optionError('timeZone')" data-testid="option-timeZone">
-				<USelectMenu
-					:model-value="(options.timeZone as string | undefined)"
-					:items="zones"
-					:placeholder="t('automations.settings.utc')"
-					:search-input="{ placeholder: t('automations.settings.searchZones') }"
-					clear
-					class="w-full"
-					@update:model-value="setOption('timeZone', $event)"
+				<TimeZoneSelect
+					:model-value="zone"
+					inherit="account"
+					:inherit-zone="inheritedZone.id"
+					@update:model-value="emit('setZone', $event)"
 				/>
+				<p v-if="!zone" class="mt-2 text-sm text-muted" data-testid="workflow-zone">
+					{{ t(`automations.settings.zoneSource.${inheritedZone.source}`, { zone: label(inheritedZone.id) }) }}
+				</p>
 			</UFormField>
 		</section>
 	</div>
@@ -112,9 +112,18 @@
 <script setup lang="ts">
 import * as Api from '~/api/generated'
 
-const props = defineProps<{ workflow: WorkflowItem, definition: WorkflowDefinition, issues: ValidationIssue[], toggling: boolean, allowing?: boolean }>()
-const emit = defineEmits<{ rename: [name: string], setEnabled: [enabled: boolean], setAllowAssistants: [allowed: boolean], setOptions: [options: Record<string, unknown> | undefined], change: [] }>()
+const props = defineProps<{
+	workflow: WorkflowItem
+	definition: WorkflowDefinition
+	zone: string | null
+	inheritedZone: Api.ZoneItem
+	issues: ValidationIssue[]
+	toggling: boolean
+	allowing?: boolean
+}>()
+const emit = defineEmits<{ rename: [name: string], setEnabled: [enabled: boolean], setAllowAssistants: [allowed: boolean], setOptions: [options: Record<string, unknown> | undefined], setZone: [zone: string | null], change: [] }>()
 const { t } = useI18n()
+const { label } = useTimeZones()
 
 const { data: assistantStatus } = useAsyncData('assistant-status', () => Api.getAssistantStatus().then(r => r.data).catch(() => null))
 const assistantsOn = computed(() => assistantStatus.value?.enabled === true)
@@ -158,6 +167,4 @@ const failureItems = computed(() => ['quarantine', 'discard', 'save-received'].m
 	label: t(`automations.settings.onFailure.${value}`),
 	description: t(`automations.settings.onFailure.${value}Help`),
 })))
-
-const zones = import.meta.client && typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
 </script>

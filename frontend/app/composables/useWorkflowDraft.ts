@@ -14,6 +14,16 @@ function withPositions(d: WorkflowDefinition, saved: WorkflowLayout | null): Wor
 	return { ...saved, positions }
 }
 
+/** The zone a definition sets itself, or null when it follows the account. Version 1 without one means UTC. */
+export function zoneOverride(d: WorkflowDefinition | null, scope: 'workflow' | 'schedule') {
+	const value = scope === 'workflow' ? d?.options?.timeZone : d?.trigger.settings?.timeZone
+	return typeof value === 'string' && value ? value : d?.schemaVersion === 1 ? 'UTC' : null
+}
+
+function publishedZone(d: WorkflowDefinition | null) {
+	return zoneOverride(d, 'schedule') ?? zoneOverride(d, 'workflow')
+}
+
 /** The workflow's draft: loading, the debounced and sequenced draft save, and undo history. */
 export function useWorkflowDraft(o: WorkflowDraftOptions) {
 	const notifyError = useErrorToast()
@@ -27,6 +37,50 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 	const loadError = ref<unknown>(null)
 	const editKey = ref(0)
 	const saveState = ref<'saved' | 'saving' | 'failed'>('saved')
+	const legacyDates = ref(false)
+	const inheritedZone = ref<WorkflowDetail['timeZone']>(null)
+	const publishedScheduleZone = ref<string | null>(null)
+	let published: string | undefined
+	let originalSettings: WorkflowDefinition['trigger']['settings']
+
+	// An unpublished draft has no revision to compare against after a reload.
+	const upgradeKey = computed(() => `avenvail:workflow-date-upgrade:${o.id()}`)
+
+	function replaceDefinition(draft: WorkflowDefinition) {
+		// The step inspector needs a settings object even when the original JSON omitted it.
+		originalSettings = draft.trigger.settings
+		draft.trigger.settings ??= {}
+		definition.value = draft
+	}
+
+	function forSave(draft: WorkflowDefinition) {
+		if (originalSettings == null && !Object.keys(draft.trigger.settings ?? {}).length) {
+			return { ...draft, trigger: { ...draft.trigger, settings: originalSettings } }
+		}
+		return draft
+	}
+
+	function onPublished() {
+		if (!definition.value) return
+		published = JSON.stringify(forSave(definition.value))
+		publishedScheduleZone.value = publishedZone(definition.value)
+		legacyDates.value = definition.value.schemaVersion === 1
+		writeStored(upgradeKey.value, null)
+	}
+
+	function setZone(scope: 'workflow' | 'schedule', value: string | null) {
+		if (!definition.value) return
+		// Pin any other legacy default before applying an explicit choice to inherit.
+		definition.value = upgradeWorkflowDefinition(definition.value)
+		const d = definition.value
+		const settings = scope === 'workflow' ? (d.options ??= {}) : (d.trigger.settings ??= {})
+		if (value) settings.timeZone = value
+		else {
+			delete settings.timeZone
+			if (scope === 'workflow' && !Object.keys(settings).length) delete d.options
+		}
+		changed()
+	}
 
 	function applyValidation(result: { issues: ValidationIssue[], steps: StepShape[] }) {
 		serverIssues.value = result.issues
@@ -40,9 +94,15 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 	async function load() {
 		try {
 			const [detail] = await Promise.all([Api.getWorkflow({ path: { id: o.id() } }).then(r => r.data as WorkflowDetail), o.loadNodes()])
-			detail.draft.trigger.settings ??= {}
+			legacyDates.value = (detail.published ?? detail.draft).schemaVersion === 1 || (!detail.published && readStored(upgradeKey.value) === '1')
+			published = JSON.stringify(detail.published)
+			inheritedZone.value = zoneOverride(detail.draft, 'workflow') ? null : detail.timeZone
+			// nextRunAt belongs to the published revision even when the draft's overrides differ.
+			publishedScheduleZone.value = !detail.workflow.draftChanged && detail.scheduleTimeZone
+				? detail.scheduleTimeZone.id
+				: publishedZone(detail.published)
 			workflow.value = detail.workflow
-			definition.value = detail.draft
+			replaceDefinition(detail.draft)
 			layout.value = withPositions(detail.draft, detail.layout)
 			applyValidation(detail)
 			resetHistory()
@@ -88,8 +148,15 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 		if (!definition.value) return
 		const seq = ++saveSeq
 		try {
-			const { data: result } = await Api.saveWorkflowDraft({ path: { id: o.id() }, body: { definition: definition.value, layout: layout.value } })
+			const { data: result } = await Api.saveWorkflowDraft({ path: { id: o.id() }, body: { definition: forSave(definition.value), layout: layout.value } })
 			if (seq === saveSeq && !saveTimer) {
+				if (result.upgradedDefinition) {
+					replaceDefinition(result.upgradedDefinition as unknown as WorkflowDefinition)
+					snapshot = currentSnapshot()
+				}
+				if (legacyDates.value && definition.value.schemaVersion === 2 && workflow.value?.publishedRevision == null) {
+					writeStored(upgradeKey.value, '1')
+				}
 				applyValidation(result)
 				saveState.value = 'saved'
 			}
@@ -103,9 +170,10 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 	}
 
 	async function flush() {
-		if (saveTimer) {
-			clearTimeout(saveTimer)
+		if (saveTimer || saveState.value === 'failed') {
+			if (saveTimer) clearTimeout(saveTimer)
 			saveTimer = null
+			saveState.value = 'saving'
 			pending = save()
 		}
 		await pending
@@ -163,13 +231,14 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 
 	function restore(state: string) {
 		const parsed = JSON.parse(state) as { definition: WorkflowDefinition, layout: WorkflowLayout }
-		definition.value = parsed.definition
+		// Undo edits, not the migration. Only discarding the draft restores version 1.
+		definition.value = definition.value?.schemaVersion === 2 ? upgradeWorkflowDefinition(parsed.definition) : parsed.definition
 		layout.value = parsed.layout
-		snapshot = state
+		snapshot = currentSnapshot()
 		lastRecord = 0
 		editKey.value++
 		o.onRestored()
-		if (workflow.value) workflow.value.draftChanged = true
+		if (workflow.value) workflow.value.draftChanged = JSON.stringify(forSave(definition.value)) !== published
 		schedule()
 	}
 
@@ -192,6 +261,13 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 	return {
 		workflow,
 		definition,
+		inheritedZone,
+		publishedScheduleZone,
+		workflowZone: computed(() => zoneOverride(definition.value, 'workflow')),
+		scheduleZone: computed(() => zoneOverride(definition.value, 'schedule')),
+		setZone,
+		legacyDates: computed(() => legacyDates.value),
+		onPublished,
 		layout,
 		serverIssues: computed(() => serverIssues.value),
 		shapes: computed(() => shapes.value),

@@ -11,6 +11,9 @@ interface WorkflowLifecycleOptions {
 	reload: () => Promise<void>
 	/** Whether errors block publishing; shows them if so. */
 	blocked: () => boolean
+	/** Checked after the last save, which may have upgraded the draft. */
+	needsDateConfirmation: () => boolean
+	onPublished: () => void
 	/** Shows the issues from a rejected publish. */
 	fromProblem: (e: unknown) => void
 	/** Called after the server discarded the draft, before it is loaded again. */
@@ -24,12 +27,19 @@ export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 	const { t } = useI18n()
 
 	const publishing = ref(false)
-	async function publish() {
+	const confirmDatesOpen = ref(false)
+	async function publish(datesConfirmed = false) {
 		publishing.value = true
 		try {
 			await o.flush()
 			if (o.blocked()) return
+			if (!datesConfirmed && o.needsDateConfirmation()) {
+				confirmDatesOpen.value = true
+				return
+			}
 			o.workflow.value = (await Api.publishWorkflow({ path: { id: o.id() } })).data
+			confirmDatesOpen.value = false
+			o.onPublished()
 			toast.add({ title: t('automations.published'), description: o.workflow.value.enabled ? undefined : t('automations.publishedHelp'), color: 'success', icon: 'i-lucide-check' })
 		}
 		catch (e) {
@@ -121,6 +131,7 @@ export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 
 	return {
 		publishing: computed(() => publishing.value),
+		confirmDatesOpen,
 		publish,
 		toggling: computed(() => toggling.value),
 		setEnabled,

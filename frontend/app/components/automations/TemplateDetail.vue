@@ -151,6 +151,7 @@ watch(() => props.template, (item) => {
 })
 
 const definition = computed(() => props.template.definition as unknown as WorkflowDefinition)
+provide(workflowZoneKey, computed(() => zoneOverride(definition.value, 'workflow') ?? accountTimeZone()))
 const graph = computed(() => new WorkflowGraph(definition.value))
 const resourceNames = computed(() => Object.fromEntries(props.template.resources.map(r => [r.key, r.name])))
 const previewHeight = computed(() => Math.min(900, Math.max(280, (Math.max(0, ...Array.from(layoutGraph(graph.value, undefined, true).values(), p => p.y)) + 96) * 0.8 + 48)))

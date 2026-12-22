@@ -70,6 +70,7 @@
 					</template>
 				</template>
 			</UDashboardNavbar>
+			<AccountTimeZoneNotice v-if="me?.timeZoneNoticePending && !me.timeZone" />
 		</template>
 
 		<template #body>
@@ -411,6 +412,7 @@ const router = useRouter()
 const toast = useToast()
 const notifyError = useErrorToast()
 const { t } = useI18n()
+const me = useState<Me | null>('me')
 
 const workspace = ref<HTMLElement>()
 const { view, wide, treeWide, treeOpen, explorerOpen, explorerWidth, explorerMin, explorerMax, toggleExplorer, resizeExplorer, startResize, onResizeKey, gutter } = useFilesLayout(workspace)

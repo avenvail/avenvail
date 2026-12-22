@@ -7772,7 +7772,8 @@
           "name",
           "role",
           "timeZone",
-          "defaultTimeZone"
+          "defaultTimeZone",
+          "timeZoneNoticePending"
         ],
         "type": "object",
         "properties": {
@@ -7798,6 +7799,9 @@
           },
           "defaultTimeZone": {
             "type": "string"
+          },
+          "timeZoneNoticePending": {
+            "type": "boolean"
           }
         }
       },

@@ -70,7 +70,7 @@
 							<td class="px-3 py-2 text-muted whitespace-nowrap tabular-nums hidden md:table-cell">
 								{{ receivedText(l) }}
 							</td>
-							<td class="px-3 py-2 text-muted whitespace-nowrap tabular-nums hidden lg:table-cell">
+							<td class="px-3 py-2 text-muted whitespace-nowrap tabular-nums hidden lg:table-cell" :title="l.revokedAt || l.expiresAt ? expiryText(l, formatDateDetail) : undefined">
 								{{ expiryText(l) }}
 							</td>
 							<td class="px-3 py-2">
@@ -143,10 +143,10 @@ function receivedText(l: UploadLink) {
 	return [files, bytes, l.arriving ? t('uploadRequests.arriving', { n: l.arriving }) : null].filter(Boolean).join(' · ')
 }
 
-function expiryText(l: UploadLink) {
-	if (l.revokedAt) return t('fileDetail.revokedOn', { date: formatDate(l.revokedAt) })
+function expiryText(l: UploadLink, format: (iso: string) => string = formatDate) {
+	if (l.revokedAt) return t('fileDetail.revokedOn', { date: format(l.revokedAt) })
 	if (!l.expiresAt) return t('sharing.noExpiry')
-	return t(new Date(l.expiresAt) > new Date() ? 'fileDetail.expiresOn' : 'fileDetail.expiredOn', { date: formatDate(l.expiresAt) })
+	return t(new Date(l.expiresAt) > new Date() ? 'fileDetail.expiresOn' : 'fileDetail.expiredOn', { date: format(l.expiresAt) })
 }
 
 const revoking = ref<UploadLink | null>(null)

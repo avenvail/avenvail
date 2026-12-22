@@ -16,7 +16,7 @@
     { "key": "ocr", "type": "connection", "name": "OCR connection" }
   ],
   "definition": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "kind": "library",
     "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": { "mimeTypes": ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"] } },
     "steps": [

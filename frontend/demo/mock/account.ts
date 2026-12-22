@@ -3,7 +3,8 @@ import type { DemoStore } from './store'
 import { http } from 'msw'
 import { fromDate } from '@internationalized/date'
 import * as H from '~/api/generated/msw.gen'
-import { on, origin, problemResponse, unavailable } from './http'
+import { on, origin, Problem, problemResponse, unavailable } from './http'
+import { supportedTimeZone } from './workflowDates'
 
 /**
  * Account, admin and import pages open with plausible data, and the settings layout shows them turned off
@@ -15,7 +16,16 @@ export function accountHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleListTimeZones, () => {
 			const now = new Date()
 			const items = ['UTC', ...Intl.supportedValuesOf('timeZone')].map(id => ({ id, offsetMinutes: fromDate(now, id).offset / 60000 }))
-			return { items }
+			return { items, defaultTimeZone: me().defaultTimeZone, defaultTimeZoneSource: me().defaultTimeZone === 'UTC' ? 'fallback' : 'server' } as const
+		}),
+		on(H.handleSetTimeZone, async ({ request }) => {
+			const { timeZone, onlyIfUnset } = await request.json()
+			if (timeZone && !supportedTimeZone(timeZone)) throw new Problem(400, 'time_zone_invalid', 'Choose a supported IANA time zone.')
+			if (onlyIfUnset && !me().timeZoneNoticePending) throw new Problem(409, 'time_zone_already_set', 'Your time zone preference has already been saved.')
+			me().timeZone = timeZone || null
+			me().timeZoneNoticePending = false
+			store.changed('account.changed')
+			return undefined
 		}),
 		on(H.handleGetSignInOptions, () => ({ passwordLogin: true, sso: null, proxyError: null })),
 		on(H.handleGetSignInMethods, () => ({ hasPassword: true, passwordLogin: true, sso: null })),

@@ -114,6 +114,21 @@ public sealed class ZiplineImportTests : IDisposable
         return node;
     }
 
+    [Fact]
+    public async Task Zipline_uses_the_importing_accounts_zone_only_for_timestamps_without_an_offset()
+    {
+        await JsonAsync(HttpMethod.Put, "/api/v1/account/time-zone", new { timeZone = "Asia/Kathmandu" }, HttpStatusCode.NoContent);
+        var json = Fixture("4.8.4")
+            .Replace("2023-04-05T06:07:08.000Z", "2023-04-05T06:07:08")
+            .Replace("2023-05-01T00:00:00.000Z", "2023-05-01T02:00:00+02:00");
+        var export = await UploadAsync(json: json);
+        await ImportAsync(Request(export.GetProperty("exportId").GetGuid()));
+        var files = await WithDb(db => db.Files.AsNoTracking().ToDictionaryAsync(f => f.DisplayName, f => f.CreatedAt));
+        Assert.Equal(new DateTime(2023, 4, 5, 0, 22, 8, DateTimeKind.Utc), files["cat.png"]);
+        Assert.Equal(new DateTime(2023, 5, 1, 0, 0, 0, DateTimeKind.Utc), files["Xy9.txt"]);
+        Assert.Equal(new DateTime(2023, 5, 2, 0, 0, 0, DateTimeKind.Utc), files["private.png"]);
+    }
+
     private async Task<Guid> ImportAsync(object zipline, string? folder = "Zipline")
     {
         var id = await ScanAsync(zipline, folder);

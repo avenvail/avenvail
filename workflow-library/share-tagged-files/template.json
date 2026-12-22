@@ -33,7 +33,7 @@
     }
   ],
   "definition": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "kind": "library",
     "trigger": {
       "type": "avenvail.core.tag-added@1",

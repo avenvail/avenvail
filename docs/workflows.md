@@ -1,6 +1,6 @@
 # Automation workflows
 
-- **Status:** Implemented. The workflow schema (`schemaVersion: 1`) and the plugin contracts are frozen as **experimental version 1**: they may still change before 1.0, but only for reasons found while implementing (a failing test, a demonstrated limitation), and each change is recorded here.
+- **Status:** Implemented. The workflow schema (`schemaVersion: 2`) and version 1 plugin contracts are experimental: they may still change before 1.0, but only for reasons found while implementing (a failing test, a demonstrated limitation), and each change is recorded here.
 - **Date:** 2026-11-30
 - **Decision record:** [ADR 0012](adr/0012-automation-workflows.md)
 - **Built:** delivery steps 1 to 9: engine, core nodes, API, history, editor, test workspace, intake and quarantine, then fields, attachments, search, connections, AI, OCR and templates. See [Implementation notes](#implementation-notes).
@@ -67,7 +67,7 @@ This intake workflow is assigned to the upload profile of the ShareX token (see 
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "kind": "intake",
   "trigger": {
     "type": "avenvail.core.file-received@1",
@@ -116,7 +116,7 @@ This intake workflow is assigned to the upload profile of the ShareX token (see 
 - `options` hold every per-revision setting (concurrency, `onFailure`, history mode, field write default, time zone). They are stored only in the definition, never copied into other tables. Workflow-level state that isn't part of a revision (name, enabled, intake priority) lives on the workflow.
 - `onError` on a step is `fail` (default), `continue` or `route` (see [Errors](#errors)). `continue` is only allowed on steps with exactly one output port (`next`); validation rejects it on conditions, switches and any node with several ports, where it would be unclear which branch to take. Those use `route` or `fail`.
 - Unknown fields are rejected at the top level and by each node's settings schema.
-- The JSON Schema is published at `docs/schemas/workflow-v1.json` when the engine is built. A change that old definitions can't satisfy is a new `schemaVersion` with an explicit upgrade that produces a draft, never a silent rewrite of a revision.
+- The public schemas are [version 2](schemas/workflow-v2.json) and [version 1](schemas/workflow-v1.json). A change that old definitions can't satisfy is a new `schemaVersion` with an explicit upgrade that produces a draft, never a silent rewrite of a revision.
 
 ### Validation
 
@@ -194,7 +194,7 @@ The two attachment types are never interchangeable: a node that reads text accep
 
 ### Templates
 
-A template is text with `{{ path | filter: arg }}` placeholders and no logic. Filters: `date: 'format'` (invariant culture, UTC unless the workflow sets a time zone), `lower`, `upper`, `slug`, `truncate: n`, `replace: 'a', 'b'`, `default: 'text'`, `optional`, `size`, `join: ', '`. Output is at most 4 KiB. Rendered text is data: a rendered folder path is checked by folder name rules, a rendered URL by outbound HTTP rules.
+A template is text with `{{ path | filter: arg }}` placeholders and no logic. Filters: `date: 'format'` (invariant culture, in the run’s time zone), `lower`, `upper`, `slug`, `truncate: n`, `replace: 'a', 'b'`, `default: 'text'`, `optional`, `size`, `join: ', '`. Output is at most 4 KiB. Rendered text is data: a rendered folder path is checked by folder name rules, a rendered URL by outbound HTTP rules.
 
 ## Subject and targets
 
@@ -935,3 +935,4 @@ Settled 2026-11-30:
 11. **Private networks** are off by default; administrators open them per host or per approved shared connection.
 12. **Names:** "Automations" in navigation and pages; "workflow" for a single definition and in the API, schema and contracts.
 13. **Experimental version 1.** The schema and plugin contracts are frozen as experimental v1. Further changes need a concrete reason from implementation or tests.
+14. **Definition version 2.** New workflows inherit the owner's zone, then the server default, then UTC. Schedules can override it. Each run snapshots its zone. Calendar dates compare by day, local times use that zone and timestamps with an offset identify instants. Existing revisions and unchanged drafts retain version 1. The first definition edit or an import upgrades the draft and pins old UTC defaults. See [Date rules](../docs-site/content/04.automations/03.editor.md#date-rules).
