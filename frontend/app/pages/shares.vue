@@ -402,7 +402,7 @@ async function revoke() {
 }
 
 const bulkOpen = ref(false)
-const bulkBusy = ref(false)
+const { busy: bulkBusy, run: runBulk } = useBulkRun()
 watch(selection.size, (n) => {
 	if (!n && !bulkBusy.value) bulkOpen.value = false
 })
@@ -410,13 +410,17 @@ watch(selection.size, (n) => {
 async function revokeSelected() {
 	const ids = [...selection.ids.value]
 	if (!ids.length) return
-	bulkBusy.value = true
 	const done = new Set<string>()
 	try {
-		for (const batch of batches(ids, bulkBatchSize)) {
-			await Api.revokeShares({ body: { ids: batch } })
-			batch.forEach(id => done.add(id))
-		}
+		const ran = await runBulk(ids.length, bulkBatchSize, async (onProgress) => {
+			for (const batch of batches(ids, bulkBatchSize)) {
+				if (done.size) onProgress(done.size)
+				await Api.revokeShares({ body: { ids: batch } })
+				batch.forEach(id => done.add(id))
+			}
+			return true
+		})
+		if (!ran) return
 		toast.add({ title: t('shares.bulkRevoked', { n: ids.length }, ids.length), color: 'success', icon: 'i-lucide-check' })
 		bulkOpen.value = false
 	}
@@ -425,7 +429,6 @@ async function revokeSelected() {
 	}
 	finally {
 		if (done.size) markRevoked(done)
-		bulkBusy.value = false
 	}
 }
 </script>

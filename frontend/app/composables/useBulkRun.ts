@@ -1,8 +1,8 @@
 import type * as Api from '~/api/generated'
 
-const progressToast = 'bulk-progress'
+let runs = 0
 
-/** Runs changes to many files one at a time, whichever page started them, with a progress toast when one takes several requests. */
+/** Runs changes to many files or links one at a time, whichever page started them, with a progress toast when one takes several requests. */
 export function useBulkRun() {
 	const toast = useToast()
 	const { t } = useI18n()
@@ -19,6 +19,8 @@ export function useBulkRun() {
 		if (blocked()) return null
 		busy.value = true
 		const visible = total > batchSize
+		// Removing a toast takes effect after its animation, so each run has its own.
+		const progressToast = `bulk-progress-${++runs}`
 		const progress = (done: number) => ({
 			title: t('bulk.working', { n: total }, total),
 			description: t('bulk.workingDone', { done, total }),
@@ -29,12 +31,12 @@ export function useBulkRun() {
 			return await action((done) => { if (visible) toast.update(progressToast, progress(done)) })
 		}
 		finally {
-			busy.value = false
 			if (visible) {
 				// Nuxt UI ignores a removal in the same tick as an update.
 				await nextTick()
 				toast.remove(progressToast)
 			}
+			busy.value = false
 		}
 	}
 

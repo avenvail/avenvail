@@ -14,7 +14,7 @@ const runWorkflow = vi.mocked(Api.runWorkflow) as unknown as Mock
 
 const ids = Array.from({ length: 1201 }, (_, i) => `f${i}`)
 const done = async ({ body }: Body) => ({ data: { items: body.ids.map(id => ({ id, ok: true, code: null })), succeeded: body.ids.length, failed: 0, trashed: true } })
-const toasts = () => toastAdd.mock.calls.map(([toast]) => toast).filter(toast => toast.id !== 'bulk-progress')
+const toasts = () => toastAdd.mock.calls.map(([toast]) => toast).filter(toast => !String(toast.id).startsWith('bulk-progress'))
 const sizes = (mock: Mock) => mock.mock.calls.map(([o]) => (o as Body).body.ids.length)
 
 beforeEach(() => {
@@ -40,7 +40,7 @@ describe('bulk actions on more files than one request takes', () => {
 		expect(selection.size.value).toBe(0)
 		expect(toasts()).toHaveLength(1)
 		expect(toastUpdate.mock.calls.map(([, toast]) => toast.description)).toEqual(['500 of 1201 done. Keep this tab open.', '1000 of 1201 done. Keep this tab open.'])
-		expect(toastRemove).toHaveBeenCalledWith('bulk-progress')
+		expect(toastRemove).toHaveBeenCalledWith(toastAdd.mock.calls[0]![0].id)
 		const toast = toasts()[0]
 		expect(toast).toMatchObject({ title: 'Moved 1201 files to trash', color: 'success' })
 
@@ -96,6 +96,18 @@ describe('bulk actions on more files than one request takes', () => {
 		await result.send({ id: 'w', name: 'Sort' } as WorkflowItem, ids.slice(0, 250))
 		expect(runWorkflow).toHaveBeenCalledTimes(2)
 		expect(toasts()).toEqual([expect.objectContaining({ title: 'Started Sort on 90 files', color: 'warning', description: expect.stringContaining('10 skipped, 150 may not have started.') })])
+		unmount()
+	})
+
+	it('gives each run its own progress toast, so one run never removes the next one\'s', async () => {
+		bulkFiles.mockImplementation(done)
+		const { result, unmount } = await withSetup(() => useBulkRun())
+		const send = (batch: string[]) => Api.bulkFiles({ body: { action: 'move', ids: batch } })
+		await result.sendAll(ids, send)
+		await result.sendAll(ids, send)
+		const [first, second] = toastAdd.mock.calls.map(([toast]) => toast.id)
+		expect(first).not.toBe(second)
+		expect(toastRemove.mock.calls).toEqual([[first], [second]])
 		unmount()
 	})
 

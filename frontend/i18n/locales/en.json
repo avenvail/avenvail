@@ -1632,7 +1632,7 @@
     "stopped": "Stopped partway: {ok} done, {left} may not have changed. {reason}",
     "busy": "Another change is still running",
     "busyHelp": "Try again when it finishes.",
-    "working": "Working on {n} file… | Working on {n} files…",
+    "working": "Working on {n} item… | Working on {n} items…",
     "workingDone": "{done} of {total} done. Keep this tab open.",
     "error": "Could not update the selection",
     "tagSearch": "Add or remove a tag…",
