@@ -33,7 +33,8 @@ const choice = computed({
 	},
 })
 
-const min = ref(localDateTimeInput(new Date().toISOString(), accountTimeZone()))
+const openedAt = new Date().toISOString()
+const min = computed(() => localDateTimeInput(openedAt, accountTimeZone()))
 const zone = computed(() => {
 	const timeZone = accountTimeZone()
 	const instant = instantFromLocalInput(at.value, timeZone)

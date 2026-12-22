@@ -502,10 +502,12 @@ public static class ShareEndpoints
         var actions = $"<a class=\"btn primary\" href=\"{Enc(rawPath)}?download=1\">{DownloadIcon}{Enc(l["Download"])}</a>" +
             (copyable ? $"<button type=\"button\" class=\"btn\" id=\"copy\" data-done=\"{Enc(l["Copied"])}\" hidden>{CopyIcon}<span aria-live=\"polite\">{Enc(l["CopyText"])}</span></button>" : "") +
             (inline && !limited ? $"<a class=\"btn\" href=\"{Enc(rawPath)}\">{Enc(openLabel)}</a>" : "");
-        var owner = await OwnerAsync(db, zones, share.OwnerId, ct);
-        var head = embed.Enabled
-            ? ShareEmbeds.TextTags(embed, ShareEmbeds.FileValues(file, owner.Name, FormatBytes(l, file.Size), owner.Zone), file.DisplayName, summaryText, o.Url($"/s/{token}")) + meta
-            : "";
+        var head = "";
+        if (embed.Enabled)
+        {
+            var owner = await OwnerAsync(db, zones, share.OwnerId, ct);
+            head = ShareEmbeds.TextTags(embed, ShareEmbeds.FileValues(file, owner.Name, FormatBytes(l, file.Size), owner.Zone), file.DisplayName, summaryText, o.Url($"/s/{token}")) + meta;
+        }
         return Page(file.DisplayName, head,
             $"<main class=\"share\"><div class=\"bar head\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div>" +
             $"<figure class=\"preview{(text is null ? "" : " text")}\">{preview}</figure></main>" +

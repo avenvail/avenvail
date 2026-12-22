@@ -57,15 +57,26 @@ describe('useStepSummary', () => {
 		expect(summarize(move)).toBe('To Receipts/2026')
 	})
 
-	it('shows a fixed Wait in the workflow zone, and a date or local time as written', async () => {
-		const { result } = await withSetup(() => {
+	async function waitIn(zone: string) {
+		await withSetup(() => {
 			// The composable reads what an ancestor provides, so the page's zone goes on the app here.
-			useNuxtApp().vueApp.provide(workflowZoneKey, computed(() => 'Asia/Kathmandu'))
-			return useWorkflowNodes()
+			useNuxtApp().vueApp.provide(workflowZoneKey, computed(() => zone))
 		})
-		await result.load()
 		const summarize = await setup()
-		const until = (value: string) => summarize(step('avenvail.core.wait@1', { until: value })).replace(/\s/g, ' ')
+		return (value: string) => summarize(step('avenvail.core.wait@1', { until: value })).replace(/\s/g, ' ')
+	}
+
+	it('shows a date the browser can\'t place as written', async () => {
+		const until = await waitIn('Factory')
+		expect(until('2027-01-15T21:30:00Z')).toBe('Until 2027-01-15T21:30:00Z')
+		expect(until('2027-01-15T09:00')).toBe('Until Jan 15, 2027, 9:00 AM')
+		expect(until('2027-01-15')).toBe('Until Jan 15, 2027')
+		expect(until('2027-01-15 09:00')).toBe('Until 2027-01-15 09:00')
+		expect(until('Jan 15, 2027')).toBe('Until Jan 15, 2027')
+	})
+
+	it('shows a fixed Wait in the workflow zone, and a date or local time as written', async () => {
+		const until = await waitIn('Asia/Kathmandu')
 		expect(until('2027-01-15T21:30:00Z')).toBe('Until Jan 16, 2027, 3:15 AM')
 		expect(until('2027-01-15T09:00')).toBe('Until Jan 15, 2027, 9:00 AM')
 		expect(until('2027-01-15')).toBe('Until Jan 15, 2027')

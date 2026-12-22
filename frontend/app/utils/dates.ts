@@ -3,7 +3,7 @@ import { utcOffsetLabel } from './timeZones'
 
 const offsetPattern = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i
 
-/** An instant as the value of a datetime-local input in the browser's time zone, or '' when it isn't one. */
+/** An instant as the value of a datetime-local input in the given time zone (the browser's by default), or '' when it isn't one. */
 export function localDateTimeInput(iso: string, timeZone = getLocalTimeZone()): string {
 	try {
 		return toCalendarDateTime(parseAbsolute(iso, timeZone)).toString().slice(0, 16)
@@ -13,7 +13,7 @@ export function localDateTimeInput(iso: string, timeZone = getLocalTimeZone()): 
 	}
 }
 
-/** A datetime-local input value, read in the browser's time zone, as a UTC instant. Undefined for a time the clocks skip there. */
+/** A datetime-local input value, read in the given time zone (the browser's by default), as a UTC instant. Undefined for a time the clocks skip there. */
 export function instantFromLocalInput(value: string, timeZone = getLocalTimeZone()): string | undefined {
 	try {
 		const wall = parseDateTime(value)

@@ -1,7 +1,7 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { CalendarDate, Time } from '@internationalized/date'
 import { describe, expect, it } from 'vitest'
-import { computed, defineComponent, h, provide, ref } from 'vue'
+import { computed, defineComponent, h, provide, reactive, ref } from 'vue'
 import { AutomationsFieldsDateOrTime, AutomationsSettingField } from '#components'
 import type { SettingSchema } from '~/utils/workflow'
 
@@ -135,6 +135,32 @@ describe('SettingField exact date and time', () => {
 		expect(value.value).toBe('2027-03-14T08:30:00.000Z')
 		expect(wrapper.text()).not.toContain('does not exist')
 		expect(incomplete.size).toBe(0)
+	})
+
+	it('lets go of a refused date when the setting turns into another type', async () => {
+		const incomplete = new Map<symbol, () => void>()
+		const fieldSchema = reactive({ ...instant }) as SettingSchema
+		const { wrapper, value } = await mountField('2027-03-14T14:30:00Z', false, fieldSchema, incomplete, 'America/Chicago')
+		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', new Time(2, 30))
+		await wrapper.vm.$nextTick()
+		expect(incomplete.size).toBe(1)
+		fieldSchema['x-type'] = 'string'
+		await wrapper.vm.$nextTick()
+		await wrapper.vm.$nextTick()
+		expect(wrapper.text()).not.toContain('does not exist')
+		expect(incomplete.size).toBe(0)
+		expect(value.value).toBe('2027-03-14T14:30:00Z')
+	})
+
+	it('moves to the time when a dialog asks about a refused date', async () => {
+		const incomplete = new Map<symbol, () => void>()
+		const { wrapper } = await mountField('2027-03-14T14:30:00Z', false, instant, incomplete, 'America/Chicago')
+		document.body.append(wrapper.element)
+		wrapper.findComponent({ name: 'UInputTime' }).vm.$emit('update:modelValue', new Time(2, 30))
+		await wrapper.vm.$nextTick()
+		incomplete.values().next().value!()
+		expect(document.activeElement).toBe(segment(wrapper, 'hour'))
+		wrapper.element.remove()
 	})
 
 	it('goes back to the saved date when a refused time is changed to it', async () => {

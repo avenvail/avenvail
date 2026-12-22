@@ -91,7 +91,7 @@
 							<td class="px-3 py-2 text-muted text-end whitespace-nowrap tabular-nums hidden md:table-cell" :title="l.lastClickedAt ? t('shortLinks.lastClicked', { date: formatDateDetail(l.lastClickedAt) }) : undefined">
 								{{ l.clicks.toLocaleString() }}
 							</td>
-							<td class="px-3 py-2 text-muted whitespace-nowrap tabular-nums hidden lg:table-cell">
+							<td class="px-3 py-2 text-muted whitespace-nowrap tabular-nums hidden lg:table-cell" :title="l.revokedAt || l.expiresAt ? expiryText(l, formatDateDetail) : undefined">
 								{{ expiryText(l) }}
 							</td>
 							<td class="px-3 py-2">
@@ -164,10 +164,10 @@ function displayUrl(url: string) {
 	return url.replace(/^https?:\/\//, '')
 }
 
-function expiryText(l: ShortLink) {
-	if (l.revokedAt) return t('fileDetail.revokedOn', { date: formatDate(l.revokedAt) })
+function expiryText(l: ShortLink, format: (iso: string) => string = formatDate) {
+	if (l.revokedAt) return t('fileDetail.revokedOn', { date: format(l.revokedAt) })
 	if (!l.expiresAt) return t('sharing.noExpiry')
-	return t(new Date(l.expiresAt) > new Date() ? 'fileDetail.expiresOn' : 'fileDetail.expiredOn', { date: formatDate(l.expiresAt) })
+	return t(new Date(l.expiresAt) > new Date() ? 'fileDetail.expiresOn' : 'fileDetail.expiredOn', { date: format(l.expiresAt) })
 }
 
 const revoking = ref<ShortLink | null>(null)

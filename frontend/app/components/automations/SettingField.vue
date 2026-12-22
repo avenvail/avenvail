@@ -177,7 +177,7 @@
 					</UFieldGroup>
 					<USwitch v-else-if="type === 'boolean'" :id="fieldId" v-model="boolValue" :disabled="ctx.readonly" :size="size" :aria-describedby="describedby" class="py-1" />
 					<UInputNumber v-else-if="type === 'number'" :id="fieldId" v-model="numberValue" :min="schema.minimum" :max="schema.maximum" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
-					<AutomationsFieldsDateOrTime v-else-if="type === 'date-time'" :id="fieldId" :model-value="dateValue || undefined" time-required :clearable="!required" :describedby="describedby" :disabled="ctx.readonly" :size="size" @update:model-value="dateValue = $event ?? ''" />
+					<AutomationsFieldsDateOrTime v-else-if="type === 'date-time'" :id="fieldId" ref="exactDate" :model-value="dateValue || undefined" time-required :clearable="!required" :describedby="describedby" :disabled="ctx.readonly" :size="size" @update:model-value="dateValue = $event ?? ''" />
 					<AutomationsFieldsDuration v-else-if="type === 'duration'" :id="fieldId" v-model="literalText" :placeholder="placeholder" :default-unit="schema['x-unit']" :disabled="ctx.readonly" :size="size" />
 					<USelectMenu v-else-if="tokenPicker" :id="fieldId" v-model="listValue" :items="tokenItems" value-key="value" multiple :placeholder="t('automations.values.chooseTokens')" :disabled="ctx.readonly" class="w-full" />
 					<UInputTags v-else-if="type === 'string-list'" :id="fieldId" v-model="listValue" :max="maxItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
@@ -488,13 +488,14 @@ const rejectedMessage = computed(() => {
 		? t('timeZones.skippedTime', { time: rejected.value.replace('T', ' '), zone })
 		: t('timeZones.invalidTime')
 })
-watch([model, inputZone], () => { rejected.value = undefined })
+watch([model, inputZone, type, editor], () => { rejected.value = undefined })
 
 const incomplete = inject(incompleteInputsKey, null)
+const exactDate = useTemplateRef<{ focus: () => void }>('exactDate')
 const rejectedKey = Symbol('rejected-date')
 watch(rejected, (v) => {
 	if (v === undefined) incomplete?.delete(rejectedKey)
-	else incomplete?.set(rejectedKey, () => document.getElementById(fieldId)?.focus())
+	else incomplete?.set(rejectedKey, () => exactDate.value?.focus())
 })
 onBeforeUnmount(() => incomplete?.delete(rejectedKey))
 

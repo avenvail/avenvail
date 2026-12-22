@@ -27,7 +27,7 @@ export function itemLabel(item: unknown) {
 }
 
 export function useStepSummary() {
-	const { t, te, locale } = useI18n()
+	const { t, te } = useI18n()
 	const catalogue = useWorkflowNodes()
 	const { byId: tagsById, loaded: tagsLoaded, ensure: ensureTags } = useTags()
 	const { path: folderPath, loaded: foldersLoaded, ensure: ensureFolders } = useFolders()
@@ -130,10 +130,11 @@ export function useStepSummary() {
 		return t('automations.summary.more', { items: items.slice(0, max).join(', '), n: items.length - max })
 	}
 
-	/** A date alone or a time without an offset as written, and an instant in the workflow's time zone. */
+	/** A date alone or a time without an offset as written, and an instant in the workflow's time zone. Text the browser can't place stays as it is. */
 	function dateText(v: string) {
 		const { input } = waitInputTime(v, timeZone?.value ?? accountTimeZone())
-		return new Date(`${input}Z`).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: v.includes('T') ? 'short' : undefined, timeZone: 'UTC' })
+		const at = new Date(v.includes('T') ? `${input}Z` : `${v}T00:00Z`)
+		return Number.isNaN(at.getTime()) ? v : at.toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: v.includes('T') ? 'short' : undefined, timeZone: 'UTC' })
 	}
 
 	/** A fixed value as a summary quotes it: text in quotes, dates formatted, other values as they are. */
