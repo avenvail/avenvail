@@ -91,7 +91,7 @@
 							</div>
 						</td>
 						<td class="px-3 py-2 text-muted hidden md:table-cell whitespace-nowrap tabular-nums">
-							{{ formatDate(f.createdAt) }}
+							<AppTime :value="f.createdAt" />
 						</td>
 						<td class="px-3 py-2">
 							<UBadge size="sm" color="neutral" variant="subtle" :icon="accessStatus[f.shareUrl ? 'shared' : 'private'].icon">

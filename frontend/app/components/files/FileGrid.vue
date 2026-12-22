@@ -52,7 +52,7 @@
 									{{ locations.get(item.file.id)!.label }} · {{ formatBytes(item.file.size) }}
 								</p>
 								<p v-else class="text-meta text-muted tabular-nums truncate">
-									{{ formatBytes(item.file.size) }} · {{ formatDay(item.file.createdAt) }}
+									{{ formatBytes(item.file.size) }} · <AppTime :value="item.file.createdAt" format="day" />
 								</p>
 							</div>
 							<UIcon

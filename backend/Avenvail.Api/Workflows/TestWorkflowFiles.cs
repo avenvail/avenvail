@@ -194,7 +194,7 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
             FieldStore.Outcome outcome;
             try
             {
-                outcome = FieldStore.Decide(definition, current, current is null ? null : source, FieldValueNodes.From(value), mode ?? run.FieldWrites);
+                outcome = FieldStore.Decide(definition, current, current is null ? null : source, FieldValueNodes.From(value), mode ?? run.FieldWrites, run.CalendarZone);
             }
             catch (FieldWriteException e)
             {

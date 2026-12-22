@@ -13,7 +13,7 @@
 							<span class="truncate" :title="location(f)!" data-testid="file-copy-folder">{{ location(f) }}</span>
 							<span aria-hidden="true">·</span>
 						</template>
-						<time class="shrink-0 tabular-nums" :datetime="f.createdAt" :title="formatDate(f.createdAt)">{{ day(f.createdAt) }}</time>
+						<AppTime class="shrink-0 tabular-nums" :value="f.createdAt" format="date" />
 					</span>
 				</NuxtLink>
 			</li>
@@ -37,9 +37,5 @@ function location(f: Api.CopyItem): string | null {
 	if (!f.folderId) return t('fileDetail.rootFolder')
 	const folders = path(f.folderId)
 	return folders.length ? folders.map(p => p.name).join(' / ') : null
-}
-
-function day(iso: string) {
-	return new Date(iso).toLocaleDateString(formatLocale(), { dateStyle: 'medium' })
 }
 </script>

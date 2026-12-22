@@ -83,7 +83,7 @@ public sealed class ConditionExecutor : INodeExecutor<ConditionNode.Settings>
             var r = TextOperators.Contains(rule.Operator) && AttachmentText(rule.Value) is { } input
                 ? rule with { Value = JsonSerializer.SerializeToElement((await step.Content.ReadTextAsync(input, MaxAttachmentCharacters, ct)).Text) }
                 : rule;
-            var result = Rules.Evaluate(r);
+            var result = Rules.Evaluate(r, step.DefinitionVersion >= 2 ? step.TimeZone : null);
             step.Log($"Rule {i + 1}: {r.Operator} → {result.Matched}{(result.Note is { } note ? $" ({note})" : "")}");
             results.Add(result.Matched);
             conditions.Add(result.Reason is { } reason ? new JsonObject { ["met"] = result.Matched, ["reason"] = reason } : new JsonObject { ["met"] = result.Matched });
@@ -169,7 +169,7 @@ public sealed class SwitchExecutor : INodeExecutor<SwitchNode.Settings>
         for (var i = 0; i < s.Cases.Count; i++)
         {
             var c = s.Cases[i];
-            if (Rules.Evaluate(new Rule(s.Value, Operator.Equals, c.Value, s.CaseSensitive)).Matched)
+            if (Rules.Evaluate(new Rule(s.Value, Operator.Equals, c.Value, s.CaseSensitive), step.DefinitionVersion >= 2 ? step.TimeZone : null).Matched)
             {
                 return Task.FromResult(NodeResult.ToPort(c.Port, new { @case = c.Port, caseNumber = (int?)(i + 1) }));
             }
@@ -236,16 +236,23 @@ public sealed class WaitNode : NodeDescriptor<WaitNode.Settings>
 
 public sealed class WaitExecutor : INodeExecutor<WaitNode.Settings>
 {
-    public Task<NodeResult> ExecuteAsync(NodeContext<WaitNode.Settings> step, CancellationToken ct)
+    public Task<NodeResult> ExecuteAsync(NodeContext<WaitNode.Settings> step, CancellationToken ct) =>
+        Task.FromResult(NodeResult.Wait(ResumeAt(step.Settings, DateTime.UtcNow, step.DefinitionVersion >= 2 ? step.TimeZone : null, step.Log)));
+
+    public static DateTime ResumeAt(WaitNode.Settings settings, DateTime now, TimeZoneInfo? calendarZone, Action<string> log)
     {
-        var now = DateTime.UtcNow;
-        var until = step.Settings.Until?.ToUniversalTime()
-            ?? (step.Settings.Duration is { } d ? now + d : throw new NodeException("wait_invalid", "Choose how long to wait or until when."));
+        var until = settings switch
+        {
+            { Until: { } at } when calendarZone is not null => WorkflowDate.ToUtc(at, calendarZone, log),
+            { Until: { } at } => at.ToUniversalTime(),
+            { Duration: { } duration } => now + duration,
+            _ => throw new NodeException("wait_invalid", "Choose how long to wait or until when."),
+        };
         if (until - now > WaitNode.MaxWait)
         {
             throw new NodeException("wait_too_long", "A step can wait at most 30 days.");
         }
-        return Task.FromResult(NodeResult.Wait(until < now ? now : until));
+        return until < now ? now : until;
     }
 }
 
@@ -277,7 +284,7 @@ public static class Rules
     /// <param name="Reason">Why a comparison couldn't be made: missing, null, no-operand or incomparable.</param>
     public readonly record struct Result(bool Matched, string? Note = null, string? Reason = null);
 
-    public static Result Evaluate(Rule rule)
+    public static Result Evaluate(Rule rule, TimeZoneInfo? calendarZone = null)
     {
         var v = rule.Value;
         var missing = v.ValueKind == JsonValueKind.Undefined;
@@ -306,17 +313,24 @@ public static class Rules
         {
             return new(false, "nothing to compare with", "no-operand");
         }
+        int? dates = null;
+        if (calendarZone is not null && rule.Operator is Operator.Equals or Operator.NotEquals or Operator.Gt or Operator.Gte or Operator.Lt or Operator.Lte
+            && v.ValueKind == JsonValueKind.String && o.ValueKind == JsonValueKind.String
+            && WorkflowDate.TryParse(v.GetString()!, out var left) && WorkflowDate.TryParse(o.GetString()!, out var right))
+        {
+            dates = left.CompareTo(right, calendarZone);
+        }
         var comparison = rule.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         return rule.Operator switch
         {
-            Operator.Equals => new(Equal(v, o, comparison)),
-            Operator.NotEquals => new(!Equal(v, o, comparison)),
+            Operator.Equals => new(dates is null ? Equal(v, o, comparison) : dates == 0),
+            Operator.NotEquals => new(dates is null ? !Equal(v, o, comparison) : dates != 0),
             Operator.Contains => new(Contains(v, o, comparison)),
             Operator.NotContains => new(!Contains(v, o, comparison)),
             Operator.StartsWith => new(Text(v).StartsWith(Text(o), comparison)),
             Operator.EndsWith => new(Text(v).EndsWith(Text(o), comparison)),
             Operator.Matches => new(Matches(v, o, rule.CaseSensitive)),
-            _ => Compare(v, o) is { } c
+            _ => (dates ?? Compare(v, o)) is { } c
                 ? new(rule.Operator switch
                 {
                     Operator.Gt => c > 0,

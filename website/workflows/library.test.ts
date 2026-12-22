@@ -75,7 +75,7 @@ describe('loadLibrary', () => {
 	it('loads every template in the repository without blocking problems', () => {
 		const { pages, problems } = loadLibrary(libraryRoot, steps)
 		assert.deepEqual(problems.filter(p => p.blocking), [])
-		assert.ok(pages.length > 0)
+		assert.ok(pages.some(p => p.published), 'the production workflow index would be empty')
 		for (const p of pages) assert.ok(p.overview.length > 0, `${p.slug} has no overview`)
 	})
 
@@ -85,6 +85,7 @@ describe('loadLibrary', () => {
 			const slug = 'make-images-searchable'
 			const published = loadLibrary(dir, steps).pages.find(p => p.slug === slug)!
 			assert.equal(published.published, !!published.example)
+			assert.equal(published.example?.match, 'current')
 
 			rmSync(join(dir, slug, 'example'), { recursive: true, force: true })
 			const { pages, problems } = loadLibrary(dir, steps)
@@ -150,6 +151,31 @@ describe('verified examples', () => {
 			rmSync(dir, { recursive: true, force: true })
 		}
 	}
+
+	it('labels reviewed v1 runs and accepts their canvases only for the schema-only migration', () => {
+		const { pages } = loadLibrary(libraryRoot, steps)
+		const reviewed = JSON.parse(readFileSync(join(import.meta.dirname, 'v1-captures.json'), 'utf8'))
+		for (const page of pages) {
+			const recorded = page.example?.hashes.template
+			if (!recorded || reviewed[page.id] !== recorded) continue
+			const template = JSON.parse(readFileSync(join(libraryRoot, page.slug, 'template.json'), 'utf8'))
+			const original = { ...template, definition: { ...template.definition, schemaVersion: 1 } }
+			if (template.definition.schemaVersion !== 2 || templateHash(original) !== recorded) continue
+			assert.notEqual(recorded, templateHash(template))
+			assert.equal(page.example?.match, 'v1', page.slug)
+			assert.equal(page.published, true, page.slug)
+			const shot = { width: 10, height: 10, template: recorded }
+			const canvas = resolve(import.meta.dirname, '../public/workflows', page.slug)
+			assert.equal(shotProblem(shot, template, canvas), null)
+			for (const changed of [
+				{ ...template, id: 'unreviewed' },
+				{ ...template, definition: { ...template.definition, schemaVersion: 3 } },
+				{ ...template, definition: { ...template.definition, options: { timeZone: 'UTC' } } },
+				{ ...template, resources: [...(template.resources ?? []), { key: 'extra' }] },
+				{ ...template, inputs: [...(template.inputs ?? []), { key: 'extra' }] },
+			]) assert.match(shotProblem(shot, changed, canvas)!, /older version/)
+		}
+	})
 
 	it('goes back to draft when the template changes what it does', () => {
 		const { pages, problems } = withCopy((dir) => {

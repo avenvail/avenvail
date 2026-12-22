@@ -128,6 +128,8 @@ public static partial class ApiReference
         ("/api/v1/events", "Live updates"),
         ("/api/v1/auth/login/two-factor", "Two-factor and passkeys"),
         ("/api/v1/auth/passkey", "Two-factor and passkeys"),
+        ("/api/v1/time-zones", "Account"),
+        ("/api/v1/account/time-zone", "Account"),
         ("/api/v1/account/", "Two-factor and passkeys"),
         ("/api/v1/auth/me", "Account"),
         ("/api/v1/auth/sso", "Single sign-on"),

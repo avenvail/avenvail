@@ -26,7 +26,7 @@
   ],
   "resources": [],
   "definition": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "kind": "intake",
     "trigger": {
       "type": "avenvail.core.file-received@1",

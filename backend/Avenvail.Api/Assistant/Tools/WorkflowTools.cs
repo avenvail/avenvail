@@ -37,7 +37,7 @@ public sealed class RunWorkflowTool(WorkflowRuns runs) : AssistantTool<RunWorkfl
     public override string Name => "run_workflow";
 
     public override string Description =>
-        "Run a workflow the person allowed assistants to run on files. The workflow may change the files or send them to services it is set up to use, so confirm with the person first.";
+        "Run a workflow the person allowed assistants to run on files. The workflow may change the files or send them to services it is set up to use, so confirm with the person first. Each run uses the published revision. Version 2 interprets local dates and times in the workflow zone, inherited from the owner or server when unset. Version 1 keeps its original date rules.";
 
     public override string Scope => AssistantScopes.WorkflowsRun;
 

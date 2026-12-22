@@ -61,16 +61,22 @@
 						{{ t('automations.runs.column.started') }}
 					</dt>
 					<dd class="tabular-nums">
-						{{ formatDate(detail.run.startedAt ?? detail.run.createdAt) }}
+						<AppTime :value="detail.run.startedAt ?? detail.run.createdAt" />
 					</dd>
 					<template v-if="detail.run.completedAt">
 						<dt class="text-muted">
 							{{ t('automations.run.completed') }}
 						</dt>
 						<dd class="tabular-nums">
-							{{ formatDate(detail.run.completedAt) }}
+							<AppTime :value="detail.run.completedAt" />
 						</dd>
 					</template>
+					<dt class="text-muted">
+						{{ t('automations.run.timeZone') }}
+					</dt>
+					<dd data-testid="run-time-zone">
+						{{ zoneAt(detail.run.startedAt ?? detail.run.createdAt, detail.run.timeZone) }}
+					</dd>
 					<template v-if="detail.reservation">
 						<dt class="text-muted">
 							{{ t('automations.reservation.title') }}
@@ -215,6 +221,7 @@ const catalogue = useWorkflowNodes()
 const id = computed(() => String(route.params.id))
 
 const detail = ref<RunDetail | null>(null)
+provide(workflowZoneKey, computed(() => detail.value?.run.timeZone))
 const workflowName = ref('')
 const positions = ref<WorkflowLayout['positions']>()
 const error = ref<unknown>(null)

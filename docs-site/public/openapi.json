@@ -7770,7 +7770,10 @@
         "required": [
           "id",
           "name",
-          "role"
+          "role",
+          "timeZone",
+          "defaultTimeZone",
+          "timeZoneNoticePending"
         ],
         "type": "object",
         "properties": {
@@ -7787,6 +7790,18 @@
               "admin"
             ],
             "type": "string"
+          },
+          "timeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "defaultTimeZone": {
+            "type": "string"
+          },
+          "timeZoneNoticePending": {
+            "type": "boolean"
           }
         }
       },

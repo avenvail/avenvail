@@ -63,7 +63,7 @@
 								<span class="inline-flex items-center gap-1.5">
 									<UIcon :name="statusStyles[item.lastTest.status].icon" class="size-4" :class="statusStyles[item.lastTest.status].class" />
 									{{ t(`connections.lastTest.${item.lastTest.status}`) }}
-									<span class="text-muted" :title="formatDate(item.lastTest.at)">· {{ formatRelative(item.lastTest.at) }}</span>
+									<span class="text-muted">· <AppTime :value="item.lastTest.at" format="relative" /></span>
 								</span>
 								<ConnectionsConnectionChecks v-if="item.lastTest.checks" :checks="item.lastTest.checks" class="mt-2" />
 							</template>
@@ -139,6 +139,9 @@
 					</p>
 					<p v-if="totals.unknown" class="text-meta text-muted">
 						{{ t('connections.detail.unknownTokens', totals.unknown) }}
+					</p>
+					<p class="text-meta text-muted">
+						{{ dailyReset }}
 					</p>
 					<p class="text-meta text-muted">
 						{{ t('connections.detail.limits', { perMinute: item.limits.perMinute ?? '–', perDay: item.limits.perDay ?? '–', concurrent: item.limits.concurrent ?? '–' }) }}
@@ -279,6 +282,14 @@ const settings = computed(() => {
 })
 
 const totals = computed(() => usage.value.reduce((a, u) => ({ requests: a.requests + u.requests, tokens: a.tokens + u.inputTokens + u.outputTokens, unknown: a.unknown + u.unknownTokenRequests }), { requests: 0, tokens: 0, unknown: 0 }))
+const dailyReset = computed(() => {
+	const midnight = new Date((Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000)
+	const zone = accountTimeZone()
+	const time = midnight.toLocaleTimeString(formatLocale(), { timeStyle: 'short', timeZone: zone })
+	return time === midnight.toLocaleTimeString(formatLocale(), { timeStyle: 'short', timeZone: 'UTC' })
+		? t('connections.detail.resetUtc')
+		: t('connections.detail.reset', { time, zone })
+})
 const maxRequests = computed(() => Math.max(1, ...usage.value.map(u => u.requests)))
 
 function compact(n: number) {

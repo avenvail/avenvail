@@ -54,6 +54,25 @@ describe('AutomationsTemplateDetail', () => {
 })
 
 describe('step summaries in a template preview', () => {
+	it.each([
+		['its own zone', { options: { timeZone: 'Asia/Kathmandu' } }, 'Until Jan 16, 2027, 3:15 AM'],
+		['the account zone it will inherit', {}, 'Until Jan 15, 2027, 3:30 PM'],
+	])('show times in %s', async (_, options, expected) => {
+		clearNuxtState()
+		vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
+		useState<Me | null>('me').value = { timeZone: 'America/Chicago' } as Me
+		for (const fn of lists) fn.mockResolvedValue({ data: { items: [], capabilities: [] } })
+		mocked(Api.listFields).mockResolvedValue({ data: [] })
+		mocked(Api.listWorkflowNodes).mockResolvedValue({ data: { items: [{ id: 'avenvail.core.wait', type: 'avenvail.core.wait@1', name: 'Wait', settings: { properties: {}, required: [] }, outputs: [], ports: ['next'] }] } })
+		const steps = [{ id: 'wait', type: 'avenvail.core.wait@1', settings: { until: '2027-01-15T21:30:00Z' } }]
+		const definition = { ...template.definition as object, schemaVersion: 2, steps, edges: [{ from: 'trigger', to: 'wait' }], ...options }
+		const wrapper = await mountSuspended(AutomationsTemplateDetail, { props: { template: { ...template, definition } as unknown as TemplateItem }, attachTo: document.body })
+		await vi.waitFor(() => expect(wrapper.get('[data-testid="template-preview"]').text().replace(/\s/g, ' ')).toContain(expected))
+		wrapper.unmount()
+		useState<Me | null>('me').value = null
+		vi.restoreAllMocks()
+	})
+
 	it('name the folders and fields the template will use', async () => {
 		clearNuxtState()
 		for (const fn of lists) fn.mockResolvedValue({ data: { items: [], capabilities: [] } })

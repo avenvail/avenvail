@@ -41,6 +41,7 @@
 						{{ user.status === 'pending' && user.setupLinkExpiresAt
 							? t('users.linkExpires', { date: formatDate(user.setupLinkExpiresAt) })
 							: t('users.lastSignIn', { date: formatDate(user.lastSignInAt) }) }}
+						· {{ user.timeZone ?? t('users.serverTimeZone', { zone: me?.defaultTimeZone }) }}
 					</p>
 				</div>
 				<UDropdownMenu v-if="user.id !== me?.id" :items="menu(user)" :content="{ align: 'end' }">

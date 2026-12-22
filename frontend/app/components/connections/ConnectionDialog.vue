@@ -150,10 +150,10 @@
 						/>
 						<template #content>
 							<div class="grid sm:grid-cols-2 gap-3 pt-2">
-								<UFormField :label="t('connections.perDay')">
+								<UFormField :label="t('connections.perDay')" :help="t('connections.dailyReset')">
 									<UInputNumber v-model="form.limits.perDay as number | undefined" :min="1" :max="1000000" :placeholder="t('connections.noLimit')" class="w-full" data-testid="connection-per-day" />
 								</UFormField>
-								<UFormField v-if="isAi" :label="t('connections.tokensPerDay')">
+								<UFormField v-if="isAi" :label="t('connections.tokensPerDay')" :help="t('connections.dailyReset')">
 									<UInputNumber v-model="form.limits.tokensPerDay as number | undefined" :min="1" :max="1000000000" :placeholder="t('connections.noLimit')" class="w-full" data-testid="connection-tokens-per-day" />
 								</UFormField>
 								<UFormField :label="t('connections.perMinute')">

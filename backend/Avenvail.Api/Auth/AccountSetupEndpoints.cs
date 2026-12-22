@@ -11,9 +11,9 @@ public static class AccountSetupEndpoints
 {
     public sealed record CheckRequest(string? Token);
 
-    public sealed record CheckResult(string UserName);
+    public sealed record CheckResult(string UserName, bool IsNew);
 
-    public sealed record CompleteRequest(string? Token, string? Password);
+    public sealed record CompleteRequest(string? Token, string? Password, string? TimeZone = null);
 
     public static void MapAccountSetupEndpoints(this IEndpointRouteBuilder app)
     {
@@ -24,7 +24,7 @@ public static class AccountSetupEndpoints
 
     private static async Task<IResult> CheckAsync(CheckRequest body, UserAccounts accounts, CancellationToken ct) =>
         await accounts.FindBySetupTokenAsync(body.Token ?? "", ct) is { } user
-            ? Results.Ok(new CheckResult(user.UserName!))
+            ? Results.Ok(new CheckResult(user.UserName!, user.LastSignInAt is null))
             : LinkInvalid();
 
     private static async Task<IResult> CompleteAsync(CompleteRequest body, UserAccounts accounts, UserManager<User> users, SignInManager<User> signIn, AvenvailDbContext db, IOptions<AvenvailOptions> options, CancellationToken ct)
@@ -47,6 +47,11 @@ public static class AccountSetupEndpoints
                 return AuthEndpoints.IdentityRejected(valid, users.Options);
             }
         }
+        if (user.LastSignInAt is null && AuthEndpoints.ValidateTimeZone(body.TimeZone) is { } invalid)
+        {
+            return invalid;
+        }
+        await ApplyInitialTimeZoneAsync(user, body.TimeZone, db, ct);
         user.PasswordHash = users.PasswordHasher.HashPassword(user, password);
         user.SetupTokenHash = null;
         user.SetupTokenExpiresAt = null;
@@ -58,6 +63,20 @@ public static class AccountSetupEndpoints
         await db.SaveChangesAsync(ct);
         await signIn.SignInAsync(user, isPersistent: false);
         return Results.NoContent();
+    }
+
+    // Password resets and SSO relinking use the same link as an invitation.
+    internal static async Task ApplyInitialTimeZoneAsync(User user, string? zone, AvenvailDbContext db, CancellationToken ct)
+    {
+        if (user.LastSignInAt is not null)
+        {
+            return;
+        }
+        user.TimeZone = string.IsNullOrEmpty(zone) ? null : zone;
+        if (user.TimeZone is null)
+        {
+            await AuthEndpoints.RememberDefaultAsync(db, user.Id, ct);
+        }
     }
 
     private static IResult LinkInvalid() =>

@@ -169,6 +169,7 @@ export type AuthSetupRequest = {
     bootstrapSecret: string;
     userName: string;
     password: string;
+    timeZone?: null | string;
 };
 
 export type AutomationItem = {
@@ -230,6 +231,7 @@ export type CheckResponse = {
 
 export type CheckResult = {
     userName: string;
+    isNew: boolean;
 };
 
 export type ChooseProcessorConnection = {
@@ -273,6 +275,7 @@ export type CodeRequest = {
 export type CompleteRequest = {
     token?: null | string;
     password?: null | string;
+    timeZone?: null | string;
 };
 
 export type ConfirmHostingRequest = {
@@ -1228,6 +1231,9 @@ export type Me = {
     id: string;
     name: string;
     role: 'member' | 'admin';
+    timeZone: null | string;
+    defaultTimeZone: string;
+    timeZoneNoticePending: boolean;
 };
 
 /**
@@ -1764,6 +1770,14 @@ export type SetFieldRequest = {
     value?: null | JsonNode;
 };
 
+export type SetTimeZoneRequest = {
+    timeZone?: null | string;
+    /**
+     * Only apply a first choice while the time zone notice is pending.
+     */
+    onlyIfUnset?: boolean;
+};
+
 export type SettingGroup = {
     id: string;
     label: string;
@@ -1771,7 +1785,6 @@ export type SettingGroup = {
     help: null | string;
     emptySummary: null | string;
     advanced: boolean;
-    columns: number;
     addOptional: boolean;
 };
 
@@ -1965,6 +1978,7 @@ export type SignInOptions = {
 
 export type SingleSignOnSetupRequest = {
     token?: null | string;
+    timeZone?: null | string;
 };
 
 /**
@@ -2131,6 +2145,17 @@ export type TestRequest = {
 
 export type TestStarted = {
     runId: string;
+};
+
+export type TimeZoneItem = {
+    id: string;
+    offsetMinutes: number;
+};
+
+export type TimeZoneList = {
+    items: Array<TimeZoneItem>;
+    defaultTimeZone: string;
+    defaultTimeZoneSource: 'server' | 'fallback';
 };
 
 export type TokenIntake = {
@@ -2618,6 +2643,7 @@ export type UserItem = {
     sso: boolean;
     twoFactor: boolean;
     passkeys: number;
+    timeZone: null | string;
 };
 
 export type ValidationIssue = {
@@ -2632,6 +2658,7 @@ export type ValidationResponse = {
     valid: boolean;
     issues: Array<ValidationIssue>;
     steps: Array<ShapeItem>;
+    upgradedDefinition?: null | JsonObject;
 };
 
 export type WatchedFolderItem = {
@@ -2740,6 +2767,8 @@ export type WorkflowDetail = {
     issues: Array<ValidationIssue>;
     steps: Array<ShapeItem>;
     layout: null | JsonNode;
+    timeZone: null | ZoneItem;
+    scheduleTimeZone: null | ZoneItem;
 };
 
 export type WorkflowDraftRequest = {
@@ -2788,6 +2817,7 @@ export type WorkflowRunItem = {
     retryable: boolean;
     test: boolean;
     intake: boolean;
+    timeZone: string;
     subjectFileName: null | string;
     testExternalProcessing: boolean;
     testExternalMutations: boolean;
@@ -2856,6 +2886,69 @@ export type ZiplineRequest = {
     importViews: boolean;
     shortUrls: boolean;
 };
+
+export type ZoneItem = {
+    id: string;
+    source: 'workflow' | 'schedule' | 'account' | 'server' | 'fallback';
+};
+
+export type ListTimeZonesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/time-zones';
+};
+
+export type ListTimeZonesErrors = {
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListTimeZonesError = ListTimeZonesErrors[keyof ListTimeZonesErrors];
+
+export type ListTimeZonesResponses = {
+    /**
+     * OK
+     */
+    200: TimeZoneList;
+};
+
+export type ListTimeZonesResponse = ListTimeZonesResponses[keyof ListTimeZonesResponses];
+
+export type SetTimeZoneData = {
+    body: SetTimeZoneRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/account/time-zone';
+};
+
+export type SetTimeZoneErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type SetTimeZoneError = SetTimeZoneErrors[keyof SetTimeZoneErrors];
+
+export type SetTimeZoneResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SetTimeZoneResponse = SetTimeZoneResponses[keyof SetTimeZoneResponses];
 
 export type PrepareAccountSetupSsoData = {
     body: SingleSignOnSetupRequest;

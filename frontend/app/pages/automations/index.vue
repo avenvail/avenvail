@@ -106,7 +106,7 @@
 									<span class="md:hidden">{{ triggerName(item) }}</span>
 									<span v-if="item.publishedRevision === null" data-testid="workflow-status">{{ t('automations.status.notPublished') }}</span>
 									<span v-else-if="item.draftChanged" data-testid="workflow-status">{{ t('automations.status.unpublishedChanges') }}</span>
-									<span v-if="item.enabled && item.nextRunAt" data-testid="workflow-next-run">{{ t('automations.nextRun', { time: formatDate(item.nextRunAt) }) }}</span>
+									<span v-if="item.enabled && item.nextRunAt" :title="formatDateDetail(item.nextRunAt)" data-testid="workflow-next-run">{{ t('automations.nextRun', { time: formatDate(item.nextRunAt) }) }}</span>
 									<NuxtLink
 										v-if="item.recentFailures"
 										:to="`/automations/${item.id}?tab=runs&runs=failed`"
@@ -128,7 +128,7 @@
 							<td class="px-3 py-2 text-muted whitespace-nowrap hidden md:table-cell">
 								<NuxtLink v-if="item.lastRun" :to="`/automations/runs/${item.lastRun.id}`" class="inline-flex items-center gap-1.5 hover:underline">
 									<UIcon :name="runStatus[item.lastRun.state].icon" class="size-4" :class="statusText[runStatus[item.lastRun.state].color]" />
-									<span class="tabular-nums">{{ formatDate(item.lastRun.createdAt) }}</span>
+									<AppTime class="tabular-nums" :value="item.lastRun.createdAt" />
 								</NuxtLink>
 								<span v-else>{{ t('common.never') }}</span>
 							</td>
@@ -319,7 +319,7 @@ async function create() {
 	try {
 		const body = createKind.value === 'intake'
 			? { name, kind: 'intake' }
-			: { name, kind: 'library', definition: { schemaVersion: 1, kind: 'library', trigger: { type: createTrigger.value }, steps: [], edges: [] } satisfies WorkflowDefinition }
+			: { name, kind: 'library', definition: { schemaVersion: 2, kind: 'library', trigger: { type: createTrigger.value }, steps: [], edges: [] } satisfies WorkflowDefinition }
 		const { data: created } = await Api.createWorkflow({ body })
 		createOpen.value = false
 		await navigateTo(`/automations/${created.id}`)

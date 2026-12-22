@@ -1,0 +1,265 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.homeassistant.voice-memo-tasks",
+  "name": "Add voice memo tasks to a Home Assistant to-do list",
+  "description": "Transcribes each voice memo you add to Voice to-dos, names it after what you said, and adds every task it mentions to a Home Assistant to-do list. The memo and its transcript stay in your library, where search finds them.",
+  "icon": "list-todo",
+  "category": "notifications",
+  "keywords": [
+    "home assistant",
+    "voice memo",
+    "voice note",
+    "dictation",
+    "tasks",
+    "to-do",
+    "todo",
+    "shopping list",
+    "action items",
+    "transcript",
+    "transcription",
+    "speech to text",
+    "whisper",
+    "phone",
+    "smart home"
+  ],
+  "overview": [
+    "A voice memo lands in Voice to-dos, recorded on your phone and uploaded or synced from a watched folder.",
+    "Avenvail transcribes it and keeps the transcript with the memo, where search finds it.",
+    "AI gives the memo a short name that says what it's about, and the file is renamed.",
+    "AI lists each task you mentioned, and each becomes its own item on a Home Assistant to-do list. Memos without tasks add nothing.",
+    "Memos without speech, or too long for your AI model, are tagged instead."
+  ],
+  "inputs": [
+    {
+      "key": "list",
+      "type": "text",
+      "name": "To-do list",
+      "description": "The Home Assistant to-do list's entity id, such as todo.household.",
+      "default": "todo.household",
+      "maxLength": 255
+    },
+    {
+      "key": "max-characters",
+      "type": "number",
+      "name": "Longest transcript for AI, in characters",
+      "description": "Longer memos are tagged Too long for AI instead of being read in part. Keep it within your AI connection's input limit.",
+      "default": 16000,
+      "min": 1000,
+      "max": 1000000,
+      "integer": true
+    }
+  ],
+  "resources": [
+    {
+      "key": "transcription",
+      "type": "connection",
+      "name": "Transcription connection",
+      "description": "Leave empty to use the instance's transcription connection.",
+      "required": false
+    },
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "homeassistant",
+      "type": "connection",
+      "name": "Home Assistant connection"
+    },
+    {
+      "key": "memos",
+      "type": "folder",
+      "name": "Voice to-dos",
+      "description": "Tasks in voice memos uploaded here go on the to-do list."
+    }
+  ],
+  "definition": {
+    "schemaVersion": 2,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "audio"
+        ],
+        "folder": {
+          "resource": "memos"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "transcribe",
+        "type": "avenvail.transcription.transcribe@1",
+        "settings": {
+          "connection": {
+            "resource": "transcription"
+          }
+        }
+      },
+      {
+        "id": "tag-silent",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "names": [
+            "No speech"
+          ]
+        }
+      },
+      {
+        "id": "fits",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.transcribe.characters"
+              },
+              "operator": "lte",
+              "operand": {
+                "input": "max-characters"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "tag-long",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "names": [
+            "Too long for AI"
+          ]
+        }
+      },
+      {
+        "id": "title",
+        "type": "avenvail.ai.generate-text@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "prompt": "A short title for this voice memo, in the memo's language: three to eight words that say what it's about. Plain text on one line, no quotes and no file extension.",
+          "text": {
+            "ref": "steps.transcribe.text"
+          },
+          "maxInputCharacters": {
+            "input": "max-characters"
+          },
+          "whenTooLong": "fail"
+        }
+      },
+      {
+        "id": "rename",
+        "type": "avenvail.core.rename@1",
+        "settings": {
+          "name": {
+            "ref": "steps.title.text"
+          }
+        }
+      },
+      {
+        "id": "tasks",
+        "type": "avenvail.ai.extract@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "text": {
+            "ref": "steps.transcribe.text"
+          },
+          "maxInputCharacters": {
+            "input": "max-characters"
+          },
+          "whenTooLong": "fail",
+          "instructions": "Use only what the memo says. Don't invent tasks, names or dates.",
+          "fields": [
+            {
+              "key": "tasks",
+              "label": "Tasks",
+              "type": "text-list",
+              "description": "Each task, to-do or reminder the speaker mentions, in the memo's language, as a short instruction such as Call the plumber about the leak. Keep a due date when one was named, in the speaker's words, such as by Friday. Empty when there are none."
+            }
+          ]
+        }
+      },
+      {
+        "id": "has-tasks",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.tasks.tasks"
+              },
+              "operator": "is-not-empty"
+            }
+          ]
+        }
+      },
+      {
+        "id": "add",
+        "type": "avenvail.homeassistant.todo-item@1",
+        "settings": {
+          "connection": {
+            "resource": "homeassistant"
+          },
+          "list": {
+            "input": "list"
+          },
+          "items": {
+            "ref": "steps.tasks.tasks"
+          },
+          "description": {
+            "template": "From the voice memo {{ steps.rename.name }} in Avenvail."
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "transcribe"
+      },
+      {
+        "from": "transcribe",
+        "to": "fits"
+      },
+      {
+        "from": "transcribe",
+        "port": "no-speech",
+        "to": "tag-silent"
+      },
+      {
+        "from": "fits",
+        "port": "true",
+        "to": "title"
+      },
+      {
+        "from": "fits",
+        "port": "false",
+        "to": "tag-long"
+      },
+      {
+        "from": "title",
+        "to": "rename"
+      },
+      {
+        "from": "rename",
+        "to": "tasks"
+      },
+      {
+        "from": "tasks",
+        "to": "has-tasks"
+      },
+      {
+        "from": "has-tasks",
+        "port": "true",
+        "to": "add"
+      }
+    ]
+  }
+}

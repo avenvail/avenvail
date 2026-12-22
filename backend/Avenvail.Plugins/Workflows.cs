@@ -343,6 +343,12 @@ public sealed class NodeContext<TSettings>
     /// <summary>A client for addresses that aren't a connection's. It applies the outbound rules; never create your own.</summary>
     public required Func<HttpClient> Http { get; init; }
 
+    /// <summary>The definition schema version determines the date rules applied by built-in nodes.</summary>
+    public int DefinitionVersion { get; init; } = 1;
+
+    /// <summary>The run's time zone, fixed when the run starts.</summary>
+    public TimeZoneInfo TimeZone { get; init; } = TimeZoneInfo.Utc;
+
     /// <summary>
     /// Records that an outside change is about to be made. For a node with <c>ExternalMutation</c>, Avenvail records it
     /// by itself before the first request a connection or <see cref="Http"/> sends, so it can't be forgotten; call this
@@ -800,6 +806,19 @@ public sealed class SettingAttribute(string label) : Attribute
 
     /// <summary>For a duration, the unit its picker starts in: <c>seconds</c>, <c>minutes</c>, <c>hours</c> or <c>days</c> (the default).</summary>
     public string? Unit { get; init; }
+
+    /// <summary>
+    /// How much of a row the setting takes when the settings form is wide enough for two columns. A half-width
+    /// setting shares its row with the half-width setting next to it, and takes the full row when there is none.
+    /// </summary>
+    public SettingSpan Span { get; init; }
+}
+
+/// <summary>How much of a row a setting takes in a two-column settings form.</summary>
+public enum SettingSpan
+{
+    Full,
+    Half,
 }
 
 /// <summary>The setting may be a literal, a reference to a run value, or (for strings) a template.</summary>
@@ -903,6 +922,13 @@ public sealed class EditorAttribute(string editor) : Attribute
     /// </summary>
     public const string DateOrTime = "date-or-time";
 
+    /// <summary>
+    /// On a date and time setting that only uses the day: picked as a calendar date and saved as <c>2027-01-15</c>, so
+    /// no time zone moves it to another day. An instant saved before is shown, and read by the step, as its day in the
+    /// workflow's time zone (UTC unless set); a date and time without an offset keeps its own day.
+    /// </summary>
+    public const string Date = "date";
+
     public string Editor { get; } = editor;
 
     /// <summary>Other settings this editor also edits. They aren't shown on their own.</summary>
@@ -965,10 +991,9 @@ public sealed class ChoiceAttribute(object value, string label) : Attribute
 /// <param name="Help">Shown as contextual help on the section.</param>
 /// <param name="EmptySummary">Shown on the collapsed section while none of its settings has a value, such as <c>Not shared</c>.</param>
 /// <param name="Advanced">Shown on the larger editor's Advanced tab instead of with the main settings.</param>
-/// <param name="Columns">Settings per row in the larger editor, 1 or 2. Long text, lists and editors always take a full row.</param>
 /// <param name="AddOptional">Optional settings without a value are offered as Add buttons instead of empty fields.</param>
 public sealed record SettingGroup(string Id, string Label, bool Collapsible = true, string? Help = null, string? EmptySummary = null,
-    bool Advanced = false, int Columns = 1, bool AddOptional = false);
+    bool Advanced = false, bool AddOptional = false);
 
 public static class WorkflowJson
 {

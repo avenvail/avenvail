@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Avenvail.Api.Configuration;
+using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Imports.Zipline;
 
@@ -50,7 +51,7 @@ public sealed class ZiplineExports(IOptions<AvenvailOptions> options, ILogger<Zi
 
     private string RunPath(Guid runId) => Path.Combine(Directory, $"run-{runId:N}.json");
 
-    public async Task<ZiplineExportSummary> ReadAsync(Stream body, CancellationToken ct)
+    public async Task<ZiplineExportSummary> ReadAsync(Stream body, TimeZoneInfo zone, CancellationToken ct)
     {
         Prune();
         ExportDto? export;
@@ -62,15 +63,17 @@ public sealed class ZiplineExports(IOptions<AvenvailOptions> options, ILogger<Zi
         {
             throw new ImportSourceException("zipline_export_invalid", $"That isn't a Zipline export: {e.Message}");
         }
-        var snapshot = Snapshot(export);
+        var snapshot = Snapshot(export, zone);
         var id = Guid.NewGuid();
         System.IO.Directory.CreateDirectory(Directory);
         await WriteAsync(UploadPath(id), snapshot, ct);
         return Summarize(id, snapshot);
     }
 
-    public static ZiplineSnapshot Snapshot(ExportDto? export)
+    public static ZiplineSnapshot Snapshot(ExportDto? export, TimeZoneInfo zone)
     {
+        DateTime Utc(DateTime value) => WorkflowDate.ToUtc(value, zone);
+
         if (export?.Versions?.Export is not { } format || export.Data is not { } data)
         {
             throw new ImportSourceException("zipline_export_invalid", "That isn't a Zipline export.");
@@ -124,13 +127,6 @@ public sealed class ZiplineExports(IOptions<AvenvailOptions> options, ILogger<Zi
 
     private static string Required(string? value) =>
         string.IsNullOrEmpty(value) ? throw new ArgumentException("a required value is missing") : value;
-
-    private static DateTime Utc(DateTime value) => value.Kind switch
-    {
-        DateTimeKind.Utc => value,
-        DateTimeKind.Local => value.ToUniversalTime(),
-        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
-    };
 
     public static ZiplineExportSummary Summarize(Guid id, ZiplineSnapshot s) =>
         new(id, s.Version, s.FilesRoute, s.UrlsRoute, s.Extensionless, s.Domains,

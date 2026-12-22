@@ -33,6 +33,8 @@ async function setup(blocked = false) {
 			return blocked
 		}),
 		fromProblem: vi.fn(),
+		needsDateConfirmation: vi.fn(() => false),
+		onPublished: vi.fn(),
 		onDiscarded: vi.fn(() => { calls.push('onDiscarded') }),
 	}
 	const { result, unmount } = await withSetup(() => useWorkflowLifecycle({ id: () => 'w1', workflow, ...options }))
@@ -56,6 +58,19 @@ afterEach(() => {
 })
 
 describe('useWorkflowLifecycle', () => {
+	it('confirms new date rules after a pending save upgrades the draft', async () => {
+		const { lifecycle, flush, needsDateConfirmation, onPublished } = await setup()
+		flush.mockImplementation(async () => { needsDateConfirmation.mockReturnValue(true) })
+		publishWorkflow.mockResolvedValue({ data: item({ publishedRevision: 2, draftChanged: false }) })
+		await lifecycle.publish()
+		expect(lifecycle.confirmDatesOpen.value).toBe(true)
+		expect(publishWorkflow).not.toHaveBeenCalled()
+		await lifecycle.publish(true)
+		expect(publishWorkflow).toHaveBeenCalledTimes(1)
+		expect(onPublished).toHaveBeenCalledTimes(1)
+		expect(lifecycle.confirmDatesOpen.value).toBe(false)
+	})
+
 	it('saves the draft and checks it before publishing', async () => {
 		const { lifecycle, workflow, calls } = await setup()
 		track(calls, 'publish', publishWorkflow, async () => ({ data: item({ publishedRevision: 1, draftChanged: false }) }))

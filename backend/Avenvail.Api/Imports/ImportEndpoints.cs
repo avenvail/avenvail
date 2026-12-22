@@ -107,7 +107,8 @@ public static class ImportEndpoints
         return [.. await ItemsForAsync(db, runs, ct)];
     }
 
-    private static async Task<IResult> ReadZiplineExportAsync(HttpContext ctx, ZiplineExports exports, IOptions<AvenvailOptions> options, CancellationToken ct)
+    private static async Task<IResult> ReadZiplineExportAsync(HttpContext ctx, ZiplineExports exports, IOptions<AvenvailOptions> options,
+        AvenvailDbContext db, TimeZoneResolver zones, CancellationToken ct)
     {
         if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
         {
@@ -115,7 +116,9 @@ public static class ImportEndpoints
         }
         try
         {
-            return Results.Ok(await exports.ReadAsync(ctx.Request.Body, ct));
+            var actor = Audit.ActorId(ctx.User);
+            var preference = await db.Users.Where(u => u.Id == actor).Select(u => u.TimeZone).SingleOrDefaultAsync(ct);
+            return Results.Ok(await exports.ReadAsync(ctx.Request.Body, zones.ForAccount(preference).Zone, ct));
         }
         catch (ImportSourceException e)
         {

@@ -130,7 +130,7 @@ public sealed class ReadWordsExecutor : INodeExecutor<ReadWordsNode.Settings>
     public Task<NodeResult> ExecuteAsync(NodeContext<ReadWordsNode.Settings> step, CancellationToken ct) => Task.FromResult(NodeResult.Next());
 }
 
-public sealed class WorkflowTests : IDisposable
+public sealed partial class WorkflowTests : IDisposable
 {
     private readonly List<AvenvailFactory> _factories = [];
     private AvenvailFactory _factory;
@@ -265,8 +265,8 @@ public sealed class WorkflowTests : IDisposable
     private async Task<Guid> TagAsync(string name) =>
         (await ApiJsonAsync(HttpMethod.Post, "/api/v1/tags", new { name }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
 
-    private static string Manual(string steps, string edges, string options = "{}") =>
-        $$"""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" }, "steps": [{{steps}}], "edges": [{{edges}}], "options": {{options}} }""";
+    private static string Manual(string steps, string edges, string options = "{}", int version = 1) =>
+        $$"""{ "schemaVersion": {{version}}, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" }, "steps": [{{steps}}], "edges": [{{edges}}], "options": {{options}} }""";
 
     private async Task<IReadOnlyList<JsonElement>> IssuesAsync(string definition)
     {
@@ -950,14 +950,22 @@ public sealed class WorkflowTests : IDisposable
         _factory.Dispose();
         _factory = Create(dataDir, keepData: true);
         var file = await UploadAsync(ProcessingTests.Png(10, 10), "a.png");
+        await ApiJsonAsync(HttpMethod.Put, "/api/v1/account/time-zone", new { timeZone = "Europe/London" }, HttpStatusCode.NoContent);
         var workflow = await PublishAsync(Manual(
-            """{ "id": "w", "type": "avenvail.core.wait@1", "settings": { "duration": "PT1H" } }, { "id": "r", "type": "avenvail.core.rename@1", "settings": { "name": "later" } }""",
-            """{ "from": "trigger", "to": "w" }, { "from": "w", "to": "r" }"""));
+            """
+            { "id": "w", "type": "avenvail.core.wait@1", "settings": { "duration": "PT1H" } },
+            { "id": "source", "type": "avenvail.core.set-values@1", "settings": { "values": [{ "name": "at", "value": "2027-01-15T20:00:00Z" }] } },
+            { "id": "r", "type": "avenvail.core.rename@1", "settings": { "name": { "template": "{{ steps.source.at | date }}" } } }
+            """,
+            """{ "from": "trigger", "to": "w" }, { "from": "w", "to": "source" }, { "from": "source", "to": "r" }""",
+            version: 2));
         var runId = await RunOnAsync(workflow, file);
         await DrainAsync();
         var waiting = await RunAsync(runId);
         Assert.Equal("waiting", State(waiting));
         Assert.Equal("waiting", StepState(waiting, "w"));
+        Assert.Equal("Europe/London", waiting.GetProperty("run").GetProperty("timeZone").GetString());
+        await ApiJsonAsync(HttpMethod.Put, "/api/v1/account/time-zone", new { timeZone = "Pacific/Kiritimati" }, HttpStatusCode.NoContent);
         var job = await WithDb(db => db.Jobs.SingleAsync(j => j.DedupKey == WorkflowEngine.RunKey(runId) && j.State == JobState.Queued));
         Assert.True(job.DueAt > DateTime.UtcNow.AddMinutes(50));
         Assert.Equal(0, job.Attempts);
@@ -970,8 +978,9 @@ public sealed class WorkflowTests : IDisposable
         await DrainAsync();
         var done = await RunAsync(runId);
         Assert.Equal("succeeded", State(done));
+        Assert.Equal("Europe/London", done.GetProperty("run").GetProperty("timeZone").GetString());
         Assert.Equal(1, Steps(done)["w"].GetProperty("attempts").GetInt32());
-        Assert.Equal("later.png", (await FileAsync(file)).DisplayName);
+        Assert.Equal("2027-01-15.png", (await FileAsync(file)).DisplayName); // Already January 16 in Kiritimati.
     }
 
     [Fact]
@@ -1257,7 +1266,7 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal("expanded", classify.GetProperty("surface").GetString());
         var groups = classify.GetProperty("groups").EnumerateArray().ToList();
         Assert.Equal(["model", "inputs", "categories", "instructions", "generation"], groups.Select(g => g.GetProperty("id").GetString()!).ToArray());
-        Assert.Equal(2, groups[0].GetProperty("columns").GetInt32());
+        Assert.False(groups[0].TryGetProperty("columns", out _));
         Assert.True(groups[1].GetProperty("addOptional").GetBoolean());
         Assert.Equal("What should be classified?", groups[1].GetProperty("label").GetString());
         Assert.False(groups[2].GetProperty("advanced").GetBoolean());
@@ -1304,9 +1313,43 @@ public sealed class WorkflowTests : IDisposable
         public override string Name => "Bad visible";
     }
 
+    private sealed class HalfNotesNode : NodeDescriptor<HalfNotesNode.Settings>
+    {
+        public sealed record Settings([property: Setting("Notes", Span = SettingSpan.Half), Multiline] string? Notes = null);
+
+        public override string Id => "tests.half-notes";
+        public override int Version => 1;
+        public override NodeKind Kind => NodeKind.Action;
+        public override string Name => "Half notes";
+    }
+
+    private sealed class HalfPairNode : NodeDescriptor<HalfPairNode.Settings>
+    {
+        public sealed record Settings(
+            [property: Setting("Host", Span = SettingSpan.Half)] string? Host = null,
+            [property: Setting("Port", Span = SettingSpan.Half)] int? Port = null,
+            [property: Setting("Path")] string? Path = null);
+
+        public override string Id => "tests.half-pair";
+        public override int Version => 1;
+        public override NodeKind Kind => NodeKind.Action;
+        public override string Name => "Half pair";
+    }
+
+    [Fact]
+    public void Half_width_settings_are_marked_in_the_schema()
+    {
+        var registry = new NodeRegistry([new NodeRegistration("tests", "1", new HalfPairNode(), null)]);
+        var props = SettingsSchema.ToJsonSchema(registry.Settings(registry.Find("tests.half-pair@1")!))["properties"]!;
+        Assert.Equal("half", (string?)props["host"]!["x-span"]);
+        Assert.Equal("half", (string?)props["port"]!["x-span"]);
+        Assert.Null(props["path"]!["x-span"]);
+    }
+
     [Fact]
     public void Presentation_must_name_declared_groups_and_settings()
     {
+        Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new HalfNotesNode(), null)]));
         Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new BadGroupNode(), null)]));
         Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new BadVisibleNode(), null)]));
         Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new ErrorSuggestionsNode(), null)]));

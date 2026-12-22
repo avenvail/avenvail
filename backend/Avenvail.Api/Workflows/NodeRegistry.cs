@@ -74,11 +74,12 @@ public sealed record SettingPresentation(
     IReadOnlyList<(string Setting, JsonNode? Value, string Text)>? PlaceholdersWhen = null,
     bool Summary = false,
     TextFormatAttribute? Format = null,
-    string? Unit = null)
+    string? Unit = null,
+    SettingSpan Span = SettingSpan.Full)
 {
     public static SettingPresentation? From(EditorAttribute? editor, GroupAttribute? group, VisibleWhenAttribute? visibleWhen, SettingAttribute? setting, IReadOnlyList<ChoiceAttribute> choices, IReadOnlyList<PlaceholderWhenAttribute> placeholders, bool summary = false, TextFormatAttribute? format = null)
     {
-        if (editor is null && group is null && visibleWhen is null && setting?.Placeholder is null && setting?.Unit is null && choices.Count == 0 && placeholders.Count == 0 && !summary && format is null)
+        if (editor is null && group is null && visibleWhen is null && setting?.Placeholder is null && setting?.Unit is null && setting?.Span is null or SettingSpan.Full && choices.Count == 0 && placeholders.Count == 0 && !summary && format is null)
         {
             return null;
         }
@@ -93,7 +94,8 @@ public sealed record SettingPresentation(
             placeholders.Count == 0 ? null : [.. placeholders.Select(p => (p.Setting, Literal(p.Value), p.Text))],
             summary,
             format,
-            setting?.Unit);
+            setting?.Unit,
+            setting?.Span ?? SettingSpan.Full);
     }
 
     internal static JsonNode? Literal(object? value) => value switch
@@ -156,9 +158,9 @@ public sealed class NodeRegistry
         {
             throw new InvalidOperationException($"Node '{node.TypeKey}' declares a settings group twice.");
         }
-        if (node.Descriptor.Groups.FirstOrDefault(g => g.Columns is < 1 or > 2) is { } wide)
+        if (settings.FirstOrDefault(s => s.Presentation?.Span is SettingSpan.Half && (s.Multiline || s.Type is WorkflowType.List or WorkflowType.Object)) is { } wide)
         {
-            throw new InvalidOperationException($"Group '{wide.Id}' of node '{node.TypeKey}' has {wide.Columns} columns. Use 1 or 2.");
+            throw new InvalidOperationException($"Setting '{wide.Name}' of node '{node.TypeKey}' is half width, but long text, lists and objects need a full row.");
         }
         if (node.Descriptor.SuggestedNext.ContainsKey(NodeDescriptor.ErrorPort))
         {
@@ -560,6 +562,10 @@ public static class SettingsSchema
             if (view.Unit is { } unit)
             {
                 p["x-unit"] = unit;
+            }
+            if (view.Span is SettingSpan.Half)
+            {
+                p["x-span"] = "half";
             }
             if (view.Summary)
             {

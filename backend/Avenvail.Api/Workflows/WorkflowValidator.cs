@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Plugins.Workflows;
 
@@ -17,7 +18,7 @@ public sealed record ValidationResult(WorkflowDefinition? Definition, IReadOnlyL
 }
 
 /// <summary>Checks a definition against the registered nodes, the graph rules and the owner's resources.</summary>
-public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext db, Connections.ConnectionRegistry connections)
+public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext db, Connections.ConnectionRegistry connections, TimeZoneResolver zones)
 {
     private static readonly string[] RunFields = ["id", "startedAt", "workflowId", "test"];
     private static readonly string[] OwnerFields = ["id", "username"];
@@ -127,6 +128,10 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
                 }
             }
         }
+        if (definition.Version >= 2)
+        {
+            await CheckWaitTimesAsync(definition, ownerId, issues, ct);
+        }
         await CheckResourcesAsync(resources, ownerId, issues, ct);
         await CheckConnectionsAsync(connectionUses, ownerId, issues, ct);
         if (nodes.TryGetValue(WorkflowDefinition.TriggerId, out var triggerNode) && triggerNode.Descriptor is IWorkflowTrigger trigger &&
@@ -139,6 +144,31 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
             WorkflowWarnings.Check(definition, graph, nodes, registry, issues);
         }
         return new ValidationResult(definition, issues, shapes) { Connections = [.. connectionUses.Select(c => c.Id).Distinct()] };
+    }
+
+    private async Task CheckWaitTimesAsync(WorkflowDefinition definition, Guid ownerId, List<ValidationIssue> issues, CancellationToken ct)
+    {
+        TimeZoneInfo? zone = null;
+        foreach (var step in definition.Steps)
+        {
+            // Bindings are resolved at run time. A literal with Z or an offset already specifies an instant.
+            if (step.ParsedType?.Id != "avenvail.core.wait" || step.Settings["until"] is not JsonValue literal ||
+                !literal.TryGetValue<DateTime>(out var time) || time.Kind != DateTimeKind.Unspecified)
+            {
+                continue;
+            }
+            if (zone is null)
+            {
+                var accountZone = definition.Options.TimeZone is { Length: > 0 } ? null
+                    : await db.Users.Where(u => u.Id == ownerId).Select(u => u.TimeZone).SingleAsync(ct);
+                zone = zones.Resolve(definition, accountZone).Zone;
+            }
+            if (zone.IsInvalidTime(time))
+            {
+                issues.Add(ValidationIssue.Error("wait_time_invalid",
+                    $"{literal} does not exist in {zone.Id} due to daylight saving time. Choose another time.", step.Id, "/until"));
+            }
+        }
     }
 
     private void CheckNode(StepDefinition step, bool isTrigger, string workflowKind, bool ownerIsAdmin, Dictionary<string, NodeRegistration> nodes, List<ValidationIssue> issues)

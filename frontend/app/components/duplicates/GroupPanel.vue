@@ -55,7 +55,7 @@
 								<UIcon :name="copy.folderId ? 'i-lucide-folder' : 'i-lucide-files'" class="size-3.5 shrink-0" />
 								<span class="truncate">{{ folderName(copy.folderId) }}</span>
 							</span>
-							<span class="tabular-nums">{{ formatDate(copy.createdAt) }}</span>
+							<AppTime class="tabular-nums" :value="copy.createdAt" />
 							<span v-if="copy.shares" class="flex items-center gap-1" data-testid="copy-shared">
 								<UIcon :name="accessStatus.shared.icon" class="size-3.5" />
 								{{ t('duplicates.sharedLinks', copy.shares) }}

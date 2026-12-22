@@ -31,11 +31,12 @@ public static class FieldStore
         string source,
         string? provenance,
         Action<JsonObject> addEvent,
-        CancellationToken ct)
+        CancellationToken ct,
+        TimeZoneInfo? calendarZone = null)
     {
         var row = await db.Set<FileField>().SingleOrDefaultAsync(f => f.FileId == fileId && f.FieldId == field.Id, ct);
         var current = row is null ? null : JsonNode.Parse(row.Value);
-        var outcome = Decide(field, current, row?.Source, value, mode);
+        var outcome = Decide(field, current, row?.Source, value, mode, calendarZone);
         if (!outcome.Written)
         {
             return outcome;
@@ -72,7 +73,7 @@ public static class FieldStore
     /// What a write of <paramref name="value"/> (null clears) does to a field holding <paramref name="current"/>, set by
     /// <paramref name="currentSource"/>. Not written when the mode keeps the current value or nothing would change.
     /// </summary>
-    public static Outcome Decide(FieldDefinition field, JsonNode? current, string? currentSource, JsonNode? value, FieldWriteMode mode)
+    public static Outcome Decide(FieldDefinition field, JsonNode? current, string? currentSource, JsonNode? value, FieldWriteMode mode, TimeZoneInfo? calendarZone = null)
     {
         var isSet = !FieldTypes.IsEmpty(current);
         if (mode == FieldWriteMode.Append && field.Type != FieldTypes.List)
@@ -90,7 +91,7 @@ public static class FieldStore
         JsonNode? next = null;
         if (value is not null)
         {
-            next = FieldTypes.Normalize(field.Type, FieldTypes.Choices(field.Options), value, out var error)
+            next = FieldTypes.Normalize(field.Type, FieldTypes.Choices(field.Options), value, out var error, calendarZone)
                 ?? throw new FieldWriteException("field_value_invalid", $"'{field.Label}' {error}.");
             if (mode == FieldWriteMode.Append && current is JsonArray existing)
             {
