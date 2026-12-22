@@ -1,12 +1,16 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import * as Api from '~/api/generated'
 
+/** The most files one request can start a workflow on. */
+const runBatchSize = 100
+
 /** Active workflows that chosen files can be sent to, and starting them. */
 export function useSendToWorkflow(markRunning: (ids: string[]) => void) {
 	const toast = useToast()
 	const notifyError = useErrorToast()
 	const { t } = useI18n()
 	const live = useLiveEvents()
+	const bulk = useBulkRun()
 
 	const workflows = ref<WorkflowItem[] | null>(null)
 	let loading: Promise<void> | null = null
@@ -26,21 +30,42 @@ export function useSendToWorkflow(markRunning: (ids: string[]) => void) {
 	live.onResync(() => { load() })
 
 	async function send(workflow: WorkflowItem, fileIds: string[]) {
-		try {
-			const { data: result } = await Api.runWorkflow({ path: { id: workflow.id }, body: { fileIds } })
-			markRunning(result.runs.map(r => r.fileId))
-			toast.add({
-				title: t('automations.started', { n: result.runs.length, name: workflow.name }, result.runs.length),
-				description: result.skipped.length ? t('automations.skipped', result.skipped.length) : undefined,
-				color: 'success',
-				icon: 'i-lucide-check',
-				actions: [{ label: t('automations.viewRuns'), color: 'neutral', variant: 'outline', to: `/automations/${workflow.id}?tab=runs` }],
-			})
+		if (!fileIds.length) return
+		let started = 0
+		let skipped = 0
+		let error: unknown
+		const ran = await bulk.run(fileIds.length, runBatchSize, async (onProgress) => {
+			for (const batch of batches(fileIds, runBatchSize)) {
+				if (started + skipped) onProgress(started + skipped)
+				try {
+					const { data: result } = await Api.runWorkflow({ path: { id: workflow.id }, body: { fileIds: batch } })
+					markRunning(result.runs.map(r => r.fileId))
+					started += result.runs.length
+					skipped += result.skipped.length
+				}
+				catch (e) {
+					error = e
+					break
+				}
+			}
+			return true
+		})
+		if (!ran) return
+		if (error) load()
+		if (error && !started && !skipped) {
+			notifyError(t('automations.runError'), error)
+			return
 		}
-		catch (e) {
-			notifyError(t('automations.runError'), e)
-			load()
-		}
+		const left = fileIds.length - started - skipped
+		toast.add({
+			title: t('automations.started', { n: started, name: workflow.name }, started),
+			description: error
+				? t('automations.stopped', { skipped, left, reason: problemMessage(error) })
+				: skipped ? t('automations.skipped', skipped) : undefined,
+			color: error ? 'warning' : 'success',
+			icon: error ? 'i-lucide-triangle-alert' : 'i-lucide-check',
+			actions: [{ label: t('automations.viewRuns'), color: 'neutral', variant: 'outline', to: `/automations/${workflow.id}?tab=runs` }],
+		})
 	}
 
 	/** An intake workflow waiting for the person to confirm that it replaces the files. */

@@ -212,7 +212,7 @@ await load()
 const selection = useFileSelection(() => items.value.map(i => i.id))
 const selectedItems = computed(() => items.value.filter(i => selection.has(i.id)))
 const allSelected = computed(() => items.value.length > 0 && items.value.every(i => selection.has(i.id)))
-const bulkBusy = ref(false)
+const { busy: bulkBusy, sendAll } = useBulkRun()
 const bulkDeleteOpen = ref(false)
 const checkShift = ref(false)
 
@@ -224,11 +224,11 @@ function onCheck(id: string) {
 
 async function bulk(action: 'restore' | 'delete') {
 	const chosen = selectedItems.value
-	bulkBusy.value = true
 	try {
-		const { data: result } = await Api.bulkTrash({ body: { action, ids: chosen.map(i => i.id) } })
+		const result = await sendAll(chosen.map(i => i.id), ids => Api.bulkTrash({ body: { action, ids } }))
+		if (!result) return
 		const done = new Set(result.items.filter(i => i.ok).map(i => i.id))
-		for (const item of chosen.filter(i => done.has(i.id))) drop(item)
+		drop(chosen.filter(i => done.has(i.id)))
 		if (action === 'restore' && chosen.some(i => i.kind === 'folder')) await refreshFolders().catch(() => {})
 		bulkToast(
 			toast, t, result,
@@ -240,23 +240,23 @@ async function bulk(action: 'restore' | 'delete') {
 		notifyError(t('bulk.error'), e)
 	}
 	finally {
-		bulkBusy.value = false
 		bulkDeleteOpen.value = false
 	}
 }
 
-function drop(item: TrashItem) {
-	items.value = items.value.filter(i => i.id !== item.id)
-	if (selection.has(item.id)) selection.toggle(item.id)
-	count.value = Math.max(0, count.value - 1)
-	totalSize.value = Math.max(0, totalSize.value - item.size)
+function drop(gone: TrashItem[]) {
+	const ids = new Set(gone.map(i => i.id))
+	items.value = items.value.filter(i => !ids.has(i.id))
+	selection.replace([...selection.ids.value].filter(id => !ids.has(id)))
+	count.value = Math.max(0, count.value - gone.length)
+	totalSize.value = Math.max(0, totalSize.value - gone.reduce((sum, i) => sum + i.size, 0))
 }
 
 async function restore(item: TrashItem) {
 	busy.value = item.id
 	try {
 		await Api.restoreTrashItem({ path: { id: item.id } })
-		drop(item)
+		drop([item])
 		const folder = item.kind === 'folder'
 		if (folder) await refreshFolders().catch(() => {})
 		toast.add({
@@ -287,7 +287,7 @@ async function remove() {
 	busy.value = item.id
 	try {
 		await Api.deleteTrashItem({ path: { id: item.id } })
-		drop(item)
+		drop([item])
 		toast.add({ title: t('trash.deleted'), description: item.name, color: 'success', icon: 'i-lucide-check' })
 	}
 	catch (e) {

@@ -15,19 +15,15 @@ export function useBulkActions(o: BulkActionsOptions) {
 	const { t } = useI18n()
 	const { tags: allTags } = useTags()
 
-	const busy = ref(false)
+	const bulk = useBulkRun()
 	async function run(body: Record<string, unknown>) {
-		busy.value = true
 		try {
-			return (await Api.bulkFiles({ body: { ids: [...o.selection.ids.value], ...body } })).data
+			return await bulk.sendAll([...o.selection.ids.value], ids => Api.bulkFiles({ body: { ids, ...body } }))
 		}
 		catch (e) {
 			notifyError(t('bulk.error'), e)
 			await o.afterBulk()
 			return null
-		}
-		finally {
-			busy.value = false
 		}
 	}
 
@@ -101,7 +97,6 @@ export function useBulkActions(o: BulkActionsOptions) {
 	const trashOpen = ref(false)
 
 	async function trash() {
-		const ids = [...o.selection.ids.value]
 		const result = await run({ action: 'trash' })
 		trashOpen.value = false
 		if (!result) return
@@ -111,15 +106,17 @@ export function useBulkActions(o: BulkActionsOptions) {
 			toast, t, result,
 			t(trashed ? 'bulk.trashed' : 'bulk.deleted', { n: result.succeeded }, result.succeeded),
 			trashed ? t('bulk.trashedHelp') : '',
-			trashed ? [{ label: t('files.undo'), onClick: () => { undoTrash(restorable) } }] : undefined,
+			trashed && restorable.length ? [{ label: t('files.undo'), onClick: () => { undoTrash(restorable) } }] : undefined,
 		)
-		o.selection.replace(ids.filter(id => !restorable.includes(id)))
+		const done = new Set(restorable)
+		o.selection.replace([...o.selection.ids.value].filter(id => !done.has(id)))
 		await o.afterBulk()
 	}
 
 	async function undoTrash(ids: string[]) {
 		try {
-			const { data: result } = await Api.bulkTrash({ body: { action: 'restore', ids } })
+			const result = await bulk.sendAll(ids, batch => Api.bulkTrash({ body: { action: 'restore', ids: batch } }))
+			if (!result) return
 			bulkToast(toast, t, result, t('bulk.restored', { n: result.succeeded }, result.succeeded), t('trash.restoredHelp'))
 			await o.afterBulk()
 		}
@@ -129,7 +126,7 @@ export function useBulkActions(o: BulkActionsOptions) {
 	}
 
 	return {
-		busy: computed(() => busy.value),
+		busy: bulk.busy,
 		commonFolder,
 		tagSearch,
 		tagMenuOpen,

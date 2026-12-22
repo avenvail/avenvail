@@ -259,6 +259,38 @@ public sealed class CollectionShareTests : IDisposable
         Assert.Equal(["beach.png", "loose.png"], (await ZipEntriesAsync(folderZip)).Keys.Order());
     }
 
+    [Fact]
+    public async Task A_selection_can_be_as_large_as_a_zip()
+    {
+        var first = Guid.Parse(await UploadAsync("first.png"));
+        var ids = new List<Guid> { first };
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Avenvail.Api.Data.AvenvailDbContext>();
+            var original = await db.Files.AsNoTracking().SingleAsync(f => f.Id == first);
+            for (var i = ids.Count; i < ArchiveStreaming.MaxFiles; i++)
+            {
+                ids.Add(db.Files.Add(new Avenvail.Api.Data.StoredFile
+                {
+                    OwnerId = original.OwnerId,
+                    BlobId = original.BlobId,
+                    DisplayName = $"copy-{i}.png",
+                    OriginalName = $"copy-{i}.png",
+                    MimeType = original.MimeType,
+                    Size = original.Size,
+                }).Entity.Id);
+            }
+            await db.SaveChangesAsync();
+        }
+
+        var response = await _owner.PostAsJsonAsync("/api/v1/files/archive", new { fileIds = ids });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(ids.Count, (await Json(response)).GetProperty("fileCount").GetInt32());
+
+        ids.Add(Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.BadRequest, (await _owner.PostAsJsonAsync("/api/v1/files/archive", new { fileIds = ids })).StatusCode);
+    }
+
     [Theory]
     [InlineData("report.pdf", "report.pdf")]
     [InlineData("../../etc/passwd", ".._.._etc_passwd")]
