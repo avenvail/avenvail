@@ -76,4 +76,8 @@ const configuration = computed(() => ({
 	--scalar-button-1-color: var(--ui-text-inverted);
 	--scalar-button-1-hover: var(--ui-primary);
 }
+
+.api-reference .operation-open-in {
+	display: none;
+}
 </style>
