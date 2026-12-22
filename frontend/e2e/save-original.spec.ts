@@ -41,6 +41,7 @@ test('save file: a workflow saves next to the original, then replaces it', async
 	const settings = async () => (await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)).draft.steps.find(s => s.id === 'save')!.settings
 	const publishAndRun = async () => {
 		await call(page, 'POST', `/api/v1/workflows/${workflow.id}/publish`)
+		await call(page, 'POST', `/api/v1/workflows/${workflow.id}/enable`)
 		const { runs } = await call<{ runs: { runId: string }[] }>(page, 'POST', `/api/v1/workflows/${workflow.id}/runs`, { fileIds: [file.id] })
 		await expect.poll(async () => (await call<{ run: { state: string } }>(page, 'GET', `/api/v1/workflow-runs/${runs[0]!.runId}`)).run.state, { timeout: 30_000 }).toBe('succeeded')
 	}
@@ -58,8 +59,6 @@ test('save file: a workflow saves next to the original, then replaces it', async
 	await expect(inspector.getByTestId('summary-destination')).toContainText('Same folder as the original file')
 	expect(await settings()).toMatchObject({ originalFolder: true })
 
-	await call(page, 'POST', `/api/v1/workflows/${workflow.id}/publish`)
-	await call(page, 'POST', `/api/v1/workflows/${workflow.id}/enable`)
 	await publishAndRun()
 	expect((await names()).map(f => f.name).sort()).toEqual([`photo-${run}.png`, `photo-${run}.webp`])
 

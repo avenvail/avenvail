@@ -473,6 +473,8 @@ public sealed class WorkingContentTests : IDisposable
         Assert.Equal(before.BlobId, previous.BlobId);
         Assert.Equal("notes.md", previous.DisplayName);
         Assert.Equal(BlobState.Active, previous.Blob!.State);
+        Assert.False(await WithDb(db => db.Jobs.AnyAsync(j => j.FileId == previous.Id)));
+        Assert.True(await WithDb(db => db.ProcessorRuns.AnyAsync(r => r.FileId == previous.Id && r.SkipReason == ProcessorSkipReasons.Trashed)));
 
         await ApiJsonAsync(HttpMethod.Post, $"/api/v1/trash/{previous.Id}/restore");
         await DrainAsync();
@@ -481,6 +483,8 @@ public sealed class WorkingContentTests : IDisposable
         Assert.Equal(folder, previous.FolderId);
         Assert.Equal("hello", await ContentAsync(previous));
         Assert.Equal("hello!", await ContentAsync(await FileAsync(source)));
+        Assert.False(await WithDb(db => db.ProcessorRuns.AnyAsync(r => r.FileId == previous.Id && r.SkipReason == ProcessorSkipReasons.Trashed)));
+        Assert.True(await WithDb(db => db.ProcessorRuns.AnyAsync(r => r.FileId == previous.Id && r.State == ProcessorRunState.Succeeded)));
     }
 
     [Fact]
@@ -587,5 +591,160 @@ public sealed class WorkingContentTests : IDisposable
         var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Intake", kind = "intake", definition = JsonNode.Parse(Definition) }, HttpStatusCode.Created);
         var checkedDraft = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate");
         Assert.Contains("replace_not_allowed", checkedDraft.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Replacing_the_original_remakes_what_was_made_from_it_and_keeps_the_date_taken()
+    {
+        var source = await UploadAsync(ProcessingTests.JpegWithExif(300, 200, orientation: 1, takenAt: "2024:05:01 10:20:30"), "phone.jpg");
+        await DrainAsync();
+        var before = await FileAsync(source);
+        Assert.NotNull(before.TakenAt);
+        var thumbnails = await WithDb(db => db.Derivatives.Where(d => d.FileId == source).Select(d => d.Id).ToListAsync());
+        Assert.NotEmpty(thumbnails);
+        await WithDb(db =>
+        {
+            db.Add(new Avenvail.Api.Transcription.Transcript { FileId = source, BlobId = before.BlobId!.Value, SourceBlobId = before.BlobId.Value, Edited = true });
+            return db.SaveChangesAsync();
+        });
+
+        await RunAsync("""
+            { "id": "load", "type": "avenvail.core.load-content@1" },
+            { "id": "append", "type": "avenvail.images.strip-metadata@1", "settings": { "content": { "ref": "steps.load.content" } } },
+            { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.append.content" }, "replace": true } }
+            """, LoadAppendSave, source);
+
+        var after = await FileAsync(source);
+        Assert.NotEqual(before.BlobId, after.BlobId);
+        Assert.Equal(before.TakenAt, after.TakenAt);
+        var remade = await WithDb(db => db.Derivatives.Where(d => d.FileId == source).ToListAsync());
+        Assert.NotEmpty(remade);
+        Assert.All(remade, d => Assert.DoesNotContain(d.Id, thumbnails));
+        Assert.All(remade, d => Assert.Equal(after.BlobId, d.SourceBlobId));
+        Assert.Equal(Avenvail.Api.Transcription.TranscriptState.Outdated, (await WithDb(db => db.Set<Avenvail.Api.Transcription.Transcript>().SingleAsync(t => t.FileId == source))).State);
+    }
+
+    [Theory]
+    [InlineData("photo.png", "content.webp", "photo.webp")]
+    [InlineData(".env", "content", ".env")]
+    [InlineData(".env", "content.txt", ".env")]
+    [InlineData(".config.json", "content.txt", ".config.txt")]
+    public void A_replaced_file_keeps_its_name_with_the_new_extension(string current, string content, string expected) =>
+        Assert.Equal(expected, ReplacementName(current, content));
+
+    [Fact]
+    public void A_replaced_files_name_stays_within_the_limit()
+    {
+        var name = ReplacementName(new string('a', 251) + ".png", "content.webp");
+        Assert.Equal(255, name.Length);
+        Assert.EndsWith(".webp", name, StringComparison.Ordinal);
+    }
+
+    private static string ReplacementName(string current, string content) => WorkflowFiles.ReplacementName(
+        new SaveFileRequest(new ContentRef(Guid.Empty)), new WorkingItem { Path = "", Name = content, MimeType = "text/plain", Sha256 = "" }, current);
+
+    [Fact]
+    public async Task The_originals_folder_is_unavailable_once_the_original_is_in_trash()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        await DrainAsync();
+        await ApiJsonAsync(HttpMethod.Delete, $"/api/v1/files/{source}", expected: HttpStatusCode.NoContent);
+
+        var owner = (await FileAsync(source)).OwnerId;
+        var error = await Assert.ThrowsAsync<NodeException>(() => WithDb(db => WorkflowFiles.FolderOfAsync(db, owner, source, CancellationToken.None)));
+        Assert.Equal("resource_unavailable", error.Code);
+    }
+
+    [Fact]
+    public async Task A_test_cannot_load_a_file_it_trashed()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        var other = await UploadAsync("other"u8.ToArray(), "other.txt");
+        await DrainAsync();
+
+        var run = await TestAsync("avenvail.core.manual@1", $$"""
+            { "id": "trash", "type": "avenvail.core.trash@1", "settings": { "target": { "id": "{{other}}" } } },
+            { "id": "load", "type": "avenvail.core.load-content@1", "settings": { "target": { "id": "{{other}}" } } }
+            """, """{ "from": "trigger", "to": "trash" }, { "from": "trash", "to": "load" }""", source);
+
+        Assert.True(run.GetProperty("run").GetProperty("state").GetString() == "failed", run.ToString());
+        Assert.Contains("resource_unavailable", run.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("avenvail.core.save-file@1", "originalFolder")]
+    [InlineData("avenvail.core.save-file@1", "replace")]
+    [InlineData("avenvail.core.move-to-folder@1", "originalFolder")]
+    public async Task A_run_without_a_file_has_no_original(string type, string setting)
+    {
+        var other = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        await DrainAsync();
+        var needs = type.Contains("save", StringComparison.Ordinal) ? """ "content": { "ref": "steps.load.content" } """ : $$""" "target": { "id": "{{other}}" } """;
+
+        var run = await TestAsync("avenvail.core.webhook@1", $$"""
+            { "id": "load", "type": "avenvail.core.load-content@1", "settings": { "target": { "id": "{{other}}" } } },
+            { "id": "last", "type": "{{type}}", "settings": { {{needs}}, "{{setting}}": true } }
+            """, """{ "from": "trigger", "to": "load" }, { "from": "load", "to": "last" }""", null);
+
+        Assert.Equal("failed", run.GetProperty("run").GetProperty("state").GetString());
+        Assert.Contains("target_missing", run.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_intake_test_uses_the_sample_files_folder()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        await DrainAsync();
+        await PutInFolderAsync(source, await FolderAsync("Inbox"));
+
+        var run = await TestAsync("avenvail.core.file-received@1", """
+            { "id": "append", "type": "example.content.append@1", "settings": { "content": { "ref": "trigger.content" } } },
+            { "id": "extra", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.append.content" }, "name": "extra", "originalFolder": true } },
+            { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } },
+            { "id": "values", "type": "avenvail.core.set-values@1", "settings": { "values": [{ "name": "files", "value": { "template": "{{ steps.extra.file.folder.path }}/{{ steps.extra.file.name }} {{ steps.save.file.folder.path }}/{{ steps.save.file.name }}" } }] } }
+            """, """{ "from": "trigger", "to": "append" }, { "from": "append", "to": "extra" }, { "from": "extra", "to": "save" }, { "from": "save", "to": "values" }""", source, "intake");
+
+        Assert.True(run.GetProperty("run").GetProperty("state").GetString() == "succeeded", run.ToString());
+        Assert.Contains("Inbox/extra.txt Inbox/notes.txt", run.GetProperty("history").EnumerateArray().Last(h => h.GetProperty("stepId").GetString() == "values").GetProperty("outputs").ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_intake_test_that_only_saves_an_extra_copy_has_not_saved_the_upload()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        await DrainAsync();
+
+        var run = await TestAsync("avenvail.core.file-received@1", """
+            { "id": "extra", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "name": "extra", "originalFolder": true } },
+            { "id": "big", "type": "avenvail.core.condition@1", "settings": { "rules": [{ "value": { "ref": "trigger.content.size" }, "operator": "gte", "operand": 100 }] } },
+            { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }
+            """, """{ "from": "trigger", "to": "extra" }, { "from": "extra", "to": "big" }, { "from": "big", "port": "true", "to": "save" }""", source, "intake");
+
+        Assert.Contains("primary_not_saved", run.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Replacing_the_original_with_unchanged_content_warns_that_nothing_changes()
+    {
+        const string Definition = """
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" },
+              "steps": [
+                { "id": "load", "type": "avenvail.core.load-content@1" },
+                { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.load.content" }, "replace": true } }],
+              "edges": [{ "from": "trigger", "to": "load" }, { "from": "load", "to": "save" }] }
+            """;
+        var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Replace", definition = JsonNode.Parse(Definition) }, HttpStatusCode.Created);
+        var issues = (await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate")).GetProperty("issues");
+        var warning = Assert.Single(issues.EnumerateArray(), i => i.GetProperty("code").GetString() == "save_unchanged_copy");
+        Assert.StartsWith("This replaces the original file with content that hasn't been changed.", warning.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    private async Task<JsonElement> TestAsync(string trigger, string steps, string edges, Guid? fileId, string kind = "library")
+    {
+        var definition = $$"""{ "schemaVersion": 1, "kind": "{{kind}}", "trigger": { "type": "{{trigger}}" }, "steps": [{{steps}}], "edges": [{{edges}}] }""";
+        var id = (await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Test", kind, definition = JsonNode.Parse(definition) }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var runId = (await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/test", new { fileId })).GetProperty("runId").GetGuid();
+        await DrainAsync();
+        return await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflow-runs/{runId}");
     }
 }

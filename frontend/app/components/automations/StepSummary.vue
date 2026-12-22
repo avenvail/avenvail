@@ -87,7 +87,7 @@ function linesOf(key: string, schema: SettingSchema): Line[] {
 		return names.length ? [{ text: names.join(', ') }] : []
 	}
 	if (editor === 'folder') {
-		const original = summaries.originalFolder(n, settings.value)
+		const original = summaries.originalFolder(n, schema, settings.value)
 		if (original) return [{ label, text: original }]
 	}
 	if (!set && !(schema['x-type'] === 'boolean' && schema.default === true) && !schema['x-choices']) {

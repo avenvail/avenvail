@@ -206,7 +206,9 @@ public sealed class WorkflowFiles(
 
     internal static async Task<FolderRef?> FolderOfAsync(AvenvailDbContext db, Guid ownerId, Guid fileId, CancellationToken ct)
     {
-        var file = await db.Files.AsNoTracking().Where(f => f.Id == fileId && f.OwnerId == ownerId).Select(f => new { f.FolderId }).SingleOrDefaultAsync(ct)
+        var file = await db.Files.AsNoTracking()
+            .Where(f => f.Id == fileId && f.OwnerId == ownerId && (f.State == FileState.Active || f.State == FileState.Pending))
+            .Select(f => new { f.FolderId }).SingleOrDefaultAsync(ct)
             ?? throw Unavailable("file");
         return file.FolderId is { } id ? new FolderRef(id) : null;
     }
@@ -439,7 +441,7 @@ public sealed class WorkflowFiles(
     private async Task<StoredFile> ReplaceableAsync(AvenvailDbContext db, Guid fileId, CancellationToken ct)
     {
         await LockAsync(db, fileId, ct);
-        var file = await db.Files.Include(f => f.Shares)
+        var file = await db.Files
             .SingleOrDefaultAsync(f => f.Id == fileId && f.OwnerId == run.OwnerId && (f.State == FileState.Active || f.State == FileState.Pending), ct)
             ?? throw Unavailable("file");
         return file.State == FileState.Pending
@@ -593,10 +595,20 @@ public sealed class WorkflowFiles(
     }
 
     /// <summary>The name a file gets with new content: its own with the content's extension, unless the request names it.</summary>
-    internal static string ReplacementName(SaveFileRequest request, WorkingItem item, string current) =>
-        string.IsNullOrWhiteSpace(request.Name)
-            ? Path.GetFileNameWithoutExtension(current) + Path.GetExtension(item.Name)
-            : Name(request, item);
+    internal static string ReplacementName(SaveFileRequest request, WorkingItem item, string current)
+    {
+        if (!string.IsNullOrWhiteSpace(request.Name))
+        {
+            return Name(request, item);
+        }
+        var stem = Path.GetFileNameWithoutExtension(current);
+        if (stem.Length == 0)
+        {
+            return current;
+        }
+        var name = stem + Path.GetExtension(item.Name);
+        return name.Length > 255 ? UploadService.SanitizeFileName(name) : name;
+    }
 
     private async Task<SavedFile> SavedAsync(IServiceProvider sp, AvenvailDbContext db, SaveRecord record, CancellationToken ct)
     {

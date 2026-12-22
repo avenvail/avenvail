@@ -93,11 +93,34 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
         var row = await db.WorkflowTestFiles.AsNoTracking().SingleOrDefaultAsync(f => f.RunId == run.RunId && f.FileId == file.Id, ct);
+        if (row is { Trashed: true })
+        {
+            throw Unavailable("file");
+        }
+        if (row is null && file.Id == run.SubjectFileId)
+        {
+            row = await SampleAsync(db, ct);
+        }
         if (row is null)
         {
             return await WorkflowFiles.FolderOfAsync(db, run.OwnerId, file.Id, ct);
         }
         return JsonSerializer.Deserialize<WorkflowFile>(row.Value, WorkflowJson.Options)!.Folder is { } folder ? new FolderRef(folder.Id) : null;
+    }
+
+    /// <summary>
+    /// The library file standing in for the upload in intake test <paramref name="runId"/>, kept under an id of its own:
+    /// a row for the upload itself means its primary file was saved.
+    /// </summary>
+    public static async Task<WorkflowTestFile?> SampleAsync(AvenvailDbContext db, Guid runId, Guid fileId, Guid ownerId, CancellationToken ct) =>
+        await FileValues.LoadAsync(db, fileId, ownerId, ct) is { } value
+            ? new WorkflowTestFile { RunId = runId, FileId = VirtualId(runId, "sample", ""), Value = value.ToJsonString(WorkflowJson.Options) }
+            : null;
+
+    private Task<WorkflowTestFile?> SampleAsync(AvenvailDbContext db, CancellationToken ct)
+    {
+        var id = VirtualId("sample", "");
+        return db.WorkflowTestFiles.AsNoTracking().SingleOrDefaultAsync(f => f.RunId == run.RunId && f.FileId == id, ct);
     }
 
     public Task<FolderValue?> MoveAsync(FileRef file, FolderRef? folder, string? createPath, CancellationToken ct) =>
@@ -192,7 +215,9 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         {
             name += extension;
         }
-        var folder = await ResolveFolderAsync(db, request.Folder, request.CreatePath, ct);
+        var folder = request.Primary && request.Folder is null && string.IsNullOrWhiteSpace(request.CreatePath)
+            ? await SampleAsync(db, ct) is { } sample ? JsonSerializer.Deserialize<WorkflowFile>(sample.Value, WorkflowJson.Options)!.Folder : null
+            : await ResolveFolderAsync(db, request.Folder, request.CreatePath, ct);
         var tags = await MergeTagsAsync(db, [], request.Tags ?? [], request.TagNames ?? [], ct);
         var file = new WorkflowFile(fileId, name, item.Name, Path.GetExtension(name).TrimStart('.').ToLowerInvariant(), item.MimeType, FileCategories.Of(item.MimeType),
             item.Size, DateTime.UtcNow, item.TakenAt, item.Width, item.Height, folder, tags, 1);
@@ -368,9 +393,11 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         return (null, value.Deserialize<WorkflowFile>(WorkflowJson.Options)!);
     }
 
-    private Guid VirtualId(string kind, string key)
+    private Guid VirtualId(string kind, string key) => VirtualId(run.RunId, kind, key);
+
+    private static Guid VirtualId(Guid runId, string kind, string key)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{run.RunId}:{kind}:{key}"));
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{runId}:{kind}:{key}"));
         hash[6] = (byte)((hash[6] & 0x0F) | 0x80);
         hash[8] = (byte)((hash[8] & 0x3F) | 0x80);
         return new Guid(hash.AsSpan(0, 16));

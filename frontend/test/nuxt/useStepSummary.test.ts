@@ -107,6 +107,29 @@ describe('useStepSummary', () => {
 		expect(summarize(move)).toBe('')
 	})
 
+	describe('with the original\'s folder', () => {
+		const properties = {
+			name: { 'x-placeholder': 'Keep the name' },
+			folder: { 'x-type': 'folder', 'x-editor': 'folder', 'x-editor-with': ['originalFolder'] },
+			originalFolder: { 'x-type': 'boolean', 'title': 'Same folder as the original file' },
+		}
+		const move = { id: 'avenvail.core.move-to-folder', type: 'avenvail.core.move-to-folder@1', name: 'Move to folder', settings: { properties } }
+
+		it('names it even when a deleted folder is still set', async () => {
+			api.listWorkflowNodes!.mockImplementation(async () => ({ data: { items: [move] } }))
+			api.listFolders!.mockImplementation(async () => ({ data: { items: [] } }))
+			const summarize = await setup()
+			expect(summarize(step(move.type, { folder: { id: 'gone' }, originalFolder: true }))).toBe('To Same folder as the original file')
+		})
+
+		it('counts a section as set up when only that option is on', async () => {
+			const { result } = await withSetup(() => useStepSummary())
+			const node = move as unknown as Parameters<typeof result.sectionSummary>[0]
+			const fields = [['name', properties.name], ['folder', properties.folder]] as unknown as Parameters<typeof result.sectionSummary>[1]
+			expect(result.sectionSummary(node, fields, { originalFolder: true }, x => x)).toBe('Keep the name, Same folder as the original file')
+		})
+	})
+
 	it('loads tags to name the chosen ones', async () => {
 		const summarize = await setup()
 		const add = step('avenvail.core.add-tags@1', { tags: [{ id: 't1' }] })

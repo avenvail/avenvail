@@ -109,13 +109,11 @@ export function useStepSummary() {
 		return resourceName(ref) || (id ? folderPath(id).map(f => f.name).join('/') : '')
 	}
 
-	/** "Same folder as the original file" when a step's folder setting is set to that, else empty. */
-	function originalFolder(node: NodeItem | undefined, settings: Record<string, unknown>) {
-		for (const schema of Object.values(node?.settings?.properties ?? {})) {
-			const key = schema['x-editor'] === 'folder' ? schema['x-editor-with']?.[0] : undefined
-			if (key && settings[key] === true) return catalogue.settingTitle(node, [key], node!.settings.properties![key]!)
-		}
-		return ''
+	/** "Same folder as the original file" when the folder setting is set to that, else empty. */
+	function originalFolder(node: NodeItem | undefined, schema: SettingSchema | undefined, settings: Record<string, unknown>) {
+		const key = schema?.['x-editor'] === 'folder' ? schema['x-editor-with']?.[0] : undefined
+		const title = key && settings[key] === true ? node?.settings?.properties?.[key] : undefined
+		return key && title ? catalogue.settingTitle(node, [key], title) : ''
 	}
 
 	/** True when a step points at a folder or tag whose name isn't known: still loading, or deleted. */
@@ -228,8 +226,9 @@ export function useStepSummary() {
 				return joined(names)
 			}
 			case 'avenvail.core.move-to-folder': {
-				if (unnamedFolder(s.folder)) return ''
-				const base = originalFolder(node, s) || folder(s.folder)
+				const original = originalFolder(node, node?.settings?.properties?.folder, s)
+				if (!original && unnamedFolder(s.folder)) return ''
+				const base = original || folder(s.folder)
 				const sub = value(s.createPath, sourceLabel)
 				const target = [base, sub].filter(Boolean).join('/')
 				return t('automations.summary.to', { value: target || t('automations.summary.allFiles') })
@@ -283,7 +282,8 @@ export function useStepSummary() {
 		const properties = node.settings.properties ?? {}
 		const visible = fields.filter(([, schema]) => isVisible(schema, settings, properties))
 		const gates = new Set(visible.map(([, schema]) => schema['x-visible-when']?.setting).filter(Boolean))
-		const configured = fields.some(([key, schema]) => isConfigured(settings[key], schema))
+		const configured = fields.some(([key, schema]) => isConfigured(settings[key], schema)
+			|| (schema['x-editor-with'] ?? []).some(k => isConfigured(settings[k], properties[k] ?? schema)))
 		const parts: string[] = []
 		for (const [key, schema] of visible) {
 			const v = settings[key]
@@ -296,8 +296,9 @@ export function useStepSummary() {
 				continue
 			}
 			if (gates.has(key)) continue
-			if (schema['x-editor'] === 'folder' && originalFolder(node, settings)) {
-				parts.push(originalFolder(node, settings))
+			const original = originalFolder(node, schema, settings)
+			if (original) {
+				parts.push(original)
 				continue
 			}
 			if (!isConfigured(v, schema)) {

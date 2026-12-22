@@ -681,9 +681,8 @@ public sealed record WorkflowContent(
 
 /// <param name="Name">The saved file's name; the content's name when null.</param>
 /// <param name="KeepExtension">Adds the content's extension when <paramref name="Name"/> lacks it.</param>
-/// <param name="Folder">The folder to save into. When null, a primary save keeps the folder chosen at upload and other saves use All files.</param>
+/// <param name="Folder">The folder to save into. When null, a save with <paramref name="Primary"/> or <paramref name="Replaces"/> keeps the folder the file is in, and other saves use All files.</param>
 /// <param name="Primary">Commits into the run's reserved upload instead of creating a new file. Intake workflows only.</param>
-/// <param name="Folder">Null is the root, or with <paramref name="Primary"/> or <paramref name="Replaces"/> the folder the file is already in.</param>
 /// <param name="Replaces">
 /// A library file that gets the content instead of a new file. It keeps its id, links, tags and fields, and its
 /// previous content goes to Trash as a file of its own.

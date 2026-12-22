@@ -35,5 +35,5 @@ public sealed class CorePlugin : IAvenvailPlugin
 
     /// <summary>The run's file, for settings that refer to the original.</summary>
     internal static FileRef Original(FileRef? subject) =>
-        subject ?? throw new NodeException("target_missing", "This run has no original file. Choose a folder and save a new file instead.");
+        subject ?? throw new NodeException("target_missing", "This run has no original file. Start it on a file, or change the setting that uses the original.");
 }

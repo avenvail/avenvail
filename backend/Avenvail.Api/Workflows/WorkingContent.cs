@@ -403,6 +403,10 @@ public sealed class WorkflowContentStore(
         var path = WorkingStorage.WorkingPath(run.RunId, id);
         if (await SimulatedAsync(db, file, ct) is { } simulated)
         {
+            if (!await scope.ServiceProvider.GetRequiredService<StagingAccounting>().FitsAsync(run.OwnerId, simulated.Item.Size, ct))
+            {
+                throw new NodeException("staging_full", "There's no room to stage more working files right now.", retryable: true);
+            }
             try
             {
                 await using (var saved = await WorkingItems.OpenAsync(scope.ServiceProvider, simulated.Item, ct))
@@ -464,12 +468,21 @@ public sealed class WorkflowContentStore(
     private async Task<(WorkingItem Item, string Name)?> SimulatedAsync(AvenvailDbContext db, FileRef file, CancellationToken ct)
     {
         if (!run.Test || await db.WorkflowTestFiles.AsNoTracking()
-            .SingleOrDefaultAsync(f => f.RunId == run.RunId && f.FileId == file.Id && !f.Trashed && f.ContentId != null, ct) is not { } saved)
+            .SingleOrDefaultAsync(f => f.RunId == run.RunId && f.FileId == file.Id, ct) is not { } row)
         {
             return null;
         }
-        var item = await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == saved.ContentId && i.RunId == run.RunId && i.OwnerId == run.OwnerId, ct);
-        return item is null ? null : (item, JsonSerializer.Deserialize<WorkflowFile>(saved.Value, WorkflowJson.Options)!.Name);
+        var unavailable = new NodeException("resource_unavailable", "The file isn't available: it was deleted, trashed or belongs to someone else.");
+        if (row.Trashed)
+        {
+            throw unavailable;
+        }
+        if (row.ContentId is not { } contentId)
+        {
+            return null;
+        }
+        var item = await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == contentId && i.RunId == run.RunId && i.OwnerId == run.OwnerId, ct) ?? throw unavailable;
+        return (item, JsonSerializer.Deserialize<WorkflowFile>(row.Value, WorkflowJson.Options)!.Name);
     }
 
     /// <summary>Adds the loading item, holding the file's blob, only while the file and its blob are still active.</summary>
