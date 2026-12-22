@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using Microsoft.Extensions.Options;
+using Avenvail.Api.Configuration;
 using Avenvail.Api.Files;
 using Avenvail.Api.Library;
 using Avenvail.Plugins.Assistant;
@@ -17,12 +19,13 @@ public sealed record SubfolderSummary(Guid Id, string Name, int FileCount);
 /// <param name="Files">The files directly inside it, newest first.</param>
 public sealed record FolderContents(FolderRef? Folder, IReadOnlyList<SubfolderSummary>? Subfolders, IReadOnlyList<FileSummary> Files, string? NextCursor);
 
-public sealed class ListFolderTool(LibraryFiles files, LibraryFolders folders) : AssistantTool<ListFolderInput, FolderContents>
+public sealed class ListFolderTool(LibraryFiles files, LibraryFolders folders, IOptions<AvenvailOptions> options) : AssistantTool<ListFolderInput, FolderContents>
 {
     public override string Name => "list_folder";
 
     public override string Description =>
-        "List what is directly inside a folder, or the top level of the library: its subfolders and files, like browsing the Files page.";
+        "List what is directly inside a folder, or the top level of the library: its subfolders and files, like browsing the Files page. "
+        + ToolResults.LinkFiles;
 
     public override string Scope => AssistantScopes.FilesRead;
 
@@ -44,7 +47,7 @@ public sealed class ListFolderTool(LibraryFiles files, LibraryFolders folders) :
         var subfolders = input.Cursor is null
             ? all.Where(f => f.ParentId == input.FolderId).OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).Select(f => new SubfolderSummary(f.Id, f.Name, f.FileCount)).ToList()
             : null;
-        return new FolderContents(folder, subfolders, [.. page.Items.Select(SearchFilesTool.Summary)], page.NextCursor);
+        return new FolderContents(folder, subfolders, [.. page.Items.Select(f => SearchFilesTool.Summary(f, options.Value))], page.NextCursor);
     }
 }
 

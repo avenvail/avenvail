@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "create_share_link",
-      "description": "Make a link that lets anyone with it open files or a folder, optionally with an expiry, password or download limit. Confirm with the person first.",
+      "description": "Make a link that lets anyone with it open files or a folder, optionally with an expiry, password or download limit. Confirm with the person first. To show the person their own file, give its openUrl instead.",
       "scope": "shares:create",
       "effect": "change",
       "reachesOutside": true,
@@ -145,6 +145,10 @@
                 "name": {
                   "type": "string"
                 },
+                "openUrl": {
+                  "description": "Opens the file in Avenvail for the person, who must be signed in. It doesn't share the file.",
+                  "type": "string"
+                },
                 "folderId": {
                   "type": [
                     "string",
@@ -160,6 +164,7 @@
               "required": [
                 "id",
                 "name",
+                "openUrl",
                 "folderId",
                 "createdAt"
               ]
@@ -175,7 +180,7 @@
     },
     {
       "name": "get_file",
-      "description": "Get one file's details: name, type, size, dates, folder path, tags, fields, text attachments, share links (without their URLs), processing state and how many duplicates it has.",
+      "description": "Get one file's details: name, type, size, dates, folder path, tags, fields, text attachments, share links (without their URLs), processing state and how many duplicates it has. When you mention a file, link its name to its openUrl.",
       "scope": "files:read",
       "effect": "read",
       "reachesOutside": false,
@@ -200,6 +205,10 @@
             "format": "uuid"
           },
           "name": {
+            "type": "string"
+          },
+          "openUrl": {
+            "description": "Opens the file in Avenvail for the person, who must be signed in. It doesn't share the file.",
             "type": "string"
           },
           "originalName": {
@@ -420,6 +429,7 @@
         "required": [
           "id",
           "name",
+          "openUrl",
           "originalName",
           "mimeType",
           "size",
@@ -614,7 +624,7 @@
     },
     {
       "name": "list_folder",
-      "description": "List what is directly inside a folder, or the top level of the library: its subfolders and files, like browsing the Files page.",
+      "description": "List what is directly inside a folder, or the top level of the library: its subfolders and files, like browsing the Files page. When you mention a file, link its name to its openUrl.",
       "scope": "files:read",
       "effect": "read",
       "reachesOutside": false,
@@ -713,6 +723,10 @@
                 "name": {
                   "type": "string"
                 },
+                "openUrl": {
+                  "description": "Opens the file in Avenvail for the person, who must be signed in. It doesn't share the file.",
+                  "type": "string"
+                },
                 "mimeType": {
                   "type": "string"
                 },
@@ -753,6 +767,7 @@
               "required": [
                 "id",
                 "name",
+                "openUrl",
                 "mimeType",
                 "size",
                 "createdAt",
@@ -1445,6 +1460,13 @@
           "name": {
             "type": "string"
           },
+          "openUrl": {
+            "description": "Opens the file in Avenvail for the person, who must be signed in. Null while the file is pending.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "mimeType": {
             "type": "string"
           },
@@ -1488,6 +1510,7 @@
         "required": [
           "id",
           "name",
+          "openUrl",
           "mimeType",
           "size",
           "state",
@@ -1498,7 +1521,7 @@
     },
     {
       "name": "search_files",
-      "description": "Search the person's file library by words in file names, tags, fields and the text read from documents and images, with optional folder, type and tag filters. Returns matching files with snippets showing where the words were found.",
+      "description": "Search the person's file library by words in file names, tags, fields and the text read from documents and images, with optional folder, type and tag filters. Returns matching files with snippets showing where the words were found. When you mention a file, link its name to its openUrl.",
       "scope": "files:read",
       "effect": "read",
       "reachesOutside": false,
@@ -1592,6 +1615,10 @@
                 "name": {
                   "type": "string"
                 },
+                "openUrl": {
+                  "description": "Opens the file in Avenvail for the person, who must be signed in. It doesn't share the file.",
+                  "type": "string"
+                },
                 "mimeType": {
                   "type": "string"
                 },
@@ -1632,6 +1659,7 @@
               "required": [
                 "id",
                 "name",
+                "openUrl",
                 "mimeType",
                 "size",
                 "createdAt",
@@ -1917,6 +1945,13 @@
           "name": {
             "type": "string"
           },
+          "openUrl": {
+            "description": "Opens the file in Avenvail for the person, who must be signed in. Null while the file is pending.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "mimeType": {
             "type": "string"
           },
@@ -1960,6 +1995,7 @@
         "required": [
           "id",
           "name",
+          "openUrl",
           "mimeType",
           "size",
           "state",
