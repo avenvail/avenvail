@@ -1629,6 +1629,7 @@
     "files": "{n} file | {n} files",
     "dragCount": "{n} file | {n} files",
     "partial": "{ok} done, {failed} couldn't be changed. It may have been moved or deleted elsewhere. | {ok} done, {failed} couldn't be changed. They may have been moved or deleted elsewhere.",
+    "stopped": "Stopped partway: {ok} done, {left} left unchanged. {reason}",
     "error": "Could not update the selection",
     "tagSearch": "Add or remove a tag…",
     "noTags": "No tags yet. Type a name to create one.",

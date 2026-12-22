@@ -401,8 +401,6 @@ async function revoke() {
 	}
 }
 
-/** The most ids the server takes in one request. */
-const revokeBatchSize = 500
 const bulkOpen = ref(false)
 const bulkBusy = ref(false)
 watch(selection.size, (n) => {
@@ -415,8 +413,7 @@ async function revokeSelected() {
 	bulkBusy.value = true
 	const done = new Set<string>()
 	try {
-		for (let i = 0; i < ids.length; i += revokeBatchSize) {
-			const batch = ids.slice(i, i + revokeBatchSize)
+		for (const batch of batches(ids, bulkBatchSize)) {
 			await Api.revokeShares({ body: { ids: batch } })
 			batch.forEach(id => done.add(id))
 		}

@@ -1,6 +1,9 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import * as Api from '~/api/generated'
 
+/** The most files one request can start a workflow on. */
+const runBatchSize = 100
+
 /** Active workflows that chosen files can be sent to, and starting them. */
 export function useSendToWorkflow(markRunning: (ids: string[]) => void) {
 	const toast = useToast()
@@ -26,19 +29,32 @@ export function useSendToWorkflow(markRunning: (ids: string[]) => void) {
 	live.onResync(() => { load() })
 
 	async function send(workflow: WorkflowItem, fileIds: string[]) {
-		try {
-			const { data: result } = await Api.runWorkflow({ path: { id: workflow.id }, body: { fileIds } })
-			markRunning(result.runs.map(r => r.fileId))
+		let started = 0
+		let skipped = 0
+		let error: unknown
+		for (const batch of batches(fileIds, runBatchSize)) {
+			try {
+				const { data: result } = await Api.runWorkflow({ path: { id: workflow.id }, body: { fileIds: batch } })
+				markRunning(result.runs.map(r => r.fileId))
+				started += result.runs.length
+				skipped += result.skipped.length
+			}
+			catch (e) {
+				error = e
+				break
+			}
+		}
+		if (started || !error) {
 			toast.add({
-				title: t('automations.started', { n: result.runs.length, name: workflow.name }, result.runs.length),
-				description: result.skipped.length ? t('automations.skipped', result.skipped.length) : undefined,
+				title: t('automations.started', { n: started, name: workflow.name }, started),
+				description: skipped ? t('automations.skipped', skipped) : undefined,
 				color: 'success',
 				icon: 'i-lucide-check',
 				actions: [{ label: t('automations.viewRuns'), color: 'neutral', variant: 'outline', to: `/automations/${workflow.id}?tab=runs` }],
 			})
 		}
-		catch (e) {
-			notifyError(t('automations.runError'), e)
+		if (error) {
+			notifyError(t('automations.runError'), error)
 			load()
 		}
 	}

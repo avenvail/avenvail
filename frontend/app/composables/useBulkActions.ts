@@ -19,7 +19,7 @@ export function useBulkActions(o: BulkActionsOptions) {
 	async function run(body: Record<string, unknown>) {
 		busy.value = true
 		try {
-			return (await Api.bulkFiles({ body: { ids: [...o.selection.ids.value], ...body } })).data
+			return await sendInBatches([...o.selection.ids.value], ids => Api.bulkFiles({ body: { ids, ...body } }))
 		}
 		catch (e) {
 			notifyError(t('bulk.error'), e)
@@ -119,7 +119,7 @@ export function useBulkActions(o: BulkActionsOptions) {
 
 	async function undoTrash(ids: string[]) {
 		try {
-			const { data: result } = await Api.bulkTrash({ body: { action: 'restore', ids } })
+			const result = await sendInBatches(ids, batch => Api.bulkTrash({ body: { action: 'restore', ids: batch } }))
 			bulkToast(toast, t, result, t('bulk.restored', { n: result.succeeded }, result.succeeded), t('trash.restoredHelp'))
 			await o.afterBulk()
 		}

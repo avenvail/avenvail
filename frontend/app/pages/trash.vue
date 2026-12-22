@@ -226,7 +226,7 @@ async function bulk(action: 'restore' | 'delete') {
 	const chosen = selectedItems.value
 	bulkBusy.value = true
 	try {
-		const { data: result } = await Api.bulkTrash({ body: { action, ids: chosen.map(i => i.id) } })
+		const result = await sendInBatches(chosen.map(i => i.id), ids => Api.bulkTrash({ body: { action, ids } }))
 		const done = new Set(result.items.filter(i => i.ok).map(i => i.id))
 		for (const item of chosen.filter(i => done.has(i.id))) drop(item)
 		if (action === 'restore' && chosen.some(i => i.kind === 'folder')) await refreshFolders().catch(() => {})

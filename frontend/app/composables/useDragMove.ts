@@ -76,7 +76,7 @@ export function useDragMove() {
 					toast.add({ title: t('move.moved', { name }), description: file.name, color: 'success', icon: 'i-lucide-check' })
 					return
 				}
-				const { data: result } = await Api.bulkFiles({ body: { action: 'move', ids: files.map(f => f.id), folderId: destination } })
+				const result = await sendInBatches(files.map(f => f.id), ids => Api.bulkFiles({ body: { action: 'move', ids, folderId: destination } }))
 				movedMany.value++
 				await refresh().catch(() => {})
 				bulkToast(toast, t, result, t('move.moved', { name }), t('bulk.files', { n: result.succeeded }, result.succeeded))

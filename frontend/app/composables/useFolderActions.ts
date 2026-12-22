@@ -99,7 +99,7 @@ export function useFolderActions(o: FolderActionsOptions) {
 	}
 
 	async function moveFilesTo(ids: string[], destination: string | null) {
-		const { data: result } = await Api.bulkFiles({ body: { action: 'move', ids, folderId: destination } })
+		const result = await sendInBatches(ids, batch => Api.bulkFiles({ body: { action: 'move', ids: batch, folderId: destination } }))
 		bulkToast(toast, t, result, t('move.moved', { name: folderName(destination) }), t('bulk.files', { n: result.succeeded }, result.succeeded))
 		await o.afterBulk()
 	}

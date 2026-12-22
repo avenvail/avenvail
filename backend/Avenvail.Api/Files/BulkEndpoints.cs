@@ -84,6 +84,7 @@ public static class BulkEndpoints
                     continue;
                 }
                 await tx.CommitAsync(ct);
+                db.ChangeTracker.Clear();
                 items.Add(new BulkItem(id, true, null));
             }
             catch (DbUpdateConcurrencyException)
