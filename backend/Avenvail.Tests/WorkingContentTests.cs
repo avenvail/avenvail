@@ -357,4 +357,235 @@ public sealed class WorkingContentTests : IDisposable
             Assert.True(await scope.ServiceProvider.GetRequiredService<StorageReconciler>().TryPurgeAsync(blobId, CancellationToken.None));
         }
     }
+
+    private async Task<Guid> FolderAsync(string name) =>
+        (await ApiJsonAsync(HttpMethod.Post, "/api/v1/folders", new { name }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+    private Task<int> PutInFolderAsync(Guid file, Guid folder) =>
+        WithDb(db => db.Files.Where(f => f.Id == file).ExecuteUpdateAsync(u => u.SetProperty(f => f.FolderId, folder)));
+
+    private Task<StoredFile> FileAsync(Guid id) =>
+        WithDb(db => db.Files.AsNoTracking().Include(f => f.Blob).Include(f => f.Shares).Include(f => f.Tags).ThenInclude(t => t.Tag).AsSplitQuery().SingleAsync(f => f.Id == id));
+
+    private async Task<string> ContentAsync(StoredFile file)
+    {
+        await using var stored = await _factory.Services.GetRequiredService<IStorageProvider>().OpenReadAsync(file.Blob!.ObjectKey, null, CancellationToken.None);
+        return await new StreamReader(stored).ReadToEndAsync();
+    }
+
+    private static string Replace(string more = "") => $$"""
+        { "id": "load", "type": "avenvail.core.load-content@1" },
+        { "id": "append", "type": "example.content.append@1", "settings": { "content": { "ref": "steps.load.content" } } },
+        { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.append.content" }, "replace": true{{more}} } }
+        """;
+
+    private const string LoadAppendSave = """{ "from": "trigger", "to": "load" }, { "from": "load", "to": "append" }, { "from": "append", "to": "save" }""";
+
+    [Fact]
+    public async Task Save_file_can_use_the_originals_folder_with_subfolders()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        await DrainAsync();
+        var folder = await FolderAsync("Photos");
+        await PutInFolderAsync(source, folder);
+
+        await RunAsync("""
+            { "id": "load", "type": "avenvail.core.load-content@1" },
+            { "id": "append", "type": "example.content.append@1", "settings": { "content": { "ref": "steps.load.content" } } },
+            { "id": "beside", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.append.content" }, "name": "beside", "originalFolder": true } },
+            { "id": "after", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.append.content" }, "name": "after", "originalFolder": true, "createPath": "Small" } }
+            """, """
+            { "from": "trigger", "to": "load" }, { "from": "load", "to": "append" }, { "from": "append", "to": "beside" },
+            { "from": "beside", "to": "after" }
+            """, source);
+
+        Assert.Equal(folder, await WithDb(db => db.Files.Where(f => f.DisplayName == "beside.txt").Select(f => f.FolderId).SingleAsync()));
+        var small = await WithDb(db => db.Folders.SingleAsync(f => f.Name == "Small"));
+        Assert.Equal(folder, small.ParentId);
+        Assert.Equal(small.Id, await WithDb(db => db.Files.Where(f => f.DisplayName == "after.txt").Select(f => f.FolderId).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task The_originals_folder_is_the_root_when_the_original_is_there()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        var other = await UploadAsync("other"u8.ToArray(), "other.txt");
+        await DrainAsync();
+        await PutInFolderAsync(other, await FolderAsync("Elsewhere"));
+
+        await RunAsync($$"""
+            { "id": "move", "type": "avenvail.core.move-to-folder@1", "settings": { "originalFolder": true, "target": { "id": "{{other}}" } } }
+            """, """{ "from": "trigger", "to": "move" }""", source);
+
+        Assert.Null((await FileAsync(other)).FolderId);
+    }
+
+    [Fact]
+    public async Task Move_to_folder_can_make_a_subfolder_beside_the_original()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        await DrainAsync();
+        var folder = await FolderAsync("Scans");
+        await PutInFolderAsync(source, folder);
+
+        await RunAsync("""{ "id": "move", "type": "avenvail.core.move-to-folder@1", "settings": { "originalFolder": true, "createPath": "Done" } }""",
+            """{ "from": "trigger", "to": "move" }""", source);
+
+        var done = await WithDb(db => db.Folders.SingleAsync(f => f.Name == "Done"));
+        Assert.Equal(folder, done.ParentId);
+        Assert.Equal(done.Id, (await FileAsync(source)).FolderId);
+    }
+
+    [Fact]
+    public async Task Replacing_the_original_keeps_its_entry_and_puts_the_old_content_in_trash()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.md");
+        await DrainAsync();
+        var folder = await FolderAsync("Photos");
+        await PutInFolderAsync(source, folder);
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/files/{source}/tags", new { name = "keep" });
+        var field = (await ApiJsonAsync(HttpMethod.Post, "/api/v1/fields", new { label = "Note", type = "text" }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await ApiJsonAsync(HttpMethod.Put, $"/api/v1/files/{source}/fields/{field}", new { value = "mine" });
+        var url = (await ApiJsonAsync(HttpMethod.Post, $"/api/v1/files/{source}/shares", new { }, HttpStatusCode.Created)).GetProperty("url").GetString()!;
+        await DrainAsync();
+        var before = await FileAsync(source);
+
+        await RunAsync(Replace(""", "tagNames": ["added"]"""), LoadAppendSave, source);
+
+        var after = await FileAsync(source);
+        Assert.Equal(FileState.Active, after.State);
+        Assert.Equal("hello!", await ContentAsync(after));
+        Assert.Equal(6, after.Size);
+        Assert.Equal("notes.txt", after.DisplayName);
+        Assert.Equal(before.OriginalName, after.OriginalName);
+        Assert.Equal(before.CreatedAt, after.CreatedAt);
+        Assert.Equal(folder, after.FolderId);
+        Assert.True(after.Revision > before.Revision);
+        Assert.Equal(["added", "keep"], after.Tags.Select(t => t.Tag.Name).Order());
+        Assert.Equal(1, await WithDb(db => db.Set<Avenvail.Api.FileData.FileField>().CountAsync(f => f.FileId == source)));
+        Assert.Equal(before.Shares.Select(s => s.Id).Order(), after.Shares.Select(s => s.Id).Order());
+        Assert.All(after.Shares, s => Assert.Null(s.RevokedAt));
+        using var anonymous = _factory.AnonymousClient();
+        Assert.Equal("hello!", await anonymous.GetStringAsync(new Uri(url).AbsolutePath + "/raw"));
+
+        var previous = await FileAsync(await WithDb(db => db.Files.Where(f => f.Id != source).Select(f => f.Id).SingleAsync()));
+        Assert.Equal(FileState.Trashed, previous.State);
+        Assert.Equal(before.BlobId, previous.BlobId);
+        Assert.Equal("notes.md", previous.DisplayName);
+        Assert.Equal(BlobState.Active, previous.Blob!.State);
+
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/trash/{previous.Id}/restore");
+        await DrainAsync();
+        previous = await FileAsync(previous.Id);
+        Assert.Equal(FileState.Active, previous.State);
+        Assert.Equal(folder, previous.FolderId);
+        Assert.Equal("hello", await ContentAsync(previous));
+        Assert.Equal("hello!", await ContentAsync(await FileAsync(source)));
+    }
+
+    [Fact]
+    public async Task Replacing_the_original_takes_a_new_name_and_folder_when_set()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        await DrainAsync();
+        var folder = await FolderAsync("Photos");
+        await PutInFolderAsync(source, folder);
+
+        await RunAsync(Replace(""", "name": "renamed", "createPath": "Small" """), LoadAppendSave, source);
+
+        var after = await FileAsync(source);
+        Assert.Equal("renamed.txt", after.DisplayName);
+        var small = await WithDb(db => db.Folders.SingleAsync(f => f.Name == "Small"));
+        Assert.Equal(folder, small.ParentId);
+        Assert.Equal(small.Id, after.FolderId);
+    }
+
+    [Theory]
+    [InlineData("avenvail.core.file-uploaded@1")]
+    [InlineData("avenvail.core.file-processed@1")]
+    public async Task A_workflow_that_replaces_its_file_does_not_start_itself_again(string trigger)
+    {
+        var definition = $$"""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "{{trigger}}" }, "steps": [{{Replace()}}], "edges": [{{LoadAppendSave}}] }""";
+        var id = (await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Replace", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/publish");
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/enable");
+
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        await DrainAsync();
+        var previous = await WithDb(db => db.Files.Where(f => f.Id != source).Select(f => f.Id).SingleAsync());
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/trash/{previous}/restore");
+        await DrainAsync();
+
+        Assert.Equal(1, await WithDb(db => db.WorkflowRuns.CountAsync()));
+        Assert.Equal("hello!", await ContentAsync(await FileAsync(source)));
+        Assert.Equal("hello", await ContentAsync(await FileAsync(previous)));
+    }
+
+    [Fact]
+    public async Task A_test_replaces_the_original_only_in_its_workspace()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.md");
+        await DrainAsync();
+        var folder = await FolderAsync("Photos");
+        await PutInFolderAsync(source, folder);
+        var steps = """{ "id": "move", "type": "avenvail.core.move-to-folder@1", "settings": { "originalFolder": true, "createPath": "New" } }, """
+            + Replace(""", "originalFolder": true""") + """
+            , { "id": "again", "type": "avenvail.core.load-content@1" },
+            { "id": "see", "type": "example.content.inspect@1", "settings": { "content": { "ref": "steps.again.content" } } },
+            { "id": "values", "type": "avenvail.core.set-values@1", "settings": { "values": [{ "name": "file", "value": { "template": "{{ subject.folder.path }}/{{ subject.name }}" } }] } }
+            """;
+        var definition = $$"""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" }, "steps": [{{steps}}], "edges": [{ "from": "trigger", "to": "move" }, { "from": "move", "to": "load" }, { "from": "load", "to": "append" }, { "from": "append", "to": "save" }, { "from": "save", "to": "again" }, { "from": "again", "to": "see" }, { "from": "see", "to": "values" }] }""";
+        var id = (await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Replace", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var runId = (await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/test", new { fileId = source })).GetProperty("runId").GetGuid();
+        await DrainAsync();
+
+        var run = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflow-runs/{runId}");
+        Assert.True(run.GetProperty("run").GetProperty("state").GetString() == "succeeded", run.ToString());
+        Assert.Contains("Photos/New/notes.txt", run.GetProperty("history").EnumerateArray().Last(h => h.GetProperty("stepId").GetString() == "values").GetProperty("outputs").ToString(), StringComparison.Ordinal);
+        Assert.Equal("hello!", InspectNode.Records[^1].Text);
+        var after = Assert.Single(await WithDb(db => db.Files.AsNoTracking().Include(f => f.Blob).ToListAsync()));
+        Assert.Equal("notes.md", after.DisplayName);
+        Assert.Equal(folder, after.FolderId);
+        Assert.Equal("hello", await ContentAsync(after));
+        Assert.False(await WithDb(db => db.Folders.AnyAsync(f => f.Name == "New")));
+    }
+
+    [Fact]
+    public async Task An_intake_workflow_saves_an_extra_copy_in_the_uploads_folder()
+    {
+        const string Definition = """
+            { "schemaVersion": 1, "kind": "intake", "trigger": { "type": "avenvail.core.file-received@1" },
+              "steps": [
+                { "id": "append", "type": "example.content.append@1", "settings": { "content": { "ref": "trigger.content" } } },
+                { "id": "extra", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.append.content" }, "name": "extra", "originalFolder": true } },
+                { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }],
+              "edges": [{ "from": "trigger", "to": "append" }, { "from": "append", "to": "extra" }, { "from": "extra", "to": "save" }] }
+            """;
+        var id = (await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Intake", kind = "intake", definition = JsonNode.Parse(Definition) }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/publish");
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/enable");
+        var folder = await FolderAsync("Inbox");
+
+        var content = new MultipartFormDataContent { { new ByteArrayContent("hello"u8.ToArray()), "file", "notes.txt" } };
+        using var client = _factory.TokenClient();
+        (await client.PostAsync($"/api/v1/uploads?folderId={folder}", content)).EnsureSuccessStatusCode();
+        await DrainAsync();
+
+        Assert.Equal(["extra.txt", "notes.txt"], await WithDb(db => db.Files.Where(f => f.FolderId == folder && f.State == FileState.Active).Select(f => f.DisplayName).Order().ToListAsync()));
+    }
+
+    [Fact]
+    public async Task Intake_workflows_cannot_replace_the_original()
+    {
+        const string Definition = """
+            { "schemaVersion": 1, "kind": "intake", "trigger": { "type": "avenvail.core.file-received@1" },
+              "steps": [
+                { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } },
+                { "id": "swap", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "replace": true } }],
+              "edges": [{ "from": "trigger", "to": "save" }, { "from": "save", "to": "swap" }] }
+            """;
+        var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Intake", kind = "intake", definition = JsonNode.Parse(Definition) }, HttpStatusCode.Created);
+        var checkedDraft = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate");
+        Assert.Contains("replace_not_allowed", checkedDraft.ToString(), StringComparison.Ordinal);
+    }
 }

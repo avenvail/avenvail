@@ -10951,6 +10951,10 @@
 							"x-nullable": true,
 							"x-bindable": false,
 							"x-advanced": false,
+							"x-editor": "folder",
+							"x-editor-with": [
+								"originalFolder"
+							],
 							"x-span": "half"
 						},
 						"createPath": {
@@ -10978,6 +10982,15 @@
 							"x-nullable": true,
 							"x-bindable": true,
 							"x-advanced": true
+						},
+						"originalFolder": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Same folder as the original file",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false
 						}
 					},
 					"required": []
@@ -11698,6 +11711,29 @@
 								}
 							]
 						},
+						"replace": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Save as",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-choices": [
+								{
+									"value": false,
+									"label": "A new file",
+									"help": "Leaves the original file as it is.",
+									"workflowKind": null
+								},
+								{
+									"value": true,
+									"label": "The original file",
+									"help": "Replaces the content of the run's file. Its links, tags and fields stay, and the previous version goes to Trash.",
+									"workflowKind": "library"
+								}
+							]
+						},
 						"name": {
 							"x-type": "string",
 							"type": "string",
@@ -11707,7 +11743,14 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "destination",
-							"x-placeholder": "Keep the content's name"
+							"x-placeholder": "Keep the content's name",
+							"x-placeholder-when": [
+								{
+									"setting": "replace",
+									"equals": true,
+									"text": "Keep the original's name"
+								}
+							]
 						},
 						"keepExtension": {
 							"x-type": "boolean",
@@ -11731,6 +11774,10 @@
 							"x-nullable": true,
 							"x-bindable": false,
 							"x-advanced": false,
+							"x-editor": "folder",
+							"x-editor-with": [
+								"originalFolder"
+							],
 							"x-group": "destination",
 							"x-placeholder": "All files",
 							"x-placeholder-when": [
@@ -11738,6 +11785,11 @@
 									"setting": "primary",
 									"equals": true,
 									"text": "Keep the upload's folder"
+								},
+								{
+									"setting": "replace",
+									"equals": true,
+									"text": "Keep the original's folder"
 								}
 							],
 							"x-span": "half"
@@ -11953,6 +12005,16 @@
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-group": "attachments"
+						},
+						"originalFolder": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Same folder as the original file",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "destination"
 						}
 					},
 					"required": [

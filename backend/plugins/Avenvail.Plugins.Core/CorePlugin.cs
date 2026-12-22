@@ -32,4 +32,8 @@ public sealed class CorePlugin : IAvenvailPlugin
 
     internal static FileRef Target(FileRef? target, FileRef? subject) =>
         target ?? subject ?? throw new NodeException("target_missing", "This step has no file to act on. Choose a target.");
+
+    /// <summary>The run's file, for settings that refer to the original.</summary>
+    internal static FileRef Original(FileRef? subject) =>
+        subject ?? throw new NodeException("target_missing", "This run has no original file. Choose a folder and save a new file instead.");
 }

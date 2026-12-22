@@ -109,6 +109,15 @@ export function useStepSummary() {
 		return resourceName(ref) || (id ? folderPath(id).map(f => f.name).join('/') : '')
 	}
 
+	/** "Same folder as the original file" when a step's folder setting is set to that, else empty. */
+	function originalFolder(node: NodeItem | undefined, settings: Record<string, unknown>) {
+		for (const schema of Object.values(node?.settings?.properties ?? {})) {
+			const key = schema['x-editor'] === 'folder' ? schema['x-editor-with']?.[0] : undefined
+			if (key && settings[key] === true) return catalogue.settingTitle(node, [key], node!.settings.properties![key]!)
+		}
+		return ''
+	}
+
 	/** True when a step points at a folder or tag whose name isn't known: still loading, or deleted. */
 	function unnamedFolder(ref: unknown) {
 		return Boolean((ref as { id?: string } | null)?.id) && !folder(ref)
@@ -220,7 +229,7 @@ export function useStepSummary() {
 			}
 			case 'avenvail.core.move-to-folder': {
 				if (unnamedFolder(s.folder)) return ''
-				const base = folder(s.folder)
+				const base = originalFolder(node, s) || folder(s.folder)
 				const sub = value(s.createPath, sourceLabel)
 				const target = [base, sub].filter(Boolean).join('/')
 				return t('automations.summary.to', { value: target || t('automations.summary.allFiles') })
@@ -287,6 +296,10 @@ export function useStepSummary() {
 				continue
 			}
 			if (gates.has(key)) continue
+			if (schema['x-editor'] === 'folder' && originalFolder(node, settings)) {
+				parts.push(originalFolder(node, settings))
+				continue
+			}
 			if (!isConfigured(v, schema)) {
 				const placeholder = configured ? placeholderFor(schema, settings, properties) : undefined
 				if (placeholder) parts.push(catalogue.settingPlaceholder(node, [key], placeholder, settings))
@@ -308,5 +321,5 @@ export function useStepSummary() {
 		return joined(parts.filter(Boolean))
 	}
 
-	return { summarize, sectionSummary, refText, refLabel, choiceName, value, literal, condition, duration, tags, folder, joined, field }
+	return { summarize, sectionSummary, refText, refLabel, choiceName, value, literal, condition, duration, tags, folder, joined, field, originalFolder }
 }

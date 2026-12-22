@@ -198,6 +198,19 @@ public sealed class WorkflowFiles(
             return await TagsAsync(db, f.Id, ct);
         }, ct);
 
+    public async Task<FolderRef?> GetFolderAsync(FileRef file, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await FolderOfAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), run.OwnerId, file.Id, ct);
+    }
+
+    internal static async Task<FolderRef?> FolderOfAsync(AvenvailDbContext db, Guid ownerId, Guid fileId, CancellationToken ct)
+    {
+        var file = await db.Files.AsNoTracking().Where(f => f.Id == fileId && f.OwnerId == ownerId).Select(f => new { f.FolderId }).SingleOrDefaultAsync(ct)
+            ?? throw Unavailable("file");
+        return file.FolderId is { } id ? new FolderRef(id) : null;
+    }
+
     public Task<FolderValue?> MoveAsync(FileRef file, FolderRef? folder, string? createPath, CancellationToken ct) =>
         MutateAsync("move", file.Id, async (sp, db, f) =>
         {
@@ -331,7 +344,12 @@ public sealed class WorkflowFiles(
             }
             var now = DateTime.UtcNow;
             StoredFile file;
-            if (reservation is not null)
+            if (request.Replaces is { } replaces)
+            {
+                file = await ReplaceableAsync(db, replaces.Id, ct);
+                await KeepPreviousAsync(sp, db, file, ct);
+            }
+            else if (reservation is not null)
             {
                 await LockAsync(db, reservation.FileId, ct);
                 var claimed = await db.IntakeReservations
@@ -363,17 +381,24 @@ public sealed class WorkflowFiles(
                 };
                 db.Files.Add(file);
             }
-            var replaced = ReservedFiles.Fill(file, blob, item, Name(request, item)) is not null;
-            if (request.Folder is not null || !string.IsNullOrWhiteSpace(request.CreatePath) || reservation is null)
+            var inPlace = request.Replaces is not null;
+            var takenAt = file.TakenAt;
+            var replaced = ReservedFiles.Fill(file, blob, item, inPlace ? ReplacementName(request, item, file.DisplayName) : Name(request, item)) is not null;
+            if (inPlace)
             {
-                file.FolderId = await ResolveFolderAsync(db, request.Folder, request.CreatePath, ct);
+                file.TakenAt ??= takenAt;
+                file.Revision++;
+            }
+            if (request.Folder is not null || !string.IsNullOrWhiteSpace(request.CreatePath) || (reservation is null && !inPlace))
+            {
+                file.FolderId = await ResolveFolderAsync(db, request.Folder ?? (inPlace && file.FolderId is { } current ? new FolderRef(current) : null), request.CreatePath, ct);
             }
             await db.SaveChangesAsync(ct);
             if (request.Tags is { Count: > 0 } || request.TagNames is { Count: > 0 })
             {
                 await TagAsync(db, file, request.Tags ?? [], request.TagNames ?? [], ct);
             }
-            Guid? shareId = file.Shares.FirstOrDefault(s => s.RevokedAt == null)?.Id;
+            var shareId = inPlace ? null : file.Shares.FirstOrDefault(s => s.RevokedAt == null)?.Id;
             if (request.Share && shareId is null)
             {
                 var (share, _) = sp.GetRequiredService<ShareIssuer>().Add(db, file, request.ShareExpiresIn is { } life ? now + life : null);
@@ -385,7 +410,14 @@ public sealed class WorkflowFiles(
                 await processing.ContentReplacedAsync(file.Id, ct);
             }
             await processing.QueueAsync(file, ct: ct, origin: Origin());
-            Event(db, AvenvailEvents.FileUploaded, ReservedFiles.UploadedPayload(file, item));
+            if (inPlace)
+            {
+                Event(db, AvenvailEvents.FileUpdated, new JsonObject { ["fileId"] = file.Id, ["ownerId"] = file.OwnerId, ["revision"] = file.Revision });
+            }
+            else
+            {
+                Event(db, AvenvailEvents.FileUploaded, ReservedFiles.UploadedPayload(file, item));
+            }
             var record = new SaveRecord(file.Id, request.Share || reservation is not null ? shareId : null);
             db.WorkflowOperations.Add(new WorkflowOperation { Key = key, RunId = run.RunId, Result = JsonSerializer.Serialize(record, WorkflowJson.Options) });
             await db.SaveChangesAsync(ct);
@@ -402,6 +434,50 @@ public sealed class WorkflowFiles(
             }
             throw;
         }
+    }
+
+    private async Task<StoredFile> ReplaceableAsync(AvenvailDbContext db, Guid fileId, CancellationToken ct)
+    {
+        await LockAsync(db, fileId, ct);
+        var file = await db.Files.Include(f => f.Shares)
+            .SingleOrDefaultAsync(f => f.Id == fileId && f.OwnerId == run.OwnerId && (f.State == FileState.Active || f.State == FileState.Pending), ct)
+            ?? throw Unavailable("file");
+        return file.State == FileState.Pending
+            ? throw new NodeException("target_pending", "The upload isn't saved yet. Save the primary file before changing it.")
+            : file;
+    }
+
+    /// <summary>
+    /// Puts the file's current content in Trash as a file of its own, before other content takes its place. The copy
+    /// counts as made by this workflow, so restoring it doesn't start the workflow on it again.
+    /// </summary>
+    private async Task KeepPreviousAsync(IServiceProvider sp, AvenvailDbContext db, StoredFile file, CancellationToken ct)
+    {
+        var previous = new StoredFile
+        {
+            OwnerId = file.OwnerId,
+            BlobId = file.BlobId,
+            DisplayName = file.DisplayName,
+            OriginalName = file.OriginalName,
+            MimeType = file.MimeType,
+            Size = file.Size,
+            FolderId = file.FolderId,
+            Width = file.Width,
+            Height = file.Height,
+            TakenAt = file.TakenAt,
+            DurationMs = file.DurationMs,
+            Media = file.Media,
+            Origin = file.Origin,
+            CreatedAt = file.CreatedAt,
+            CreatedByWorkflowId = run.WorkflowId,
+            CreatedByRunId = run.RunId,
+            CreatedByStep = run.NodeType,
+            SourceFileId = file.Id,
+        };
+        db.Files.Add(previous);
+        await sp.GetRequiredService<FileLifecycleService>().MoveToTrashAsync(previous, ct);
+        await sp.GetRequiredService<FileProcessing>().QueueAsync(previous, ct: ct, announce: false, origin: Origin());
+        await db.SaveChangesAsync(ct);
     }
 
     public Task<FieldWriteResult> SetFieldAsync(FileRef file, FieldRef field, JsonElement value, FieldWriteMode? mode, CancellationToken ct) =>
@@ -515,6 +591,12 @@ public sealed class WorkflowFiles(
         var extension = Path.GetExtension(item.Name);
         return request.KeepExtension && extension.Length > 0 && !clean.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? clean + extension : clean;
     }
+
+    /// <summary>The name a file gets with new content: its own with the content's extension, unless the request names it.</summary>
+    internal static string ReplacementName(SaveFileRequest request, WorkingItem item, string current) =>
+        string.IsNullOrWhiteSpace(request.Name)
+            ? Path.GetFileNameWithoutExtension(current) + Path.GetExtension(item.Name)
+            : Name(request, item);
 
     private async Task<SavedFile> SavedAsync(IServiceProvider sp, AvenvailDbContext db, SaveRecord record, CancellationToken ct)
     {

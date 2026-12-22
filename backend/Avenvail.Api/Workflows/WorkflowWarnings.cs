@@ -85,7 +85,11 @@ public static class WorkflowWarnings
             {
                 continue;
             }
-            if (loads.Contains(reference!))
+            if (loads.Contains(reference!) && WorkflowValidator.ReplacesOriginal(save))
+            {
+                issues.Add(ValidationIssue.Warning("save_unchanged_copy", "This replaces the original file with content that hasn't been changed. To save a changed version, set Content to the step that changed it.", save.Id, "/content"));
+            }
+            else if (loads.Contains(reference!))
             {
                 issues.Add(ValidationIssue.Warning("save_unchanged_copy", "This saves a file that's already in your library without changing it, so your library gets a duplicate. To save a changed version, set Content to the step that changed it.", save.Id, "/content"));
             }

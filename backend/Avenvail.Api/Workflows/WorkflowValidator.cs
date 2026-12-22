@@ -382,7 +382,13 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
 
     /// <summary>Steps that save the upload itself: Save file with <c>primary</c> on.</summary>
     public static IEnumerable<string> PrimarySaves(WorkflowDefinition definition) =>
-        definition.Steps.Where(s => s.ParsedType?.Id == SaveFileType && s.Settings["primary"] is JsonValue v && v.TryGetValue<bool>(out var b) && b).Select(s => s.Id);
+        definition.Steps.Where(s => s.ParsedType?.Id == SaveFileType && IsOn(s, "primary")).Select(s => s.Id);
+
+    /// <summary>Whether a Save file step replaces the run's file instead of saving a new one.</summary>
+    public static bool ReplacesOriginal(StepDefinition step) => step.ParsedType?.Id == SaveFileType && IsOn(step, "replace");
+
+    private static bool IsOn(StepDefinition step, string setting) =>
+        step.Settings[setting] is JsonValue v && v.TryGetValue<bool>(out var on) && on;
 
     private static void CheckPrimarySaves(WorkflowDefinition definition, WorkflowGraph graph, Dictionary<string, NodeRegistration> nodes, string workflowKind, List<ValidationIssue> issues)
     {
@@ -394,6 +400,10 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
                 issues.Add(ValidationIssue.Error("primary_not_allowed", "Only intake workflows save the upload itself.", id, "/primary"));
             }
             return;
+        }
+        foreach (var step in definition.Steps.Where(ReplacesOriginal))
+        {
+            issues.Add(ValidationIssue.Error("replace_not_allowed", "Only library workflows replace the original file. Here, save the upload itself instead.", step.Id, "/replace"));
         }
         if (primaries.Count == 0)
         {
