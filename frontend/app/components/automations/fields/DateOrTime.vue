@@ -1,5 +1,5 @@
 <template>
-	<UInput v-if="custom" :id="id" v-model="model" :disabled="disabled" :size="size" :aria-describedby="describedby" class="w-full font-mono" @focus="typing = true" @blur="typing = false" />
+	<UInput v-if="custom" :id="id" ref="textInput" v-model="model" :disabled="disabled" :size="size" :aria-describedby="describedby" class="w-full font-mono" @focus="typing = true" @blur="typing = false" />
 	<div v-else ref="root" data-testid="date-or-time" @focusout="leave">
 		<div class="flex flex-wrap items-center gap-2">
 			<UInputDate :id="id" v-model="day" :disabled="disabled" :size="size" :aria-label="t('automations.values.date')" :aria-describedby="describedby" :ui="{ base: clearable && day ? 'pe-14' : undefined, trailing: 'gap-0.5' }" class="min-w-40 flex-1">
@@ -84,6 +84,16 @@ function leave(event: FocusEvent) {
 	if (calendarOpen.value || (next && root.value?.contains(next))) return
 	left.value = true
 }
+
+const textInput = useTemplateRef<{ inputRef?: HTMLInputElement | null }>('textInput')
+defineExpose({
+	/** Moves focus to the time, or to the text of a value the pickers can't show. */
+	focus: () => {
+		if (custom.value) textInput.value?.inputRef?.focus()
+		else if (props.dateOnly) root.value?.querySelector<HTMLElement>('[role="spinbutton"]')?.focus()
+		else timeInput.value?.focus()
+	},
+})
 
 /** Shows that the date still needs a time and moves focus to it. */
 function reveal() {

@@ -217,6 +217,7 @@ const props = defineProps<{
 	workflowKind: string
 	/** The workflow's time zone, which reads saved instants as days. UTC when unset. */
 	timeZone?: string
+	scheduleZone?: StepFormProps['scheduleZone']
 	strict: boolean
 	outputs: NodeOutput[]
 	testStep?: StepItem

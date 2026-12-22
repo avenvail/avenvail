@@ -66,8 +66,8 @@ public sealed class AuthTests : IDisposable
     private static async Task<string?> Code(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
 
-    private static object Setup(string secret, string userName = "owner", string password = AvenvailFactory.AdminPassword) =>
-        new { bootstrapSecret = secret, userName, password };
+    private static object Setup(string secret, string userName = "owner", string password = AvenvailFactory.AdminPassword, string? timeZone = null) =>
+        new { bootstrapSecret = secret, userName, password, timeZone };
 
     [Fact]
     public async Task Setup_needs_the_bootstrap_secret_and_runs_only_once()
@@ -87,11 +87,15 @@ public sealed class AuthTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.True((await client.GetFromJsonAsync<JsonElement>("/api/v1/setup")).GetProperty("required").GetBoolean());
 
-        response = await client.SendAsync(Json(HttpMethod.Post, "/api/v1/setup", Setup(AvenvailFactory.TestBootstrapSecret)));
+        response = await client.SendAsync(Json(HttpMethod.Post, "/api/v1/setup", Setup(AvenvailFactory.TestBootstrapSecret, timeZone: "Invalid/Zone")));
+        Assert.Equal("time_zone_invalid", await Code(response));
+        response = await client.SendAsync(Json(HttpMethod.Post, "/api/v1/setup", Setup(AvenvailFactory.TestBootstrapSecret, timeZone: "Pacific/Kiritimati")));
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var cookie = AvenvailFactory.SessionCookie(response)!;
         var me = await (await client.SendAsync(Get("/api/v1/auth/me", cookie))).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("owner", me.GetProperty("name").GetString());
+        Assert.Equal("Pacific/Kiritimati", me.GetProperty("timeZone").GetString());
+        Assert.False(me.GetProperty("timeZoneNoticePending").GetBoolean());
 
         Assert.False((await client.GetFromJsonAsync<JsonElement>("/api/v1/setup")).GetProperty("required").GetBoolean());
         response = await client.SendAsync(Json(HttpMethod.Post, "/api/v1/setup", Setup(AvenvailFactory.TestBootstrapSecret, "intruder")));

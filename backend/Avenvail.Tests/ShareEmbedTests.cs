@@ -83,6 +83,31 @@ public sealed class ShareEmbedTests : IDisposable
         Assert.Equal("{file.name} by {user.name}", (await read.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString());
     }
 
+    [Theory]
+    [InlineData("America/Chicago", "Dec 20, 2026")]
+    [InlineData("Pacific/Kiritimati", "Dec 21, 2026")]
+    [InlineData(null, "Dec 21, 2026")]
+    public async Task The_upload_date_is_the_owners_day_whatever_language_the_app_asks_for(string? zone, string expected)
+    {
+        Assert.Equal(HttpStatusCode.OK, (await PutAsync(new { enabled = true, title = "{file.uploaded}" })).StatusCode);
+        var upload = await UploadAsync(ProcessingTests.Png(40, 20), "shot.png");
+        var created = new DateTime(2026, 12, 21, 3, 0, 0, DateTimeKind.Utc);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            await db.Files.ExecuteUpdateAsync(f => f.SetProperty(x => x.CreatedAt, created));
+            await db.Users.ExecuteUpdateAsync(u => u.SetProperty(x => x.TimeZone, zone));
+        }
+
+        using var client = _factory.AnonymousClient();
+        client.DefaultRequestHeaders.Add("Accept-Language", "de-DE");
+        var page = await client.GetStringAsync(PathOf(upload, "shareUrl"));
+
+        Assert.Contains($"<meta property=\"og:title\" content=\"{expected}\">", page, StringComparison.Ordinal);
+        var folder = ShareEmbeds.CollectionValues("Trip", "1 MiB", created, "admin", TimeZoneInfo.FindSystemTimeZoneById(zone ?? "UTC"));
+        Assert.Equal(expected, folder["file.uploaded"]);
+    }
+
     [Fact]
     public async Task Turning_previews_off_sends_no_preview_tags()
     {

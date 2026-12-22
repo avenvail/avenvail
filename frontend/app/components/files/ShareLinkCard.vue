@@ -54,7 +54,7 @@ const expiry = computed(() => {
 
 const fullDate = computed(() => {
 	const at = props.share.revokedAt ?? props.share.expiresAt
-	return at ? formatDate(at) : undefined
+	return at ? formatDateDetail(at) : undefined
 })
 
 const actions = computed(() => {

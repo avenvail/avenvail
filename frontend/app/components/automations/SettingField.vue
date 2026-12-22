@@ -114,6 +114,16 @@
 					:detailed="labeled"
 				/>
 
+				<TimeZoneSelect
+					v-else-if="ctx.scheduleZone && path === '/timeZone' && ctx.node?.id === 'avenvail.core.schedule'"
+					:id="fieldId"
+					:model-value="ctx.scheduleZone.value"
+					inherit="workflow"
+					:inherit-zone="ctx.timeZone"
+					:disabled="ctx.readonly"
+					:aria-describedby="describedby"
+					@update:model-value="ctx.scheduleZone.set"
+				/>
 				<AutomationsTemplateField
 					v-else-if="textEditor"
 					:id="fieldId"
@@ -167,7 +177,7 @@
 					</UFieldGroup>
 					<USwitch v-else-if="type === 'boolean'" :id="fieldId" v-model="boolValue" :disabled="ctx.readonly" :size="size" :aria-describedby="describedby" class="py-1" />
 					<UInputNumber v-else-if="type === 'number'" :id="fieldId" v-model="numberValue" :min="schema.minimum" :max="schema.maximum" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
-					<AutomationsFieldsDateOrTime v-else-if="type === 'date-time'" :id="fieldId" :model-value="dateValue || undefined" time-required :clearable="!required" :describedby="describedby" :disabled="ctx.readonly" :size="size" @update:model-value="dateValue = $event ?? ''" />
+					<AutomationsFieldsDateOrTime v-else-if="type === 'date-time'" :id="fieldId" ref="exactDate" :model-value="dateValue || undefined" time-required :clearable="!required" :describedby="describedby" :disabled="ctx.readonly" :size="size" @update:model-value="dateValue = $event ?? ''" />
 					<AutomationsFieldsDuration v-else-if="type === 'duration'" :id="fieldId" v-model="literalText" :placeholder="placeholder" :default-unit="schema['x-unit']" :disabled="ctx.readonly" :size="size" />
 					<USelectMenu v-else-if="tokenPicker" :id="fieldId" v-model="listValue" :items="tokenItems" value-key="value" multiple :placeholder="t('automations.values.chooseTokens')" :disabled="ctx.readonly" class="w-full" />
 					<UInputTags v-else-if="type === 'string-list'" :id="fieldId" v-model="listValue" :max="maxItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
@@ -210,6 +220,10 @@
 				</template>
 			</div>
 		</div>
+		<p v-if="inputTime && mode === 'literal'" :id="zoneHintId" class="mt-2 text-sm text-muted" data-testid="date-zone">
+			{{ t('automations.dateZone', { zone: inputZone }) }}
+			<span v-if="inputTime.offset">({{ inputTime.offset }})</span>
+		</p>
 		<p v-if="warning && !error" class="mt-1 text-sm text-warning flex items-start gap-1">
 			<UIcon name="i-lucide-triangle-alert" class="size-4 shrink-0 mt-0.5" />
 			<span>{{ warning }}</span>
@@ -235,6 +249,7 @@ export interface FieldContext {
 	workflowKind: string
 	/** The workflow's time zone, which reads saved instants as days. UTC when unset. */
 	timeZone?: string
+	scheduleZone?: { value: string | null, set: (zone: string | null) => void }
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
 	usages?: (output: string, value: string) => string[]
@@ -298,7 +313,7 @@ const placeholder = computed(() => {
 })
 const modelChecks = new Set(['model_feature_unsupported', 'model_feature_unknown'])
 const issues = computed(() => ctx.value.issues.filter(i => !modelChecks.has(i.code) && (i.path === props.path || (i.path?.startsWith(`${props.path}/`) && !hasChildren.value))))
-const error = computed(() => issues.value.find(i => i.severity === 'error')?.message)
+const error = computed(() => rejectedMessage.value ?? issues.value.find(i => i.severity === 'error')?.message)
 const warning = computed(() => issues.value.find(i => i.severity === 'warning')?.message)
 const suggested = computed(() => ctx.value.suggested.has(props.path))
 const hasChildren = computed(() => type.value === 'object' || (type.value === 'list' && !scalarItem(props.schema)))
@@ -328,6 +343,7 @@ if (tokenPicker.value) {
 function set(value: unknown) {
 	ctx.value.unsuggest(props.path)
 	ctx.value.touch(props.path)
+	rejected.value = undefined
 	model.value = value === '' || value === undefined || (Array.isArray(value) && value.length === 0 && !props.required) ? undefined : value
 }
 
@@ -446,10 +462,42 @@ const boolValue = computed({
 	set: (v: boolean) => set(v),
 })
 
+const zoneHintId = useId()
+const inputZone = computed(() => ctx.value.timeZone ?? 'UTC')
+const inputTime = computed(() => type.value === 'date-time' && !editor.value
+	? waitInputTime(typeof model.value === 'string' ? model.value : '', inputZone.value)
+	: null)
+
 const dateValue = computed({
-	get: () => typeof model.value === 'string' ? localDateTimeInput(model.value) : '',
-	set: (v: string) => set(v ? instantFromLocalInput(v) : undefined),
+	get: () => rejected.value ?? inputTime.value?.input ?? '',
+	// Wait until keeps the clock reading, so a skipped time can be flagged. Comparisons store the instant.
+	set: (v: string) => {
+		const value = !v || ctx.value.node?.id === 'avenvail.core.wait' || hasOffset(v) ? v : instantFromLocalInput(v, inputZone.value)
+		if (value === undefined) rejected.value = v
+		else set(value)
+	},
 })
+
+/** A date that can't be saved. It stays in the input with a message, and the setting keeps its last value. */
+const rejected = ref<string>()
+const rejectedMessage = computed(() => {
+	if (rejected.value === undefined) return undefined
+	const zone = inputZone.value
+	if (!browserKnows(zone)) return t('timeZones.unknownZone', { zone })
+	return waitInputTime(rejected.value, zone).gap
+		? t('timeZones.skippedTime', { time: rejected.value.replace('T', ' '), zone })
+		: t('timeZones.invalidTime')
+})
+watch([model, inputZone, type, editor], () => { rejected.value = undefined })
+
+const incomplete = inject(incompleteInputsKey, null)
+const exactDate = useTemplateRef<{ focus: () => void }>('exactDate')
+const rejectedKey = Symbol('rejected-date')
+watch(rejected, (v) => {
+	if (v === undefined) incomplete?.delete(rejectedKey)
+	else incomplete?.set(rejectedKey, () => exactDate.value?.focus())
+})
+onBeforeUnmount(() => incomplete?.delete(rejectedKey))
 
 const dayValue = computed({
 	get: () => typeof model.value === 'string' ? (savedDay(model.value) ?? model.value) : undefined,
@@ -496,5 +544,5 @@ function leave(e: FocusEvent) {
 
 const maxItems = computed(() => props.schema.maxItems ?? 20)
 const size = computed(() => props.compact ? 'sm' as const : 'md' as const)
-const describedby = computed(() => help.value ? helpId : undefined)
+const describedby = computed(() => [help.value && helpId, inputTime.value && mode.value === 'literal' && zoneHintId].filter(Boolean).join(' ') || undefined)
 </script>

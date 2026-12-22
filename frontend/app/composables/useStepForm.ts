@@ -10,6 +10,7 @@ export interface StepFormProps {
 	readonly: boolean
 	workflowKind: string
 	timeZone?: string
+	scheduleZone?: FieldContext['scheduleZone']
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
 	usages?: (output: string, value: string) => string[]
@@ -64,6 +65,7 @@ export function useStepForm(props: StepFormProps, events: StepFormEvents) {
 		settings: props.step.settings,
 		workflowKind: props.workflowKind,
 		timeZone: props.timeZone,
+		scheduleZone: props.scheduleZone,
 		sourceLabel: props.sourceLabel,
 		sourceIcon: props.sourceIcon,
 		usages: props.usages,

@@ -35,7 +35,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ItemListOfTimeZoneItem"
+                  "$ref": "#/components/schemas/TimeZoneList"
                 }
               }
             }
@@ -16743,6 +16743,12 @@
           },
           "password": {
             "type": "string"
+          },
+          "timeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16951,12 +16957,16 @@
       },
       "CheckResult": {
         "required": [
-          "userName"
+          "userName",
+          "isNew"
         ],
         "type": "object",
         "properties": {
           "userName": {
             "type": "string"
+          },
+          "isNew": {
+            "type": "boolean"
           }
         }
       },
@@ -17055,6 +17065,12 @@
             ]
           },
           "password": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "timeZone": {
             "type": [
               "null",
               "string"
@@ -20059,20 +20075,6 @@
           }
         }
       },
-      "ItemListOfTimeZoneItem": {
-        "required": [
-          "items"
-        ],
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TimeZoneItem"
-            }
-          }
-        }
-      },
       "ItemListOfUsageItem": {
         "required": [
           "items"
@@ -20513,7 +20515,8 @@
           "name",
           "role",
           "timeZone",
-          "defaultTimeZone"
+          "defaultTimeZone",
+          "timeZoneNoticePending"
         ],
         "type": "object",
         "properties": {
@@ -20539,6 +20542,9 @@
           },
           "defaultTimeZone": {
             "type": "string"
+          },
+          "timeZoneNoticePending": {
+            "type": "boolean"
           }
         }
       },
@@ -22507,6 +22513,11 @@
               "null",
               "string"
             ]
+          },
+          "onlyIfUnset": {
+            "type": "boolean",
+            "description": "Only apply a first choice while the time zone notice is pending.",
+            "default": false
           }
         }
       },
@@ -23138,6 +23149,12 @@
         "type": "object",
         "properties": {
           "token": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "timeZone": {
             "type": [
               "null",
               "string"
@@ -23842,6 +23859,32 @@
           "offsetMinutes": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "TimeZoneList": {
+        "required": [
+          "items",
+          "defaultTimeZone",
+          "defaultTimeZoneSource"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeZoneItem"
+            }
+          },
+          "defaultTimeZone": {
+            "type": "string"
+          },
+          "defaultTimeZoneSource": {
+            "enum": [
+              "server",
+              "fallback"
+            ],
+            "type": "string"
           }
         }
       },
@@ -25757,6 +25800,16 @@
             "items": {
               "$ref": "#/components/schemas/ShapeItem"
             }
+          },
+          "upgradedDefinition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
           }
         }
       },

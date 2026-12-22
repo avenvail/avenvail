@@ -21,7 +21,8 @@
 		"name": "maya",
 		"role": "admin",
 		"timeZone": null,
-		"defaultTimeZone": "UTC"
+		"defaultTimeZone": "UTC",
+		"timeZoneNoticePending": false
 	},
 	"folders": [
 		{

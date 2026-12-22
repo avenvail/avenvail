@@ -1,5 +1,6 @@
 interface WorkflowIssuesOptions {
 	serverIssues: Readonly<Ref<ValidationIssue[]>>
+	waitZone: () => string | null
 	/** Replaces the server's issues with the ones a rejected test or publish returned. */
 	applyIssues: (issues: ValidationIssue[]) => void
 	steps: () => { id: string, node: NodeItem | undefined, settings: Record<string, unknown> }[]
@@ -11,7 +12,27 @@ export function useWorkflowIssues(o: WorkflowIssuesOptions) {
 	const toast = useToast()
 
 	const modelIssues = useAiModelIssues(o.steps)
-	const issues = computed(() => [...o.serverIssues.value, ...modelIssues.value])
+	// Validate the wall time immediately, including after an unsaved change of workflow zone.
+	const waitIssues = computed(() => {
+		const zone = o.waitZone()
+		const result: ValidationIssue[] = []
+		if (!zone) return result
+		for (const step of o.steps()) {
+			const value = step.settings?.until
+			if (step.node?.id !== 'avenvail.core.wait' || typeof value !== 'string') continue
+			const { input, gap } = waitInputTime(value, zone)
+			if (gap) result.push({
+				severity: 'error', code: 'wait_time_invalid', stepId: step.id, path: '/until',
+				message: t('timeZones.skippedTime', { time: input.replace('T', ' '), zone }),
+			})
+		}
+		return result
+	})
+	const issues = computed(() => [
+		...o.serverIssues.value.filter(i => i.code !== 'wait_time_invalid' || !waitIssues.value.some(w => w.stepId === i.stepId)),
+		...waitIssues.value,
+		...modelIssues.value,
+	])
 	const errors = computed(() => issues.value.filter(i => i.severity === 'error'))
 	const attempted = ref(false)
 	const touched = ref(new Set<string>())

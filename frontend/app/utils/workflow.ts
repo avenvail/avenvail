@@ -71,7 +71,7 @@ export interface EdgeDefinition {
 }
 
 export interface WorkflowDefinition {
-	schemaVersion: 1
+	schemaVersion: 1 | 2
 	kind: string
 	trigger: { type: string, settings?: Record<string, unknown> }
 	steps: StepDefinition[]

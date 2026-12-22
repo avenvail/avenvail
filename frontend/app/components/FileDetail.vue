@@ -143,7 +143,7 @@
 								{{ t('fileDetail.uploaded') }}
 							</dt>
 							<dd class="select-text" data-testid="file-uploaded">
-								{{ formatDate(file.createdAt) }}
+								<AppTime :value="file.createdAt" />
 							</dd>
 							<dt class="text-muted">
 								{{ t('fileDetail.size') }}
