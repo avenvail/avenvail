@@ -270,7 +270,7 @@ public sealed partial class McpTests : IDisposable
     }
 
     [Fact]
-    public async Task Search_and_details_find_files_without_exposing_links()
+    public async Task Search_and_details_link_to_the_file_without_exposing_share_links()
     {
         var token = await ReadyAsync();
         var file = await UploadAsync(Encoding.UTF8.GetBytes("Invoice from Northwind for blue widgets"), "invoice.txt", "text/plain");
@@ -284,8 +284,13 @@ public sealed partial class McpTests : IDisposable
         var found = await CallAsync(client, "search_files", new { query = "invoice" });
         var hit = Assert.Single(found.GetProperty("files").EnumerateArray());
         Assert.Equal(file, hit.GetProperty("id").GetGuid());
+        var openUrl = $"{AvenvailFactory.BaseUrl}/?file={file}";
+        Assert.Equal(openUrl, hit.GetProperty("openUrl").GetString());
+        var listed = Assert.Single((await CallAsync(client, "list_folder")).GetProperty("files").EnumerateArray());
+        Assert.Equal(openUrl, listed.GetProperty("openUrl").GetString());
 
         var details = await CallAsync(client, "get_file", new { fileId = file });
+        Assert.Equal(openUrl, details.GetProperty("openUrl").GetString());
         Assert.Equal("invoice.txt", details.GetProperty("name").GetString());
         var share = Assert.Single(details.GetProperty("shares").EnumerateArray());
         Assert.True(share.GetProperty("hasPassword").GetBoolean());
@@ -295,7 +300,7 @@ public sealed partial class McpTests : IDisposable
 
         foreach (var text in new[] { details.GetRawText(), shares.GetRawText(), found.GetRawText() })
         {
-            Assert.DoesNotContain("http", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("http", text.Replace(openUrl, "", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("/s/", text, StringComparison.Ordinal);
             Assert.DoesNotContain("/api/", text, StringComparison.Ordinal);
         }
@@ -400,7 +405,9 @@ public sealed partial class McpTests : IDisposable
 
         var copies = await CallAsync(client, "find_duplicates", new { fileId = first });
         Assert.Equal(1, copies.GetProperty("count").GetInt32());
-        Assert.Equal(second, Assert.Single(copies.GetProperty("files").EnumerateArray()).GetProperty("id").GetGuid());
+        var copy = Assert.Single(copies.GetProperty("files").EnumerateArray());
+        Assert.Equal(second, copy.GetProperty("id").GetGuid());
+        Assert.Equal($"{AvenvailFactory.BaseUrl}/?file={second}", copy.GetProperty("openUrl").GetString());
     }
 
     [Fact]

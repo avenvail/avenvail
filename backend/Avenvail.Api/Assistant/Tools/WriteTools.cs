@@ -210,7 +210,8 @@ public sealed class CreateShareLinkTool(LibraryShares shares) : AssistantTool<Cr
     public override string Name => "create_share_link";
 
     public override string Description =>
-        "Make a link that lets anyone with it open files or a folder, optionally with an expiry, password or download limit. Confirm with the person first.";
+        "Make a link that lets anyone with it open files or a folder, optionally with an expiry, password or download limit. Confirm with the person first. "
+        + "To show the person their own file, give its openUrl instead.";
 
     public override string Scope => AssistantScopes.SharesCreate;
 
@@ -239,13 +240,16 @@ public sealed record SaveTextInput(
     [property: Description("Tags to add, created if they don't exist.")] IReadOnlyList<string>? Tags = null);
 
 /// <param name="State">active once saved, or pending while an intake workflow checks it; tags are added only to saved files.</param>
-public sealed record SavedFileOutput(Guid Id, string Name, string MimeType, long Size, string State, FolderRef? Folder, IReadOnlyList<string> Tags);
+public sealed record SavedFileOutput(
+    Guid Id, string Name,
+    [property: Description("Opens the file in Avenvail for the person, who must be signed in. Null while the file is pending.")] string? OpenUrl,
+    string MimeType, long Size, string State, FolderRef? Folder, IReadOnlyList<string> Tags);
 
-public sealed class SaveTextTool(LibraryUploads uploads, LibraryFolders folders, LibraryFiles files) : AssistantTool<SaveTextInput, SavedFileOutput>
+public sealed class SaveTextTool(LibraryUploads uploads, LibraryFolders folders, LibraryFiles files, IOptions<AvenvailOptions> options) : AssistantTool<SaveTextInput, SavedFileOutput>
 {
     public override string Name => "save_text";
 
-    public override string Description => "Save text or Markdown as a new file in the library, optionally in a folder and with tags.";
+    public override string Description => "Save text or Markdown as a new file in the library, optionally in a folder and with tags. " + ToolResults.LinkSavedFile;
 
     public override string Scope => AssistantScopes.UploadCreate;
 
@@ -257,7 +261,7 @@ public sealed class SaveTextTool(LibraryUploads uploads, LibraryFolders folders,
         var tags = WriteTools.CleanTags(input.Tags);
         var folder = await FolderPaths.ResolveAsync(folders, actor, input.FolderId, input.FolderPath, create: false, ct);
         var saved = await uploads.SaveTextAsync(actor, input.Name, input.Text, folder?.Id, ct).Unwrap();
-        return await WriteTools.SavedAsync(files, actor, saved, folder, tags, ct);
+        return await WriteTools.SavedAsync(files, options.Value, actor, saved, folder, tags, ct);
     }
 }
 
@@ -268,11 +272,12 @@ public sealed record UploadFromUrlInput(
     [property: Description("Or the folder's path, such as Downloads.")] string? FolderPath = null,
     [property: Description("Tags to add, created if they don't exist.")] IReadOnlyList<string>? Tags = null);
 
-public sealed class UploadFromUrlTool(LibraryUploads uploads, LibraryFolders folders, LibraryFiles files) : AssistantTool<UploadFromUrlInput, SavedFileOutput>
+public sealed class UploadFromUrlTool(LibraryUploads uploads, LibraryFolders folders, LibraryFiles files, IOptions<AvenvailOptions> options) : AssistantTool<UploadFromUrlInput, SavedFileOutput>
 {
     public override string Name => "upload_from_url";
 
-    public override string Description => "Download a file from a public web address into the library. Private network addresses are refused.";
+    public override string Description => "Download a file from a public web address into the library. Private network addresses are refused. "
+        + ToolResults.LinkSavedFile;
 
     public override string Scope => AssistantScopes.UploadCreate;
 
@@ -286,7 +291,7 @@ public sealed class UploadFromUrlTool(LibraryUploads uploads, LibraryFolders fol
         var tags = WriteTools.CleanTags(input.Tags);
         var folder = await FolderPaths.ResolveAsync(folders, actor, input.FolderId, input.FolderPath, create: false, ct);
         var saved = await uploads.FetchAsync(actor, input.Url, input.Name, folder?.Id, ct).Unwrap();
-        return await WriteTools.SavedAsync(files, actor, saved, folder, tags, ct);
+        return await WriteTools.SavedAsync(files, options.Value, actor, saved, folder, tags, ct);
     }
 }
 
@@ -309,7 +314,7 @@ internal static class WriteTools
     public static IReadOnlyList<string> CleanTags(IReadOnlyList<string>? tags) =>
         [.. (tags ?? []).Select(raw => TagNames.Clean(raw) ?? throw new AssistantToolException("tag_name_invalid", $"'{raw}' isn't a valid tag name. Nothing was saved.")).Distinct(StringComparer.OrdinalIgnoreCase)];
 
-    public static async Task<SavedFileOutput> SavedAsync(LibraryFiles files, LibraryActor actor, SavedFile saved, FolderRef? folder, IReadOnlyList<string> tags, CancellationToken ct)
+    public static async Task<SavedFileOutput> SavedAsync(LibraryFiles files, AvenvailOptions options, LibraryActor actor, SavedFile saved, FolderRef? folder, IReadOnlyList<string> tags, CancellationToken ct)
     {
         IReadOnlyList<string> added = [];
         if (saved.State == "active" && tags.Count > 0)
@@ -321,7 +326,8 @@ internal static class WriteTools
             }
             added = [.. result.Value!.Select(t => t.Name)];
         }
-        return new SavedFileOutput(saved.Id, saved.Name, saved.MimeType, saved.Size, saved.State, folder, added);
+        return new SavedFileOutput(
+            saved.Id, saved.Name, saved.State == "active" ? options.OpenUrl(saved.Id) : null, saved.MimeType, saved.Size, saved.State, folder, added);
     }
 }
 

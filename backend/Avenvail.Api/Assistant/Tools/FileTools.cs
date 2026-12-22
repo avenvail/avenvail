@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Options;
+using Avenvail.Api.Configuration;
 using Avenvail.Api.Files;
 using Avenvail.Api.Library;
 using Avenvail.Plugins.Assistant;
@@ -27,13 +29,14 @@ public sealed record SearchFilesInput(
 /// <param name="Total">How many files match, on the first page only.</param>
 public sealed record SearchFilesOutput(IReadOnlyList<FileSummary> Files, string? NextCursor, int? Total);
 
-public sealed class SearchFilesTool(LibraryFiles files, LibraryTags tags) : AssistantTool<SearchFilesInput, SearchFilesOutput>
+public sealed class SearchFilesTool(LibraryFiles files, LibraryTags tags, IOptions<AvenvailOptions> options) : AssistantTool<SearchFilesInput, SearchFilesOutput>
 {
     public override string Name => "search_files";
 
     public override string Description =>
         "Search the person's file library by words in file names, tags, fields and the text read from documents and images, "
-        + "with optional folder, type and tag filters. Returns matching files with snippets showing where the words were found.";
+        + "with optional folder, type and tag filters. Returns matching files with snippets showing where the words were found. "
+        + ToolResults.LinkFiles;
 
     public override string Scope => AssistantScopes.FilesRead;
 
@@ -59,28 +62,30 @@ public sealed class SearchFilesTool(LibraryFiles files, LibraryTags tags) : Assi
             Tags: tagIds,
             Cursor: input.Cursor,
             Limit: Math.Clamp(input.Limit ?? 25, 1, 50)), ct).Unwrap();
-        return new SearchFilesOutput([.. page.Items.Select(Summary)], page.NextCursor, page.Total);
+        return new SearchFilesOutput([.. page.Items.Select(f => Summary(f, options.Value))], page.NextCursor, page.Total);
     }
 
-    internal static FileSummary Summary(FileEndpoints.FileListItem f) =>
-        new(f.Id, f.Name, f.MimeType, f.Size, f.CreatedAt, f.Revision, f.FolderId, [.. f.Tags.Select(t => t.Name)],
+    internal static FileSummary Summary(FileEndpoints.FileListItem f, AvenvailOptions options) =>
+        new(f.Id, f.Name, options.OpenUrl(f.Id), f.MimeType, f.Size, f.CreatedAt, f.Revision, f.FolderId, [.. f.Tags.Select(t => t.Name)],
             f.Matches is { Count: > 0 } matches ? [.. matches.Select(ToolResults.Snippet)] : null);
 }
 
 /// <param name="Duplicates">How many other files in the library have exactly the same content.</param>
 /// <param name="DurationMs">How long a video or audio file plays.</param>
 public sealed record FileDetails(
-    Guid Id, string Name, string OriginalName, string MimeType, long Size, DateTime CreatedAt, DateTime? TakenAt, int Revision,
+    Guid Id, string Name, [property: Description("Opens the file in Avenvail for the person, who must be signed in. It doesn't share the file.")] string OpenUrl,
+    string OriginalName, string MimeType, long Size, DateTime CreatedAt, DateTime? TakenAt, int Revision,
     FolderRef? Folder, IReadOnlyList<string> Tags, IReadOnlyList<FieldValue> Fields, IReadOnlyList<AttachmentSummary> Attachments,
     IReadOnlyList<ShareMetadata> Shares, IReadOnlyList<ProcessingState> Processing, int Duplicates, int? Width, int? Height, long? DurationMs);
 
-public sealed class GetFileTool(LibraryFiles files, LibraryFolders folders) : AssistantTool<FileIdInput, FileDetails>
+public sealed class GetFileTool(LibraryFiles files, LibraryFolders folders, IOptions<AvenvailOptions> options) : AssistantTool<FileIdInput, FileDetails>
 {
     public override string Name => "get_file";
 
     public override string Description =>
         "Get one file's details: name, type, size, dates, folder path, tags, fields, text attachments, share links (without their URLs), "
-        + "processing state and how many duplicates it has.";
+        + "processing state and how many duplicates it has. "
+        + ToolResults.LinkFiles;
 
     public override string Scope => AssistantScopes.FilesRead;
 
@@ -92,7 +97,7 @@ public sealed class GetFileTool(LibraryFiles files, LibraryFolders folders) : As
         var f = await files.GetAsync(actor, input.FileId, ct).Unwrap();
         var folder = f.FolderId is { } id ? FolderTools.Ref((await folders.ListAsync(actor, ct)).Items, id) : null;
         return new FileDetails(
-            f.Id, f.Name, f.OriginalName, f.MimeType, f.Size, f.CreatedAt, f.TakenAt, f.Revision, folder,
+            f.Id, f.Name, options.Value.OpenUrl(f.Id), f.OriginalName, f.MimeType, f.Size, f.CreatedAt, f.TakenAt, f.Revision, folder,
             [.. f.Tags.Select(t => t.Name)],
             [.. f.Fields.Select(v => new FieldValue(v.Key, v.Label, v.Type, v.Value))],
             [.. f.Attachments.Select(a => new AttachmentSummary(a.Id, a.Name, a.Kind, a.Size))],
@@ -161,11 +166,11 @@ public sealed class ViewFileTool(LibraryContent content) : AssistantTool<FileIdI
 /// <param name="Count">How many other files have the same content; Files may list fewer.</param>
 public sealed record FileDuplicates(Guid FileId, int Count, IReadOnlyList<DuplicateFile> Files);
 
-public sealed class FindDuplicatesTool(LibraryFiles files) : AssistantTool<FileIdInput, FileDuplicates>
+public sealed class FindDuplicatesTool(LibraryFiles files, IOptions<AvenvailOptions> options) : AssistantTool<FileIdInput, FileDuplicates>
 {
     public override string Name => "find_duplicates";
 
-    public override string Description => "Find the other files in the library with exactly the same content as a file.";
+    public override string Description => "Find the other files in the library with exactly the same content as a file. " + ToolResults.LinkFiles;
 
     public override string Scope => AssistantScopes.FilesRead;
 
@@ -174,6 +179,6 @@ public sealed class FindDuplicatesTool(LibraryFiles files) : AssistantTool<FileI
     public override async Task<FileDuplicates> RunAsync(FileIdInput input, AssistantContext context, CancellationToken ct)
     {
         var f = await files.GetAsync(context.Actor(), input.FileId, ct).Unwrap();
-        return new FileDuplicates(f.Id, f.Copies?.Count ?? 0, [.. (f.Copies?.Files ?? []).Select(c => new DuplicateFile(c.Id, c.Name, c.FolderId, c.CreatedAt))]);
+        return new FileDuplicates(f.Id, f.Copies?.Count ?? 0, [.. (f.Copies?.Files ?? []).Select(c => new DuplicateFile(c.Id, c.Name, options.Value.OpenUrl(c.Id), c.FolderId, c.CreatedAt))]);
     }
 }

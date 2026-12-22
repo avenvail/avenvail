@@ -6,6 +6,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.FileData;
 using Avenvail.Api.Jobs;
@@ -185,6 +187,7 @@ public sealed partial class McpTests
         Assert.Equal("active", saved.GetProperty("state").GetString());
         Assert.Equal(["Ideas"], saved.GetProperty("tags").EnumerateArray().Select(t => t.GetString()));
         var id = saved.GetProperty("id").GetGuid();
+        Assert.Equal($"{AvenvailFactory.BaseUrl}/?file={id}", saved.GetProperty("openUrl").GetString());
         var stored = await WithDbAsync(db => db.Files.SingleAsync(f => f.Id == id));
         Assert.Equal(FileOrigins.Paste, stored.Origin);
         Assert.NotNull(stored.FolderId);
@@ -298,6 +301,7 @@ public sealed partial class McpTests
         await using var client = await ConnectAsync(await WriterAsync(AssistantScopes.UploadCreate, AssistantScopes.WorkflowsRun));
         var saved = await CallAsync(client, "save_text", new { text = "hello" });
         Assert.Equal("pending", saved.GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, saved.GetProperty("openUrl").ValueKind);
         await DrainAsync();
 
         var id = saved.GetProperty("id").GetGuid();
@@ -314,10 +318,11 @@ public sealed partial class McpTests
         await SessionAsync(HttpMethod.Delete, $"/api/v1/files/{file}", expected: HttpStatusCode.NoContent);
         using var scope = _factory.Services.CreateScope();
         var files = scope.ServiceProvider.GetRequiredService<LibraryFiles>();
+        var options = scope.ServiceProvider.GetRequiredService<IOptions<AvenvailOptions>>().Value;
         var saved = new Avenvail.Api.Library.SavedFile(file, "gone.txt", "text/plain", 4, "active");
 
         var error = await Assert.ThrowsAsync<Avenvail.Plugins.Assistant.AssistantToolException>(() =>
-            WriteTools.SavedAsync(files, new LibraryActor(_factory.AdminId(), null, Assistant: true), saved, null, ["Later"], CancellationToken.None));
+            WriteTools.SavedAsync(files, options, new LibraryActor(_factory.AdminId(), null, Assistant: true), saved, null, ["Later"], CancellationToken.None));
         Assert.Equal("not_found", error.Code);
         Assert.Contains(file.ToString(), error.Message);
         Assert.False(await WithDbAsync(db => db.Tags.AnyAsync(t => t.Name == "Later")));
