@@ -170,7 +170,7 @@ public sealed class FindDuplicatesTool(LibraryFiles files, IOptions<AvenvailOpti
 {
     public override string Name => "find_duplicates";
 
-    public override string Description => "Find the other files in the library with exactly the same content as a file.";
+    public override string Description => "Find the other files in the library with exactly the same content as a file. " + ToolResults.LinkFiles;
 
     public override string Scope => AssistantScopes.FilesRead;
 

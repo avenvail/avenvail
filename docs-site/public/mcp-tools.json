@@ -106,7 +106,7 @@
     },
     {
       "name": "find_duplicates",
-      "description": "Find the other files in the library with exactly the same content as a file.",
+      "description": "Find the other files in the library with exactly the same content as a file. When you mention a file, link its name to its openUrl.",
       "scope": "files:read",
       "effect": "read",
       "reachesOutside": false,
@@ -1398,7 +1398,7 @@
     },
     {
       "name": "save_text",
-      "description": "Save text or Markdown as a new file in the library, optionally in a folder and with tags.",
+      "description": "Save text or Markdown as a new file in the library, optionally in a folder and with tags. When openUrl is present, link the saved file's name to it.",
       "scope": "upload:create",
       "effect": "change",
       "reachesOutside": false,
@@ -1883,7 +1883,7 @@
     },
     {
       "name": "upload_from_url",
-      "description": "Download a file from a public web address into the library. Private network addresses are refused.",
+      "description": "Download a file from a public web address into the library. Private network addresses are refused. When openUrl is present, link the saved file's name to it.",
       "scope": "upload:create",
       "effect": "change",
       "reachesOutside": true,

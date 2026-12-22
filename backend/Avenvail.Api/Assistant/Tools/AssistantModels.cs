@@ -40,6 +40,7 @@ public sealed record FileIdInput([property: Description("The file's id, from sea
 internal static class ToolResults
 {
     public const string LinkFiles = "When you mention a file, link its name to its openUrl.";
+    public const string LinkSavedFile = "When openUrl is present, link the saved file's name to it.";
 
     public static T Unwrap<T>(this LibraryResult<T> result) =>
         result.Problem is { } problem ? throw new AssistantToolException(problem.Code, problem.Detail) : result.Value!;

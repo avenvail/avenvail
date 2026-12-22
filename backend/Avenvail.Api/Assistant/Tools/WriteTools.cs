@@ -249,7 +249,7 @@ public sealed class SaveTextTool(LibraryUploads uploads, LibraryFolders folders,
 {
     public override string Name => "save_text";
 
-    public override string Description => "Save text or Markdown as a new file in the library, optionally in a folder and with tags.";
+    public override string Description => "Save text or Markdown as a new file in the library, optionally in a folder and with tags. " + ToolResults.LinkSavedFile;
 
     public override string Scope => AssistantScopes.UploadCreate;
 
@@ -276,7 +276,8 @@ public sealed class UploadFromUrlTool(LibraryUploads uploads, LibraryFolders fol
 {
     public override string Name => "upload_from_url";
 
-    public override string Description => "Download a file from a public web address into the library. Private network addresses are refused.";
+    public override string Description => "Download a file from a public web address into the library. Private network addresses are refused. "
+        + ToolResults.LinkSavedFile;
 
     public override string Scope => AssistantScopes.UploadCreate;
 

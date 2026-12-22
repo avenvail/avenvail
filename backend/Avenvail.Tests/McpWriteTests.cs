@@ -275,9 +275,7 @@ public sealed partial class McpTests
 
         await SessionAsync(HttpMethod.Put, $"/api/v1/workflows/{intake}/assistants", new { allowed = true });
         var saved = await CallAsync(client, "save_text", new { text = "hello" });
-        var state = saved.GetProperty("state").GetString();
-        Assert.Contains(state, new[] { "active", "pending" });
-        Assert.Equal(state == "active", saved.TryGetProperty("openUrl", out var openUrl) && openUrl.ValueKind == JsonValueKind.String);
+        Assert.Contains(saved.GetProperty("state").GetString(), new[] { "active", "pending" });
         Assert.NotNull(Assert.Single(await RunsOfAsync(intake)).AssistantTokenId);
     }
 
@@ -303,6 +301,7 @@ public sealed partial class McpTests
         await using var client = await ConnectAsync(await WriterAsync(AssistantScopes.UploadCreate, AssistantScopes.WorkflowsRun));
         var saved = await CallAsync(client, "save_text", new { text = "hello" });
         Assert.Equal("pending", saved.GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, saved.GetProperty("openUrl").ValueKind);
         await DrainAsync();
 
         var id = saved.GetProperty("id").GetGuid();
