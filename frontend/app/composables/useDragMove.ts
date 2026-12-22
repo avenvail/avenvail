@@ -14,6 +14,7 @@ export function useDragMove() {
 	const { t } = useI18n()
 	const toast = useToast()
 	const notifyError = useErrorToast()
+	const bulk = useBulkRun()
 	const { byId, subtree, refresh } = useFolders()
 	const draggedFolder = useState<string | null>('drag-folder', () => null)
 	const movedFile = useState<FileDetail | null>('drag-moved-file', () => null)
@@ -76,7 +77,8 @@ export function useDragMove() {
 					toast.add({ title: t('move.moved', { name }), description: file.name, color: 'success', icon: 'i-lucide-check' })
 					return
 				}
-				const { data: result } = await Api.bulkFiles({ body: { action: 'move', ids: files.map(f => f.id), folderId: destination } })
+				const result = await bulk.sendAll(files.map(f => f.id), ids => Api.bulkFiles({ body: { action: 'move', ids, folderId: destination } }))
+				if (!result) return
 				movedMany.value++
 				await refresh().catch(() => {})
 				bulkToast(toast, t, result, t('move.moved', { name }), t('bulk.files', { n: result.succeeded }, result.succeeded))

@@ -17,8 +17,6 @@ namespace Avenvail.Api.Files;
 /// </summary>
 public static class ArchiveEndpoints
 {
-    public const int MaxItems = 500;
-
     /// <param name="FileIds">Files to put at the top of the archive.</param>
     /// <param name="FolderIds">Folders to include with everything in them, each as a folder in the archive.</param>
     public sealed record ArchiveRequest(IReadOnlyList<Guid>? FileIds, IReadOnlyList<Guid>? FolderIds);
@@ -38,9 +36,9 @@ public static class ArchiveEndpoints
     {
         var fileIds = body.FileIds?.Distinct().ToList() ?? [];
         var folderIds = body.FolderIds?.Distinct().ToList() ?? [];
-        if (fileIds.Count + folderIds.Count is 0 or > MaxItems)
+        if (fileIds.Count + folderIds.Count is 0 or > ArchiveStreaming.MaxFiles)
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "archive_invalid", $"Choose 1 to {MaxItems} files and folders.");
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "archive_invalid", $"Choose 1 to {ArchiveStreaming.MaxFiles:N0} files and folders.");
         }
         var ownerId = FileEndpoints.OwnerId(user);
         var plan = await PlanAsync(db, ownerId, fileIds, folderIds, ct);
@@ -128,7 +126,8 @@ public static class ArchiveEndpoints
             .Take(ArchiveStreaming.MaxFiles + 1)
             .Select(f => new ArchiveStreaming.Source(f.Id, f.FolderId, f.DisplayName, f.Blob!.ObjectKey, f.Size, f.MimeType, f.CreatedAt))
             .ToListAsync(ct);
-        if (chosen.Any(id => !files.Exists(f => f.FileId == id)) && files.Count <= ArchiveStreaming.MaxFiles)
+        var found = files.Select(f => f.FileId).ToHashSet();
+        if (files.Count <= ArchiveStreaming.MaxFiles && !chosen.TrueForAll(found.Contains))
         {
             return null;
         }
