@@ -14,7 +14,7 @@ COPY workflow-library/ ../workflow-library/
 RUN pnpm generate
 
 # --- Backend: ASP.NET Core ----------------------------------------------------
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS backend
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS backend
 WORKDIR /src
 COPY global.json Directory.Build.props ./
 COPY backend/Avenvail.Api/Avenvail.Api.csproj backend/Avenvail.Api/
@@ -30,7 +30,7 @@ RUN dotnet publish backend/Avenvail.Api/Avenvail.Api.csproj -c Release -o /app -
     -p:UseAppHost=false -p:InformationalVersion=$VERSION -p:OpenApiGenerateDocuments=false
 
 # --- Native libraries: keep only the target's own (the publish carries every platform's) ---
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS natives
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS natives
 ARG TARGETARCH
 COPY --from=backend /app /app
 RUN keep="linux-$(echo "$TARGETARCH" | sed 's/amd64/x64/')" \
@@ -38,7 +38,7 @@ RUN keep="linux-$(echo "$TARGETARCH" | sed 's/amd64/x64/')" \
     && find /app/runtimes -mindepth 1 -maxdepth 1 ! -name "$keep" -exec rm -rf {} +
 
 # --- Runtime: non-root, one port, one data mount -------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4
 ARG REVISION=""
 LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later" \
       org.opencontainers.image.source="https://github.com/avenvail/avenvail" \
@@ -49,6 +49,7 @@ COPY --from=natives /app ./
 COPY --from=frontend /src/frontend/.output/public ./wwwroot
 COPY --chmod=755 deployments/image/entrypoint.sh /usr/local/bin/avenvail-entrypoint
 COPY --chmod=755 deployments/image/healthcheck.sh /usr/local/bin/avenvail-healthcheck
+RUN test -s /usr/share/zoneinfo/America/Chicago && test -s /usr/share/zoneinfo/Pacific/Kiritimati
 RUN mkdir -p /data /backups && chown "$APP_UID" /data /backups
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     Avenvail__DataDirectory=/data \

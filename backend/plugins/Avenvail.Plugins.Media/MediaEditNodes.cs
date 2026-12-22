@@ -97,8 +97,8 @@ public abstract class MediaEditExecutor<TSettings>(IWorkflowMediaEdits edits) : 
 public sealed class TrimVideoNode : MediaEditNode<TrimVideoNode.Settings>
 {
     public sealed record Settings(
-        [property: Setting("Start", Unit = "seconds", Placeholder = "The beginning", Help = "Keep from this point."), Bindable, Summary] TimeSpan? Start = null,
-        [property: Setting("End", Unit = "seconds", Placeholder = "The end", Help = "Keep up to this point."), Bindable, Summary] TimeSpan? End = null,
+        [property: Setting("Start", Unit = "seconds", Placeholder = "The beginning", Help = "Keep from this point.", Span = SettingSpan.Half), Bindable, Summary] TimeSpan? Start = null,
+        [property: Setting("End", Unit = "seconds", Placeholder = "The end", Help = "Keep up to this point.", Span = SettingSpan.Half), Bindable, Summary] TimeSpan? End = null,
         [property: Setting("Length", Unit = "seconds", Placeholder = "To the end", Help = "Keep this much from the start, instead of an end."), Bindable] TimeSpan? Length = null,
         [property: Setting("Cut"), Advanced,
             Choice(TrimMode.Exact, "At the exact frame", Help = "The picture is encoded again from the cut."),
@@ -173,8 +173,8 @@ public sealed class TrimVideoExecutor(IWorkflowMediaEdits edits) : MediaEditExec
 public sealed class ResizeVideoNode : MediaEditNode<ResizeVideoNode.Settings>
 {
     public sealed record Settings(
-        [property: Setting("Max width", Placeholder = "Any width", Help = "Of the picture as it's shown, after turning it upright. The shape is kept."), Bindable, Range(16, 16384), Summary] int? MaxWidth = null,
-        [property: Setting("Max height", Placeholder = "Any height"), Bindable, Range(16, 16384), Summary] int? MaxHeight = null,
+        [property: Setting("Max width", Placeholder = "Any width", Help = "Of the picture as it's shown, after turning it upright. The shape is kept.", Span = SettingSpan.Half), Bindable, Range(16, 16384), Summary] int? MaxWidth = null,
+        [property: Setting("Max height", Placeholder = "Any height", Span = SettingSpan.Half), Bindable, Range(16, 16384), Summary] int? MaxHeight = null,
         [property: Setting("Enlarge smaller videos", Help = "Scales videos smaller than the maximum up to it too."), Advanced] bool Enlarge = false,
         [property: Setting("Video", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
         [property: Setting("Workflow content", Help = "Resize content from an earlier step instead of a library file."), Bindable, Accepts(ValueFormats.Video), Group("inputs")] ContentRef? Content = null);

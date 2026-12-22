@@ -363,9 +363,13 @@ public sealed class SsoTests : IDisposable
         Assert.Equal("/login?sso_error=setup_link_invalid", (await gail.GetAsync("/api/v1/auth/sso/start?intent=setup")).Headers.Location!.ToString());
         var bad = await gail.JsonAsync(HttpMethod.Post, "/api/v1/account-setup/sso", new { token = "not-a-real-token-but-long-enough" });
         Assert.Equal("setup_link_invalid", await Code(bad));
-        Assert.Equal(HttpStatusCode.NoContent, (await gail.JsonAsync(HttpMethod.Post, "/api/v1/account-setup/sso", new { token })).StatusCode);
+        var invalid = await gail.JsonAsync(HttpMethod.Post, "/api/v1/account-setup/sso", new { token, timeZone = "Unknown/Zone" });
+        Assert.Equal("time_zone_invalid", await Code(invalid));
+        Assert.Equal(HttpStatusCode.NoContent, (await gail.JsonAsync(HttpMethod.Post, "/api/v1/account-setup/sso", new { token, timeZone = "Europe/London" })).StatusCode);
         Assert.Equal("/", await gail.SignInAsync(_idp, "gail-subject", intent: "setup"));
-        Assert.Equal("gail", (await gail.MeAsync()).GetProperty("name").GetString());
+        var me = await gail.MeAsync();
+        Assert.Equal("gail", me.GetProperty("name").GetString());
+        Assert.Equal("Europe/London", me.GetProperty("timeZone").GetString());
 
         var users = await (await admin.GetAsync("/api/v1/users")).Content.ReadFromJsonAsync<JsonElement>();
         var item = users.GetProperty("items").EnumerateArray().Single(u => u.GetProperty("userName").GetString() == "gail");

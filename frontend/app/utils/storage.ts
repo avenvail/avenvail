@@ -8,9 +8,10 @@ export function readStored(key: string) {
 	}
 }
 
-export function writeStored(key: string, value: string) {
+export function writeStored(key: string, value: string | null) {
 	try {
-		localStorage.setItem(key, value)
+		if (value === null) localStorage.removeItem(key)
+		else localStorage.setItem(key, value)
 	}
 	catch { /* storage unavailable */ }
 }

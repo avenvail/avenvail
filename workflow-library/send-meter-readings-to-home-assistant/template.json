@@ -1,0 +1,313 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.homeassistant.meter-readings",
+  "name": "Send meter readings to Home Assistant",
+  "description": "Reads the number on each photo of an electricity, water or gas meter you add to Meter readings, sets a Home Assistant number helper to it, and keeps the photo with its reading as a dated record.",
+  "icon": "gauge",
+  "category": "document-processing",
+  "keywords": [
+    "home assistant",
+    "meter",
+    "meter reading",
+    "electricity",
+    "water",
+    "gas",
+    "utility",
+    "kwh",
+    "input_number",
+    "energy dashboard",
+    "photo",
+    "smart home"
+  ],
+  "overview": [
+    "A PNG, JPEG or WebP photo of a meter is added to Meter readings.",
+    "AI reads which meter it is, electricity, water or gas, and the number on its register.",
+    "The reading is saved in the Meter reading field, and the photo is renamed after the meter and the day, such as electricity meter 2027-01-15.",
+    "Home Assistant's number helper for that meter is set to the reading. Photos without a readable number, or of another kind of meter, are tagged Check reading."
+  ],
+  "inputs": [
+    {
+      "key": "electricity",
+      "type": "text",
+      "name": "Electricity helper",
+      "description": "The input_number helper that holds the electricity meter's reading.",
+      "default": "input_number.electricity_meter",
+      "maxLength": 255
+    },
+    {
+      "key": "water",
+      "type": "text",
+      "name": "Water helper",
+      "description": "The input_number helper that holds the water meter's reading.",
+      "default": "input_number.water_meter",
+      "maxLength": 255
+    },
+    {
+      "key": "gas",
+      "type": "text",
+      "name": "Gas helper",
+      "description": "The input_number helper that holds the gas meter's reading.",
+      "default": "input_number.gas_meter",
+      "maxLength": 255
+    }
+  ],
+  "resources": [
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "homeassistant",
+      "type": "connection",
+      "name": "Home Assistant connection"
+    },
+    {
+      "key": "meters",
+      "type": "folder",
+      "name": "Meter readings",
+      "description": "Meter photos added here are read and sent to Home Assistant."
+    },
+    {
+      "key": "reading",
+      "type": "field",
+      "name": "Meter reading",
+      "fieldKey": "meter-reading",
+      "fieldType": "number"
+    },
+    {
+      "key": "check",
+      "type": "tag",
+      "name": "Check reading"
+    }
+  ],
+  "definition": {
+    "schemaVersion": 2,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "image/png",
+          "image/jpeg",
+          "image/webp"
+        ],
+        "folder": {
+          "resource": "meters"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "load",
+        "type": "avenvail.core.load-content@1",
+        "settings": {}
+      },
+      {
+        "id": "extract",
+        "type": "avenvail.ai.extract@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "image": {
+            "ref": "steps.load.content"
+          },
+          "fields": [
+            {
+              "key": "meter",
+              "label": "Meter",
+              "type": "text",
+              "description": "Which meter this is: electricity, water or gas, in lowercase. Empty when it isn't one of those."
+            },
+            {
+              "key": "reading",
+              "label": "Reading",
+              "type": "number",
+              "description": "The number on the meter's register or display, digits only, with the decimal digits after the point when the meter shows them, such as red digits or digits after a comma. Empty when it can't be read clearly."
+            }
+          ]
+        }
+      },
+      {
+        "id": "has-reading",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.extract.reading"
+              },
+              "operator": "is-not-empty"
+            }
+          ]
+        }
+      },
+      {
+        "id": "unread",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "tags": [
+            {
+              "resource": "check"
+            }
+          ]
+        }
+      },
+      {
+        "id": "set-reading",
+        "type": "avenvail.core.set-field@1",
+        "settings": {
+          "field": {
+            "resource": "reading"
+          },
+          "value": {
+            "ref": "steps.extract.reading"
+          }
+        }
+      },
+      {
+        "id": "rename",
+        "type": "avenvail.core.rename@1",
+        "settings": {
+          "name": {
+            "template": "{{ steps.extract.meter | default: 'unknown' | lower }} meter {{ trigger.file.createdAt | date: 'yyyy-MM-dd' }}"
+          }
+        }
+      },
+      {
+        "id": "which",
+        "type": "avenvail.core.switch@1",
+        "settings": {
+          "value": {
+            "ref": "steps.extract.meter"
+          },
+          "cases": [
+            {
+              "port": "electricity",
+              "value": "electricity"
+            },
+            {
+              "port": "water",
+              "value": "water"
+            },
+            {
+              "port": "gas",
+              "value": "gas"
+            }
+          ]
+        }
+      },
+      {
+        "id": "other",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "tags": [
+            {
+              "resource": "check"
+            }
+          ]
+        }
+      },
+      {
+        "id": "set-electricity",
+        "type": "avenvail.homeassistant.set-value@1",
+        "settings": {
+          "connection": {
+            "resource": "homeassistant"
+          },
+          "helper": {
+            "input": "electricity"
+          },
+          "value": {
+            "template": "{{ steps.extract.reading }}"
+          }
+        }
+      },
+      {
+        "id": "set-water",
+        "type": "avenvail.homeassistant.set-value@1",
+        "settings": {
+          "connection": {
+            "resource": "homeassistant"
+          },
+          "helper": {
+            "input": "water"
+          },
+          "value": {
+            "template": "{{ steps.extract.reading }}"
+          }
+        }
+      },
+      {
+        "id": "set-gas",
+        "type": "avenvail.homeassistant.set-value@1",
+        "settings": {
+          "connection": {
+            "resource": "homeassistant"
+          },
+          "helper": {
+            "input": "gas"
+          },
+          "value": {
+            "template": "{{ steps.extract.reading }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "load"
+      },
+      {
+        "from": "load",
+        "to": "extract"
+      },
+      {
+        "from": "extract",
+        "to": "has-reading"
+      },
+      {
+        "from": "has-reading",
+        "port": "false",
+        "to": "unread"
+      },
+      {
+        "from": "has-reading",
+        "port": "true",
+        "to": "set-reading"
+      },
+      {
+        "from": "set-reading",
+        "to": "rename"
+      },
+      {
+        "from": "rename",
+        "to": "which"
+      },
+      {
+        "from": "which",
+        "port": "electricity",
+        "to": "set-electricity"
+      },
+      {
+        "from": "which",
+        "port": "water",
+        "to": "set-water"
+      },
+      {
+        "from": "which",
+        "port": "gas",
+        "to": "set-gas"
+      },
+      {
+        "from": "which",
+        "port": "default",
+        "to": "other"
+      }
+    ]
+  }
+}

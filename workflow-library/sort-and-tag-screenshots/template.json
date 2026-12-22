@@ -21,7 +21,7 @@
     { "key": "max-tags", "type": "number", "name": "Most tags per screenshot", "description": "AI adds up to this many tags.", "default": 3, "min": 1, "max": 10, "integer": true }
   ],
   "definition": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "kind": "library",
     "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": { "mimeTypes": ["image/png", "image/jpeg", "image/webp"] } },
     "steps": [

@@ -3,14 +3,24 @@ import type * as Api from '~/api/generated'
 import type { Definition } from './engine'
 import type { DemoStore } from './store'
 import * as H from '~/api/generated/msw.gen'
-import { isTerminal, mayStart, nodeOf, startRun, startRunAsync, triggerAccepts } from './engine'
+import { waitInputTime } from '~/utils/dates'
+import { upgradeWorkflowDefinition } from '~/utils/workflowUpgrade'
+import { definitionZones, isTerminal, mayStart, nodeOf, startRun, startRunAsync, triggerAccepts } from './engine'
 import { notFound, on, Problem, query, unavailable } from './http'
 import { chosenResources, libraryTemplates, templateCatalog } from './templates'
 import type { LibraryTemplate } from './templates'
 import { requireFile } from './views'
+import { supportedTimeZone } from './workflowDates'
 
 function emptyDefinition(kind: string): Definition {
-	return { schemaVersion: 1, kind, trigger: { type: 'avenvail.core.manual@1', settings: {} }, steps: [], edges: [] }
+	return { schemaVersion: 2, kind, trigger: { type: 'avenvail.core.manual@1', settings: {} }, steps: [], edges: [] }
+}
+
+/** Object property order doesn't count as an edit. Array order does. */
+function canonicalJson(value: unknown) {
+	return JSON.stringify(value, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
+		? Object.fromEntries(Object.keys(v).sort().map(key => [key, v[key]]))
+		: v)
 }
 
 export function parseDefinition(json: unknown): Definition {
@@ -55,6 +65,13 @@ export function shapes(store: DemoStore, definition: Definition): Api.ShapeItem[
 export function validate(store: DemoStore, definition: Definition, kind: string): Api.ValidationIssue[] {
 	const issues: Api.ValidationIssue[] = []
 	const issue = (code: string, message: string, stepId: string | null = null, path: string | null = null) => issues.push({ severity: 'error', code, stepId, path, message })
+	if (![1, 2].includes(definition.schemaVersion)) issue('schema_version_unsupported', 'schemaVersion must be 1 or 2.', null, '/schemaVersion')
+	const zone = definition.options?.timeZone
+	if (zone && !supportedTimeZone(zone)) issue('option_invalid', 'timeZone must be an IANA time zone, such as America/Chicago.', null, '/options/timeZone')
+	const scheduleZone = definition.trigger.settings?.timeZone
+	if (definition.trigger.type.startsWith('avenvail.core.schedule@') && scheduleZone && !supportedTimeZone(scheduleZone)) {
+		issue('schedule_time_zone_invalid', `${scheduleZone} isn't a time zone. Use a name such as Europe/Berlin.`, 'trigger', '/timeZone')
+	}
 	if (definition.kind !== kind) issue('kind_mismatch', `This is a ${kind} workflow.`, null, '/kind')
 	const all = [{ ...definition.trigger, id: 'trigger' }, ...definition.steps]
 	const ports = new Map(shapes(store, definition).map(s => [s.stepId, s.ports]))
@@ -75,6 +92,12 @@ export function validate(store: DemoStore, definition: Definition, kind: string)
 			if (typeof id !== 'string') continue
 			const missing = !store.state.connections.some(c => c.id === id) && !store.folder(id) && !store.state.tags.some(t => t.id === id) && !store.state.fields.some(f => f.id === id)
 			if (missing) issue('resource_missing', 'This no longer exists. Choose another.', step.id, `/${key}`)
+		}
+		if (definition.schemaVersion === 2 && node.id === 'avenvail.core.wait' && typeof step.settings?.until === 'string') {
+			const { timeZone } = definitionZones(definition, store.state.me)
+			if (waitInputTime(step.settings.until, timeZone.id).gap) {
+				issue('wait_time_invalid', `${step.settings.until} does not exist in ${timeZone.id} due to daylight saving time. Choose another time.`, step.id, '/until')
+			}
 		}
 		if (node.id === 'avenvail.core.switch' && Array.isArray(step.settings?.cases)) {
 			(step.settings.cases as { port?: unknown }[]).forEach((c, i) => {
@@ -127,7 +150,7 @@ function item(store: DemoStore, detail: Api.WorkflowDetail): Api.WorkflowItem {
 
 function detail(store: DemoStore, workflow: Api.WorkflowDetail): Api.WorkflowDetail {
 	const definition = parseDefinition(workflow.draft ?? workflow.published)
-	return { ...workflow, workflow: item(store, workflow), issues: validate(store, definition, workflow.workflow.kind), steps: shapes(store, definition) }
+	return { ...workflow, ...definitionZones(definition, store.state.me), workflow: item(store, workflow), issues: validate(store, definition, workflow.workflow.kind), steps: shapes(store, definition) }
 }
 
 function runItem(run: Api.WorkflowRunDetail): Api.WorkflowRunItem {
@@ -139,10 +162,12 @@ function changed(store: DemoStore, workflow: Api.WorkflowDetail) {
 	store.changed('workflows.changed', { workflowIds: [workflow.workflow.id] })
 }
 
-function createWorkflow(store: DemoStore, name: string, kind: string, definition: Definition, layout: Api.JsonNode | null = null) {
+function createWorkflow(store: DemoStore, name: string, kind: string, incoming: Definition, layout: Api.JsonNode | null = null) {
+	const definition = upgradeWorkflowDefinition(incoming)
 	const now = store.now()
 	const workflow: Api.WorkflowDetail = {
 		workflow: { id: store.id(), kind, name, enabled: false, publishedRevision: null, draftChanged: true, triggerType: definition.trigger.type, createdAt: now, updatedAt: now, lastRun: null, recentFailures: 0, nextRunAt: null, allowAssistants: false },
+		...definitionZones(definition, store.state.me),
 		draft: definition as unknown as Api.JsonNode,
 		published: null,
 		issues: [],
@@ -275,13 +300,18 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleSaveWorkflowDraft, async ({ params, request }) => {
 			const workflow = findWorkflow(store, params.id)
 			const body = await request.json()
-			if (body.definition) workflow.draft = parseDefinition(body.definition) as unknown as Api.JsonNode
+			let upgradedDefinition: Api.JsonObject | undefined
+			if (body.definition && canonicalJson(body.definition) !== canonicalJson(workflow.draft)) {
+				const incoming = parseDefinition(body.definition)
+				workflow.draft = upgradeWorkflowDefinition(incoming)
+				if (incoming.schemaVersion === 1) upgradedDefinition = workflow.draft as Api.JsonObject
+			}
 			if (body.layout) workflow.layout = body.layout as Api.JsonNode
-			workflow.workflow.draftChanged = JSON.stringify(workflow.draft) !== JSON.stringify(workflow.published)
+			workflow.workflow.draftChanged = canonicalJson(workflow.draft) !== canonicalJson(workflow.published)
 			changed(store, workflow)
 			const definition = parseDefinition(workflow.draft ?? workflow.published)
 			const issues = validate(store, definition, workflow.workflow.kind)
-			return { valid: !issues.some(i => i.severity === 'error'), issues, steps: shapes(store, definition) }
+			return { valid: !issues.some(i => i.severity === 'error'), issues, steps: shapes(store, definition), upgradedDefinition }
 		}),
 		on(H.handleValidateWorkflow, ({ params }) => {
 			const workflow = findWorkflow(store, params.id)
@@ -294,6 +324,7 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 			const definition = parseDefinition(workflow.draft ?? workflow.published)
 			const issues = validate(store, definition, workflow.workflow.kind)
 			if (issues.some(i => i.severity === 'error')) throw new Problem(400, 'workflow_invalid', 'Fix the problems first.', { issues })
+			if (workflow.published && !workflow.workflow.draftChanged) return item(store, workflow)
 			workflow.published = definition as unknown as Api.JsonNode
 			workflow.draft = structuredClone(definition) as unknown as Api.JsonNode
 			workflow.workflow.publishedRevision = (workflow.workflow.publishedRevision ?? 0) + 1

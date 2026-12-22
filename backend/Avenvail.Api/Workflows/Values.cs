@@ -92,11 +92,12 @@ public static class FileValues
 }
 
 /// <summary>Everything a step can read: trigger, subject, ancestor outputs, run and owner.</summary>
-public sealed partial class RunValues(JsonObject root)
+public sealed partial class RunValues(JsonObject root, int definitionVersion = 1)
 {
     public const int MaxPathDepth = 12;
 
     public JsonObject Root { get; } = root;
+    public int DefinitionVersion { get; } = definitionVersion;
 
     public Lookup Get(string path)
     {
@@ -224,7 +225,7 @@ public static partial class Templates
                 {
                     break;
                 }
-                lookup = new Lookup(true, Apply(name, args, lookup.Value, zone));
+                lookup = new Lookup(true, Apply(name, args, lookup.Value, zone, values.DefinitionVersion));
             }
             if (!lookup.Found || lookup.Value is null)
             {
@@ -266,7 +267,7 @@ public static partial class Templates
         var n = int.Parse(args[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
         var unit = args.ElementAtOrDefault(1) ?? "days";
         s = s.Trim();
-        if (!IsoDatePattern().IsMatch(s))
+        if (!WorkflowDate.IsIso(s))
         {
             throw new NodeException("template_value_invalid", $"'{s}' isn't a date.");
         }
@@ -311,7 +312,7 @@ public static partial class Templates
         }
     }
 
-    private static JsonNode Apply(string name, List<string> args, JsonNode value, TimeZoneInfo zone)
+    private static JsonNode Apply(string name, List<string> args, JsonNode value, TimeZoneInfo zone, int definitionVersion)
     {
         if (name == "json")
         {
@@ -328,6 +329,8 @@ public static partial class Templates
             "date" when s.Length == 0 => s,
             "date" when DateOnly.TryParseExact(s.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) =>
                 day.ToDateTime(TimeOnly.MinValue).ToString(args.FirstOrDefault() ?? "yyyy-MM-dd", CultureInfo.InvariantCulture),
+            "date" when definitionVersion >= 2 && WorkflowDate.TryParse(s, out var date) && date.Value.Kind == DateTimeKind.Unspecified =>
+                date.Value.ToString(args.FirstOrDefault() ?? "yyyy-MM-dd", CultureInfo.InvariantCulture),
             "date" => DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d)
                 ? TimeZoneInfo.ConvertTime(d, zone).ToString(args.FirstOrDefault() ?? "yyyy-MM-dd", CultureInfo.InvariantCulture)
                 : throw new NodeException("template_value_invalid", $"'{s}' isn't a date."),
@@ -411,9 +414,6 @@ public static partial class Templates
 
     [GeneratedRegex("\\{\\{(.*?)\\}\\}", RegexOptions.Singleline)]
     private static partial Regex PlaceholderPattern();
-
-    [GeneratedRegex("^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,7})?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?$")]
-    private static partial Regex IsoDatePattern();
 
     [GeneratedRegex("'(?<s>[^']*)'|\"(?<d>[^\"]*)\"|(?<n>-?[0-9]+(\\.[0-9]+)?)")]
     private static partial Regex ArgPattern();

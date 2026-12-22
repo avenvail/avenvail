@@ -141,7 +141,7 @@ async function seed(browser, a) {
 	const enable = name => a.post(`/api/v1/workflows/${workflows[name]}/enable`)
 
 	await create('Organize screenshots', {
-		schemaVersion: 1,
+		schemaVersion: 2,
 		kind: 'library',
 		trigger: { type: 'avenvail.core.file-uploaded@1', settings: { mimeTypes: ['image/png'] } },
 		steps: [
@@ -159,7 +159,7 @@ async function seed(browser, a) {
 	}, { positions: { 'trigger': { x: 0, y: 42 }, 'is-screenshot': { x: 280, y: 42 }, 'rename': { x: 560, y: 0 }, 'other': { x: 560, y: 84 }, 'move': { x: 840, y: 0 } } })
 
 	await create('Back up photos', {
-		schemaVersion: 1,
+		schemaVersion: 2,
 		kind: 'library',
 		trigger: { type: 'avenvail.core.file-uploaded@1', settings: { mimeTypes: ['image/jpeg'], folder: { id: folders.Photos } } },
 		steps: [
@@ -177,7 +177,7 @@ async function seed(browser, a) {
 	})
 
 	await create('Tag pasted code', {
-		schemaVersion: 1,
+		schemaVersion: 2,
 		kind: 'library',
 		trigger: { type: 'avenvail.core.paste-saved@1', settings: { kind: 'code' } },
 		steps: [

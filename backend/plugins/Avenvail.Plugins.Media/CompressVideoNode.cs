@@ -38,8 +38,8 @@ public sealed class CompressVideoNode : NodeDescriptor<CompressVideoNode.Setting
             Choice(VideoCodec.Av1, "AV1", Help = "About half the size of H.264. Plays in browsers and on newer devices.")] VideoCodec Codec = VideoCodec.H264,
         [property: Setting("Video", Help = "The run's file unless you choose another."), Bindable, Advanced, Group("inputs")] FileRef? Target = null,
         [property: Setting("Workflow content", Help = "Compress content from an earlier step instead of a library file, such as a trimmed video."), Bindable, Accepts(ValueFormats.Video), Group("inputs")] ContentRef? Content = null,
-        [property: Setting("Quality level (CRF)", Placeholder = "From the quality", Help = CrfHelp), Range(0, 63), Advanced] int? Crf = null,
-        [property: Setting("Encoding speed", Help = "Slower encodes make smaller files at the same quality."), Advanced] EncodeSpeed Speed = EncodeSpeed.Medium,
+        [property: Setting("Quality level (CRF)", Placeholder = "From the quality", Help = CrfHelp, Span = SettingSpan.Half), Range(0, 63), Advanced] int? Crf = null,
+        [property: Setting("Encoding speed", Help = "Slower encodes make smaller files at the same quality.", Span = SettingSpan.Half), Advanced] EncodeSpeed Speed = EncodeSpeed.Medium,
         [property: Setting("Keep all metadata", Help = "Keeps the tags MP4 can hold, such as a phone's make, model and location. Otherwise a new file keeps only its creation time and title. A Remove media metadata step before this one wins."), Advanced] bool KeepAllMetadata = false,
         [property: Setting("Connection", Placeholder = "The first media worker", Help = "The media worker that encodes. Leave empty to use the first one that can."),
             Connection(MediaProcessing.CapabilityId, MediaProcessing.CapabilityVersion, Features = [MediaProcessing.Encode]), Advanced] ConnectionRef? Connection = null);

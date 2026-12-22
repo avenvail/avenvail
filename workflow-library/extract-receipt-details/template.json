@@ -22,7 +22,7 @@
     { "key": "receipts", "type": "folder", "name": "Receipts", "description": "Receipts move here." }
   ],
   "definition": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "kind": "library",
     "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": { "mimeTypes": ["image/png", "image/jpeg", "image/webp"] } },
     "steps": [

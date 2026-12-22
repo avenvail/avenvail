@@ -17,4 +17,4 @@ The run waits for the due date without holding anything up, for up to 30 days. B
 ## Set it up
 
 - Bills from email or downloads go straight into Bills. Scanned paper bills need text first: put **Extract text** on the **No text** exit of **Read document text**.
-- Reminders arrive at midnight UTC on the due date.
+- Reminders arrive at midnight on the due date in the workflow's time zone. Set it to UTC to keep reminders at midnight UTC.

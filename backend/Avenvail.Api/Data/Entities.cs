@@ -11,6 +11,7 @@ public sealed class User : IdentityUser<Guid>
     }
 
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public string? TimeZone { get; set; }
     public UserRole Role { get; set; } = UserRole.Member;
     public DateTime? DisabledAt { get; set; }
     /// <summary>Deleted users stay as a row so their deleted files keep an owner; the name is freed.</summary>

@@ -17,6 +17,11 @@ describe('expiry', () => {
 		expect(expiryInvalid(customExpiry, '', now, 'UTC')).toBe(true)
 		expect(expiryInvalid(customExpiry, '2026-01-01T11:00', now, 'UTC')).toBe(true)
 	})
+
+	it('refuses a time the clocks skip', () => {
+		expect(expiryInvalid(customExpiry, '2027-03-14T02:30', now, 'America/Chicago')).toBe(true)
+		expect(expiryInvalid(customExpiry, '2027-03-14T02:30', now, 'UTC')).toBe(false)
+	})
 })
 
 describe('timeZoneName', () => {

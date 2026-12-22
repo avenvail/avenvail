@@ -7,6 +7,8 @@ public sealed class AvenvailOptions
     /// <summary>Public base URL used for every generated link. Never derived from the Host header.</summary>
     public string BaseUrl { get; set; } = "";
 
+    public string? DefaultTimeZone { get; set; }
+
     public string DataDirectory { get; set; } = "/data";
 
     public long MaxUploadBytes { get; set; } = 100L * 1024 * 1024;
@@ -74,6 +76,10 @@ public sealed class AvenvailOptions
     public IReadOnlyList<string> Validate()
     {
         var errors = new List<string>();
+        if (DefaultTimeZone is { Length: > 0 } zone && !TimeZoneResolver.IsSupported(zone))
+        {
+            errors.Add("Avenvail:DefaultTimeZone must be an IANA time zone, such as America/Chicago.");
+        }
         if (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var baseUri) || (baseUri.Scheme != "https" && baseUri.Scheme != "http"))
         {
             errors.Add("Avenvail:BaseUrl must be an absolute http(s) URL, e.g. https://files.example.com.");

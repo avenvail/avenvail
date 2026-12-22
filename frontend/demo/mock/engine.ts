@@ -1,5 +1,5 @@
 import type * as Api from '~/api/generated'
-import { parseDate, parseDateTime, parseDuration } from '@internationalized/date'
+import { fromDate, parseDate, parseDateTime, parseDuration, toCalendarDate } from '@internationalized/date'
 import type { DemoFile, DemoStore, EventOrigin } from './store'
 import { addTag, setField } from './library'
 import { fold, typeOf, words } from './search'
@@ -8,6 +8,7 @@ import { textOf } from './documents'
 import { imageDescriptions } from './samples'
 import { hasTranscript, sampleRecording, transcriptText } from './transcripts'
 import { randomCode, touch } from './views'
+import { compareWorkflowDates, simulatedWait, workflowDate } from './workflowDates'
 
 // A small in-browser workflow runner for the demo. Library steps (conditions, rename, move, tags, fields...) really
 // run against the demo library. Steps that would reach an AI model, OCR engine or another service never do: they
@@ -15,6 +16,21 @@ import { randomCode, touch } from './views'
 
 export interface StepDef { id: string, type: string, settings?: Record<string, unknown>, onError?: string, name?: string }
 export interface Definition { schemaVersion: number, kind: string, trigger: Omit<StepDef, 'id'>, steps: StepDef[], edges: { from: string, port?: string, to: string }[], options?: Record<string, unknown> }
+
+export function definitionZones(definition: Definition, me: Api.Me) {
+	const fallback: Api.ZoneItem = { id: 'UTC', source: 'fallback' }
+	const zone = (id: unknown, source: Api.ZoneItem['source'], inherited: Api.ZoneItem): Api.ZoneItem =>
+		typeof id === 'string' && id ? { id, source } : inherited
+	const server = me.defaultTimeZone === 'UTC' ? fallback : zone(me.defaultTimeZone, 'server', fallback)
+	const account = zone(me.timeZone, 'account', server)
+	const legacy = definition.schemaVersion === 1
+	const timeZone = zone(definition.options?.timeZone, 'workflow', legacy ? fallback : account)
+	const schedule = definition.trigger.type.startsWith('avenvail.core.schedule@')
+	return {
+		timeZone,
+		scheduleTimeZone: schedule ? zone(definition.trigger.settings?.timeZone, 'schedule', legacy ? fallback : timeZone) : null,
+	}
+}
 
 export const simulatedLog = 'Simulated in the demo: this step didn\'t really run, and nothing was sent to an outside service. The outputs are samples of what the step returns.'
 const placeholderLog = 'The outputs are placeholders.'
@@ -73,26 +89,32 @@ export function addToDate(value: string, n: number, unit: string) {
 	}
 }
 
+function legacyDate(iso: string, timeZone: string) {
+	const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(iso)
+	const instant = new Date(dateOnly || /(?:Z|[+-]\d\d:\d\d)$/i.test(iso) ? iso : iso + 'Z')
+	if (!Number.isNaN(instant.getTime())) return fromDate(instant, dateOnly ? 'UTC' : timeZone)
+}
+
 /** Formats a date with the .NET custom format letters the server uses (yyyy, MM, dd, HH, mm, ss). */
-export function formatDate(iso: string, format: string) {
+export function formatDate(iso: string, format: string, timeZone = 'UTC', version = 1) {
 	if (iso === '') return ''
-	const d = new Date(iso)
-	if (Number.isNaN(d.getTime())) throw new StepError('template_value_invalid', `'${iso}' isn't a date.`)
+	const d = version === 1 ? legacyDate(iso, timeZone) : workflowDate(iso, timeZone) ?? legacyDate(iso, timeZone)
+	if (!d) throw new StepError('template_value_invalid', `'${iso}' isn't a date.`)
 	const pad = (n: number, w = 2) => String(n).padStart(w, '0')
 	const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 	const tokens: Record<string, string> = {
-		yyyy: String(d.getUTCFullYear()),
-		yy: pad(d.getUTCFullYear() % 100),
-		MMMM: months[d.getUTCMonth()]!,
-		MMM: months[d.getUTCMonth()]!.slice(0, 3),
-		MM: pad(d.getUTCMonth() + 1),
-		M: String(d.getUTCMonth() + 1),
-		dd: pad(d.getUTCDate()),
-		d: String(d.getUTCDate()),
-		HH: pad(d.getUTCHours()),
-		H: String(d.getUTCHours()),
-		mm: pad(d.getUTCMinutes()),
-		ss: pad(d.getUTCSeconds()),
+		yyyy: String(d.year),
+		yy: pad(d.year % 100),
+		MMMM: months[d.month - 1]!,
+		MMM: months[d.month - 1]!.slice(0, 3),
+		MM: pad(d.month),
+		M: String(d.month),
+		dd: pad(d.day),
+		d: String(d.day),
+		HH: pad(d.hour),
+		H: String(d.hour),
+		mm: pad(d.minute),
+		ss: pad(d.second),
 	}
 	return format.replace(/'([^']*)'|yyyy|yy|MMMM|MMM|MM|M|dd|d|HH|H|mm|ss/g, (match, quoted: string | undefined) => quoted ?? tokens[match] ?? match)
 }
@@ -111,7 +133,7 @@ function size(bytes: number) {
 	return i === 0 ? `${Math.round(bytes)} B` : `${Math.round(bytes * 10) / 10} ${units[i]}`
 }
 
-export function render(template: string, values: Values) {
+export function render(template: string, values: Values, timeZone = 'UTC', version = 1) {
 	return template.replace(/\{\{([^}]*)\}\}/g, (_, expression: string) => {
 		const [path, ...filters] = expression.split('|').map(p => p.trim())
 		let { found, value } = lookup(values, path!)
@@ -140,7 +162,7 @@ export function render(template: string, values: Values) {
 				case 'slug': value = slug(s); break
 				case 'truncate': value = s.slice(0, Number(args[0] ?? s.length)); break
 				case 'replace': value = args[0] ? s.split(args[0]).join(args[1] ?? '') : s; break
-				case 'date': value = formatDate(s, args[0] ?? 'yyyy-MM-dd'); break
+				case 'date': value = formatDate(s, args[0] ?? 'yyyy-MM-dd', timeZone, version); break
 				case 'add': value = addToDate(s, args.length < 1 || args.length > 2 ? Number.NaN : Number(args[0]), args[1] ?? 'days'); break
 				case 'size': value = typeof value === 'number' ? size(value) : s; break
 				case 'join': value = Array.isArray(value) ? value.map(text).join(args[0] ?? ', ') : s; break
@@ -156,8 +178,8 @@ export function render(template: string, values: Values) {
 }
 
 /** Resolves a step's settings: `{ ref }` reads a value, `{ template }` renders text, anything else is literal. */
-export function resolve(setting: unknown, values: Values): unknown {
-	if (Array.isArray(setting)) return setting.map(item => resolve(item, values))
+export function resolve(setting: unknown, values: Values, timeZone = 'UTC', version = 1): unknown {
+	if (Array.isArray(setting)) return setting.map(item => resolve(item, values, timeZone, version))
 	if (setting && typeof setting === 'object') {
 		const o = setting as Record<string, unknown>
 		const keys = Object.keys(o)
@@ -166,8 +188,8 @@ export function resolve(setting: unknown, values: Values): unknown {
 			if (!found) throw new StepError('input_missing', `'${o.ref}' has no value in this run.`)
 			return value
 		}
-		if (keys.length === 1 && typeof o.template === 'string') return render(o.template, values)
-		return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, resolve(v, values)]))
+		if (keys.length === 1 && typeof o.template === 'string') return render(o.template, values, timeZone, version)
+		return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, resolve(v, values, timeZone, version)]))
 	}
 	return setting
 }
@@ -211,7 +233,7 @@ type DemoRule = { value?: unknown, operator?: string, operand?: unknown, caseSen
 const unary = ['exists', 'not-exists', 'is-null', 'is-not-null', 'is-empty', 'is-not-empty']
 
 /** Evaluates a rule the way the backend's Rules.Evaluate does, with the reason a comparison couldn't be made. */
-export function ruleResult(rule: DemoRule): { met: boolean, reason?: string } {
+export function ruleResult(rule: DemoRule, calendarZone?: string): { met: boolean, reason?: string } {
 	const a = rule.value
 	const b = rule.operand
 	const fix = (v: unknown) => rule.caseSensitive ? key(v) : key(v).toLowerCase()
@@ -228,6 +250,7 @@ export function ruleResult(rule: DemoRule): { met: boolean, reason?: string } {
 	if (a === undefined) return { met: false, reason: 'missing' }
 	if (a === null) return { met: false, reason: 'null' }
 	if (b === undefined || b === null) return { met: false, reason: 'no-operand' }
+	const dates = calendarZone ? compareWorkflowDates(a, b, calendarZone) : undefined
 	const equal = (x: unknown, y: unknown) => {
 		if (typeof x === 'number' && typeof y === 'number') return x === y
 		if (typeof x === 'boolean' || typeof y === 'boolean') return x === y
@@ -235,8 +258,8 @@ export function ruleResult(rule: DemoRule): { met: boolean, reason?: string } {
 	}
 	const contains = () => Array.isArray(a) ? a.some(i => equal(i, b) || (i !== null && typeof i === 'object' && !Array.isArray(i) && fix(text(i)) === fix(text(b)))) : fix(text(a)).includes(fix(text(b)))
 	switch (rule.operator) {
-		case 'equals': return { met: equal(a, b) }
-		case 'not-equals': return { met: !equal(a, b) }
+		case 'equals': return { met: dates === undefined ? equal(a, b) : dates === 0 }
+		case 'not-equals': return { met: dates === undefined ? !equal(a, b) : dates !== 0 }
 		case 'contains': return { met: contains() }
 		case 'not-contains': return { met: !contains() }
 		case 'starts-with': return { met: fix(text(a)).startsWith(fix(text(b))) }
@@ -248,13 +271,13 @@ export function ruleResult(rule: DemoRule): { met: boolean, reason?: string } {
 			return { met: false }
 		}
 	}
-	const c = compare(a, b)
+	const c = dates ?? compare(a, b)
 	if (c === undefined) return { met: false, reason: 'incomparable' }
 	return { met: rule.operator === 'gt' ? c > 0 : rule.operator === 'gte' ? c >= 0 : rule.operator === 'lt' ? c < 0 : c <= 0 }
 }
 
-export function evaluateRule(rule: DemoRule): boolean {
-	return ruleResult(rule).met
+export function evaluateRule(rule: DemoRule, calendarZone?: string): boolean {
+	return ruleResult(rule, calendarZone).met
 }
 
 /** Resources compare by id, other values by their text. */
@@ -722,6 +745,7 @@ export function startRunAsync(store: DemoStore, workflow: Api.WorkflowDetail, de
 			id: store.id(),
 			workflowId: workflow.workflow.id,
 			revisionId: store.id(),
+			timeZone: definitionZones(definition, store.state.me).timeZone.id,
 			state: queued ? 'queued' : 'running',
 			subjectFileId: subject?.detail.id ?? null,
 			retryNumber: 0,
@@ -803,6 +827,7 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 		run: { id: run.run.id, startedAt: run.run.startedAt, workflowId: run.run.workflowId, test: run.run.test },
 		owner: { id: store.state.me.id, username: store.state.me.name },
 	}
+	const calendarZone = definition.schemaVersion === 1 ? undefined : run.run.timeZone
 	const queue = successors(definition, 'trigger', 'next')
 	const done = new Set<string>(['trigger'])
 	let failed = false
@@ -834,13 +859,18 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 		let log: string | null = null
 		try {
 			if (!node) throw new StepError('node_unknown', `There is no step type ${def.type}.`)
-			settings = resolve(def.settings ?? {}, values) as Record<string, unknown>
+			settings = resolve(def.settings ?? {}, values, run.run.timeZone, definition.schemaVersion) as Record<string, unknown>
 			const result = isSimulated(node)
 				? { ...sampleOutputs(store, node, settings, file), log: options.test ? placeholderLog : simulatedLog }
-				: runLibraryStep(store, node, settings, file, options.test, origin)
+				: runLibraryStep(store, node, settings, file, options.test, origin, calendarZone)
 			port = result.port
 			outputs = result.outputs
 			log = result.log ?? null
+			if (calendarZone && node.id === 'avenvail.core.wait' && settings.until) {
+				const wait = simulatedWait(settings.until, calendarZone)
+				if (!wait) throw new StepError('wait_invalid', 'Choose a date and time.')
+				log = [log, wait.adjustment, `Would resume at ${wait.resumeAt}.`].filter(Boolean).join('\n')
+			}
 			if (node.id === 'avenvail.core.stop') {
 				step.state = 'succeeded'
 				step.port = null
@@ -919,7 +949,7 @@ function requireSubject(file: DemoFile | null) {
 }
 
 /** Library steps run for real, on the demo library (or on the test's copy of the file). */
-function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, unknown>, file: DemoFile | null, test: boolean, origin: EventOrigin): { port: string, outputs: Record<string, unknown>, log?: string } {
+function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, unknown>, file: DemoFile | null, test: boolean, origin: EventOrigin, calendarZone?: string): { port: string, outputs: Record<string, unknown>, log?: string } {
 	const write = (change: () => void) => {
 		change()
 		if (!test && file) touch(store, file)
@@ -927,7 +957,7 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 	switch (node.id) {
 		case 'avenvail.core.condition': {
 			const rules = (s.rules as Parameters<typeof evaluateRule>[0][] | undefined) ?? []
-			const evaluated = rules.map(ruleResult)
+			const evaluated = rules.map(rule => ruleResult(rule, calendarZone))
 			const results = evaluated.map(r => r.met)
 			const result = s.match === 'any' ? results.some(Boolean) : results.every(Boolean)
 			const conditions = evaluated.map(r => r.reason ? { met: false, reason: r.reason } : { met: r.met })
@@ -935,7 +965,7 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 		}
 		case 'avenvail.core.switch': {
 			const cases = (s.cases as { value?: unknown, port: string }[] | undefined) ?? []
-			const index = cases.findIndex(c => evaluateRule({ value: s.value, operator: 'equals', operand: c.value, caseSensitive: !!s.caseSensitive }))
+			const index = cases.findIndex(c => evaluateRule({ value: s.value, operator: 'equals', operand: c.value, caseSensitive: !!s.caseSensitive }, calendarZone))
 			const port = cases[index]?.port ?? 'default'
 			return { port, outputs: { case: port, caseNumber: index < 0 ? null : index + 1 } }
 		}
@@ -1008,7 +1038,8 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 			const fieldId = (s.field as { id?: string } | undefined)?.id ?? ''
 			const field = store.state.fields.find(x => x.id === fieldId)
 			if (!field) throw new StepError('resource_missing', 'The field no longer exists.')
-			const value = s.value ?? null
+			const date = calendarZone && field.type === 'date' ? workflowDate(s.value, calendarZone) : undefined
+			const value = date ? toCalendarDate(date).toString() : s.value ?? null
 			if (test) {
 				f.detail.fields = f.detail.fields.filter(v => v.fieldId !== fieldId)
 				if (value !== null && value !== '') f.detail.fields.push({ fieldId, key: field.key, label: field.label, type: field.type, value: value as Api.JsonNode, provenance: { source: 'workflow', tokenId: null, workflowId: origin.workflowId, workflowName: null, runId: origin.runId, stepId: null, at: store.now() } })

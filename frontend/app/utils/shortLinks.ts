@@ -1,4 +1,3 @@
-import { getLocalTimeZone } from '@internationalized/date'
 import type * as Api from '~/api/generated'
 import { expiryInstant, expiryInvalid } from './expiry'
 import type { LinkState } from './status'
@@ -30,7 +29,7 @@ export function shortLinkTarget(value: string) {
 	return /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`
 }
 
-export function shortLinkFormError(form: ShortLinkForm, now = Date.now(), timeZone = getLocalTimeZone()): ShortLinkFormError | null {
+export function shortLinkFormError(form: ShortLinkForm, now = Date.now(), timeZone = accountTimeZone()): ShortLinkFormError | null {
 	if (!form.url.trim()) return 'urlInvalid'
 	try {
 		const url = new URL(shortLinkTarget(form.url))
@@ -44,7 +43,7 @@ export function shortLinkFormError(form: ShortLinkForm, now = Date.now(), timeZo
 	return null
 }
 
-export function shortLinkBody(form: ShortLinkForm, now = Date.now(), timeZone = getLocalTimeZone()): Api.CreateShortLinkRequest {
+export function shortLinkBody(form: ShortLinkForm, now = Date.now(), timeZone = accountTimeZone()): Api.CreateShortLinkRequest {
 	return {
 		url: shortLinkTarget(form.url),
 		code: form.code.trim() || null,

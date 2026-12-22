@@ -126,7 +126,7 @@ async function seed(browser, request) {
 	}
 
 	const organize = () => publish('Organize screenshots', {
-		schemaVersion: 1,
+		schemaVersion: 2,
 		kind: 'library',
 		trigger: { type: 'avenvail.core.file-uploaded@1', settings: { mimeTypes: ['image/png'] } },
 		steps: [
@@ -144,7 +144,7 @@ async function seed(browser, request) {
 	}, { positions: editorLayout })
 
 	await publish('Back up photos', {
-		schemaVersion: 1,
+		schemaVersion: 2,
 		kind: 'library',
 		trigger: { type: 'avenvail.core.file-uploaded@1', settings: { mimeTypes: ['image/jpeg'], folder: { id: folders.Photos } } },
 		steps: [

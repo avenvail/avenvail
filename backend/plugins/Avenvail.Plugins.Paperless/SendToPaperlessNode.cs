@@ -11,10 +11,10 @@ public sealed class SendToPaperlessNode : NodeDescriptor<SendToPaperlessNode.Set
 
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose a Paperless connection"), Required, Connection(PaperlessDocuments.CapabilityId, PaperlessDocuments.CapabilityVersion), Group("paperless")] ConnectionRef Connection,
-        [property: Setting("Title", Placeholder = "Paperless decides"), Bindable, Summary, MaxLength(128), Group("document")] string? Title = null,
-        [property: Setting("Date", Help = "The document's own date, such as a receipt's. Paperless reads it from the document when empty.", Placeholder = "Paperless decides"), Bindable, Group("document")] DateTime? Created = null,
-        [property: Setting("Correspondent", Help = "A name, such as a value an AI step extracted.", Placeholder = "Paperless decides"), Bindable, MaxLength(128), Group("document")] string? Correspondent = null,
-        [property: Setting("Document type", Placeholder = "Paperless decides"), Bindable, MaxLength(128), Group("document")] string? DocumentType = null,
+        [property: Setting("Title", Placeholder = "Paperless decides", Span = SettingSpan.Half), Bindable, Summary, MaxLength(128), Group("document")] string? Title = null,
+        [property: Setting("Date", Help = "The document's own date, such as a receipt's. Paperless reads it from the document when empty.", Placeholder = "Paperless decides", Span = SettingSpan.Half), Bindable, Editor(EditorAttribute.Date), Group("document")] DateTime? Created = null,
+        [property: Setting("Correspondent", Help = "A name, such as a value an AI step extracted.", Placeholder = "Paperless decides", Span = SettingSpan.Half), Bindable, MaxLength(128), Group("document")] string? Correspondent = null,
+        [property: Setting("Document type", Placeholder = "Paperless decides", Span = SettingSpan.Half), Bindable, MaxLength(128), Group("document")] string? DocumentType = null,
         [property: Setting("Tags", Help = "Tag names. Paperless adds its own matching tags too."), Bindable, MaxLength(MaxTags), Group("document")] IReadOnlyList<string>? Tags = null,
         [property: Setting("Create missing names", Help = "Creates tags, correspondents and document types Paperless doesn't have yet. Off fails the step instead.")
             , Group("document")] bool CreateMissing = true,
@@ -43,7 +43,7 @@ public sealed class SendToPaperlessNode : NodeDescriptor<SendToPaperlessNode.Set
     public override IReadOnlyList<SettingGroup> Groups =>
     [
         new("paperless", "Paperless", Collapsible: false),
-        new("document", "How should Paperless file it?", Collapsible: false, Columns: 2,
+        new("document", "How should Paperless file it?", Collapsible: false,
             Help: "Names are matched ignoring case. Empty settings are left to Paperless and its matching rules."),
         new("result", "When it's filed", EmptySummary: "Wait for the link"),
         new("source", "Which file?", EmptySummary: "The run's file", Advanced: true),
@@ -78,7 +78,7 @@ public sealed class SendToPaperlessExecutor : INodeExecutor<SendToPaperlessNode.
         int? correspondent = string.IsNullOrWhiteSpace(s.Correspondent) ? null : await client.ResolveAsync(PaperlessKind.Correspondent, s.Correspondent.Trim(), s.CreateMissing, ct);
         int? type = string.IsNullOrWhiteSpace(s.DocumentType) ? null : await client.ResolveAsync(PaperlessKind.DocumentType, s.DocumentType.Trim(), s.CreateMissing, ct);
         var title = string.IsNullOrWhiteSpace(s.Title) ? null : s.Title.Trim();
-        var taskId = await client.UploadAsync(new PaperlessDocument(file.File, title, s.Created is { } created ? DateOnly.FromDateTime(created) : null, correspondent, type, tags), ct);
+        var taskId = await client.UploadAsync(new PaperlessDocument(file.File, title, s.Created is { } created ? Day(created, step.TimeZone) : null, correspondent, type, tags), ct);
 
         var status = "queued";
         int? documentId = null;
@@ -124,4 +124,8 @@ public sealed class SendToPaperlessExecutor : INodeExecutor<SendToPaperlessNode.
         }
         return NodeResult.Next(new { status, documentId, url, taskId });
     }
+
+    /// <summary>A day as written, or the day an instant falls on in the workflow's time zone.</summary>
+    internal static DateOnly Day(DateTime value, TimeZoneInfo zone) =>
+        DateOnly.FromDateTime(value.Kind == DateTimeKind.Unspecified ? value : TimeZoneInfo.ConvertTimeFromUtc(value.ToUniversalTime(), zone));
 }

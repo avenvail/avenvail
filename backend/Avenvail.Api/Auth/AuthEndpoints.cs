@@ -20,11 +20,18 @@ public static class AuthEndpoints
     /// <param name="RevokeTokens">Also revoke all of your API tokens.</param>
     public sealed record ChangePasswordRequest(string? CurrentPassword, string NewPassword, bool RevokeTokens = false);
 
-    public sealed record SetupRequest(string BootstrapSecret, string UserName, string Password);
+    public sealed record SetupRequest(string BootstrapSecret, string UserName, string Password, string? TimeZone = null);
 
     public sealed record SetupStatus(bool Required);
 
-    public sealed record Me(Guid Id, string Name, [property: ApiValues(typeof(UserRole))] string Role);
+    public sealed record Me(Guid Id, string Name, [property: ApiValues(typeof(UserRole))] string Role, string? TimeZone, string DefaultTimeZone, bool TimeZoneNoticePending);
+
+    public sealed record TimeZoneList(IReadOnlyList<TimeZoneItem> Items, string DefaultTimeZone, [property: ApiValues("server", "fallback")] string DefaultTimeZoneSource);
+
+    public sealed record TimeZoneItem(string Id, int OffsetMinutes);
+
+    /// <param name="OnlyIfUnset">Only apply a first choice while the time zone notice is pending.</param>
+    public sealed record SetTimeZoneRequest(string? TimeZone, bool OnlyIfUnset = false);
 
     public sealed record LoginResult(bool TwoFactorRequired);
 
@@ -47,10 +54,10 @@ public static class AuthEndpoints
             var proxy = options.Value.TrustedHeader;
             return proxy.Enabled && proxy.LogoutUrl.Length > 0 ? Results.Ok(new LogoutResult(proxy.LogoutUrl)) : Results.NoContent();
         }).DisableAntiforgery().WithName("Logout").WithSummary("Sign out").Produces<LogoutResult>().Produces(StatusCodes.Status204NoContent);
-        auth.MapGet("/me", (ClaimsPrincipal user) =>
-            new Me(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!), user.Identity!.Name ?? "",
-                AuthPolicies.IsAdmin(user) ? UserEndpoints.RoleName(UserRole.Admin) : UserEndpoints.RoleName(UserRole.Member)))
-            .RequireAuthorization().WithName("GetMe").WithSummary("Get the current user");
+        auth.MapGet("/me", MeAsync).RequireAuthorization().WithName("GetMe").WithSummary("Get the current user");
+        app.MapGet("/api/v1/time-zones", TimeZones).WithName("ListTimeZones").WithSummary("List supported IANA time zones and their current UTC offsets in minutes");
+        app.MapPut("/api/v1/account/time-zone", SetTimeZoneAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery()
+            .WithName("SetTimeZone").WithSummary("Set your time zone or clear it to use the server default").Produces(StatusCodes.Status204NoContent);
         auth.MapPost("/password", ChangePasswordAsync)
             .RequireAuthorization(AuthPolicies.Session)
             .RequireRateLimiting(LoginRateLimit)
@@ -61,6 +68,67 @@ public static class AuthEndpoints
         var setup = app.MapGroup("/api/v1/setup");
         setup.MapGet("", (Bootstrap bootstrap) => new SetupStatus(bootstrap.Required)).WithName("GetSetupStatus").WithSummary("Check whether first-run setup is needed");
         setup.MapPost("", SetupAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery().WithName("CompleteSetup").WithSummary("Complete first-run setup").Produces(StatusCodes.Status204NoContent);
+    }
+
+    private const string TimeZoneNoticeKey = "timeZoneNoticeDismissed";
+
+    private static async Task<Me> MeAsync(ClaimsPrincipal user, AvenvailDbContext db, TimeZoneResolver zones, CancellationToken ct)
+    {
+        var id = Audit.ActorId(user);
+        var account = await db.Users.Where(u => u.Id == id).Select(u => new
+        {
+            u.TimeZone,
+            NoticePending = u.TimeZone == null && !db.UserPreferences.Any(p => p.UserId == u.Id && p.Key == TimeZoneNoticeKey)
+        }).SingleAsync(ct);
+        return new Me(id, user.Identity!.Name ?? "", UserEndpoints.RoleName(AuthPolicies.IsAdmin(user) ? UserRole.Admin : UserRole.Member), account.TimeZone, zones.Server.Id, account.NoticePending);
+    }
+
+    private static TimeZoneList TimeZones(TimeZoneResolver zones)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new(TimeZoneResolver.PickerZones
+            .Select(z => new TimeZoneItem(z.Id, (int)z.GetUtcOffset(now).TotalMinutes)).ToList(), zones.Server.Id, zones.Server.Source);
+    }
+
+    internal static IResult? ValidateTimeZone(string? zone) =>
+        !string.IsNullOrEmpty(zone) && !TimeZoneResolver.IsSupported(zone)
+            ? ApiProblems.Result(StatusCodes.Status400BadRequest, "time_zone_invalid", "Choose a supported IANA time zone, such as America/Chicago.")
+            : null;
+
+    // An explicit choice of the server default looks like an upgraded account until we record it.
+    internal static async Task RememberDefaultAsync(AvenvailDbContext db, Guid id, CancellationToken ct)
+    {
+        if (!await db.UserPreferences.AnyAsync(p => p.UserId == id && p.Key == TimeZoneNoticeKey, ct))
+        {
+            db.UserPreferences.Add(new UserPreference { UserId = id, Key = TimeZoneNoticeKey, Value = "true" });
+        }
+    }
+
+    private static async Task<IResult> SetTimeZoneAsync(SetTimeZoneRequest request, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    {
+        if (ValidateTimeZone(request.TimeZone) is { } invalid)
+        {
+            return invalid;
+        }
+        var id = Audit.ActorId(user);
+        var zone = string.IsNullOrEmpty(request.TimeZone) ? null : request.TimeZone;
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var account = db.Users.Where(u => u.Id == id);
+        if (request.OnlyIfUnset)
+        {
+            account = account.Where(u => u.TimeZone == null && !db.UserPreferences.Any(p => p.UserId == u.Id && p.Key == TimeZoneNoticeKey));
+        }
+        if (await account.ExecuteUpdateAsync(u => u.SetProperty(x => x.TimeZone, zone), ct) == 0)
+        {
+            return ApiProblems.Result(StatusCodes.Status409Conflict, "time_zone_already_set", "Your time zone preference has already been saved.");
+        }
+        if (zone is null)
+        {
+            await RememberDefaultAsync(db, id, ct);
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> LoginAsync(LoginRequest request, SignInManager<User> signIn, AvenvailDbContext db, IOptions<AvenvailOptions> options)
@@ -149,13 +217,27 @@ public static class AuthEndpoints
                 return ApiProblems.Result(StatusCodes.Status400BadRequest, "user_name_invalid",
                     $"User names must be 1 to {UserEndpoints.MaxUserNameLength} characters.", new { maxLength = UserEndpoints.MaxUserNameLength });
             }
-            var user = new User { UserName = name, Role = UserRole.Admin, LastSignInAt = DateTime.UtcNow };
+            if (ValidateTimeZone(request.TimeZone) is { } invalid)
+            {
+                return invalid;
+            }
+            var user = new User
+            {
+                UserName = name,
+                Role = UserRole.Admin,
+                LastSignInAt = DateTime.UtcNow,
+                TimeZone = string.IsNullOrEmpty(request.TimeZone) ? null : request.TimeZone
+            };
             var result = await users.CreateAsync(user, request.Password ?? "");
             if (!result.Succeeded)
             {
                 return IdentityRejected(result, users.Options);
             }
             bootstrap.Complete();
+            if (user.TimeZone is null)
+            {
+                await RememberDefaultAsync(db, user.Id, ct);
+            }
             Audit.Add(db, user.Id, "user.created", user.Id, new { userName = user.UserName, role = UserEndpoints.RoleName(user.Role), via = "setup" });
             await db.SaveChangesAsync(ct);
             await signIn.SignInAsync(user, isPersistent: false);

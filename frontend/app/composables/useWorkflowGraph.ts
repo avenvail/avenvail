@@ -10,7 +10,7 @@ interface WorkflowGraphOptions {
 export function useWorkflowGraph(o: WorkflowGraphOptions) {
 	const { t } = useI18n()
 
-	const graph = computed(() => new WorkflowGraph(o.definition.value ?? { schemaVersion: 1, kind: 'library', trigger: { type: '' }, steps: [], edges: [] }))
+	const graph = computed(() => new WorkflowGraph(o.definition.value ?? { schemaVersion: 2, kind: 'library', trigger: { type: '' }, steps: [], edges: [] }))
 
 	function nodeOf(stepId: string) {
 		return o.catalogue.find(graph.value.step(stepId)?.type)
