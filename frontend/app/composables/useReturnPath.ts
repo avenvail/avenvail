@@ -1,14 +1,16 @@
 const returnKey = 'avenvail.returnPath'
-const returnPaths = ['/connect']
+const fileLink = /^\/\?file=[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 
-/** Remembers a page to come back to after signing in. Only pages that ask for it, like an app's approval page. */
+const isReturnPath = (path: string) => path === '/connect' || path.startsWith('/connect?') || fileLink.test(path)
+
+/** Remembers a page to come back to after signing in. Only an app's approval page and links to a file. */
 export function rememberReturnPath(fullPath: string) {
-	if (returnPaths.some(p => fullPath === p || fullPath.startsWith(`${p}?`))) sessionStorage.setItem(returnKey, fullPath)
+	if (isReturnPath(fullPath)) sessionStorage.setItem(returnKey, fullPath)
 }
 
 /** The page to return to after signing in, once, or null. */
 export function takeReturnPath(): string | null {
 	const path = sessionStorage.getItem(returnKey)
 	sessionStorage.removeItem(returnKey)
-	return path && returnPaths.some(p => path === p || path.startsWith(`${p}?`)) ? path : null
+	return path && isReturnPath(path) ? path : null
 }

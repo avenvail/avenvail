@@ -32,7 +32,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 	if (me.value && to.path === '/login') return navigateTo('/')
 	if (me.value && to.path === '/' && import.meta.client) {
 		const returnPath = takeReturnPath()
-		if (returnPath) return navigateTo(returnPath)
+		if (returnPath && !to.query.file) return navigateTo(returnPath)
 		const pendingShare = consumeSharePending()
 		if (pendingShare) return navigateTo(pendingShare)
 	}
