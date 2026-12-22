@@ -1835,6 +1835,10 @@
       "analyze-database": {
         "name": "Database statistics",
         "description": "Refreshes the statistics the database uses to pick fast queries, so large libraries stay quick."
+      },
+      "check-for-updates": {
+        "name": "Update check",
+        "description": "Asks GitHub whether a newer Avenvail release is out, unless the check is off in About."
       }
     },
     "processorJob": "File processing ({id})"
@@ -7980,6 +7984,33 @@
     "licenseName": "GNU AGPL v3.0 or later",
     "source": "Source code",
     "sourceLink": "View source code"
+  },
+  "updates": {
+    "available": "Update available",
+    "availableVersion": "Update available: Avenvail {version}",
+    "notice": "Avenvail {version} is available",
+    "dismiss": "Hide until the next release",
+    "dismissError": "Couldn't hide the notice",
+    "manual": "Avenvail never updates itself. Read the release notes and back up before you update.",
+    "releaseNotes": "Release notes",
+    "howTo": "How to update",
+    "intro": {
+      "title": "Your privacy comes first, so we're asking before anything runs",
+      "description": "Avenvail can now tell you when a new release is out. To do that, your server would ask GitHub for the latest version once a day. It sends nothing about you, your server or your files, though GitHub sees the server's IP address, as with any request.",
+      "waiting": "Nothing has run yet, and nothing will until you choose. You can change your mind any time in Settings › About.",
+      "keep": "Keep it on",
+      "turnOff": "Turn it off"
+    },
+    "check": {
+      "title": "Check for updates",
+      "description": "Asks GitHub once a day for the latest release and tells administrators when there's a newer one. Nothing about this server or its files is sent, but GitHub sees the server's IP address.",
+      "last": "Last checked {date}",
+      "never": "Not checked yet",
+      "pending": "Waiting for an administrator to answer the notice in Files. Nothing has been sent yet.",
+      "off": "Off. This server doesn't contact GitHub for updates.",
+      "unavailable": "Off. The server's configuration turned this off, or this build isn't a release.",
+      "error": "Couldn't change the update check"
+    }
   },
   "demo": {
     "title": "Avenvail demo",

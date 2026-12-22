@@ -70,6 +70,7 @@
 					</template>
 				</template>
 			</UDashboardNavbar>
+			<AppUpdateCheckNotice />
 			<AccountTimeZoneNotice v-if="me?.timeZoneNoticePending && !me.timeZone" />
 		</template>
 

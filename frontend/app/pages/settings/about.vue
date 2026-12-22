@@ -31,6 +31,7 @@
 				</dd>
 			</div>
 		</dl>
+		<SettingsUpdateCheck />
 	</section>
 </template>
 

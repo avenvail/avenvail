@@ -25,13 +25,5 @@ public sealed class AssistantSettings(AvenvailDbContext db)
             _ => null,
         };
 
-    public async Task SetAsync(bool enabled, CancellationToken ct)
-    {
-        var value = enabled ? On : Off;
-        var now = DateTime.UtcNow;
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "InstanceSettings" ("Key", "Value", "UpdatedAt") VALUES ({Key}, {value}, {now})
-            ON CONFLICT ("Key") DO UPDATE SET "Value" = excluded."Value", "UpdatedAt" = excluded."UpdatedAt"
-            """, ct);
-    }
+    public Task SetAsync(bool enabled, CancellationToken ct) => db.SetInstanceSettingAsync(Key, enabled ? On : Off, ct);
 }
