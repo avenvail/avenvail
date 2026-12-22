@@ -9,6 +9,30 @@ import { notFound, on, unavailable } from './http'
 
 const sampleModels = ['qwen3-vl:8b', 'llama3.2-vision:11b', 'gemma3:12b', 'mistral-small3.2:24b']
 
+const option = (value: string, label: string): Api.ConnectionOption => ({ value, label, description: value, group: value.split('.')[0]! })
+const homeAssistantEntities = [
+	option('calendar.home', 'Home'),
+	option('camera.driveway', 'Driveway'),
+	option('camera.front_door', 'Front door'),
+	option('input_number.electricity_cost', 'Electricity cost'),
+	option('input_number.electricity_used', 'Electricity used'),
+	option('light.hallway', 'Hallway'),
+	option('todo.household', 'Household'),
+	option('todo.shopping_list', 'Shopping list'),
+	option('zone.home', 'Home'),
+]
+const inDomain = (...domains: string[]) => homeAssistantEntities.filter(e => domains.includes(e.group!))
+/** What the sample Home Assistant connection offers in step settings. */
+const homeAssistantOptions: Record<string, Api.ConnectionOption[]> = {
+	'phones': [{ value: 'notify.mobile_app_maya_phone', label: 'maya phone', description: 'notify.mobile_app_maya_phone', group: null }],
+	'actions': [option('light.turn_off', 'light.turn_off'), option('light.turn_on', 'light.turn_on'), option('tts.speak', 'tts.speak')],
+	'entities': homeAssistantEntities,
+	'cameras': inDomain('camera'),
+	'calendars': inDomain('calendar'),
+	'todo-lists': inDomain('todo'),
+	'helpers': inDomain('input_number', 'input_text', 'input_select'),
+}
+
 function findConnection(store: DemoStore, id: string) {
 	const connection = store.state.connections.find(c => c.id === id)
 	if (!connection) throw notFound('connection')
@@ -69,6 +93,9 @@ export function connectionHandlers(store: DemoStore): HttpHandler[] {
 		}),
 		on(H.handleGetConnectionUsage, () => ({ items: [] })),
 		on(H.handleListInheritingWorkflows, () => ({ items: [] })),
+		on(H.handleListConnectionOptions, ({ params }) => ({
+			items: findConnection(store, params.id).typeId === 'avenvail.homeassistant.server' ? homeAssistantOptions[params.list] ?? [] : [],
+		})),
 		on(H.handleListConnectionModels, ({ params }) => catalog(store, findConnection(store, params.id))),
 		on(H.handleRefreshConnectionModels, ({ params }) => catalog(store, findConnection(store, params.id))),
 		on(H.handleListDraftConnectionModels, () => {

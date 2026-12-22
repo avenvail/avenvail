@@ -6663,6 +6663,57 @@
 		},
 		{
 			"detail": {
+				"id": "01a29f93-88cb-7722-8d28-181f5f7f0c7d",
+				"typeId": "avenvail.homeassistant.server",
+				"presetId": null,
+				"hosting": null,
+				"installed": true,
+				"name": "Home Assistant",
+				"settings": {
+					"url": "http://homeassistant.home.arpa:8123",
+					"token": {
+						"set": true
+					}
+				},
+				"features": {
+					"avenvail.homeassistant.api@1": []
+				},
+				"provides": [
+					{
+						"key": "avenvail.homeassistant.api@1",
+						"id": "avenvail.homeassistant.api",
+						"version": 1,
+						"name": "Home Assistant",
+						"features": []
+					}
+				],
+				"endpoint": "http://homeassistant.home.arpa:8123/",
+				"allowPrivateNetwork": false,
+				"limits": {
+					"perMinute": null,
+					"perDay": null,
+					"concurrent": null,
+					"tokensPerDay": null
+				},
+				"lastTest": null,
+				"today": null,
+				"usedBy": [],
+				"revision": 1,
+				"createdAt": "2026-12-13T18:46:30.2485888Z",
+				"updatedAt": "2026-12-13T18:46:30.2485888Z",
+				"timeoutSeconds": null,
+				"destination": {
+					"origin": "http://homeassistant.home.arpa:8123",
+					"host": "homeassistant.home.arpa",
+					"hosted": false
+				}
+			},
+			"usage": {
+				"items": []
+			}
+		},
+		{
+			"detail": {
 				"id": "01a270ba-5878-70c0-835f-98086994fb3d",
 				"typeId": "avenvail.webdav.server",
 				"presetId": "nextcloud",
@@ -12202,11 +12253,11 @@
 							"type": "string",
 							"maxLength": 64,
 							"title": "Time zone",
-							"description": "An IANA time zone, such as Europe/Berlin or America/New_York.",
+							"description": "An IANA name such as Europe/Berlin. Leave empty to follow the workflow zone in version 2.",
 							"x-nullable": true,
 							"x-bindable": false,
 							"x-advanced": false,
-							"x-placeholder": "UTC"
+							"x-placeholder": "America/Chicago"
 						},
 						"files": {
 							"x-type": "string",
@@ -13753,6 +13804,1431 @@
 				"runsOnFiles": null
 			},
 			{
+				"type": "avenvail.homeassistant.calendar-event@1",
+				"id": "avenvail.homeassistant.calendar-event",
+				"version": 1,
+				"kind": "action",
+				"category": "calendars-and-tasks",
+				"name": "Add to Home Assistant calendar",
+				"description": "Adds an event to a Home Assistant calendar, such as a bill's due date on the family calendar.",
+				"details": "",
+				"icon": "i-lucide-calendar-plus",
+				"pluginId": "avenvail.homeassistant",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "start",
+						"type": "string",
+						"sensitive": false,
+						"label": "Starts",
+						"description": "When the event starts, as sent to Home Assistant.",
+						"mayBeEmpty": false,
+						"example": "2027-01-15",
+						"format": null
+					},
+					{
+						"name": "end",
+						"type": "string",
+						"sensitive": false,
+						"label": "Ends",
+						"description": "When the event ends, as sent to Home Assistant.",
+						"mayBeEmpty": false,
+						"example": "2027-01-16",
+						"format": null
+					},
+					{
+						"name": "allDay",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "All day",
+						"description": null,
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "avenvail.homeassistant.api",
+							"x-capability-version": 1,
+							"x-features": [],
+							"title": "Connection",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "homeassistant",
+							"x-placeholder": "Choose a Home Assistant connection"
+						},
+						"calendar": {
+							"x-type": "string",
+							"type": "string",
+							"x-connection-options": {
+								"list": "calendars",
+								"connection": "connection",
+								"filterBy": null
+							},
+							"maxLength": 255,
+							"title": "Calendar",
+							"description": "A calendar that takes new events, such as a Local calendar.",
+							"x-nullable": false,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "event",
+							"x-placeholder": "calendar.family",
+							"x-span": "half",
+							"x-summary": true
+						},
+						"title": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 500,
+							"title": "Title",
+							"x-nullable": false,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "event",
+							"x-span": "half"
+						},
+						"starts": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 100,
+							"title": "Starts",
+							"description": "A date such as 2027-01-15 for an all-day event, or a date and time such as 2027-01-15T09:00 in Home Assistant's time zone.",
+							"x-nullable": false,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-editor": "date-or-time",
+							"x-group": "event",
+							"x-span": "half"
+						},
+						"ends": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 100,
+							"title": "Ends",
+							"description": "Empty means an hour later, or the end of the day for an all-day event.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-editor": "date-or-time",
+							"x-group": "event",
+							"x-placeholder": "An hour after it starts",
+							"x-span": "half"
+						},
+						"description": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 4000,
+							"title": "Description",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-multiline": true,
+							"x-group": "event",
+							"x-placeholder": "None"
+						},
+						"location": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 500,
+							"title": "Location",
+							"description": "Where it is, such as an address.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "event",
+							"x-placeholder": "None"
+						}
+					},
+					"required": [
+						"connection",
+						"calendar",
+						"title",
+						"starts"
+					]
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "metadata",
+				"externalMutation": true,
+				"mayCost": false,
+				"retrySafety": "unsafe",
+				"resourceClass": "external",
+				"adminOnly": false,
+				"timeoutSeconds": 60,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Home Assistant calendar event",
+					"Create calendar event"
+				],
+				"keywords": [
+					"home assistant",
+					"hass",
+					"smart home",
+					"home automation",
+					"calendar",
+					"event",
+					"due date",
+					"reminder",
+					"schedule"
+				],
+				"suggestedNext": {},
+				"groups": [
+					{
+						"id": "homeassistant",
+						"label": "Home Assistant",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					},
+					{
+						"id": "event",
+						"label": "Event",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					}
+				],
+				"surface": "expanded",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.homeassistant.call@1",
+				"id": "avenvail.homeassistant.call",
+				"version": 1,
+				"kind": "action",
+				"category": "smart-home",
+				"name": "Run Home Assistant action",
+				"description": "Runs any Home Assistant action, such as turning on a light or playing a message on a speaker.",
+				"details": "",
+				"icon": "i-lucide-house",
+				"pluginId": "avenvail.homeassistant",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "changed",
+						"type": "string-list",
+						"sensitive": false,
+						"label": "Changed entities",
+						"description": "Entities whose state the action changed, such as light.kitchen.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "response",
+						"type": "any",
+						"sensitive": false,
+						"label": "Response",
+						"description": "The action's response, when you asked for it.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "avenvail.homeassistant.api",
+							"x-capability-version": 1,
+							"x-features": [],
+							"title": "Connection",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "homeassistant",
+							"x-placeholder": "Choose a Home Assistant connection"
+						},
+						"action": {
+							"x-type": "string",
+							"type": "string",
+							"x-connection-options": {
+								"list": "actions",
+								"connection": "connection",
+								"filterBy": null
+							},
+							"maxLength": 200,
+							"title": "Action",
+							"description": "The action's id, as Developer tools › Actions in Home Assistant shows it.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "call",
+							"x-placeholder": "light.turn_on",
+							"x-summary": true
+						},
+						"entities": {
+							"x-type": "string-list",
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"x-connection-options": {
+								"list": "entities",
+								"connection": "connection",
+								"filterBy": "action"
+							},
+							"maxItems": 50,
+							"title": "Entities",
+							"description": "Entity ids the action targets, such as light.kitchen. Sent as entity_id.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "call",
+							"x-placeholder": "None"
+						},
+						"data": {
+							"x-type": "any",
+							"title": "Data",
+							"description": "A JSON object sent with the action. Use values from the trigger and earlier steps.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "call",
+							"x-format": "json"
+						},
+						"returnResponse": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Return the action's response",
+							"description": "For actions that answer, such as weather.get_forecasts. Home Assistant refuses this for actions that don't.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "response"
+						}
+					},
+					"required": [
+						"connection",
+						"action"
+					]
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "metadata",
+				"externalMutation": true,
+				"mayCost": false,
+				"retrySafety": "unsafe",
+				"resourceClass": "external",
+				"adminOnly": false,
+				"timeoutSeconds": 60,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Call Home Assistant",
+					"Home Assistant action",
+					"Call service"
+				],
+				"keywords": [
+					"home assistant",
+					"hass",
+					"smart home",
+					"home automation",
+					"service",
+					"action",
+					"light",
+					"speaker",
+					"announce"
+				],
+				"suggestedNext": {},
+				"groups": [
+					{
+						"id": "homeassistant",
+						"label": "Home Assistant",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					},
+					{
+						"id": "call",
+						"label": "Action",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					},
+					{
+						"id": "response",
+						"label": "Response",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "Not returned",
+						"advanced": false,
+						"addOptional": false
+					}
+				],
+				"surface": "expanded",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.homeassistant.camera-snapshot@1",
+				"id": "avenvail.homeassistant.camera-snapshot",
+				"version": 1,
+				"kind": "content",
+				"category": "images",
+				"name": "Get camera snapshot",
+				"description": "Takes the current image from a Home Assistant camera, ready to describe or save to your library.",
+				"details": "",
+				"icon": "i-lucide-cctv",
+				"pluginId": "avenvail.homeassistant",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "image",
+						"type": "content",
+						"sensitive": false,
+						"label": "Snapshot",
+						"description": "The camera's image, named after the camera.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "image"
+					},
+					{
+						"name": "camera",
+						"type": "string",
+						"sensitive": false,
+						"label": "Camera",
+						"description": "The camera's entity id.",
+						"mayBeEmpty": false,
+						"example": "camera.front_door",
+						"format": null
+					},
+					{
+						"name": "cameraName",
+						"type": "string",
+						"sensitive": false,
+						"label": "Camera name",
+						"description": "The camera's name in Home Assistant.",
+						"mayBeEmpty": false,
+						"example": "Front door",
+						"format": null
+					},
+					{
+						"name": "takenAt",
+						"type": "date-time",
+						"sensitive": false,
+						"label": "Taken at",
+						"description": null,
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "avenvail.homeassistant.api",
+							"x-capability-version": 1,
+							"x-features": [],
+							"title": "Connection",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "Choose a Home Assistant connection"
+						},
+						"camera": {
+							"x-type": "string",
+							"type": "string",
+							"x-connection-options": {
+								"list": "cameras",
+								"connection": "connection",
+								"filterBy": null
+							},
+							"maxLength": 255,
+							"title": "Camera",
+							"description": "The camera's entity id, such as camera.front_door, or a value from the trigger.",
+							"x-nullable": false,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "camera.front_door",
+							"x-summary": true
+						}
+					},
+					"required": [
+						"connection",
+						"camera"
+					]
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "none",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "external",
+				"adminOnly": false,
+				"timeoutSeconds": 60,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Home Assistant camera",
+					"Doorbell snapshot",
+					"Camera image"
+				],
+				"keywords": [
+					"home assistant",
+					"hass",
+					"camera",
+					"doorbell",
+					"snapshot",
+					"cctv",
+					"motion",
+					"security"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.save-file",
+						"avenvail.ai.describe-image"
+					]
+				},
+				"groups": [],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.homeassistant.fire-event@1",
+				"id": "avenvail.homeassistant.fire-event",
+				"version": 1,
+				"kind": "action",
+				"category": "smart-home",
+				"name": "Fire Home Assistant event",
+				"description": "Fires an event your Home Assistant automations can start on, with data from the run.",
+				"details": "",
+				"icon": "i-lucide-radio-tower",
+				"pluginId": "avenvail.homeassistant",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "eventType",
+						"type": "string",
+						"sensitive": false,
+						"label": "Event type",
+						"description": "The event that was fired.",
+						"mayBeEmpty": false,
+						"example": "avenvail_event",
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "avenvail.homeassistant.api",
+							"x-capability-version": 1,
+							"x-features": [],
+							"title": "Connection",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "homeassistant",
+							"x-placeholder": "Choose a Home Assistant connection"
+						},
+						"event": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 64,
+							"title": "Event type",
+							"description": "Start an automation with an Event trigger of this type.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "event",
+							"x-placeholder": "avenvail_event",
+							"x-summary": true
+						},
+						"data": {
+							"x-type": "any",
+							"title": "Data",
+							"description": "A JSON object your automation reads as trigger.event.data. Use values from the trigger and earlier steps.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "event",
+							"x-format": "json"
+						}
+					},
+					"required": [
+						"connection"
+					]
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "metadata",
+				"externalMutation": true,
+				"mayCost": false,
+				"retrySafety": "unsafe",
+				"resourceClass": "external",
+				"adminOnly": false,
+				"timeoutSeconds": 60,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Home Assistant event",
+					"Trigger Home Assistant automation"
+				],
+				"keywords": [
+					"home assistant",
+					"hass",
+					"smart home",
+					"home automation",
+					"event",
+					"automation",
+					"trigger",
+					"event bus"
+				],
+				"suggestedNext": {},
+				"groups": [
+					{
+						"id": "homeassistant",
+						"label": "Home Assistant",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					},
+					{
+						"id": "event",
+						"label": "Event",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					}
+				],
+				"surface": "expanded",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.homeassistant.notify@1",
+				"id": "avenvail.homeassistant.notify",
+				"version": 1,
+				"kind": "action",
+				"category": "share-and-notify",
+				"name": "Send to the Home Assistant app",
+				"description": "Sends a notification to a phone with the Home Assistant app, with a photo or file when you attach one.",
+				"details": "",
+				"icon": "i-lucide-smartphone",
+				"pluginId": "avenvail.homeassistant",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "link",
+						"type": "string",
+						"sensitive": true,
+						"label": "Share link",
+						"description": "The attached file's share link.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "avenvail.homeassistant.api",
+							"x-capability-version": 1,
+							"x-features": [],
+							"title": "Connection",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "homeassistant",
+							"x-placeholder": "Choose a Home Assistant connection"
+						},
+						"phone": {
+							"x-type": "string",
+							"type": "string",
+							"x-connection-options": {
+								"list": "phones",
+								"connection": "connection",
+								"filterBy": null
+							},
+							"maxLength": 200,
+							"title": "Phone",
+							"description": "The phone's notify action. The Home Assistant app adds one for each phone, such as notify.mobile_app_pixel_9.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "message",
+							"x-placeholder": "notify.mobile_app_pixel_9",
+							"x-summary": true
+						},
+						"message": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 4000,
+							"title": "Message",
+							"x-nullable": false,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-multiline": true,
+							"x-group": "message"
+						},
+						"title": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 500,
+							"title": "Title",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "message",
+							"x-placeholder": "None"
+						},
+						"attachFile": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Attach a file",
+							"description": "Avenvail makes a share link for it, which the notification opens when tapped. A photo also shows in the notification. Your phone must be able to reach Avenvail.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "file"
+						},
+						"file": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "File",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "file",
+							"x-visible-when": {
+								"setting": "attachFile",
+								"equals": true
+							}
+						},
+						"linkExpiresIn": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Link expires after",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "file",
+							"x-visible-when": {
+								"setting": "attachFile",
+								"equals": true
+							},
+							"x-placeholder": "Never expires"
+						}
+					},
+					"required": [
+						"connection",
+						"phone",
+						"message"
+					]
+				},
+				"internalMutation": true,
+				"externalProcessing": false,
+				"dataTransmitted": "metadata",
+				"externalMutation": true,
+				"mayCost": false,
+				"retrySafety": "unsafe",
+				"resourceClass": "external",
+				"adminOnly": false,
+				"timeoutSeconds": 60,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Home Assistant notification",
+					"Notify phone",
+					"Companion app"
+				],
+				"keywords": [
+					"home assistant",
+					"hass",
+					"smart home",
+					"home automation",
+					"notification",
+					"phone",
+					"push",
+					"mobile app",
+					"companion"
+				],
+				"suggestedNext": {},
+				"groups": [
+					{
+						"id": "homeassistant",
+						"label": "Home Assistant",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					},
+					{
+						"id": "message",
+						"label": "Notification",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					},
+					{
+						"id": "file",
+						"label": "File",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "Not attached",
+						"advanced": false,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.homeassistant.set-value@1",
+				"id": "avenvail.homeassistant.set-value",
+				"version": 1,
+				"kind": "action",
+				"category": "smart-home",
+				"name": "Set a Home Assistant value",
+				"description": "Sets a Home Assistant helper, such as a number your energy dashboard shows, to a value from your files.",
+				"details": "",
+				"icon": "i-lucide-sliders-horizontal",
+				"pluginId": "avenvail.homeassistant",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "helper",
+						"type": "string",
+						"sensitive": false,
+						"label": "Helper",
+						"description": null,
+						"mayBeEmpty": false,
+						"example": "input_number.electricity_billed_kwh",
+						"format": null
+					},
+					{
+						"name": "value",
+						"type": "any",
+						"sensitive": false,
+						"label": "Value",
+						"description": "The value sent: a number for a Number helper, otherwise text.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "avenvail.homeassistant.api",
+							"x-capability-version": 1,
+							"x-features": [],
+							"title": "Connection",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "homeassistant",
+							"x-placeholder": "Choose a Home Assistant connection"
+						},
+						"helper": {
+							"x-type": "string",
+							"type": "string",
+							"x-connection-options": {
+								"list": "helpers",
+								"connection": "connection",
+								"filterBy": null
+							},
+							"maxLength": 255,
+							"title": "Helper",
+							"description": "A Number, Text or Dropdown helper, such as input_number.electricity_billed_kwh.",
+							"x-nullable": false,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "value",
+							"x-placeholder": "input_number.electricity_billed_kwh",
+							"x-span": "half",
+							"x-summary": true
+						},
+						"value": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 255,
+							"title": "Value",
+							"description": "A number for a Number helper, text for a Text helper, or one of a Dropdown helper's options.",
+							"x-nullable": false,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "value",
+							"x-span": "half"
+						}
+					},
+					"required": [
+						"connection",
+						"helper",
+						"value"
+					]
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "metadata",
+				"externalMutation": true,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "external",
+				"adminOnly": false,
+				"timeoutSeconds": 60,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Set Home Assistant helper",
+					"Set input_number",
+					"Set input_text"
+				],
+				"keywords": [
+					"home assistant",
+					"hass",
+					"smart home",
+					"home automation",
+					"helper",
+					"input_number",
+					"input_text",
+					"input_select",
+					"number",
+					"value",
+					"energy",
+					"dashboard"
+				],
+				"suggestedNext": {},
+				"groups": [
+					{
+						"id": "homeassistant",
+						"label": "Home Assistant",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					},
+					{
+						"id": "value",
+						"label": "Value",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.homeassistant.state@1",
+				"id": "avenvail.homeassistant.state",
+				"version": 1,
+				"kind": "transform",
+				"category": "smart-home",
+				"name": "Read Home Assistant state",
+				"description": "Reads an entity's current state from Home Assistant, such as whether anyone is home, for a Condition to check.",
+				"details": "",
+				"icon": "i-lucide-house",
+				"pluginId": "avenvail.homeassistant",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "state",
+						"type": "string",
+						"sensitive": false,
+						"label": "State",
+						"description": "The entity's state as Home Assistant shows it in Developer tools, such as on, home, 21.5 or unavailable.",
+						"mayBeEmpty": false,
+						"example": "home",
+						"format": null
+					},
+					{
+						"name": "number",
+						"type": "number",
+						"sensitive": false,
+						"label": "State as a number",
+						"description": "The state as a number, for a sensor such as a temperature. Missing when the state isn't a number.",
+						"mayBeEmpty": true,
+						"example": "21.5",
+						"format": null
+					},
+					{
+						"name": "name",
+						"type": "string",
+						"sensitive": false,
+						"label": "Name",
+						"description": "The entity's name in Home Assistant.",
+						"mayBeEmpty": false,
+						"example": "Home",
+						"format": null
+					},
+					{
+						"name": "entity",
+						"type": "string",
+						"sensitive": false,
+						"label": "Entity",
+						"description": "The entity id that was read.",
+						"mayBeEmpty": false,
+						"example": "zone.home",
+						"format": null
+					},
+					{
+						"name": "attributes",
+						"type": "object",
+						"sensitive": false,
+						"label": "Attributes",
+						"description": "The entity's attributes, such as persons on zone.home or unit_of_measurement on a sensor. Past 48 KiB, the largest are left out.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "lastChanged",
+						"type": "date-time",
+						"sensitive": false,
+						"label": "Last changed",
+						"description": "When the state last changed.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "avenvail.homeassistant.api",
+							"x-capability-version": 1,
+							"x-features": [],
+							"title": "Connection",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "Choose a Home Assistant connection"
+						},
+						"entity": {
+							"x-type": "string",
+							"type": "string",
+							"x-connection-options": {
+								"list": "entities",
+								"connection": "connection",
+								"filterBy": null
+							},
+							"maxLength": 255,
+							"title": "Entity",
+							"description": "The entity id, such as person.alex, zone.home or input_boolean.vacation_mode, or a value from the trigger.",
+							"x-nullable": false,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "zone.home",
+							"x-summary": true
+						}
+					},
+					"required": [
+						"connection",
+						"entity"
+					]
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "none",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "external",
+				"adminOnly": false,
+				"timeoutSeconds": 60,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Home Assistant state",
+					"Get Home Assistant entity",
+					"Is anyone home"
+				],
+				"keywords": [
+					"home assistant",
+					"hass",
+					"smart home",
+					"home automation",
+					"state",
+					"entity",
+					"sensor",
+					"presence",
+					"home",
+					"away",
+					"zone",
+					"attribute"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.core.condition",
+						"avenvail.core.switch"
+					]
+				},
+				"groups": [],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.homeassistant.todo-item@1",
+				"id": "avenvail.homeassistant.todo-item",
+				"version": 1,
+				"kind": "action",
+				"category": "calendars-and-tasks",
+				"name": "Add Home Assistant to-do",
+				"description": "Adds an item, or a list of items, to a Home Assistant to-do list, with a due date if you give one.",
+				"details": "",
+				"icon": "i-lucide-list-checks",
+				"pluginId": "avenvail.homeassistant",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "item",
+						"type": "string",
+						"sensitive": false,
+						"label": "Item",
+						"description": "The item that was added, or the first of several.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "items",
+						"type": "string-list",
+						"sensitive": false,
+						"label": "Items",
+						"description": "Every item that was added.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "count",
+						"type": "number",
+						"sensitive": false,
+						"label": "Count",
+						"description": "How many items were added.",
+						"mayBeEmpty": false,
+						"example": "3",
+						"format": null
+					},
+					{
+						"name": "due",
+						"type": "string",
+						"sensitive": false,
+						"label": "Due",
+						"description": "The due date sent to Home Assistant.",
+						"mayBeEmpty": true,
+						"example": "2027-01-15",
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "avenvail.homeassistant.api",
+							"x-capability-version": 1,
+							"x-features": [],
+							"title": "Connection",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "homeassistant",
+							"x-placeholder": "Choose a Home Assistant connection"
+						},
+						"list": {
+							"x-type": "string",
+							"type": "string",
+							"x-connection-options": {
+								"list": "todo-lists",
+								"connection": "connection",
+								"filterBy": null
+							},
+							"maxLength": 255,
+							"title": "To-do list",
+							"description": "A list that takes new items, such as a Local to-do list or Shopping list.",
+							"x-nullable": false,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "item",
+							"x-placeholder": "todo.household",
+							"x-span": "half",
+							"x-summary": true
+						},
+						"item": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 500,
+							"title": "Item",
+							"description": "Leave empty when Items lists them.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "item",
+							"x-span": "half"
+						},
+						"due": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 100,
+							"title": "Due",
+							"description": "A date such as 2027-01-15, or a date and time such as 2027-01-15T09:00. Empty means no due date.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-editor": "date-or-time",
+							"x-group": "item",
+							"x-placeholder": "No due date"
+						},
+						"description": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 4000,
+							"title": "Description",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-multiline": true,
+							"x-group": "item",
+							"x-placeholder": "None"
+						},
+						"items": {
+							"x-type": "string-list",
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"maxItems": 50,
+							"title": "Items",
+							"description": "Several items at once, such as the tasks an AI extract step found, instead of Item. Each gets the same due date and description. An empty list adds nothing.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "items",
+							"x-placeholder": "Only Item"
+						}
+					},
+					"required": [
+						"connection",
+						"list"
+					]
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "metadata",
+				"externalMutation": true,
+				"mayCost": false,
+				"retrySafety": "unsafe",
+				"resourceClass": "external",
+				"adminOnly": false,
+				"timeoutSeconds": 60,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Home Assistant to-do item",
+					"Add to-do item",
+					"Add task"
+				],
+				"keywords": [
+					"home assistant",
+					"hass",
+					"smart home",
+					"home automation",
+					"todo",
+					"to-do",
+					"task",
+					"list",
+					"shopping list",
+					"reminder",
+					"due date"
+				],
+				"suggestedNext": {},
+				"groups": [
+					{
+						"id": "homeassistant",
+						"label": "Home Assistant",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					},
+					{
+						"id": "item",
+						"label": "Item",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					},
+					{
+						"id": "items",
+						"label": "Several items",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "One item",
+						"advanced": false,
+						"addOptional": false
+					}
+				],
+				"surface": "expanded",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
 				"type": "avenvail.images.auto-crop@1",
 				"id": "avenvail.images.auto-crop",
 				"version": 1,
@@ -14604,6 +16080,158 @@
 					}
 				],
 				"surface": "both",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.change-frame-rate@1",
+				"id": "avenvail.media.change-frame-rate",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Change frame rate",
+				"description": "Lowers a video's frame rate to a maximum, such as 30 frames per second.",
+				"details": "Applied when a later step needs the file, together with the other edits in one encode.",
+				"icon": "i-lucide-gauge",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "video"
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"maxFrameRate": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 1,
+							"maximum": 240,
+							"title": "Max frame rate",
+							"description": "Frames per second. Videos at a lower rate keep theirs.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "30",
+							"x-summary": true
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Change content from an earlier step instead of a library file.",
+							"x-accepts": [
+								"video"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						}
+					},
+					"required": [
+						"maxFrameRate"
+					]
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Lower frame rate",
+					"Set fps",
+					"Cap frame rate"
+				],
+				"keywords": [
+					"video",
+					"frame rate",
+					"fps",
+					"60fps",
+					"30fps",
+					"smooth"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
 				"initialSettings": null,
 				"runsOnFiles": null
 			},
@@ -15684,15 +17312,15 @@
 				"runsOnFiles": null
 			},
 			{
-				"type": "avenvail.media.change-frame-rate@1",
-				"id": "avenvail.media.change-frame-rate",
+				"type": "avenvail.media.make-gif@1",
+				"id": "avenvail.media.make-gif",
 				"version": 1,
 				"kind": "content",
 				"category": "video-and-audio",
-				"name": "Change frame rate",
-				"description": "Lowers a video's frame rate to a maximum, such as 30 frames per second.",
-				"details": "Applied when a later step needs the file, together with the other edits in one encode.",
-				"icon": "i-lucide-gauge",
+				"name": "Make GIF",
+				"description": "Turns a short video into a looping GIF or animated WebP.",
+				"details": "Uses up to 30 seconds by default, starting at the beginning or an earlier trim's start. Sound is removed.",
+				"icon": "i-lucide-image-play",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0",
 				"outputs": [
@@ -15701,30 +17329,10 @@
 						"type": "content",
 						"sensitive": false,
 						"label": null,
-						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"description": "The animation, as a picture.",
 						"mayBeEmpty": false,
 						"example": null,
-						"format": "video"
-					},
-					{
-						"name": "skipped",
-						"type": "boolean",
-						"sensitive": false,
-						"label": "Changed nothing",
-						"description": "True when what's known of the video shows the edit would change nothing.",
-						"mayBeEmpty": false,
-						"example": null,
-						"format": null
-					},
-					{
-						"name": "skipReason",
-						"type": "string",
-						"sensitive": false,
-						"label": "Why nothing changed",
-						"description": "Empty when the edit was added.",
-						"mayBeEmpty": true,
-						"example": null,
-						"format": null
+						"format": "image"
 					}
 				],
 				"ports": [
@@ -15734,18 +17342,118 @@
 					"type": "object",
 					"additionalProperties": false,
 					"properties": {
-						"maxFrameRate": {
-							"x-type": "number",
-							"type": "number",
-							"minimum": 1,
-							"maximum": 240,
-							"title": "Max frame rate",
-							"description": "Frames per second. Videos at a lower rate keep theirs.",
+						"format": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"gif",
+								"animated-webp"
+							],
+							"default": "gif",
+							"title": "Format",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "gif",
+									"label": "GIF",
+									"help": "Plays everywhere, even in old apps and email.",
+									"workflowKind": null
+								},
+								{
+									"value": "animated-webp",
+									"label": "Animated WebP",
+									"help": "Many times smaller with better colours. Plays in browsers and most chat apps.",
+									"workflowKind": null
+								}
+							]
+						},
+						"length": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Longest",
+							"description": "Only this much of the video is used, from its start or an earlier trim's start. At most 5 minutes.",
 							"x-nullable": true,
 							"x-bindable": true,
 							"x-advanced": false,
-							"x-placeholder": "30",
+							"x-placeholder": "30 seconds",
+							"x-unit": "seconds",
 							"x-summary": true
+						},
+						"maxSide": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 1920,
+							"title": "Max side",
+							"description": "The longest side in pixels. Smaller videos keep their size.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "480",
+							"x-span": "half"
+						},
+						"frameRate": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 1,
+							"maximum": 30,
+							"title": "Frames per second",
+							"description": "Fewer make a smaller file; 12 to 15 looks smooth enough for most clips.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "12",
+							"x-span": "half"
+						},
+						"quality": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"smaller",
+								"balanced",
+								"higher"
+							],
+							"default": "balanced",
+							"title": "Quality",
+							"description": "For a GIF, how many colours and how they're blended; for WebP, how closely it matches the video.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-choices": [
+								{
+									"value": "smaller",
+									"label": "Smaller file",
+									"help": null,
+									"workflowKind": null
+								},
+								{
+									"value": "balanced",
+									"label": "Balanced",
+									"help": null,
+									"workflowKind": null
+								},
+								{
+									"value": "higher",
+									"label": "Higher quality",
+									"help": null,
+									"workflowKind": null
+								}
+							]
+						},
+						"maxMegabytes": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 1,
+							"maximum": 512,
+							"title": "Largest file (MB)",
+							"description": "A bigger result fails instead of being kept. At most 512 MB.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "256"
 						},
 						"target": {
 							"x-type": "file",
@@ -15773,7 +17481,7 @@
 								}
 							},
 							"title": "Workflow content",
-							"description": "Change content from an earlier step instead of a library file.",
+							"description": "Use content from an earlier step instead of a library file, such as a trimmed video.",
 							"x-accepts": [
 								"video"
 							],
@@ -15781,11 +17489,30 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "inputs"
+						},
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "media",
+							"x-capability-version": 1,
+							"x-features": [
+								"encode"
+							],
+							"title": "Connection",
+							"description": "The media worker that makes it. Leave empty to use the first one that can.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "The first media worker"
 						}
 					},
-					"required": [
-						"maxFrameRate"
-					]
+					"required": []
 				},
 				"internalMutation": false,
 				"externalProcessing": true,
@@ -15793,30 +17520,33 @@
 				"externalMutation": false,
 				"mayCost": false,
 				"retrySafety": "safe",
-				"resourceClass": "light",
+				"resourceClass": "io",
 				"adminOnly": false,
-				"timeoutSeconds": 120,
+				"timeoutSeconds": 7200,
 				"maxAttempts": 3,
 				"workflowKind": null,
 				"eventType": null,
 				"latest": true,
 				"workflowKinds": null,
 				"aliases": [
-					"Lower frame rate",
-					"Set fps",
-					"Cap frame rate"
+					"Video to GIF",
+					"Make animated GIF",
+					"Make animated WebP",
+					"Make animation"
 				],
 				"keywords": [
 					"video",
-					"frame rate",
-					"fps",
-					"60fps",
-					"30fps",
-					"smooth"
+					"gif",
+					"animated",
+					"animation",
+					"webp",
+					"loop",
+					"clip",
+					"meme",
+					"ffmpeg"
 				],
 				"suggestedNext": {
 					"next": [
-						"avenvail.media.compress-video",
 						"avenvail.core.save-file"
 					]
 				},
@@ -15831,7 +17561,7 @@
 						"addOptional": false
 					}
 				],
-				"surface": "inline",
+				"surface": "expanded",
 				"initialSettings": null,
 				"runsOnFiles": null
 			},
@@ -16008,558 +17738,6 @@
 					{
 						"id": "inputs",
 						"label": "Which video?",
-						"collapsible": true,
-						"help": null,
-						"emptySummary": "The run's file",
-						"advanced": false,
-						"addOptional": false
-					}
-				],
-				"surface": "inline",
-				"initialSettings": null,
-				"runsOnFiles": null
-			},
-			{
-				"type": "avenvail.media.remove-metadata@1",
-				"id": "avenvail.media.remove-metadata",
-				"version": 1,
-				"kind": "content",
-				"category": "video-and-audio",
-				"name": "Remove media metadata",
-				"description": "Removes location and device tags, or all metadata, from a video or audio file.",
-				"details": "With no other edits the streams are copied into the same format, or into MKV for formats such as AVI. Applied when a later step needs the file, together with the other edits in one encode.",
-				"icon": "i-lucide-map-pin-off",
-				"pluginId": "avenvail.media",
-				"pluginRelease": "1.0.0",
-				"outputs": [
-					{
-						"name": "content",
-						"type": "content",
-						"sensitive": false,
-						"label": null,
-						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
-						"mayBeEmpty": false,
-						"example": null,
-						"format": null
-					},
-					{
-						"name": "skipped",
-						"type": "boolean",
-						"sensitive": false,
-						"label": "Changed nothing",
-						"description": "True when what's known of the video shows the edit would change nothing.",
-						"mayBeEmpty": false,
-						"example": null,
-						"format": null
-					},
-					{
-						"name": "skipReason",
-						"type": "string",
-						"sensitive": false,
-						"label": "Why nothing changed",
-						"description": "Empty when the edit was added.",
-						"mayBeEmpty": true,
-						"example": null,
-						"format": null
-					}
-				],
-				"ports": [
-					"next"
-				],
-				"settings": {
-					"type": "object",
-					"additionalProperties": false,
-					"properties": {
-						"remove": {
-							"x-type": "string",
-							"type": "string",
-							"enum": [
-								"location",
-								"all"
-							],
-							"default": "location",
-							"title": "Remove",
-							"x-nullable": false,
-							"x-bindable": false,
-							"x-advanced": false,
-							"x-summary": true,
-							"x-choices": [
-								{
-									"value": "location",
-									"label": "Location and device tags",
-									"help": "Where it was recorded and the phone or camera's make and model. The creation time and title stay.",
-									"workflowKind": null
-								},
-								{
-									"value": "all",
-									"label": "All metadata",
-									"help": "Every tag, the creation time, title, track languages and chapters included.",
-									"workflowKind": null
-								}
-							]
-						},
-						"target": {
-							"x-type": "file",
-							"type": "object",
-							"properties": {
-								"id": {
-									"type": "string",
-									"format": "uuid"
-								}
-							},
-							"title": "Video or audio",
-							"description": "The run's file unless you choose another.",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": true,
-							"x-group": "inputs"
-						},
-						"content": {
-							"x-type": "content",
-							"type": "object",
-							"properties": {
-								"id": {
-									"type": "string",
-									"format": "uuid"
-								}
-							},
-							"title": "Workflow content",
-							"description": "Clean content from an earlier step instead of a library file.",
-							"x-accepts": [
-								"video",
-								"audio"
-							],
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-group": "inputs"
-						}
-					},
-					"required": []
-				},
-				"internalMutation": false,
-				"externalProcessing": true,
-				"dataTransmitted": "file-content",
-				"externalMutation": false,
-				"mayCost": false,
-				"retrySafety": "safe",
-				"resourceClass": "light",
-				"adminOnly": false,
-				"timeoutSeconds": 120,
-				"maxAttempts": 3,
-				"workflowKind": null,
-				"eventType": null,
-				"latest": true,
-				"workflowKinds": null,
-				"aliases": [
-					"Remove metadata",
-					"Strip metadata",
-					"Remove location",
-					"Remove GPS"
-				],
-				"keywords": [
-					"video",
-					"audio",
-					"metadata",
-					"location",
-					"gps",
-					"privacy",
-					"tags",
-					"exif"
-				],
-				"suggestedNext": {
-					"next": [
-						"avenvail.media.compress-video",
-						"avenvail.core.save-file"
-					]
-				},
-				"groups": [
-					{
-						"id": "inputs",
-						"label": "Which file?",
-						"collapsible": true,
-						"help": null,
-						"emptySummary": "The run's file",
-						"advanced": false,
-						"addOptional": false
-					}
-				],
-				"surface": "inline",
-				"initialSettings": null,
-				"runsOnFiles": null
-			},
-			{
-				"type": "avenvail.media.resize-video@1",
-				"id": "avenvail.media.resize-video",
-				"version": 1,
-				"kind": "content",
-				"category": "video-and-audio",
-				"name": "Resize video",
-				"description": "Makes a video's picture fit a maximum width and height, keeping its shape.",
-				"details": "Applied when a later step needs the file, together with the other edits in one encode.",
-				"icon": "i-lucide-scaling",
-				"pluginId": "avenvail.media",
-				"pluginRelease": "1.0.0",
-				"outputs": [
-					{
-						"name": "content",
-						"type": "content",
-						"sensitive": false,
-						"label": null,
-						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
-						"mayBeEmpty": false,
-						"example": null,
-						"format": "video"
-					},
-					{
-						"name": "skipped",
-						"type": "boolean",
-						"sensitive": false,
-						"label": "Changed nothing",
-						"description": "True when what's known of the video shows the edit would change nothing.",
-						"mayBeEmpty": false,
-						"example": null,
-						"format": null
-					},
-					{
-						"name": "skipReason",
-						"type": "string",
-						"sensitive": false,
-						"label": "Why nothing changed",
-						"description": "Empty when the edit was added.",
-						"mayBeEmpty": true,
-						"example": null,
-						"format": null
-					}
-				],
-				"ports": [
-					"next"
-				],
-				"settings": {
-					"type": "object",
-					"additionalProperties": false,
-					"properties": {
-						"maxWidth": {
-							"x-type": "number",
-							"type": "number",
-							"minimum": 16,
-							"maximum": 16384,
-							"title": "Max width",
-							"description": "Of the picture as it's shown, after turning it upright. The shape is kept.",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-placeholder": "Any width",
-							"x-summary": true,
-							"x-span": "half"
-						},
-						"maxHeight": {
-							"x-type": "number",
-							"type": "number",
-							"minimum": 16,
-							"maximum": 16384,
-							"title": "Max height",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-placeholder": "Any height",
-							"x-summary": true,
-							"x-span": "half"
-						},
-						"enlarge": {
-							"x-type": "boolean",
-							"type": "boolean",
-							"default": false,
-							"title": "Enlarge smaller videos",
-							"description": "Scales videos smaller than the maximum up to it too.",
-							"x-nullable": false,
-							"x-bindable": false,
-							"x-advanced": true
-						},
-						"target": {
-							"x-type": "file",
-							"type": "object",
-							"properties": {
-								"id": {
-									"type": "string",
-									"format": "uuid"
-								}
-							},
-							"title": "Video",
-							"description": "The run's file unless you choose another.",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": true,
-							"x-group": "inputs"
-						},
-						"content": {
-							"x-type": "content",
-							"type": "object",
-							"properties": {
-								"id": {
-									"type": "string",
-									"format": "uuid"
-								}
-							},
-							"title": "Workflow content",
-							"description": "Resize content from an earlier step instead of a library file.",
-							"x-accepts": [
-								"video"
-							],
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-group": "inputs"
-						}
-					},
-					"required": []
-				},
-				"internalMutation": false,
-				"externalProcessing": true,
-				"dataTransmitted": "file-content",
-				"externalMutation": false,
-				"mayCost": false,
-				"retrySafety": "safe",
-				"resourceClass": "light",
-				"adminOnly": false,
-				"timeoutSeconds": 120,
-				"maxAttempts": 3,
-				"workflowKind": null,
-				"eventType": null,
-				"latest": true,
-				"workflowKinds": null,
-				"aliases": [
-					"Scale video",
-					"Shrink video resolution",
-					"Downscale video"
-				],
-				"keywords": [
-					"video",
-					"resize",
-					"scale",
-					"resolution",
-					"width",
-					"height",
-					"1080p",
-					"720p",
-					"4k"
-				],
-				"suggestedNext": {
-					"next": [
-						"avenvail.media.compress-video",
-						"avenvail.core.save-file"
-					]
-				},
-				"groups": [
-					{
-						"id": "inputs",
-						"label": "Which video?",
-						"collapsible": true,
-						"help": null,
-						"emptySummary": "The run's file",
-						"advanced": false,
-						"addOptional": false
-					}
-				],
-				"surface": "inline",
-				"initialSettings": null,
-				"runsOnFiles": null
-			},
-			{
-				"type": "avenvail.media.trim-video@1",
-				"id": "avenvail.media.trim-video",
-				"version": 1,
-				"kind": "content",
-				"category": "video-and-audio",
-				"name": "Trim video",
-				"description": "Keeps part of a video or audio file.",
-				"details": "Applied when a later step needs the file, together with the other edits in one encode.",
-				"icon": "i-lucide-scissors",
-				"pluginId": "avenvail.media",
-				"pluginRelease": "1.0.0",
-				"outputs": [
-					{
-						"name": "content",
-						"type": "content",
-						"sensitive": false,
-						"label": null,
-						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
-						"mayBeEmpty": false,
-						"example": null,
-						"format": null
-					},
-					{
-						"name": "skipped",
-						"type": "boolean",
-						"sensitive": false,
-						"label": "Changed nothing",
-						"description": "True when what's known of the video shows the edit would change nothing.",
-						"mayBeEmpty": false,
-						"example": null,
-						"format": null
-					},
-					{
-						"name": "skipReason",
-						"type": "string",
-						"sensitive": false,
-						"label": "Why nothing changed",
-						"description": "Empty when the edit was added.",
-						"mayBeEmpty": true,
-						"example": null,
-						"format": null
-					}
-				],
-				"ports": [
-					"next"
-				],
-				"settings": {
-					"type": "object",
-					"additionalProperties": false,
-					"properties": {
-						"start": {
-							"x-type": "duration",
-							"type": "string",
-							"title": "Start",
-							"description": "Keep from this point.",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-placeholder": "The beginning",
-							"x-unit": "seconds",
-							"x-summary": true,
-							"x-span": "half"
-						},
-						"end": {
-							"x-type": "duration",
-							"type": "string",
-							"title": "End",
-							"description": "Keep up to this point.",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-placeholder": "The end",
-							"x-unit": "seconds",
-							"x-summary": true,
-							"x-span": "half"
-						},
-						"length": {
-							"x-type": "duration",
-							"type": "string",
-							"title": "Length",
-							"description": "Keep this much from the start, instead of an end.",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-placeholder": "To the end",
-							"x-unit": "seconds"
-						},
-						"mode": {
-							"x-type": "string",
-							"type": "string",
-							"enum": [
-								"exact",
-								"fast"
-							],
-							"default": "exact",
-							"title": "Cut",
-							"x-nullable": false,
-							"x-bindable": false,
-							"x-advanced": true,
-							"x-choices": [
-								{
-									"value": "exact",
-									"label": "At the exact frame",
-									"help": "The picture is encoded again from the cut.",
-									"workflowKind": null
-								},
-								{
-									"value": "fast",
-									"label": "At the nearest keyframe",
-									"help": "Starts up to a few seconds early, but with no other edits the picture is copied, not encoded again.",
-									"workflowKind": null
-								}
-							]
-						},
-						"target": {
-							"x-type": "file",
-							"type": "object",
-							"properties": {
-								"id": {
-									"type": "string",
-									"format": "uuid"
-								}
-							},
-							"title": "Video or audio",
-							"description": "The run's file unless you choose another.",
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": true,
-							"x-group": "inputs"
-						},
-						"content": {
-							"x-type": "content",
-							"type": "object",
-							"properties": {
-								"id": {
-									"type": "string",
-									"format": "uuid"
-								}
-							},
-							"title": "Workflow content",
-							"description": "Trim content from an earlier step instead of a library file.",
-							"x-accepts": [
-								"video",
-								"audio"
-							],
-							"x-nullable": true,
-							"x-bindable": true,
-							"x-advanced": false,
-							"x-group": "inputs"
-						}
-					},
-					"required": []
-				},
-				"internalMutation": false,
-				"externalProcessing": true,
-				"dataTransmitted": "file-content",
-				"externalMutation": false,
-				"mayCost": false,
-				"retrySafety": "safe",
-				"resourceClass": "light",
-				"adminOnly": false,
-				"timeoutSeconds": 120,
-				"maxAttempts": 3,
-				"workflowKind": null,
-				"eventType": null,
-				"latest": true,
-				"workflowKinds": null,
-				"aliases": [
-					"Cut video",
-					"Shorten video",
-					"Trim audio",
-					"Clip video"
-				],
-				"keywords": [
-					"video",
-					"audio",
-					"trim",
-					"cut",
-					"clip",
-					"start",
-					"end",
-					"length",
-					"shorten"
-				],
-				"suggestedNext": {
-					"next": [
-						"avenvail.media.compress-video",
-						"avenvail.core.save-file"
-					]
-				},
-				"groups": [
-					{
-						"id": "inputs",
-						"label": "Which file?",
 						"collapsible": true,
 						"help": null,
 						"emptySummary": "The run's file",
@@ -16824,15 +18002,15 @@
 				"runsOnFiles": null
 			},
 			{
-				"type": "avenvail.media.make-gif@1",
-				"id": "avenvail.media.make-gif",
+				"type": "avenvail.media.remove-metadata@1",
+				"id": "avenvail.media.remove-metadata",
 				"version": 1,
 				"kind": "content",
 				"category": "video-and-audio",
-				"name": "Make GIF",
-				"description": "Turns a short video into a looping GIF or animated WebP.",
-				"details": "Uses up to 30 seconds by default, starting at the beginning or an earlier trim's start. Sound is removed.",
-				"icon": "i-lucide-image-play",
+				"name": "Remove media metadata",
+				"description": "Removes location and device tags, or all metadata, from a video or audio file.",
+				"details": "With no other edits the streams are copied into the same format, or into MKV for formats such as AVI. Applied when a later step needs the file, together with the other edits in one encode.",
+				"icon": "i-lucide-map-pin-off",
 				"pluginId": "avenvail.media",
 				"pluginRelease": "1.0.0",
 				"outputs": [
@@ -16841,10 +18019,30 @@
 						"type": "content",
 						"sensitive": false,
 						"label": null,
-						"description": "The animation, as a picture.",
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
 						"mayBeEmpty": false,
 						"example": null,
-						"format": "image"
+						"format": null
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
 					}
 				],
 				"ports": [
@@ -16854,118 +18052,211 @@
 					"type": "object",
 					"additionalProperties": false,
 					"properties": {
-						"format": {
+						"remove": {
 							"x-type": "string",
 							"type": "string",
 							"enum": [
-								"gif",
-								"animated-webp"
+								"location",
+								"all"
 							],
-							"default": "gif",
-							"title": "Format",
+							"default": "location",
+							"title": "Remove",
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false,
 							"x-summary": true,
 							"x-choices": [
 								{
-									"value": "gif",
-									"label": "GIF",
-									"help": "Plays everywhere, even in old apps and email.",
+									"value": "location",
+									"label": "Location and device tags",
+									"help": "Where it was recorded and the phone or camera's make and model. The creation time and title stay.",
 									"workflowKind": null
 								},
 								{
-									"value": "animated-webp",
-									"label": "Animated WebP",
-									"help": "Many times smaller with better colours. Plays in browsers and most chat apps.",
+									"value": "all",
+									"label": "All metadata",
+									"help": "Every tag, the creation time, title, track languages and chapters included.",
 									"workflowKind": null
 								}
 							]
 						},
-						"length": {
-							"x-type": "duration",
-							"type": "string",
-							"title": "Longest",
-							"description": "Only this much of the video is used, from its start or an earlier trim's start. At most 5 minutes.",
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video or audio",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Clean content from an earlier step instead of a library file.",
+							"x-accepts": [
+								"video",
+								"audio"
+							],
 							"x-nullable": true,
 							"x-bindable": true,
 							"x-advanced": false,
-							"x-placeholder": "30 seconds",
-							"x-unit": "seconds",
-							"x-summary": true
-						},
-						"maxSide": {
+							"x-group": "inputs"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Remove metadata",
+					"Strip metadata",
+					"Remove location",
+					"Remove GPS"
+				],
+				"keywords": [
+					"video",
+					"audio",
+					"metadata",
+					"location",
+					"gps",
+					"privacy",
+					"tags",
+					"exif"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which file?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.resize-video@1",
+				"id": "avenvail.media.resize-video",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Resize video",
+				"description": "Makes a video's picture fit a maximum width and height, keeping its shape.",
+				"details": "Applied when a later step needs the file, together with the other edits in one encode.",
+				"icon": "i-lucide-scaling",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": "video"
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"maxWidth": {
 							"x-type": "number",
 							"type": "number",
 							"minimum": 16,
-							"maximum": 1920,
-							"title": "Max side",
-							"description": "The longest side in pixels. Smaller videos keep their size.",
+							"maximum": 16384,
+							"title": "Max width",
+							"description": "Of the picture as it's shown, after turning it upright. The shape is kept.",
 							"x-nullable": true,
-							"x-bindable": false,
+							"x-bindable": true,
 							"x-advanced": false,
-							"x-placeholder": "480",
-							"x-span": "half"
+							"x-placeholder": "Any width",
+							"x-span": "half",
+							"x-summary": true
 						},
-						"frameRate": {
+						"maxHeight": {
 							"x-type": "number",
 							"type": "number",
-							"minimum": 1,
-							"maximum": 30,
-							"title": "Frames per second",
-							"description": "Fewer make a smaller file; 12 to 15 looks smooth enough for most clips.",
+							"minimum": 16,
+							"maximum": 16384,
+							"title": "Max height",
 							"x-nullable": true,
-							"x-bindable": false,
+							"x-bindable": true,
 							"x-advanced": false,
-							"x-placeholder": "12",
-							"x-span": "half"
+							"x-placeholder": "Any height",
+							"x-span": "half",
+							"x-summary": true
 						},
-						"quality": {
-							"x-type": "string",
-							"type": "string",
-							"enum": [
-								"smaller",
-								"balanced",
-								"higher"
-							],
-							"default": "balanced",
-							"title": "Quality",
-							"description": "For a GIF, how many colours and how they're blended; for WebP, how closely it matches the video.",
+						"enlarge": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Enlarge smaller videos",
+							"description": "Scales videos smaller than the maximum up to it too.",
 							"x-nullable": false,
 							"x-bindable": false,
-							"x-advanced": true,
-							"x-choices": [
-								{
-									"value": "smaller",
-									"label": "Smaller file",
-									"help": null,
-									"workflowKind": null
-								},
-								{
-									"value": "balanced",
-									"label": "Balanced",
-									"help": null,
-									"workflowKind": null
-								},
-								{
-									"value": "higher",
-									"label": "Higher quality",
-									"help": null,
-									"workflowKind": null
-								}
-							]
-						},
-						"maxMegabytes": {
-							"x-type": "number",
-							"type": "number",
-							"minimum": 1,
-							"maximum": 512,
-							"title": "Largest file (MB)",
-							"description": "A bigger result fails instead of being kept. At most 512 MB.",
-							"x-nullable": true,
-							"x-bindable": false,
-							"x-advanced": true,
-							"x-placeholder": "256"
+							"x-advanced": true
 						},
 						"target": {
 							"x-type": "file",
@@ -16993,7 +18284,7 @@
 								}
 							},
 							"title": "Workflow content",
-							"description": "Use content from an earlier step instead of a library file, such as a trimmed video.",
+							"description": "Resize content from an earlier step instead of a library file.",
 							"x-accepts": [
 								"video"
 							],
@@ -17001,27 +18292,6 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "inputs"
-						},
-						"connection": {
-							"x-type": "connection",
-							"type": "object",
-							"properties": {
-								"id": {
-									"type": "string",
-									"format": "uuid"
-								}
-							},
-							"x-capability": "media",
-							"x-capability-version": 1,
-							"x-features": [
-								"encode"
-							],
-							"title": "Connection",
-							"description": "The media worker that makes it. Leave empty to use the first one that can.",
-							"x-nullable": true,
-							"x-bindable": false,
-							"x-advanced": true,
-							"x-placeholder": "The first media worker"
 						}
 					},
 					"required": []
@@ -17032,33 +18302,33 @@
 				"externalMutation": false,
 				"mayCost": false,
 				"retrySafety": "safe",
-				"resourceClass": "io",
+				"resourceClass": "light",
 				"adminOnly": false,
-				"timeoutSeconds": 7200,
+				"timeoutSeconds": 120,
 				"maxAttempts": 3,
 				"workflowKind": null,
 				"eventType": null,
 				"latest": true,
 				"workflowKinds": null,
 				"aliases": [
-					"Video to GIF",
-					"Make animated GIF",
-					"Make animated WebP",
-					"Make animation"
+					"Scale video",
+					"Shrink video resolution",
+					"Downscale video"
 				],
 				"keywords": [
 					"video",
-					"gif",
-					"animated",
-					"animation",
-					"webp",
-					"loop",
-					"clip",
-					"meme",
-					"ffmpeg"
+					"resize",
+					"scale",
+					"resolution",
+					"width",
+					"height",
+					"1080p",
+					"720p",
+					"4k"
 				],
 				"suggestedNext": {
 					"next": [
+						"avenvail.media.compress-video",
 						"avenvail.core.save-file"
 					]
 				},
@@ -17073,7 +18343,213 @@
 						"addOptional": false
 					}
 				],
-				"surface": "expanded",
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.trim-video@1",
+				"id": "avenvail.media.trim-video",
+				"version": 1,
+				"kind": "content",
+				"category": "video-and-audio",
+				"name": "Trim video",
+				"description": "Keeps part of a video or audio file.",
+				"details": "Applied when a later step needs the file, together with the other edits in one encode.",
+				"icon": "i-lucide-scissors",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The video with the edit waiting on it, or the input when the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Changed nothing",
+						"description": "True when what's known of the video shows the edit would change nothing.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why nothing changed",
+						"description": "Empty when the edit was added.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"start": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Start",
+							"description": "Keep from this point.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "The beginning",
+							"x-unit": "seconds",
+							"x-span": "half",
+							"x-summary": true
+						},
+						"end": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "End",
+							"description": "Keep up to this point.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "The end",
+							"x-unit": "seconds",
+							"x-span": "half",
+							"x-summary": true
+						},
+						"length": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Length",
+							"description": "Keep this much from the start, instead of an end.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-placeholder": "To the end",
+							"x-unit": "seconds"
+						},
+						"mode": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"exact",
+								"fast"
+							],
+							"default": "exact",
+							"title": "Cut",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-choices": [
+								{
+									"value": "exact",
+									"label": "At the exact frame",
+									"help": "The picture is encoded again from the cut.",
+									"workflowKind": null
+								},
+								{
+									"value": "fast",
+									"label": "At the nearest keyframe",
+									"help": "Starts up to a few seconds early, but with no other edits the picture is copied, not encoded again.",
+									"workflowKind": null
+								}
+							]
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video or audio",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Trim content from an earlier step instead of a library file.",
+							"x-accepts": [
+								"video",
+								"audio"
+							],
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Cut video",
+					"Shorten video",
+					"Trim audio",
+					"Clip video"
+				],
+				"keywords": [
+					"video",
+					"audio",
+					"trim",
+					"cut",
+					"clip",
+					"start",
+					"end",
+					"length",
+					"shorten"
+				],
+				"suggestedNext": {
+					"next": [
+						"avenvail.media.compress-video",
+						"avenvail.core.save-file"
+					]
+				},
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which file?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
 				"initialSettings": null,
 				"runsOnFiles": null
 			},
@@ -17495,8 +18971,8 @@
 							"x-advanced": false,
 							"x-group": "document",
 							"x-placeholder": "Paperless decides",
-							"x-summary": true,
-							"x-span": "half"
+							"x-span": "half",
+							"x-summary": true
 						},
 						"created": {
 							"x-type": "date-time",
@@ -17506,10 +18982,10 @@
 							"x-nullable": true,
 							"x-bindable": true,
 							"x-advanced": false,
+							"x-editor": "date",
 							"x-group": "document",
 							"x-placeholder": "Paperless decides",
-							"x-span": "half",
-							"x-editor": "date"
+							"x-span": "half"
 						},
 						"correspondent": {
 							"x-type": "string",
@@ -17789,8 +19265,8 @@
 							"x-advanced": false,
 							"x-group": "destination",
 							"x-placeholder": "The connection's folder",
-							"x-summary": true,
-							"x-span": "half"
+							"x-span": "half",
+							"x-summary": true
 						},
 						"name": {
 							"x-type": "string",
@@ -18034,8 +19510,8 @@
 							"x-advanced": false,
 							"x-group": "destination",
 							"x-placeholder": "The connection's folder",
-							"x-summary": true,
-							"x-span": "half"
+							"x-span": "half",
+							"x-summary": true
 						},
 						"name": {
 							"x-type": "string",
@@ -18698,8 +20174,8 @@
 							"x-advanced": false,
 							"x-group": "destination",
 							"x-placeholder": "The connection's folder",
-							"x-summary": true,
-							"x-span": "half"
+							"x-span": "half",
+							"x-summary": true
 						},
 						"name": {
 							"x-type": "string",
@@ -18927,8 +20403,8 @@
 							"x-advanced": false,
 							"x-group": "destination",
 							"x-placeholder": "The connection's folder",
-							"x-summary": true,
-							"x-span": "half"
+							"x-span": "half",
+							"x-summary": true
 						},
 						"name": {
 							"x-type": "string",
@@ -19441,7 +20917,8 @@
 							"features": [
 								"probe",
 								"poster",
-								"audio"
+								"audio",
+								"encode"
 							]
 						}
 					],
@@ -19727,6 +21204,7 @@
 								"transcription",
 								"transcribe",
 								"speech",
+								"speech to text",
 								"whisper",
 								"audio",
 								"captions",
@@ -19749,6 +21227,7 @@
 						"transcription",
 						"transcribe",
 						"speech",
+						"speech to text",
 						"whisper",
 						"audio",
 						"captions",
@@ -20425,6 +21904,74 @@
 						"push",
 						"phone",
 						"self-hosted"
+					],
+					"listed": true,
+					"group": null
+				},
+				{
+					"id": "avenvail.homeassistant.server",
+					"name": "Home Assistant",
+					"description": "Notify phones, add calendar events and to-dos, run actions and take camera snapshots",
+					"icon": "i-lucide-house",
+					"pluginId": "avenvail.homeassistant",
+					"pluginRelease": "1.0.0",
+					"timeoutSeconds": 30,
+					"settingsVersion": 1,
+					"canSendTest": false,
+					"provides": [
+						{
+							"key": "avenvail.homeassistant.api@1",
+							"id": "avenvail.homeassistant.api",
+							"version": 1,
+							"name": "Home Assistant",
+							"features": []
+						}
+					],
+					"settings": {
+						"type": "object",
+						"additionalProperties": false,
+						"properties": {
+							"url": {
+								"x-type": "string",
+								"type": "string",
+								"maxLength": 2000,
+								"pattern": "^https?://\\S+$",
+								"title": "Address",
+								"description": "Where you open Home Assistant in the browser, such as http://homeassistant.local:8123.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false
+							},
+							"token": {
+								"x-type": "string",
+								"type": "string",
+								"x-secret": true,
+								"maxLength": 1000,
+								"title": "Long-lived access token",
+								"description": "In Home Assistant: your profile › Security › Long-lived access tokens › Create token. Encrypted, and never shown again.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false
+							}
+						},
+						"required": [
+							"url",
+							"token"
+						]
+					},
+					"presets": [],
+					"category": "smart-home",
+					"logo": "i-simple-icons-homeassistant",
+					"setupUrl": "https://www.home-assistant.io/docs/authentication/#your-account-profile",
+					"keywords": [
+						"home assistant",
+						"hass",
+						"smart home",
+						"home automation",
+						"camera",
+						"doorbell",
+						"lights",
+						"events"
 					],
 					"listed": true,
 					"group": null
@@ -22647,6 +24194,106 @@
 					"group": null
 				},
 				{
+					"id": "avenvail.chat.telegram",
+					"name": "Telegram",
+					"description": "Messages and files through a bot",
+					"icon": "i-lucide-send",
+					"pluginId": "avenvail.chat",
+					"pluginRelease": "1.0.0",
+					"timeoutSeconds": 30,
+					"settingsVersion": 1,
+					"canSendTest": true,
+					"provides": [
+						{
+							"key": "notify@1",
+							"id": "notify",
+							"version": 1,
+							"name": "Notifications",
+							"features": [
+								"attachments",
+								"markdown"
+							]
+						}
+					],
+					"settings": {
+						"type": "object",
+						"additionalProperties": false,
+						"properties": {
+							"token": {
+								"x-type": "string",
+								"type": "string",
+								"x-secret": true,
+								"maxLength": 200,
+								"pattern": "^\\d{3,20}:[A-Za-z0-9_-]{30,100}$",
+								"title": "Bot token",
+								"description": "From @BotFather in Telegram, such as 123456789:AAE…. Encrypted, and never shown again.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false
+							},
+							"chatId": {
+								"x-type": "string",
+								"type": "string",
+								"maxLength": 40,
+								"pattern": "^(-?\\d{1,20}|@[A-Za-z][A-Za-z0-9_]{3,31})$",
+								"title": "Chat",
+								"description": "A channel's @username, or the id of a group, channel or person, such as -1001234567890. Add the bot to the chat first; in a channel, make it an admin.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false
+							},
+							"photos": {
+								"x-type": "boolean",
+								"type": "boolean",
+								"default": true,
+								"title": "Show images as photos",
+								"description": "Shows images in the chat. Telegram makes photos smaller; turn this off to send the original file.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false
+							},
+							"topicId": {
+								"x-type": "number",
+								"type": "number",
+								"minimum": 1,
+								"maximum": 2147483647,
+								"title": "Topic",
+								"description": "In a group with topics, the id of the topic to post in.",
+								"x-nullable": true,
+								"x-bindable": false,
+								"x-advanced": true
+							},
+							"silent": {
+								"x-type": "boolean",
+								"type": "boolean",
+								"default": false,
+								"title": "Send silently",
+								"description": "Members get a notification without sound.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": true
+							}
+						},
+						"required": [
+							"token",
+							"chatId"
+						]
+					},
+					"presets": [],
+					"category": "notifications",
+					"logo": "i-simple-icons-telegram",
+					"setupUrl": "https://core.telegram.org/bots/features#botfather",
+					"keywords": [
+						"chat",
+						"channel",
+						"group",
+						"bot",
+						"messenger"
+					],
+					"listed": true,
+					"group": null
+				},
+				{
 					"id": "avenvail.transcription.openai-compatible",
 					"name": "Transcription server",
 					"description": "Any server with an OpenAI-compatible audio API, such as Speaches, LocalAI or the whisper.cpp server",
@@ -22917,6 +24564,7 @@
 					"keywords": [
 						"transcription",
 						"speech",
+						"speech to text",
 						"whisper",
 						"openai",
 						"audio",
@@ -22925,106 +24573,6 @@
 						"whisper.cpp"
 					],
 					"listed": false,
-					"group": null
-				},
-				{
-					"id": "avenvail.chat.telegram",
-					"name": "Telegram",
-					"description": "Messages and files through a bot",
-					"icon": "i-lucide-send",
-					"pluginId": "avenvail.chat",
-					"pluginRelease": "1.0.0",
-					"timeoutSeconds": 30,
-					"settingsVersion": 1,
-					"canSendTest": true,
-					"provides": [
-						{
-							"key": "notify@1",
-							"id": "notify",
-							"version": 1,
-							"name": "Notifications",
-							"features": [
-								"attachments",
-								"markdown"
-							]
-						}
-					],
-					"settings": {
-						"type": "object",
-						"additionalProperties": false,
-						"properties": {
-							"token": {
-								"x-type": "string",
-								"type": "string",
-								"x-secret": true,
-								"maxLength": 200,
-								"pattern": "^\\d{3,20}:[A-Za-z0-9_-]{30,100}$",
-								"title": "Bot token",
-								"description": "From @BotFather in Telegram, such as 123456789:AAE…. Encrypted, and never shown again.",
-								"x-nullable": false,
-								"x-bindable": false,
-								"x-advanced": false
-							},
-							"chatId": {
-								"x-type": "string",
-								"type": "string",
-								"maxLength": 40,
-								"pattern": "^(-?\\d{1,20}|@[A-Za-z][A-Za-z0-9_]{3,31})$",
-								"title": "Chat",
-								"description": "A channel's @username, or the id of a group, channel or person, such as -1001234567890. Add the bot to the chat first; in a channel, make it an admin.",
-								"x-nullable": false,
-								"x-bindable": false,
-								"x-advanced": false
-							},
-							"photos": {
-								"x-type": "boolean",
-								"type": "boolean",
-								"default": true,
-								"title": "Show images as photos",
-								"description": "Shows images in the chat. Telegram makes photos smaller; turn this off to send the original file.",
-								"x-nullable": false,
-								"x-bindable": false,
-								"x-advanced": false
-							},
-							"topicId": {
-								"x-type": "number",
-								"type": "number",
-								"minimum": 1,
-								"maximum": 2147483647,
-								"title": "Topic",
-								"description": "In a group with topics, the id of the topic to post in.",
-								"x-nullable": true,
-								"x-bindable": false,
-								"x-advanced": true
-							},
-							"silent": {
-								"x-type": "boolean",
-								"type": "boolean",
-								"default": false,
-								"title": "Send silently",
-								"description": "Members get a notification without sound.",
-								"x-nullable": false,
-								"x-bindable": false,
-								"x-advanced": true
-							}
-						},
-						"required": [
-							"token",
-							"chatId"
-						]
-					},
-					"presets": [],
-					"category": "notifications",
-					"logo": "i-simple-icons-telegram",
-					"setupUrl": "https://core.telegram.org/bots/features#botfather",
-					"keywords": [
-						"chat",
-						"channel",
-						"group",
-						"bot",
-						"messenger"
-					],
-					"listed": true,
 					"group": null
 				},
 				{
@@ -23484,6 +25032,14 @@
 					"canSendTest": false
 				},
 				{
+					"key": "avenvail.homeassistant.api@1",
+					"id": "avenvail.homeassistant.api",
+					"version": 1,
+					"name": "Home Assistant",
+					"features": [],
+					"canSendTest": false
+				},
+				{
 					"key": "avenvail.immich.photos@1",
 					"id": "avenvail.immich.photos",
 					"version": 1,
@@ -23557,6 +25113,11 @@
 							"id": "audio",
 							"name": "Speech audio",
 							"description": "Takes the sound of a video or recording as small mono audio, for transcription services."
+						},
+						{
+							"id": "encode",
+							"name": "Encoding",
+							"description": "Compresses, converts, trims and resizes video and audio, for workflow steps."
 						}
 					],
 					"canSendTest": false

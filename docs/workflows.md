@@ -785,7 +785,7 @@ Plugins are compiled in and run with the server's trust (ADR 0010). Review is th
 
 ### Files
 
-- A saved file's bytes are never changed in place. Content steps make working files; Save makes files.
+- Content steps make working files; Save makes files. Only Save file with `replace` changes a library file's content: the file keeps its row, and its previous content moves to a new file in Trash.
 - Folder paths from `createPath` are created under the chosen folder id only, checked with folder name rules, without `..` or empty segments, at most 8 levels.
 - Actions on a trashed or deleted target fail with `resource_unavailable`; a trashed or deleted subject cancels the run.
 

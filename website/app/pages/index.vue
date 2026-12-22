@@ -375,7 +375,7 @@ const integrations = [
 		{ name: 'Gotify', icon: 'i-lucide-bell-ring' },
 		{ name: 'Apprise', icon: 'i-lucide-megaphone' },
 		{ name: 'Email over SMTP, Resend, SendGrid, Mailgun and more', icon: 'i-lucide-mail' },
-		{ name: 'Home Assistant actions, events and camera snapshots', icon: 'i-simple-icons-homeassistant' },
+		{ name: 'Home Assistant notifications, calendars, to-dos and camera snapshots', icon: 'i-simple-icons-homeassistant' },
 	] },
 	{ title: 'AI (optional)', items: [
 		{ name: 'Ollama', icon: 'i-simple-icons-ollama' },
