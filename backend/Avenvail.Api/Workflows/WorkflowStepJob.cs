@@ -132,11 +132,12 @@ public sealed class WorkflowStepJob(
             return;
         }
         var specs = registry.Settings(node);
+        var zone = TimeZoneResolver.FromSnapshot(run.TimeZone);
         JsonObject resolved;
         object settings;
         try
         {
-            resolved = SettingsBinder.Resolve(specs, step.Settings, values, Zone(revision.Definition));
+            resolved = SettingsBinder.Resolve(specs, step.Settings, values, zone);
             settings = SettingsBinder.Bind(descriptor.SettingsType, specs, resolved);
         }
         catch (NodeException e)
@@ -182,7 +183,7 @@ public sealed class WorkflowStepJob(
             {
                 return;
             }
-            await ExecuteAsync(run, revision, step, node, executorType, specs, settings, resolved, PendingReferences(step, values), ct);
+            await ExecuteAsync(run, revision, step, node, executorType, specs, settings, resolved, PendingReferences(step, values), zone, ct);
         }
         finally
         {
@@ -191,7 +192,7 @@ public sealed class WorkflowStepJob(
     }
 
     private async Task ExecuteAsync(WorkflowRun run, LoadedRevision revision, StepDefinition step, NodeRegistration node, Type executorType, IReadOnlyList<SettingSpec> specs, object settings, JsonObject resolved,
-        IReadOnlyCollection<Guid> referenced, CancellationToken ct)
+        IReadOnlyCollection<Guid> referenced, TimeZoneInfo zone, CancellationToken ct)
     {
         var descriptor = node.Descriptor;
         var log = new StringBuilder();
@@ -216,7 +217,7 @@ public sealed class WorkflowStepJob(
         var watcher = WatchCancellationAsync(run.Id, canceled, stopWatch.Token);
         var ancestry = JsonSerializer.Deserialize<List<Guid>>(run.Ancestry) ?? [];
         var identity = new RunIdentity(run.Id, run.WorkflowId, run.OwnerId, run.Depth, ancestry, step.Id, run.SubjectFileId,
-            run.Test, FieldWriteModes.Parse(revision.Definition.Options.FieldWrites), run.RevisionId, step.Type);
+            run.Test, FieldWriteModes.Parse(revision.Definition.Options.FieldWrites), run.RevisionId, step.Type, revision.Definition.Version >= 2 ? zone : null);
         IWorkflowFiles files = run.Test ? new TestWorkflowFiles(scopes, lease, identity, options) : new WorkflowFiles(scopes, lease, identity, options);
         var content = new WorkflowContentStore(scopes, identity, working, options);
         await DiscardEarlierOutputAsync(run.Id, step.Id, ct);
@@ -259,7 +260,7 @@ public sealed class WorkflowStepJob(
                         clients.Add(client);
                         return client;
                     },
-                    (keyed, token) => BeginExternalAsync(run.Id, step.Id, keyed, external, token));
+                    (keyed, token) => BeginExternalAsync(run.Id, step.Id, keyed, external, token), zone, revision.Definition.Version);
                 result = await (Task<NodeResult>)Invoke.MakeGenericMethod(descriptor.SettingsType).Invoke(null, [executor, context, settings, linked.Token])!;
             }
         }
@@ -370,7 +371,7 @@ public sealed class WorkflowStepJob(
         switch (result.Kind)
         {
             case NodeResultKind.Wait:
-                await WaitAsync(run.Id, step.Id, result.Until!.Value, outputs, resolved, logText);
+                await WaitAsync(run.Id, step.Id, result.Until!.Value, outputs, revision.Definition, node.Descriptor, logText);
                 break;
             case NodeResultKind.Stop:
                 await StopAsync(run.Id, revision, step, result.Reason, resolved, logText, node);
@@ -406,13 +407,15 @@ public sealed class WorkflowStepJob(
             Connections = data.Connections,
             Http = data.Http,
             BeginExternal = data.BeginExternal,
+            TimeZone = data.TimeZone,
+            DefinitionVersion = data.DefinitionVersion,
         };
         return await ((INodeExecutor<TSettings>)executor).ExecuteAsync(context, ct);
     }
 
     private sealed record StepContextData(
         Guid RunId, string StepId, int Attempt, Guid OwnerId, DateTime Deadline, FileRef? Subject, IWorkflowFiles Files, IWorkflowContent Content,
-        Action<string> Log, IWorkflowConnections Connections, Func<HttpClient> Http, Func<bool, CancellationToken, Task> BeginExternal);
+        Action<string> Log, IWorkflowConnections Connections, Func<HttpClient> Http, Func<bool, CancellationToken, Task> BeginExternal, TimeZoneInfo TimeZone, int DefinitionVersion);
 
     private sealed class ExternalMark
     {
@@ -603,7 +606,7 @@ public sealed class WorkflowStepJob(
         {
             root["subject"] = subject;
         }
-        return new RunValues(root);
+        return new RunValues(root, revision.Definition.Version);
     }
 
     /// <summary>
@@ -721,9 +724,6 @@ public sealed class WorkflowStepJob(
         }
     }
 
-    private static TimeZoneInfo Zone(WorkflowDefinition definition) =>
-        definition.Options.TimeZone is { } tz && TimeZoneInfo.TryFindSystemTimeZoneById(tz, out var zone) ? zone : TimeZoneInfo.Utc;
-
     private Task CompleteAsync(Guid runId, LoadedRevision revision, string stepId, string port, JsonObject outputs, JsonObject? settings, string? log, NodeRegistration? node = null) =>
         BookkeepAsync(runId, (db, run, steps) =>
         {
@@ -814,7 +814,7 @@ public sealed class WorkflowStepJob(
             return Task.FromResult(JobState.Succeeded);
         });
 
-    private Task WaitAsync(Guid runId, string stepId, DateTime until, JsonObject outputs, JsonObject? settings, string? log) =>
+    private Task WaitAsync(Guid runId, string stepId, DateTime until, JsonObject outputs, WorkflowDefinition definition, NodeDescriptor descriptor, string? log) =>
         BookkeepAsync(runId, async (db, run, steps) =>
         {
             var s = steps.Single(x => x.StepId == stepId);
@@ -823,6 +823,11 @@ public sealed class WorkflowStepJob(
             s.ResumeAt = until;
             s.Outputs = outputs.ToJsonString();
             run.State = RunState.Waiting;
+            // A wait resumes without invoking the executor again. Record adjustments while the run is waiting.
+            if (definition.Version >= 2 && log is not null && definition.Options.History == "standard")
+            {
+                db.WorkflowStepHistory.Add(WorkflowEngine.History(run, definition.Options.History, s, null, descriptor, log));
+            }
             await RescheduleJobAsync(db, until, refund: true);
             return JobState.Queued;
         });

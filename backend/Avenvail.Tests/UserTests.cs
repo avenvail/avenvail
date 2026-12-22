@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Avenvail.Api.Auth;
+using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.Security;
 
@@ -63,6 +64,62 @@ public sealed class UserTests : IDisposable
     }
 
     [Fact]
+    public async Task Time_zones_are_public_but_only_a_session_can_set_its_own_preference()
+    {
+        const string path = "/api/v1/account/time-zone";
+        var list = await Json(await _client.GetAsync("/api/v1/time-zones"));
+        Assert.Equal("UTC", list.GetProperty("defaultTimeZone").GetString());
+        Assert.Equal("fallback", list.GetProperty("defaultTimeZoneSource").GetString());
+        var zones = list.GetProperty("items").EnumerateArray().ToDictionary(z => z.GetProperty("id").GetString()!, z => z.GetProperty("offsetMinutes").GetInt32());
+        Assert.Equal(0, zones["UTC"]);
+        Assert.Equal(840, zones["Pacific/Kiritimati"]);
+        Assert.Equal(345, zones["Asia/Kathmandu"]);
+        Assert.Contains("America/Chicago", zones.Keys);
+        Assert.DoesNotContain("Central Standard Time", zones.Keys);
+        Assert.DoesNotContain("Etc/UTC", zones.Keys);
+        Assert.DoesNotContain("CST6CDT", zones.Keys);
+        Assert.All(zones.Keys, id => Assert.True(TimeZoneResolver.IsSupported(id), id));
+
+        var memberId = _factory.CreateUser("bob");
+        var member = await _factory.LoginAsync("bob");
+        var admin = await _factory.ConfirmedLoginAsync();
+        Assert.True((await Json(await Get("/api/v1/auth/me", member))).GetProperty("timeZoneNoticePending").GetBoolean());
+        var body = new { timeZone = "Pacific/Kiritimati" };
+        using var token = _factory.TokenClient();
+        Assert.Equal(HttpStatusCode.Forbidden, (await token.PutAsJsonAsync(path, body)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, path, member, body)).StatusCode);
+        Assert.Equal("time_zone_invalid", await Code(await Send(HttpMethod.Put, path, member, new { timeZone = "+14:00" })));
+        var me = await Json(await Get("/api/v1/auth/me", member));
+        Assert.False(me.GetProperty("timeZoneNoticePending").GetBoolean());
+        Assert.Equal("Pacific/Kiritimati", me.GetProperty("timeZone").GetString());
+        Assert.Equal("UTC", me.GetProperty("defaultTimeZone").GetString());
+        Assert.Null((await Json(await Get("/api/v1/auth/me", admin))).GetProperty("timeZone").GetString());
+        var listed = (await Json(await Get("/api/v1/users", admin))).GetProperty("items").EnumerateArray().Single(u => u.GetProperty("id").GetGuid() == memberId);
+        Assert.Equal("Pacific/Kiritimati", listed.GetProperty("timeZone").GetString());
+        Assert.Equal("time_zone_already_set", await Code(await Send(HttpMethod.Put, path, member, new { onlyIfUnset = true })));
+        Assert.Equal("Pacific/Kiritimati", (await Json(await Get("/api/v1/auth/me", member))).GetProperty("timeZone").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, path, member, new { timeZone = "Etc/UTC" })).StatusCode);
+        Assert.Equal("Etc/UTC", (await Json(await Get("/api/v1/auth/me", member))).GetProperty("timeZone").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, path, member, new { timeZone = "" })).StatusCode);
+        Assert.Null((await Json(await Get("/api/v1/auth/me", member))).GetProperty("timeZone").GetString());
+        Assert.False((await Json(await Get("/api/v1/auth/me", member))).GetProperty("timeZoneNoticePending").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Keeping_the_server_default_dismisses_the_notice_across_sessions()
+    {
+        _factory.CreateUser("bob");
+        var member = await _factory.LoginAsync("bob");
+        const string path = "/api/v1/account/time-zone";
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, path, member, new { onlyIfUnset = true })).StatusCode);
+        var second = await _factory.LoginAsync("bob");
+        var me = await Json(await Get("/api/v1/auth/me", second));
+        Assert.False(me.GetProperty("timeZoneNoticePending").GetBoolean());
+        Assert.Null(me.GetProperty("timeZone").GetString());
+        Assert.Equal("time_zone_already_set", await Code(await Send(HttpMethod.Put, path, member, new { timeZone = "America/Chicago", onlyIfUnset = true })));
+    }
+
+    [Fact]
     public async Task User_management_is_admin_session_only()
     {
         var memberId = _factory.CreateUser("bob");
@@ -97,15 +154,22 @@ public sealed class UserTests : IDisposable
 
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, "/api/v1/account-setup/check", null, new { token = (token[0] == 'x' ? "y" : "x") + token[1..] })).StatusCode);
         var check = await Send(HttpMethod.Post, "/api/v1/account-setup/check", null, new { token });
-        Assert.Equal("carol", (await Json(check)).GetProperty("userName").GetString());
+        var invitation = await Json(check);
+        Assert.Equal("carol", invitation.GetProperty("userName").GetString());
+        Assert.True(invitation.GetProperty("isNew").GetBoolean());
 
         var weak = await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token, password = "short" });
         Assert.Equal("password_too_short", await Code(weak));
 
-        var done = await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token, password = "a perfectly fine passphrase" });
+        var invalid = await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token, password = "a perfectly fine passphrase", timeZone = "+05:45" });
+        Assert.Equal("time_zone_invalid", await Code(invalid));
+        var done = await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token, password = "a perfectly fine passphrase", timeZone = "Asia/Kathmandu" });
         Assert.Equal(HttpStatusCode.NoContent, done.StatusCode);
         var session = AvenvailFactory.SessionCookie(done)!;
-        Assert.Equal("carol", (await Json(await Get("/api/v1/auth/me", session))).GetProperty("name").GetString());
+        var me = await Json(await Get("/api/v1/auth/me", session));
+        Assert.Equal("carol", me.GetProperty("name").GetString());
+        Assert.Equal("Asia/Kathmandu", me.GetProperty("timeZone").GetString());
+        Assert.False(me.GetProperty("timeZoneNoticePending").GetBoolean());
 
         Assert.Equal("setup_link_invalid", await Code(await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token, password = "another fine passphrase" })));
         await _factory.LoginAsync("carol", "a perfectly fine passphrase");
@@ -202,13 +266,17 @@ public sealed class UserTests : IDisposable
         var bob = await _factory.LoginAsync("bob");
         var admin = await _factory.ConfirmedLoginAsync();
 
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, "/api/v1/account/time-zone", bob, new { timeZone = "America/Chicago" })).StatusCode);
         var reset = await Json(await Send(HttpMethod.Post, $"/api/v1/users/{bobId}/setup-link", admin));
         Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/auth/me", bob)).StatusCode);
         Assert.Equal("invalid_credentials", await Code(await Send(HttpMethod.Post, "/api/v1/auth/login", null, new { userName = "bob", password = AvenvailFactory.AdminPassword })));
 
         var token = Token(reset.GetProperty("setupUrl").GetString()!);
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token, password = "a brand new passphrase" })).StatusCode);
-        await _factory.LoginAsync("bob", "a brand new passphrase");
+        var link = await Json(await Send(HttpMethod.Post, "/api/v1/account-setup/check", null, new { token }));
+        Assert.False(link.GetProperty("isNew").GetBoolean());
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token, password = "a brand new passphrase", timeZone = "Europe/London" })).StatusCode);
+        var session = await _factory.LoginAsync("bob", "a brand new passphrase");
+        Assert.Equal("America/Chicago", (await Json(await Get("/api/v1/auth/me", session))).GetProperty("timeZone").GetString());
         Assert.Contains("user.password_reset", AuditActions(bobId).Select(a => a.GetProperty("Action").GetString()));
     }
 

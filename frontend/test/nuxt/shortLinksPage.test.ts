@@ -52,6 +52,15 @@ describe('short links page', () => {
 		expect([...document.body.querySelectorAll('[data-testid="short-links"] tbody tr')]).toHaveLength(1)
 	})
 
+	it('names the zone and offset of an expiry in its tooltip', async () => {
+		useState<Me | null>('me').value = { timeZone: 'America/Chicago' } as Me
+		listShortLinks.mockResolvedValue({ data: { items: [link('docs', { expiresAt: '2099-01-05T15:30:00Z' }), link('open')], nextCursor: null } })
+		await mount()
+		const titles = [...document.body.querySelectorAll('[data-testid="short-links"] tbody td[title]')].map(e => e.getAttribute('title'))
+		expect(titles).toEqual([expect.stringContaining('America/Chicago (UTC\u221206:00)')])
+		useState<Me | null>('me').value = null
+	})
+
 	it('refreshes clicks while the page is open, even with live updates connected', async () => {
 		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
 		listShortLinks.mockResolvedValue({ data: { items: [link('docs')], nextCursor: null } })

@@ -29,10 +29,10 @@ public sealed class DescribeImageNode : AiNodeDescriptor<DescribeImageNode.Setti
             Choice(DescriptionLength.Detailed, "Detailed", Help = "Subjects, setting, visible text and notable details, in a paragraph or two.")] DescriptionLength Length = DescriptionLength.Short,
         [property: Setting("Language", Placeholder = "English"), MaxLength(50), Group("description")] string? Language = null,
         [property: Setting("Instructions", Placeholder = "Such as: mention the product name when one is visible"), Multiline, TextFormat(TextFormatAttribute.Markdown), MaxLength(2_000), Group("instructions")] string? Instructions = null,
-        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = "0.2"), Group("generation"), Range(0.0, 2.0)] double? Temperature = null,
-        [property: Setting("Max output tokens", Placeholder = ConnectionDefault), Group("generation"), Range(1, 1_000_000)] int? MaxOutputTokens = null,
-        [property: Setting("Max input characters", Placeholder = ConnectionDefault), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
-        [property: Setting("When text is too long"), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail)
+        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = "0.2", Span = SettingSpan.Half), Group("generation"), Range(0.0, 2.0)] double? Temperature = null,
+        [property: Setting("Max output tokens", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), Range(1, 1_000_000)] int? MaxOutputTokens = null,
+        [property: Setting("Max input characters", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
+        [property: Setting("When text is too long", Span = SettingSpan.Half), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail)
         : IAiStepSettings
     {
         bool IAiStepSettings.RequireStructuredOutput => false;
@@ -123,10 +123,10 @@ public sealed class SummarizeNode : AiNodeDescriptor<SummarizeNode.Settings>
             Choice(SummaryLength.Bullets, "Bullet points", Help = "Up to five, as a Markdown list.")] SummaryLength Length = SummaryLength.Paragraph,
         [property: Setting("Language", Placeholder = "The content's language"), MaxLength(50), Group("summary")] string? Language = null,
         [property: Setting("Instructions", Placeholder = "Such as: focus on amounts and deadlines"), Multiline, TextFormat(TextFormatAttribute.Markdown), MaxLength(2_000), Group("instructions")] string? Instructions = null,
-        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = "0.2"), Group("generation"), Range(0.0, 2.0)] double? Temperature = null,
-        [property: Setting("Max output tokens", Placeholder = ConnectionDefault), Group("generation"), Range(1, 1_000_000)] int? MaxOutputTokens = null,
-        [property: Setting("Max input characters", Placeholder = ConnectionDefault), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
-        [property: Setting("When text is too long"), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail)
+        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = "0.2", Span = SettingSpan.Half), Group("generation"), Range(0.0, 2.0)] double? Temperature = null,
+        [property: Setting("Max output tokens", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), Range(1, 1_000_000)] int? MaxOutputTokens = null,
+        [property: Setting("Max input characters", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
+        [property: Setting("When text is too long", Span = SettingSpan.Half), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail)
         : IAiStepSettings
     {
         bool IAiStepSettings.RequireStructuredOutput => false;
@@ -187,10 +187,10 @@ public sealed class GenerateTextNode : AiNodeDescriptor<GenerateTextNode.Setting
         [property: Setting("Format"), Group("prompt"),
             Choice(AiTextFormat.Plain, "Plain text"),
             Choice(AiTextFormat.Markdown, "Markdown", Help = "Headings, lists and emphasis, for notifications and attachments that show Markdown.")] AiTextFormat Format = AiTextFormat.Plain,
-        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = "0.7"), Group("generation"), Range(0.0, 2.0)] double? Temperature = null,
-        [property: Setting("Max output tokens", Placeholder = ConnectionDefault), Group("generation"), Range(1, 1_000_000)] int? MaxOutputTokens = null,
-        [property: Setting("Max input characters", Placeholder = ConnectionDefault), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
-        [property: Setting("When text is too long"), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail)
+        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = "0.7", Span = SettingSpan.Half), Group("generation"), Range(0.0, 2.0)] double? Temperature = null,
+        [property: Setting("Max output tokens", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), Range(1, 1_000_000)] int? MaxOutputTokens = null,
+        [property: Setting("Max input characters", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
+        [property: Setting("When text is too long", Span = SettingSpan.Half), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail)
         : IAiStepSettings
     {
         bool IAiStepSettings.RequireStructuredOutput => false;
@@ -215,11 +215,11 @@ public sealed class GenerateTextNode : AiNodeDescriptor<GenerateTextNode.Setting
 
     public override IReadOnlyList<SettingGroup> Groups =>
     [
-        new("model", "Model", Collapsible: false, Columns: 2),
+        new("model", "Model", Collapsible: false),
         Task,
         new("inputs", InputsLabel, Collapsible: false, AddOptional: true,
             Help: "Optional material the text is about. It's sent separately from your instructions."),
-        new("generation", "Generation settings", EmptySummary: "Connection defaults", Advanced: true, Columns: 2),
+        new("generation", "Generation settings", EmptySummary: "Connection defaults", Advanced: true),
     ];
 
     protected override string InputsLabel => "What is it about?";

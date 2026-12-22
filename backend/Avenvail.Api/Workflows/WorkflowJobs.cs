@@ -106,7 +106,7 @@ public sealed class WorkflowStarter(
                 ["source"] = JsonNode.Parse(source),
             };
             await using var tx = await db.Database.BeginTransactionAsync(ct);
-            var run = engine.AddRun(db, workflow, revision, data, Guid.CreateVersion7(), null, 0, [], test: true, switches);
+            var run = await engine.AddRunAsync(db, workflow, revision, data, Guid.CreateVersion7(), null, 0, [], ct, test: true, switches);
             var path = WorkingStorage.WorkingPath(run.Id, item.Id);
             db.WorkingItems.Add(new WorkingItem
             {
@@ -174,7 +174,7 @@ public sealed class WorkflowStarter(
         }
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var run = engine.AddRun(db, workflow, revision, data, subject, eventId, depth, ancestry, test, switches, assistantTokenId);
+        var run = await engine.AddRunAsync(db, workflow, revision, data, subject, eventId, depth, ancestry, ct, test, switches, assistantTokenId);
         try
         {
             await db.SaveChangesAsync(ct);

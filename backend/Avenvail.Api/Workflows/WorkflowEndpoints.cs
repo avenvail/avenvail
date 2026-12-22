@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
+using Avenvail.Api.Configuration;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
@@ -48,18 +50,28 @@ public static class WorkflowEndpoints
     /// <param name="Allowed">Whether AI assistants may run the workflow, directly or through changes they make.</param>
     public sealed record AllowAssistantsRequest(bool Allowed);
 
-    public sealed record WorkflowDetail(WorkflowItem Workflow, JsonNode? Draft, JsonNode? Published, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps, JsonNode? Layout);
+    public sealed record WorkflowDetail(WorkflowItem Workflow, JsonNode? Draft, JsonNode? Published, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps, JsonNode? Layout,
+        ZoneItem? TimeZone, ZoneItem? ScheduleTimeZone);
+
+    public sealed record ZoneItem(string Id, [property: ApiValues("workflow", "schedule", "account", "server", "fallback")] string Source)
+    {
+        public static ZoneItem From(ResolvedTimeZone zone) => new(zone.Id, zone.Source);
+    }
 
     public sealed record OutputItem(string Name, [property: ApiValues(typeof(WorkflowType), KebabCase = true)] string Type, bool Sensitive, string? Format = null);
 
     public sealed record ShapeItem(string StepId, IReadOnlyList<string> Ports, IReadOnlyList<OutputItem> Outputs);
 
-    public sealed record ValidationResponse(bool Valid, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps);
+    public sealed record ValidationResponse(bool Valid, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public JsonObject? UpgradedDefinition { get; init; }
+    }
 
     public sealed record RunItem(
         Guid Id, Guid WorkflowId, Guid RevisionId, [property: ApiValues(typeof(RunState))] string State, Guid? SubjectFileId, int RetryNumber, bool CancelRequested,
         DateTime CreatedAt, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorCode, string? ErrorMessage, bool HistoryDeleted, bool Retryable,
-        bool Test, bool Intake, string? SubjectFileName = null, bool TestExternalProcessing = false, bool TestExternalMutations = false);
+        bool Test, bool Intake, string TimeZone, string? SubjectFileName = null, bool TestExternalProcessing = false, bool TestExternalMutations = false);
 
     public sealed record ReservationItem(Guid FileId, [property: ApiValues(typeof(ReservationStates))] string State, string OnFailure, string? CommittedByStepId, DateTime? QuarantinedAt, DateTime? ExpiresAt);
 
@@ -148,17 +160,11 @@ public static class WorkflowEndpoints
         }.ToJsonString();
 
     /// <param name="runsOnFiles">Only active workflows that chosen files can be sent to.</param>
-    private static async Task<IResult> ListAsync(bool? runsOnFiles, ClaimsPrincipal user, AvenvailDbContext db, NodeRegistry registry, CancellationToken ct)
+    private static async Task<IResult> ListAsync(bool? runsOnFiles, ClaimsPrincipal user, AvenvailDbContext db, NodeRegistry registry, TimeZoneResolver zones, CancellationToken ct)
     {
         var ownerId = FileEndpoints.OwnerId(user);
-        var workflows = await db.Workflows.Where(w => w.OwnerId == ownerId && w.DeletedAt == null)
-            .OrderBy(w => w.Kind).ThenBy(w => w.Priority).ThenBy(w => w.Name).ThenBy(w => w.Id)
-            .ToListAsync(ct);
-        var items = new List<WorkflowItem>();
-        foreach (var w in workflows)
-        {
-            items.Add(await ItemAsync(db, w, ct));
-        }
+        var workflows = db.Workflows.Where(w => w.OwnerId == ownerId && w.DeletedAt == null);
+        var items = await ItemsAsync(db, workflows, zones, ct);
         if (runsOnFiles == true)
         {
             items = items.Where(i => i.Enabled && i.TriggerType is { } type && registry.Find(type)?.Descriptor is IWorkflowTrigger { RunsOnFiles: true }).ToList();
@@ -166,7 +172,7 @@ public static class WorkflowEndpoints
         return Results.Ok(new { items });
     }
 
-    private static async Task<IResult> CreateAsync(CreateRequest body, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    private static async Task<IResult> CreateAsync(CreateRequest body, ClaimsPrincipal user, AvenvailDbContext db, TimeZoneResolver zones, CancellationToken ct)
     {
         var name = body.Name?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > 100)
@@ -187,10 +193,10 @@ public static class WorkflowEndpoints
         db.Workflows.Add(workflow);
         db.WorkflowDrafts.Add(new WorkflowDraft { WorkflowId = workflow.Id, Definition = definition });
         await db.SaveChangesAsync(ct);
-        return Results.Created($"/api/v1/workflows/{workflow.Id}", await ItemAsync(db, workflow, ct));
+        return Results.Created($"/api/v1/workflows/{workflow.Id}", await ItemAsync(db, workflow, zones, ct));
     }
 
-    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, CancellationToken ct)
+    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, TimeZoneResolver zones, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -199,10 +205,16 @@ public static class WorkflowEndpoints
         var draft = await db.WorkflowDrafts.SingleAsync(d => d.WorkflowId == id, ct);
         var published = await PublishedAsync(db, workflow, ct);
         var result = await validator.ValidateAsync(draft.Definition, workflow.Kind, workflow.OwnerId, AuthPolicies.IsAdmin(user), ct);
-        return Results.Ok(new WorkflowDetail(await ItemAsync(db, workflow, ct), JsonNode.Parse(draft.Definition), published is null ? null : JsonNode.Parse(published.Definition), result.Issues, Shapes(result), draft.Layout is null ? null : JsonNode.Parse(draft.Layout)));
+        var definition = result.Definition;
+        var accountZone = definition is { Version: > 1 }
+            ? await db.Users.Where(u => u.Id == workflow.OwnerId).Select(u => u.TimeZone).SingleAsync(ct) : null;
+        return Results.Ok(new WorkflowDetail(await ItemAsync(db, workflow, zones, ct), JsonNode.Parse(draft.Definition), published is null ? null : JsonNode.Parse(published.Definition), result.Issues, Shapes(result),
+            draft.Layout is null ? null : JsonNode.Parse(draft.Layout),
+            definition is null ? null : ZoneItem.From(zones.Resolve(definition, accountZone)),
+            definition?.Trigger.ParsedType?.Id == ScheduleTrigger.TypeId ? ZoneItem.From(zones.ForSchedule(definition, accountZone)) : null));
     }
 
-    private static async Task<IResult> RenameAsync(Guid id, RenameRequest body, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    private static async Task<IResult> RenameAsync(Guid id, RenameRequest body, ClaimsPrincipal user, AvenvailDbContext db, TimeZoneResolver zones, CancellationToken ct)
     {
         var name = body.Name?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > 100)
@@ -216,7 +228,7 @@ public static class WorkflowEndpoints
         workflow.Name = name;
         workflow.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
-        return Results.Ok(await ItemAsync(db, workflow, ct));
+        return Results.Ok(await ItemAsync(db, workflow, zones, ct));
     }
 
     /// <summary>Deletes the workflow and cancels its unfinished runs. Run history stays until retention removes it.</summary>
@@ -242,7 +254,16 @@ public static class WorkflowEndpoints
         {
             return NotFound();
         }
-        if (body.Definition is null || Canonical(body.Definition) is not { } definition)
+        var draft = await db.WorkflowDrafts.SingleAsync(d => d.WorkflowId == id, ct);
+        if (body.Definition is not JsonObject incoming)
+        {
+            return DefinitionInvalid();
+        }
+        // A layout save may reorder keys. Keep the original bytes for the published-revision comparison.
+        var unchanged = JsonNode.DeepEquals(incoming, JsonNode.Parse(draft.Definition));
+        var upgraded = false;
+        var definition = unchanged ? draft.Definition : Canonical(incoming, out upgraded);
+        if (definition is null)
         {
             return DefinitionInvalid();
         }
@@ -251,7 +272,6 @@ public static class WorkflowEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "workflow_layout_too_large", "The editor layout is too large.");
         }
-        var draft = await db.WorkflowDrafts.SingleAsync(d => d.WorkflowId == id, ct);
         draft.Definition = definition;
         if (layout is not null)
         {
@@ -261,7 +281,7 @@ public static class WorkflowEndpoints
         workflow.UpdatedAt = draft.UpdatedAt;
         await db.SaveChangesAsync(ct);
         var result = await validator.ValidateAsync(definition, workflow.Kind, workflow.OwnerId, AuthPolicies.IsAdmin(user), ct);
-        return Results.Ok(new ValidationResponse(result.IsValid, result.Issues, Shapes(result)));
+        return Results.Ok(new ValidationResponse(result.IsValid, result.Issues, Shapes(result)) { UpgradedDefinition = upgraded ? incoming : null });
     }
 
     private static async Task<IResult> ValidateAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, CancellationToken ct)
@@ -276,7 +296,7 @@ public static class WorkflowEndpoints
     }
 
     /// <summary>Validates the draft and copies it into a new immutable revision. Running runs keep theirs.</summary>
-    private static async Task<IResult> PublishAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, NodeRegistry registry, CancellationToken ct)
+    private static async Task<IResult> PublishAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, NodeRegistry registry, TimeZoneResolver zones, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -292,7 +312,7 @@ public static class WorkflowEndpoints
         var published = await PublishedAsync(db, workflow, ct);
         if (published?.Definition == draft.Definition)
         {
-            return Results.Ok(await ItemAsync(db, workflow, ct));
+            return Results.Ok(await ItemAsync(db, workflow, zones, ct));
         }
         var trigger = (IWorkflowTrigger)registry.Find(result.Definition!.Trigger.Type)!.Descriptor;
         var number = await db.WorkflowRevisions.Where(r => r.WorkflowId == id).MaxAsync(r => (int?)r.Number, ct) ?? 0;
@@ -312,7 +332,7 @@ public static class WorkflowEndpoints
         workflow.PublishedRevisionId = revision.Id;
         workflow.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
-        return Results.Ok(await ItemAsync(db, workflow, ct));
+        return Results.Ok(await ItemAsync(db, workflow, zones, ct));
     }
 
     /// <summary>Validates the draft, snapshots it and runs the snapshot on a file in the run's test workspace.</summary>
@@ -367,7 +387,7 @@ public static class WorkflowEndpoints
             : ApiProblems.Result(StatusCodes.Status409Conflict, "test_filtered", "The trigger wouldn't start for this file. Choose another file or change the trigger's settings.");
     }
 
-    private static async Task<IResult> DiscardAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    private static async Task<IResult> DiscardAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, TimeZoneResolver zones, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -381,10 +401,10 @@ public static class WorkflowEndpoints
         draft.Definition = published.Definition;
         draft.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
-        return Results.Ok(await ItemAsync(db, workflow, ct));
+        return Results.Ok(await ItemAsync(db, workflow, zones, ct));
     }
 
-    private static async Task<IResult> EnableAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    private static async Task<IResult> EnableAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, TimeZoneResolver zones, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -397,10 +417,10 @@ public static class WorkflowEndpoints
         workflow.Enabled = true;
         workflow.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
-        return Results.Ok(await ItemAsync(db, workflow, ct));
+        return Results.Ok(await ItemAsync(db, workflow, zones, ct));
     }
 
-    private static async Task<IResult> DisableAsync(Guid id, DisableRequest? body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowEngine engine, CancellationToken ct)
+    private static async Task<IResult> DisableAsync(Guid id, DisableRequest? body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowEngine engine, TimeZoneResolver zones, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -413,11 +433,11 @@ public static class WorkflowEndpoints
         {
             await CancelOpenRunsAsync(db, engine, id, ct);
         }
-        return Results.Ok(await ItemAsync(db, workflow, ct));
+        return Results.Ok(await ItemAsync(db, workflow, zones, ct));
     }
 
     /// <summary>Allows or stops AI assistants running the workflow. Stopping takes effect for the next run they would start.</summary>
-    private static async Task<IResult> AllowAssistantsAsync(Guid id, AllowAssistantsRequest body, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    private static async Task<IResult> AllowAssistantsAsync(Guid id, AllowAssistantsRequest body, ClaimsPrincipal user, AvenvailDbContext db, TimeZoneResolver zones, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -426,7 +446,7 @@ public static class WorkflowEndpoints
         workflow.AllowAssistants = body.Allowed;
         workflow.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
-        return Results.Ok(await ItemAsync(db, workflow, ct));
+        return Results.Ok(await ItemAsync(db, workflow, zones, ct));
     }
 
     private static async Task<IResult> RunOnFilesAsync(Guid id, RunFilesRequest body, ClaimsPrincipal user, WorkflowRuns runs, CancellationToken ct) =>
@@ -658,34 +678,63 @@ public static class WorkflowEndpoints
         }
     }
 
-    internal static async Task<WorkflowItem> ItemAsync(AvenvailDbContext db, Workflow w, CancellationToken ct)
+    internal static async Task<WorkflowItem> ItemAsync(AvenvailDbContext db, Workflow w, TimeZoneResolver zones, CancellationToken ct) =>
+        (await ItemsAsync(db, db.Workflows.Where(x => x.Id == w.Id), zones, ct)).Single();
+
+    private static async Task<List<WorkflowItem>> ItemsAsync(AvenvailDbContext db, IQueryable<Workflow> workflows, TimeZoneResolver zones, CancellationToken ct)
     {
-        var draft = await db.WorkflowDrafts.Where(d => d.WorkflowId == w.Id).Select(d => d.Definition).SingleAsync(ct);
-        var published = await PublishedAsync(db, w, ct);
-        var last = await db.WorkflowRuns.Where(r => r.WorkflowId == w.Id && !r.Test).OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
-            .Select(r => new { r.Id, r.State, r.CreatedAt }).FirstOrDefaultAsync(ct);
-        var since = DateTime.UtcNow.AddDays(-7);
-        var failures = await db.WorkflowRuns.CountAsync(r => r.WorkflowId == w.Id && !r.Test && r.State == RunState.Failed && r.CreatedAt > since, ct);
-        return new WorkflowItem(
-            w.Id, w.Kind, w.Name, w.Enabled, published?.Number, published?.Definition != draft, published?.TriggerType,
-            w.CreatedAt, w.UpdatedAt, last is null ? null : new LastRun(last.Id, StateName(last.State), last.CreatedAt), failures,
-            await NextRunAsync(db, w, published, ct), w.AllowAssistants);
+        var now = DateTime.UtcNow;
+        var since = now.AddDays(-7);
+        var rows = await (
+            from w in workflows.AsNoTracking()
+            join draft in db.WorkflowDrafts on w.Id equals draft.WorkflowId
+            join owner in db.Users on w.OwnerId equals owner.Id
+            join revision in db.WorkflowRevisions on w.PublishedRevisionId equals revision.Id into revisions
+            from published in revisions.DefaultIfEmpty()
+            join s in db.Set<WorkflowSchedule>() on w.Id equals s.WorkflowId into schedules
+            from schedule in schedules.DefaultIfEmpty()
+            let lastId = db.WorkflowRuns.Where(r => r.WorkflowId == w.Id && !r.Test)
+                .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).Select(r => (Guid?)r.Id).FirstOrDefault()
+            join run in db.WorkflowRuns on lastId equals run.Id into runs
+            from last in runs.DefaultIfEmpty()
+            orderby w.Kind, w.Priority, w.Name, w.Id
+            select new
+            {
+                Workflow = w,
+                Published = published,
+                DraftChanged = published == null || published.Definition != draft.Definition,
+                Schedule = schedule,
+                owner.TimeZone,
+                Last = last == null ? null : new { last.Id, last.State, last.CreatedAt },
+                Failures = db.WorkflowRuns.Count(r => r.WorkflowId == w.Id && !r.Test && r.State == RunState.Failed && r.CreatedAt > since),
+            }).ToListAsync(ct);
+        return rows.Select(row =>
+        {
+            var w = row.Workflow;
+            var last = row.Last;
+            return new WorkflowItem(
+                w.Id, w.Kind, w.Name, w.Enabled, row.Published?.Number, row.DraftChanged, row.Published?.TriggerType,
+                w.CreatedAt, w.UpdatedAt, last is null ? null : new LastRun(last.Id, StateName(last.State), last.CreatedAt), row.Failures,
+                NextRun(w, row.Published, row.Schedule, row.TimeZone, zones, now), w.AllowAssistants);
+        }).ToList();
     }
 
     /// <summary>When an enabled schedule runs next. Until the scheduler picks up a new revision, the time it will choose.</summary>
-    private static async Task<DateTime?> NextRunAsync(AvenvailDbContext db, Workflow w, WorkflowRevision? published, CancellationToken ct)
+    private static DateTime? NextRun(Workflow w, WorkflowRevision? published, WorkflowSchedule? schedule, string? accountZone, TimeZoneResolver zones, DateTime now)
     {
         if (!w.Enabled || published is null || !published.TriggerType.StartsWith(ScheduleTrigger.TypeId + "@", StringComparison.Ordinal))
         {
             return null;
         }
-        var schedule = await db.Set<WorkflowSchedule>().AsNoTracking().SingleOrDefaultAsync(s => s.WorkflowId == w.Id && s.RevisionId == published.Id, ct);
-        if (schedule is not null)
+        if (schedule?.RevisionId != published.Id)
         {
-            return schedule.NextRunAt;
+            schedule = null;
         }
-        var now = DateTime.UtcNow;
-        return ScheduleTrigger.Next((await WorkflowEngine.LoadRevisionAsync(db, published.Id, ct)).Definition.Trigger.Settings, now, now);
+        var definition = WorkflowEngine.LoadRevision(published).Definition;
+        var zone = zones.ForSchedule(definition, accountZone);
+        return schedule is null || schedule.NeedsRecalculation(definition.Trigger.Settings, zone, now)
+            ? ScheduleTrigger.Next(definition.Trigger.Settings, now, schedule?.AnchorAt ?? now, zone.Zone)
+            : schedule.NextRunAt;
     }
 
     private static async Task<Dictionary<Guid, string>> FileNamesAsync(AvenvailDbContext db, IReadOnlyList<WorkflowRun> runs, CancellationToken ct)
@@ -699,7 +748,7 @@ public static class WorkflowEndpoints
     private static RunItem RunItemOf(WorkflowRun r) => new(
         r.Id, r.WorkflowId, r.RevisionId, StateName(r.State), r.SubjectFileId, r.RetryNumber, r.CancelRequestedAt is not null,
         r.CreatedAt, r.StartedAt, r.CompletedAt, r.ErrorCode, r.ErrorMessage, r.HistoryDeletedAt is not null,
-        r.State == RunState.Failed && r.DataDeletedAt is null && !r.Test, r.Test, r.Intake, null, r.TestExternalProcessing, r.TestExternalMutations);
+        r.State == RunState.Failed && r.DataDeletedAt is null && !r.Test, r.Test, r.Intake, r.TimeZone, null, r.TestExternalProcessing, r.TestExternalMutations);
 
     private static Task<WorkflowRevision?> PublishedAsync(AvenvailDbContext db, Workflow w, CancellationToken ct) =>
         w.PublishedRevisionId is { } revisionId
@@ -718,12 +767,16 @@ public static class WorkflowEndpoints
         return db.WorkflowRuns.SingleOrDefaultAsync(r => r.Id == id && r.OwnerId == ownerId, ct);
     }
 
-    internal static string? Canonical(JsonNode definition)
+    internal static string? Canonical(JsonNode definition) => Canonical(definition, out _);
+
+    private static string? Canonical(JsonNode definition, out bool upgraded)
     {
-        if (definition is not JsonObject)
+        upgraded = false;
+        if (definition is not JsonObject obj)
         {
             return null;
         }
+        upgraded = WorkflowDefinition.UpgradeDraft(obj);
         var json = definition.ToJsonString();
         return System.Text.Encoding.UTF8.GetByteCount(json) > WorkflowDefinition.MaxBytes ? null : json;
     }

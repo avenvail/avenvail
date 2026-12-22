@@ -410,7 +410,7 @@ public sealed class IntakeService(
             ["content"] = JsonSerializer.SerializeToNode(content, WorkflowJson.Options),
             ["source"] = JsonSerializer.SerializeToNode(source, WorkflowJson.Options),
         };
-        var run = engine.AddRun(db, workflow, revision, triggerData, file.Id, null, 0, []);
+        var run = await engine.AddRunAsync(db, workflow, revision, triggerData, file.Id, null, 0, [], ct);
         var path = WorkingStorage.WorkingPath(run.Id, itemId);
         db.WorkingItems.Add(new WorkingItem
         {

@@ -34,10 +34,10 @@ public sealed class DetectNode : AiNodeDescriptor<DetectNode.Settings>
         [property: Setting("Model"), MaxLength(200), Editor(EditorAttribute.AiModel), Group("model")] string? Model = null,
         [property: Setting("Minimum confidence", Help = "Answers less certain than this, from 0.5 to 1, take the Unsure exit."), Group("question"), Range(0.5, 1.0)] double MinConfidence = 0.7,
         [property: Setting("Instructions", Placeholder = "Such as: an order confirmation counts as a receipt"), Multiline, TextFormat(TextFormatAttribute.Markdown), MaxLength(2_000), Group("instructions")] string? Instructions = null,
-        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = ConnectionDefault), Group("generation"), VisibleWhen("method", DetectMethod.Language), Range(0.0, 2.0)] double? Temperature = null,
-        [property: Setting("Max output tokens", Placeholder = ConnectionDefault), Group("generation"), VisibleWhen("method", DetectMethod.Language), Range(1, 1_000_000)] int? MaxOutputTokens = null,
-        [property: Setting("Max input characters", Placeholder = ConnectionDefault), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
-        [property: Setting("When text is too long"), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail,
+        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), VisibleWhen("method", DetectMethod.Language), Range(0.0, 2.0)] double? Temperature = null,
+        [property: Setting("Max output tokens", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), VisibleWhen("method", DetectMethod.Language), Range(1, 1_000_000)] int? MaxOutputTokens = null,
+        [property: Setting("Max input characters", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
+        [property: Setting("When text is too long", Span = SettingSpan.Half), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail,
         [property: Setting("Require structured output", Help = RequireHelp), Group("generation"), VisibleWhen("method", DetectMethod.Language)] bool RequireStructuredOutput = false)
         : IAiStepSettings;
 
@@ -199,10 +199,10 @@ public sealed class SuggestTagsNode : AiNodeDescriptor<SuggestTagsNode.Settings>
         [property: Setting("Most new tags"), Group("tags"), VisibleWhen("whenNoTagFits", NoTagFits.SuggestNew), Range(1, 3)] int MaxNewTags = 2,
         [property: Setting("Minimum probability", Help = "Tags less likely than this, from 0 to 1, aren't chosen."), Group("tags"), VisibleWhen("method", SuggestTagsMethod.Decision), Range(0.0, 1.0)] double MinProbability = 0.5,
         [property: Setting("Instructions", Placeholder = "Such as: prefer one specific tag over several broad ones"), Multiline, TextFormat(TextFormatAttribute.Markdown), MaxLength(2_000), Group("instructions")] string? Instructions = null,
-        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = ConnectionDefault), Group("generation"), VisibleWhen("method", SuggestTagsMethod.Language), Range(0.0, 2.0)] double? Temperature = null,
-        [property: Setting("Max output tokens", Placeholder = ConnectionDefault), Group("generation"), VisibleWhen("method", SuggestTagsMethod.Language), Range(1, 1_000_000)] int? MaxOutputTokens = null,
-        [property: Setting("Max input characters", Placeholder = ConnectionDefault), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
-        [property: Setting("When text is too long"), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail,
+        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), VisibleWhen("method", SuggestTagsMethod.Language), Range(0.0, 2.0)] double? Temperature = null,
+        [property: Setting("Max output tokens", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), VisibleWhen("method", SuggestTagsMethod.Language), Range(1, 1_000_000)] int? MaxOutputTokens = null,
+        [property: Setting("Max input characters", Placeholder = ConnectionDefault, Span = SettingSpan.Half), Group("generation"), Range(1, 10_000_000)] int? MaxInputCharacters = null,
+        [property: Setting("When text is too long", Span = SettingSpan.Half), Group("generation")] OversizedInput WhenTooLong = OversizedInput.Fail,
         [property: Setting("Require structured output", Help = RequireHelp), Group("generation"), VisibleWhen("method", SuggestTagsMethod.Language)] bool RequireStructuredOutput = false)
         : IAiStepSettings;
 

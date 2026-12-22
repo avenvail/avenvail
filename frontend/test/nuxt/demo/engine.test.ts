@@ -8,6 +8,12 @@ import { demoStore, fileNamed, snapshot } from './helpers'
 const values = { trigger: { file: { name: 'Tea with lemon.jpg', size: 2048, createdAt: '2026-03-04T05:06:07Z', tags: ['food', 'drinks'] } } }
 
 describe('demo templates', () => {
+	it('uses the run zone for instants and version 1 local times, leaving calendar dates unchanged', () => {
+		expect(render('{{ trigger.file.createdAt | date }}', values, 'America/Chicago')).toBe('2026-03-03')
+		expect(render('{{ at | date }}', { at: '2027-01-15T12:00' }, 'Pacific/Kiritimati')).toBe('2027-01-16')
+		expect(render('{{ at | date }}', { at: '2027-01-15' }, 'America/Chicago')).toBe('2027-01-15')
+	})
+
 	it('renders values and filters like the engine', () => {
 		expect(render('{{ trigger.file.name | lower | slug }}', values)).toBe('tea-with-lemon-jpg')
 		expect(render('{{ trigger.file.createdAt | date: \'yyyy-MM\' }}', values)).toBe('2026-03')

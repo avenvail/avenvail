@@ -1,0 +1,133 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.homeassistant.camera-log",
+  "name": "Keep a searchable log of camera alerts",
+  "description": "When Home Assistant calls the workflow while nobody's home, such as when a camera sees motion, saves the camera's image with an AI description that search finds, and sends both to your phone through the Home Assistant app.",
+  "icon": "cctv",
+  "category": "notifications",
+  "keywords": ["log", "history", "search", "home assistant", "camera", "security", "motion", "alert", "away", "nobody home", "describe", "notification", "phone", "companion app", "smart home"],
+  "overview": [
+    "Home Assistant calls the workflow's webhook with a camera, such as camera.driveway, when an automation runs.",
+    "Avenvail checks zone.home and stops when someone is home.",
+    "Avenvail gets the camera's current image and AI describes who or what is there.",
+    "The image is saved in Camera alerts with the description as an attachment, so searching for something like a delivery van finds it later.",
+    "Your phone shows the photo and the description through the Home Assistant app, with a share link that lasts a week."
+  ],
+  "inputs": [
+    {
+      "key": "notify",
+      "type": "text",
+      "name": "Phone",
+      "description": "Your phone's notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone. Leave it empty to choose the phone in the editor.",
+      "required": false,
+      "maxLength": 200
+    }
+  ],
+  "resources": [
+    { "key": "ai", "type": "connection", "name": "AI connection" },
+    { "key": "homeassistant", "type": "connection", "name": "Home Assistant connection" },
+    { "key": "alerts", "type": "folder", "name": "Camera alerts", "description": "Alert photos go in a folder per month inside it." },
+    { "key": "alert", "type": "tag", "name": "camera alert" }
+  ],
+  "definition": {
+    "schemaVersion": 2,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.webhook@1",
+      "settings": {}
+    },
+    "steps": [
+      {
+        "id": "home",
+        "type": "avenvail.homeassistant.state@1",
+        "settings": {
+          "connection": { "resource": "homeassistant" },
+          "entity": "zone.home"
+        }
+      },
+      {
+        "id": "away",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": { "ref": "steps.home.number" },
+              "operator": "equals",
+              "operand": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "snapshot",
+        "type": "avenvail.homeassistant.camera-snapshot@1",
+        "settings": {
+          "connection": { "resource": "homeassistant" },
+          "camera": { "ref": "trigger.body.camera" }
+        }
+      },
+      {
+        "id": "describe",
+        "type": "avenvail.ai.describe-image@1",
+        "settings": {
+          "connection": { "resource": "ai" },
+          "image": { "ref": "steps.snapshot.image" },
+          "length": "short",
+          "instructions": "This is a security camera picture. Say who or what is there and what they are doing, such as a person carrying a box to the door, a white van in the driveway or a cat on the porch, with details that help find it later, such as clothing, colours and vehicles. When nothing is moving or no one is there, say so."
+        }
+      },
+      {
+        "id": "save",
+        "type": "avenvail.core.save-file@1",
+        "settings": {
+          "content": { "ref": "steps.snapshot.image" },
+          "name": {
+            "template": "{{ steps.snapshot.cameraName }} {{ steps.snapshot.takenAt | date: 'yyyy-MM-dd HH.mm.ss' }}"
+          },
+          "folder": { "resource": "alerts" },
+          "createPath": {
+            "template": "{{ steps.snapshot.takenAt | date: 'yyyy-MM' }}"
+          },
+          "tags": [
+            { "resource": "alert" }
+          ]
+        }
+      },
+      {
+        "id": "attach",
+        "type": "avenvail.core.add-attachment@1",
+        "settings": {
+          "name": "Description",
+          "content": { "ref": "steps.describe.description" },
+          "kind": "text",
+          "target": { "ref": "steps.save.file" }
+        }
+      },
+      {
+        "id": "notify",
+        "type": "avenvail.homeassistant.notify@1",
+        "settings": {
+          "connection": { "resource": "homeassistant" },
+          "phone": { "input": "notify" },
+          "title": {
+            "template": "{{ steps.snapshot.cameraName }}"
+          },
+          "message": { "ref": "steps.describe.description" },
+          "attachFile": true,
+          "file": { "ref": "steps.save.file" },
+          "linkExpiresIn": "P7D"
+        }
+      }
+    ],
+    "edges": [
+      { "from": "trigger", "to": "home" },
+      { "from": "home", "to": "away" },
+      { "from": "away", "port": "true", "to": "snapshot" },
+      { "from": "snapshot", "to": "describe" },
+      { "from": "describe", "to": "save" },
+      { "from": "save", "to": "attach" },
+      { "from": "attach", "to": "notify" }
+    ]
+  }
+}

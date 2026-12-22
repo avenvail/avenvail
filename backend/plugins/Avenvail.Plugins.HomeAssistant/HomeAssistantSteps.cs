@@ -95,7 +95,7 @@ public sealed class SendToHomeAssistantAppNode : NodeDescriptor<SendToHomeAssist
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = HomeAssistantSteps.ConnectionPlaceholder), Required, Connection(HomeAssistantApi.CapabilityId, HomeAssistantApi.CapabilityVersion), Group("homeassistant")] ConnectionRef Connection,
         [property: Setting("Phone", Help = "The phone's notify action. The Home Assistant app adds one for each phone, such as notify.mobile_app_pixel_9.", Placeholder = "notify.mobile_app_pixel_9"), Required, ConnectionOptions(HomeAssistantLists.Phones), Summary, MaxLength(200), Group("message")] string Phone,
-        [property: Setting("Message"), Required, Bindable, MaxLength(4000), Group("message")] string Message,
+        [property: Setting("Message"), Multiline, Required, Bindable, MaxLength(4000), Group("message")] string Message,
         [property: Setting("Title", Placeholder = "None"), Bindable, MaxLength(500), Group("message")] string? Title = null,
         [property: Setting("Attach a file", Help = "Avenvail makes a share link for it, which the notification opens when tapped. A photo also shows in the notification. Your phone must be able to reach Avenvail."), Group("file")] bool AttachFile = false,
         [property: Setting("File"), Bindable, VisibleWhen("attachFile", true), Group("file")] FileRef? File = null,
@@ -177,11 +177,12 @@ public sealed class AddHomeAssistantEventNode : NodeDescriptor<AddHomeAssistantE
 {
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = HomeAssistantSteps.ConnectionPlaceholder), Required, Connection(HomeAssistantApi.CapabilityId, HomeAssistantApi.CapabilityVersion), Group("homeassistant")] ConnectionRef Connection,
-        [property: Setting("Calendar", Help = "A calendar that takes new events, such as a Local calendar.", Placeholder = "calendar.family"), Required, ConnectionOptions(HomeAssistantLists.Calendars), Bindable, Summary, MaxLength(255), Group("event")] string Calendar,
-        [property: Setting("Title"), Required, Bindable, MaxLength(500), Group("event")] string Title,
-        [property: Setting("Starts", Help = "A date such as 2027-01-15 for an all-day event, or a date and time such as 2027-01-15T09:00 in Home Assistant's time zone."), Required, Bindable, Editor(EditorAttribute.DateOrTime), MaxLength(100), Group("event")] string Starts,
-        [property: Setting("Ends", Help = "Empty means an hour later, or the end of the day for an all-day event.", Placeholder = "An hour after it starts"), Bindable, Editor(EditorAttribute.DateOrTime), MaxLength(100), Group("event")] string? Ends = null,
-        [property: Setting("Description", Placeholder = "None"), Bindable, MaxLength(4000), Group("event")] string? Description = null);
+        [property: Setting("Calendar", Help = "A calendar that takes new events, such as a Local calendar.", Placeholder = "calendar.family", Span = SettingSpan.Half), Required, ConnectionOptions(HomeAssistantLists.Calendars), Bindable, Summary, MaxLength(255), Group("event")] string Calendar,
+        [property: Setting("Title", Span = SettingSpan.Half), Required, Bindable, MaxLength(500), Group("event")] string Title,
+        [property: Setting("Starts", Help = "A date such as 2027-01-15 for an all-day event, or a date and time such as 2027-01-15T09:00 in Home Assistant's time zone.", Span = SettingSpan.Half), Required, Bindable, Editor(EditorAttribute.DateOrTime), MaxLength(100), Group("event")] string Starts,
+        [property: Setting("Ends", Help = "Empty means an hour later, or the end of the day for an all-day event.", Placeholder = "An hour after it starts", Span = SettingSpan.Half), Bindable, Editor(EditorAttribute.DateOrTime), MaxLength(100), Group("event")] string? Ends = null,
+        [property: Setting("Description", Placeholder = "None"), Multiline, Bindable, MaxLength(4000), Group("event")] string? Description = null,
+        [property: Setting("Location", Help = "Where it is, such as an address.", Placeholder = "None"), Bindable, MaxLength(500), Group("event")] string? Location = null);
 
     public override string Id => "avenvail.homeassistant.calendar-event";
     public override int Version => 1;
@@ -244,6 +245,10 @@ public sealed class AddHomeAssistantEventExecutor : INodeExecutor<AddHomeAssista
         {
             data["description"] = description;
         }
+        if (HomeAssistantSteps.Clean(s.Location) is { } location)
+        {
+            data["location"] = location;
+        }
         await HomeAssistantSteps.RunAsync(step, s.Connection, "calendar.create_event", data, ct);
         return NodeResult.Next(new { start = start.ToString(), end = end.ToString(), allDay = start.AllDay });
     }
@@ -253,10 +258,14 @@ public sealed class AddHomeAssistantToDoNode : NodeDescriptor<AddHomeAssistantTo
 {
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = HomeAssistantSteps.ConnectionPlaceholder), Required, Connection(HomeAssistantApi.CapabilityId, HomeAssistantApi.CapabilityVersion), Group("homeassistant")] ConnectionRef Connection,
-        [property: Setting("To-do list", Help = "A list that takes new items, such as a Local to-do list or Shopping list.", Placeholder = "todo.household"), Required, ConnectionOptions(HomeAssistantLists.ToDoLists), Bindable, Summary, MaxLength(255), Group("item")] string List,
-        [property: Setting("Item"), Required, Bindable, MaxLength(500), Group("item")] string Item,
+        [property: Setting("To-do list", Help = "A list that takes new items, such as a Local to-do list or Shopping list.", Placeholder = "todo.household", Span = SettingSpan.Half), Required, ConnectionOptions(HomeAssistantLists.ToDoLists), Bindable, Summary, MaxLength(255), Group("item")] string List,
+        [property: Setting("Item", Help = "Leave empty when Items lists them.", Span = SettingSpan.Half), Bindable, MaxLength(MaxItemLength), Group("item")] string? Item = null,
         [property: Setting("Due", Help = "A date such as 2027-01-15, or a date and time such as 2027-01-15T09:00. Empty means no due date.", Placeholder = "No due date"), Bindable, Editor(EditorAttribute.DateOrTime), MaxLength(100), Group("item")] string? Due = null,
-        [property: Setting("Description", Placeholder = "None"), Bindable, MaxLength(4000), Group("item")] string? Description = null);
+        [property: Setting("Description", Placeholder = "None"), Multiline, Bindable, MaxLength(4000), Group("item")] string? Description = null,
+        [property: Setting("Items", Help = "Several items at once, such as the tasks an AI extract step found, instead of Item. Each gets the same due date and description. An empty list adds nothing.", Placeholder = "Only Item"), Bindable, MaxLength(MaxItems), Group("items")] IReadOnlyList<string>? Items = null);
+
+    public const int MaxItems = 50;
+    public const int MaxItemLength = 500;
 
     public override string Id => "avenvail.homeassistant.todo-item";
     public override int Version => 1;
@@ -269,21 +278,39 @@ public sealed class AddHomeAssistantToDoNode : NodeDescriptor<AddHomeAssistantTo
     public override TimeSpan Timeout => TimeSpan.FromMinutes(1);
     public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
     public override string Name => "Add Home Assistant to-do";
-    public override string Description => "Adds an item to a Home Assistant to-do list, with a due date if you give one.";
+    public override string Description => "Adds an item, or a list of items, to a Home Assistant to-do list, with a due date if you give one.";
     public override string Icon => "i-lucide-list-checks";
     public override IReadOnlyList<string> Aliases => ["Home Assistant to-do item", "Add to-do item", "Add task"];
     public override IReadOnlyList<string> Keywords => [.. HomeAssistantSteps.Keywords, "todo", "to-do", "task", "list", "shopping list", "reminder", "due date"];
 
-    public override IReadOnlyList<SettingGroup> Groups => [HomeAssistantSteps.ConnectionGroup, new("item", "Item", Collapsible: false)];
+    public override IReadOnlyList<SettingGroup> Groups =>
+        [HomeAssistantSteps.ConnectionGroup, new("item", "Item", Collapsible: false), new("items", "Several items", EmptySummary: "One item")];
 
     public override IReadOnlyList<NodeOutput> Outputs =>
     [
-        new("item", WorkflowType.String, Label: "Item", Description: "The item that was added."),
+        new("item", WorkflowType.String, Label: "Item", Description: "The item that was added, or the first of several.", MayBeEmpty: true),
+        new("items", WorkflowType.StringList, Label: "Items", Description: "Every item that was added."),
+        new("count", WorkflowType.Number, Label: "Count", Description: "How many items were added.", Example: "3"),
         new("due", WorkflowType.String, Label: "Due", Description: "The due date sent to Home Assistant.", MayBeEmpty: true, Example: "2027-01-15"),
     ];
 
-    public override IReadOnlyList<SettingProblem> Check(JsonObject settings) =>
-        HomeAssistantSteps.CheckEntity(settings, "list", "to-do list", "todo.household", "todo");
+    public override IReadOnlyList<SettingProblem> Check(JsonObject settings)
+    {
+        var problems = HomeAssistantSteps.CheckEntity(settings, "list", "to-do list", "todo.household", "todo");
+        var hasItem = settings["item"] switch
+        {
+            null => false,
+            JsonValue v when v.TryGetValue<string>(out var text) => !string.IsNullOrWhiteSpace(text),
+            _ => true,
+        };
+        var hasItems = settings["items"] is not (null or JsonArray { Count: 0 });
+        return (hasItem, hasItems) switch
+        {
+            (true, true) => [.. problems, new SettingProblem("/items", "items_conflict", "Use Item for one item or Items for several, not both.")],
+            (false, false) => [.. problems, new SettingProblem("/item", "setting_required", "Enter an item, or give a list in Items.")],
+            _ => problems,
+        };
+    }
 }
 
 public sealed class AddHomeAssistantToDoExecutor : INodeExecutor<AddHomeAssistantToDoNode.Settings>
@@ -292,30 +319,84 @@ public sealed class AddHomeAssistantToDoExecutor : INodeExecutor<AddHomeAssistan
     {
         var s = step.Settings;
         var list = HomeAssistantSteps.Entity(s.List, "to-do list", "todo.household", "todo");
-        var item = HomeAssistantSteps.Clean(s.Item) ?? throw new NodeException("input_invalid", "The item is empty.");
-        var data = new JsonObject { ["entity_id"] = list, ["item"] = item };
+        if (s.Items is not null && HomeAssistantSteps.Clean(s.Item) is not null)
+        {
+            throw new NodeException("settings_invalid", "Use Item for one item or Items for several, not both.");
+        }
+        List<string> items = s.Items is { } many
+            ? [.. many.Select(HomeAssistantSteps.Clean).OfType<string>().Distinct(StringComparer.Ordinal)]
+            : [HomeAssistantSteps.Clean(s.Item) ?? throw new NodeException("input_invalid", "The item is empty, and Items has no list.")];
+        if (items.FirstOrDefault(i => i.Length > AddHomeAssistantToDoNode.MaxItemLength) is { } longest)
+        {
+            throw new NodeException("input_invalid", $"“{Outbound.Sanitize(longest[..40])}…” is longer than {AddHomeAssistantToDoNode.MaxItemLength} characters.");
+        }
         string? due = null;
+        var dueKey = "due_date";
         if (HomeAssistantSteps.Clean(s.Due) is { } text)
         {
             var when = HomeAssistantWhen.Parse(text, "Due");
             due = when.ToString();
-            data[when.AllDay ? "due_date" : "due_datetime"] = due;
+            dueKey = when.AllDay ? "due_date" : "due_datetime";
         }
-        if (HomeAssistantSteps.Clean(s.Description) is { } description)
+        var description = HomeAssistantSteps.Clean(s.Description);
+        if (items.Count == 0)
         {
-            data["description"] = description;
+            step.Log("Items is empty, so nothing was added.");
         }
-        await HomeAssistantSteps.RunAsync(step, s.Connection, "todo.add_item", data, ct);
-        return NodeResult.Next(new JsonObject { ["item"] = item, ["due"] = due });
+        else
+        {
+            var client = await step.Connections.GetAsync<IHomeAssistantClient>(s.Connection, ct);
+            await step.BeginExternalAsync(ct);
+            var added = 0;
+            foreach (var item in items)
+            {
+                var data = new JsonObject { ["entity_id"] = list, ["item"] = item };
+                if (due is not null)
+                {
+                    data[dueKey] = due;
+                }
+                if (description is not null)
+                {
+                    data["description"] = description;
+                }
+                try
+                {
+                    await client.CallActionAsync("todo", "add_item", data, false, ct);
+                }
+                catch (NodeException e) when (added > 0 && e.Outcome != ExternalOutcome.Uncertain && (e.Retryable || e.RetryAfter is not null || e.RetryAt is not null))
+                {
+                    throw PartlyAdded(e.Code, e.Message, added, items.Count, e.Detail);
+                }
+                catch (RetryLaterException e) when (added > 0)
+                {
+                    throw PartlyAdded(e.Code, e.Message, added, items.Count, null);
+                }
+                added++;
+            }
+        }
+        return NodeResult.Next(new JsonObject
+        {
+            ["item"] = items.FirstOrDefault(),
+            ["items"] = new JsonArray([.. items.Select(i => JsonValue.Create(i))]),
+            ["count"] = items.Count,
+            ["due"] = due,
+        });
     }
+
+    /// <summary>
+    /// A failure after some items were added. Trying the step again would add those again, so it stops for
+    /// confirmation instead of retrying by itself.
+    /// </summary>
+    private static NodeException PartlyAdded(string code, string message, int added, int total, string? detail) =>
+        Outbound.Classified(code, $"{added} of {total} items were added before this failed, so trying again adds those again. {message}", ExternalOutcome.Uncertain, detail: detail);
 }
 
 public sealed class SetHomeAssistantValueNode : NodeDescriptor<SetHomeAssistantValueNode.Settings>
 {
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = HomeAssistantSteps.ConnectionPlaceholder), Required, Connection(HomeAssistantApi.CapabilityId, HomeAssistantApi.CapabilityVersion), Group("homeassistant")] ConnectionRef Connection,
-        [property: Setting("Helper", Help = "A Number, Text or Dropdown helper, such as input_number.electricity_billed_kwh.", Placeholder = "input_number.electricity_billed_kwh"), Required, ConnectionOptions(HomeAssistantLists.Helpers), Bindable, Summary, MaxLength(255), Group("value")] string Helper,
-        [property: Setting("Value", Help = "A number for a Number helper, text for a Text helper, or one of a Dropdown helper's options."), Required, Bindable, MaxLength(255), Group("value")] string Value);
+        [property: Setting("Helper", Help = "A Number, Text or Dropdown helper, such as input_number.electricity_billed_kwh.", Placeholder = "input_number.electricity_billed_kwh", Span = SettingSpan.Half), Required, ConnectionOptions(HomeAssistantLists.Helpers), Bindable, Summary, MaxLength(255), Group("value")] string Helper,
+        [property: Setting("Value", Help = "A number for a Number helper, text for a Text helper, or one of a Dropdown helper's options.", Span = SettingSpan.Half), Required, Bindable, MaxLength(255), Group("value")] string Value);
 
     public override string Id => "avenvail.homeassistant.set-value";
     public override int Version => 1;

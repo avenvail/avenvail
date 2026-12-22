@@ -37,9 +37,9 @@
 					<h2 id="example" class="text-2xl font-semibold tracking-tight text-highlighted">
 						Example
 					</h2>
-					<p v-if="page.example.current" class="inline-flex items-center gap-1.5 text-toned">
+					<p v-if="page.example.match" class="inline-flex items-center gap-1.5 text-toned">
 						<UIcon name="i-lucide-badge-check" class="size-4 text-primary" />
-						Verified on Avenvail · {{ formatDate(page.example.date) }}
+						{{ page.example.match === 'v1' ? 'Recorded with workflow version 1' : 'Verified on Avenvail' }} · {{ formatDate(page.example.date) }}
 					</p>
 					<p v-else class="inline-flex items-center gap-1.5 text-warning">
 						<UIcon name="i-lucide-triangle-alert" class="size-4" />

@@ -42,6 +42,14 @@ describe('SharingShareDialog', () => {
 		await vi.waitFor(() => expect(document.body.textContent).toContain('Pick a date and time in the future.'))
 		expect(shareFile).not.toHaveBeenCalled()
 
+		useState<Me | null>('me').value = { timeZone: 'America/Chicago' } as Me
+		setInput(at, '2027-03-14T02:30')
+		await vi.waitFor(() => expect(document.body.textContent).toContain('2027-03-14 02:30 does not exist in America/Chicago'))
+		document.body.querySelector<HTMLFormElement>('form#share-form')!.requestSubmit()
+		await new Promise(resolve => setTimeout(resolve, 20))
+		expect(shareFile).not.toHaveBeenCalled()
+		useState<Me | null>('me').value = null
+
 		setInput(at, '2099-01-05T09:30')
 		document.body.querySelector<HTMLFormElement>('form#share-form')!.requestSubmit()
 		await vi.waitFor(() => expect(shareFile).toHaveBeenCalled())

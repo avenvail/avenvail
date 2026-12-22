@@ -31,6 +31,7 @@ export interface SettingSchema {
 	'x-placeholder-when'?: { setting: string, equals: unknown, text: string }[]
 	'x-choices'?: { value: unknown, label: string, help?: string | null, workflowKind?: string | null }[]
 	'x-summary'?: boolean
+	'x-span'?: 'half'
 	'x-format'?: TextFormat
 	'x-format-when'?: { connection: string, feature: string }
 	'title'?: string
@@ -70,7 +71,7 @@ export interface EdgeDefinition {
 }
 
 export interface WorkflowDefinition {
-	schemaVersion: 1
+	schemaVersion: 1 | 2
 	kind: string
 	trigger: { type: string, settings?: Record<string, unknown> }
 	steps: StepDefinition[]

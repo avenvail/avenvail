@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Avenvail.Api.Data;
 using Avenvail.Api.Security;
 using Avenvail.Api.Storage;
+using Avenvail.Api.Workflows;
 
 namespace Avenvail.Tests;
 
@@ -33,6 +34,46 @@ public sealed class MigrationTests : IDisposable
 
     private AvenvailDbContext OpenDb() =>
         new(new DbContextOptionsBuilder<AvenvailDbContext>().UseSqlite($"Data Source={DbPath}").Options);
+
+    [Fact]
+    public void Time_zone_snapshots_use_each_rows_revision_without_moving_schedules()
+    {
+        using var db = OpenDb();
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate("BackfillMediaEncodeFeature");
+        db.Database.OpenConnection();
+        db.Database.ExecuteSql($"PRAGMA foreign_keys = OFF");
+        var now = DateTime.UtcNow;
+        var workflow = Guid.CreateVersion7();
+        var london = new WorkflowRevision
+        {
+            WorkflowId = workflow,
+            Number = 1,
+            TriggerType = ScheduleTrigger.TypeId + "@1",
+            Definition = """{"options":{"timeZone":"Europe/London"},"trigger":{"settings":{"timeZone":"America/Chicago"}}}""",
+        };
+        var other = new WorkflowRevision { WorkflowId = workflow, Number = 2, Definition = "{}", TriggerType = london.TriggerType };
+        db.AddRange(london, other);
+        db.SaveChanges();
+        foreach (var revision in new[] { london, other })
+        {
+            db.Database.ExecuteSql($"""
+                INSERT INTO WorkflowRuns (Id, WorkflowId, RevisionId, OwnerId, State, RetryNumber, TriggerData, Depth, Ancestry,
+                    StepsExecuted, Test, Intake, TestExternalProcessing, TestExternalMutations, CreatedAt, ExecutionExpiresAt)
+                VALUES ({Guid.CreateVersion7()}, {workflow}, {revision.Id}, {Guid.CreateVersion7()}, 'Waiting', 0, 'null', 0, '[]', 0, 0, 0, 0, 0, {now}, {now})
+                """);
+        }
+        db.Database.ExecuteSql($"INSERT INTO WorkflowSchedules (WorkflowId, RevisionId, AnchorAt, NextRunAt) VALUES ({workflow}, {london.Id}, {now}, {now})");
+
+        migrator.Migrate();
+
+        Assert.Equal("Europe/London", db.WorkflowRuns.Single(r => r.RevisionId == london.Id).TimeZone);
+        Assert.Equal("UTC", db.WorkflowRuns.Single(r => r.RevisionId == other.Id).TimeZone);
+        var schedule = db.Set<WorkflowSchedule>().Single();
+        Assert.Equal("America/Chicago", schedule.ResolvedTimeZone);
+        Assert.Equal(now, schedule.NextRunAt);
+        Assert.Equal(london.Definition, db.WorkflowRevisions.AsNoTracking().Single(r => r.Id == london.Id).Definition);
+    }
 
     [Fact]
     public void Model_has_no_changes_missing_a_migration()

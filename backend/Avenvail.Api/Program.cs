@@ -69,6 +69,7 @@ var dbDir = Dir("db");
 var keysDir = Dir("keys");
 builder.Services.Configure<AvenvailOptions>(builder.Configuration.GetSection(AvenvailOptions.Section));
 
+builder.Services.AddSingleton<TimeZoneResolver>();
 builder.Services.AddSingleton<JobSignal>();
 builder.Services.AddSingleton<JobSignalInterceptor>();
 builder.Services.AddSingleton<PerformanceInterceptor>();

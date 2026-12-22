@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -21,6 +22,7 @@ public sealed partial class AiWorkflowTests
 
     /// <summary>When false, the fake answers like another app: JSON on /api/ but no Home Assistant configuration.</summary>
     private bool _homeAssistantConfig = true;
+    private int _peopleHome = 2;
 
     private static readonly string[] FakeCameras = ["front_door", "porch", "empty", "broken"];
 
@@ -74,6 +76,21 @@ public sealed partial class AiWorkflowTests
                 case var state when state.StartsWith("/api/states/camera.", StringComparison.Ordinal) && FakeCameras.Contains(state["/api/states/camera.".Length..]):
                     var id = state["/api/states/".Length..];
                     await ctx.Response.WriteAsJsonAsync(new { entity_id = id, state = "idle", attributes = new { friendly_name = id == "camera.front_door" ? "Front door" : null } });
+                    return;
+                case "/api/states/zone.home":
+                    await ctx.Response.WriteAsJsonAsync(new { entity_id = "zone.home", state = _peopleHome.ToString(CultureInfo.InvariantCulture), attributes = new { friendly_name = "Home", persons = _peopleHome == 0 ? Array.Empty<string>() : new[] { "person.alex", "person.sam" } }, last_changed = "2026-12-20T18:04:11.123456+00:00" });
+                    return;
+                case "/api/states/sensor.odd":
+                    await ctx.Response.WriteAsync("""{"entity_id":"sensor.odd","state":"NaN","attributes":null}""");
+                    return;
+                case "/api/states/sensor.infinite":
+                    await ctx.Response.WriteAsJsonAsync(new { entity_id = "sensor.infinite", state = "Infinity", attributes = new { unit_of_measurement = "W" }, last_changed = "2026-12-20T18:04:11" });
+                    return;
+                case "/api/states/weather.big":
+                    await ctx.Response.WriteAsJsonAsync(new { entity_id = "weather.big", state = "sunny", attributes = new { friendly_name = "Big", temperature = 21, forecast = Enumerable.Repeat(new string('x', 1000), 70).ToArray() } });
+                    return;
+                case "/api/states/person.alex":
+                    await ctx.Response.WriteAsJsonAsync(new { entity_id = "person.alex", state = "not_home", attributes = new { friendly_name = "Alex" } });
                     return;
                 case "/api/camera_proxy/camera.front_door":
                     ctx.Response.ContentType = "image/png";
@@ -282,7 +299,15 @@ public sealed partial class AiWorkflowTests
         Assert.Contains("setting_pattern_invalid", await CheckAsync("calendar-event", new { connection = new { id = connection }, calendar = "todo.household", title = "Bill", starts = "2027-01-15" }));
         Assert.DoesNotContain("setting_pattern_invalid", await CheckAsync("calendar-event", new { connection = new { id = connection }, calendar = new { template = "{{ trigger.file.name }}" }, title = "Bill", starts = "2027-01-15" }));
         Assert.Contains("setting_pattern_invalid", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "calendar.family", item = "Milk" }));
+        Assert.Contains("setting_required", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "todo.household" }));
+        Assert.Contains("setting_required", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", item = " " }));
+        Assert.DoesNotContain("setting_required", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", items = new { @ref = "trigger.file.tags" } }));
+        Assert.Contains("setting_required", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", items = Array.Empty<string>() }));
+        Assert.Contains("items_conflict", await CheckAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", item = "Milk", items = new[] { "Bread" } }));
         Assert.Contains("setting_pattern_invalid", await CheckAsync("set-value", new { connection = new { id = connection }, helper = "sensor.temperature", value = "1" }));
+        Assert.Contains("setting_pattern_invalid", await CheckAsync("state", new { connection = new { id = connection }, entity = "zone" }));
+        Assert.DoesNotContain("setting_pattern_invalid", await CheckAsync("state", new { connection = new { id = connection }, entity = "zone.home" }));
+        Assert.DoesNotContain("setting_pattern_invalid", await CheckAsync("state", new { connection = new { id = connection }, entity = new { template = "{{ trigger.file.name }}" } }));
 
         Assert.All(new[] { ".", "..", "", "a/b", new string('a', 65) }, e => Assert.False(Avenvail.Plugins.HomeAssistant.HomeAssistantIds.IsEvent(e)));
         Assert.True(Avenvail.Plugins.HomeAssistant.HomeAssistantIds.IsEvent("avenvail.bill-due_1"));
@@ -331,7 +356,11 @@ public sealed partial class AiWorkflowTests
         Assert.Equal("2027-01-15", (string?)body["start_date"]);
         Assert.Equal("2027-01-16", (string?)body["end_date"]);
         Assert.Equal("Due", (string?)body["description"]);
+        Assert.Null(body["location"]);
         Assert.True(Outputs(allDay).GetProperty("allDay").GetBoolean());
+
+        await HomeAssistantStepAsync("calendar-event", new { connection = new { id = connection }, calendar = "calendar.family", title = "Dentist", starts = "2027-01-15T09:30", location = " Smile Dental, 12 High St " });
+        Assert.Equal("Smile Dental, 12 High St", (string?)LastActionBody(Create)["location"]);
 
         var timed = await HomeAssistantStepAsync("calendar-event", new { connection = new { id = connection }, calendar = "calendar.family", title = "Call", starts = "2027-01-15T09:00" });
         Assert.Equal("succeeded", timed.GetProperty("run").GetProperty("state").GetString());
@@ -380,6 +409,41 @@ public sealed partial class AiWorkflowTests
         body = LastActionBody(Add);
         Assert.Null(body["due_date"]);
         Assert.Null(body["due_datetime"]);
+    }
+
+    [Fact]
+    public async Task Add_Home_Assistant_to_do_adds_each_of_several_items()
+    {
+        var connection = await HomeAssistantConnectionAsync();
+        const string Add = "/api/services/todo/add_item";
+        var before = _homeAssistant!.Requests.Count(r => r.Path == Add);
+        var run = await HomeAssistantStepAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", items = new[] { "Call the plumber", " ", "Buy filters ", "Call the plumber" }, due = "2027-03-01", description = "From a memo" });
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        var bodies = _homeAssistant.Requests.Where(r => r.Path == Add).Skip(before).Select(r => JsonNode.Parse(r.Body)!).ToList();
+        Assert.Equal(["Call the plumber", "Buy filters"], bodies.Select(b => (string?)b["item"]));
+        Assert.All(bodies, b => Assert.Equal("2027-03-01", (string?)b["due_date"]));
+        Assert.All(bodies, b => Assert.Equal("From a memo", (string?)b["description"]));
+        Assert.Equal(2, Outputs(run).GetProperty("count").GetInt32());
+        Assert.Equal("Call the plumber", Outputs(run).GetProperty("item").GetString());
+
+        before = _homeAssistant.Requests.Count(r => r.Path == Add);
+        var tooLong = await HomeAssistantStepAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", items = new[] { "Fine", new string('x', 501) } });
+        Assert.Equal("input_invalid", Step(tooLong).GetProperty("errorCode").GetString());
+        Assert.Equal(before, _homeAssistant.Requests.Count(r => r.Path == Add));
+    }
+
+    [Fact]
+    public async Task Add_Home_Assistant_to_do_stops_for_confirmation_after_adding_some_items()
+    {
+        var connection = await HomeAssistantConnectionAsync(limits: new { perMinute = 2 });
+        const string Add = "/api/services/todo/add_item";
+        var before = _homeAssistant!.Requests.Count(r => r.Path == Add);
+        var run = await HomeAssistantStepAsync("todo-item", new { connection = new { id = connection }, list = "todo.household", items = new[] { "One", "Two", "Three" } });
+
+        Assert.Equal("needs_attention", run.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal("needs_confirmation", Step(run).GetProperty("state").GetString());
+        Assert.Contains("2 of 3 items were added", Step(run).GetProperty("errorMessage").GetString());
+        Assert.Equal(["One", "Two"], _homeAssistant.Requests.Where(r => r.Path == Add).Skip(before).Select(r => (string?)JsonNode.Parse(r.Body)!["item"]));
     }
 
     [Fact]
@@ -510,6 +574,48 @@ public sealed partial class AiWorkflowTests
 
         Assert.Equal("homeassistant_not_found", Step(await SnapshotAsync("camera.garage")).GetProperty("errorCode").GetString());
         Assert.Equal("input_invalid", Step(await SnapshotAsync("light.kitchen")).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task Read_Home_Assistant_state_returns_the_state_its_number_and_attributes()
+    {
+        var connection = await HomeAssistantConnectionAsync();
+        var zone = Outputs(await HomeAssistantStepAsync("state", new { connection = new { id = connection }, entity = "zone.home" }));
+        Assert.Equal("2", zone.GetProperty("state").GetString());
+        Assert.Equal(2, zone.GetProperty("number").GetDouble());
+        Assert.Equal("Home", zone.GetProperty("name").GetString());
+        Assert.Equal("zone.home", zone.GetProperty("entity").GetString());
+        Assert.Equal(["person.alex", "person.sam"], zone.GetProperty("attributes").GetProperty("persons").EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal(DateTimeOffset.Parse("2026-12-20T18:04:11.123456+00:00", System.Globalization.CultureInfo.InvariantCulture), zone.GetProperty("lastChanged").GetDateTimeOffset());
+
+        var person = Outputs(await HomeAssistantStepAsync("state", new { connection = new { id = connection }, entity = "person.alex" }));
+        Assert.Equal("not_home", person.GetProperty("state").GetString());
+        Assert.False(person.TryGetProperty("number", out _));
+        Assert.False(person.TryGetProperty("lastChanged", out _));
+
+        var missing = await HomeAssistantStepAsync("state", new { connection = new { id = connection }, entity = "person.nobody" });
+        Assert.Equal("homeassistant_not_found", Step(missing).GetProperty("errorCode").GetString());
+
+        var odd = Outputs(await HomeAssistantStepAsync("state", new { connection = new { id = connection }, entity = "sensor.odd" }));
+        Assert.Equal("NaN", odd.GetProperty("state").GetString());
+        Assert.False(odd.TryGetProperty("number", out _));
+        Assert.Equal("sensor.odd", odd.GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Object, odd.GetProperty("attributes").ValueKind);
+        Assert.Empty(odd.GetProperty("attributes").EnumerateObject());
+
+        var infinite = Outputs(await HomeAssistantStepAsync("state", new { connection = new { id = connection }, entity = "sensor.infinite" }));
+        Assert.False(infinite.TryGetProperty("number", out _));
+        Assert.Equal(new DateTimeOffset(2026, 12, 20, 18, 4, 11, TimeSpan.Zero), infinite.GetProperty("lastChanged").GetDateTimeOffset());
+
+        var big = Outputs(await HomeAssistantStepAsync("state", new { connection = new { id = connection }, entity = "weather.big" }));
+        Assert.Equal("sunny", big.GetProperty("state").GetString());
+        Assert.False(big.GetProperty("attributes").TryGetProperty("forecast", out _));
+        Assert.Equal(21, big.GetProperty("attributes").GetProperty("temperature").GetInt32());
+
+        var bound = await HomeAssistantStepAsync("state", new { connection = new { id = connection }, entity = new { template = "zone" } });
+        Assert.Equal("input_invalid", Step(bound).GetProperty("errorCode").GetString());
+        var blank = await HomeAssistantStepAsync("state", new { connection = new { id = connection }, entity = new { template = "  " } });
+        Assert.Equal("settings_invalid", Step(blank).GetProperty("errorCode").GetString());
     }
 
     [Fact]

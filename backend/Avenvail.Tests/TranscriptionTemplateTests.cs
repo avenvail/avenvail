@@ -291,6 +291,49 @@ public sealed class TranscriptionTemplateTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Voice_memo_tasks_each_become_a_Home_Assistant_to_do_item()
+    {
+        await using var homeAssistant = await Receiver.StartAsync();
+        homeAssistant.Handle = ctx => ctx.Response.WriteAsJsonAsync(Array.Empty<object>());
+        var connection = (await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
+        {
+            typeId = "avenvail.homeassistant.server",
+            name = "Home",
+            settings = new { url = homeAssistant.Url, token = "ha-long-lived-token-0123456789" },
+        }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var workflow = await ImportAsync("avenvail.homeassistant.voice-memo-tasks", new
+        {
+            transcription = new { id = await TranscriptionConnectionAsync() },
+            ai = new { id = await AiConnectionAsync() },
+            homeassistant = new { id = connection },
+            memos = new { create = true },
+        }, new Dictionary<string, object> { ["list"] = "todo.household" });
+        var memos = await FolderAsync("Voice to-dos");
+
+        _answers.Enqueue("Budget review prep");
+        _answers.Enqueue("""{"tasks":["Book the room for the budget review by Friday","Email Sam the slides"]}""");
+        var memo = await UploadAsync("New Recording 12.m4a", memos);
+        await DrainAsync();
+        _answers.Enqueue("Thinking out loud");
+        _answers.Enqueue("""{"tasks":[]}""");
+        await UploadAsync("New Recording 13.m4a", memos);
+        await DrainAsync();
+        await LastRunAsync(workflow);
+        _answers.Enqueue("Shower thoughts");
+        _answers.Enqueue("""{"tasks":null}""");
+        await UploadAsync("New Recording 14.m4a", memos);
+        await DrainAsync();
+
+        Assert.Equal("Budget review prep.m4a", await WithDb(db => db.Files.Where(f => f.Id == memo).Select(f => f.DisplayName).SingleAsync()));
+        var added = homeAssistant.Requests.Where(r => r.Path == "/api/services/todo/add_item").Select(r => JsonNode.Parse(r.Body)!).ToList();
+        Assert.Equal(["Book the room for the budget review by Friday", "Email Sam the slides"], added.Select(b => (string?)b["item"]));
+        Assert.All(added, b => Assert.Equal("todo.household", (string?)b["entity_id"]));
+        Assert.All(added, b => Assert.Equal("From the voice memo Budget review prep.m4a in Avenvail.", (string?)b["description"]));
+        await LastRunAsync(workflow);
+        Assert.Empty(_answers);
+    }
+
+    [Fact]
     public async Task Long_voice_memos_are_tagged_instead_of_read_in_part()
     {
         var workflow = await ImportAsync("avenvail.transcription.voice-memos", new

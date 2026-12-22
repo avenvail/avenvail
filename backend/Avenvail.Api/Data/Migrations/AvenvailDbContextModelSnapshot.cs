@@ -1207,6 +1207,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<byte[]>("SetupTokenHash")
                         .HasColumnType("BLOB");
 
+                    b.Property<string>("TimeZone")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("INTEGER");
 
@@ -2533,6 +2536,10 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<bool>("TestExternalProcessing")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("TriggerData")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -2573,6 +2580,10 @@ namespace Avenvail.Api.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("NextRunAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResolvedTimeZone")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("RevisionId")

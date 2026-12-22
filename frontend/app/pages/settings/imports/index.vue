@@ -27,7 +27,7 @@
 							<p class="text-meta text-muted">
 								{{ kindName(run.sourceKind) }} ·
 								{{ run.targetFolderName ? t('imports.intoFolder', { user: run.targetUserName, folder: run.targetFolderName }) : t('imports.into', { user: run.targetUserName }) }} ·
-								<span class="tabular-nums">{{ formatDate(run.createdAt) }}</span>
+								<AppTime class="tabular-nums" :value="run.createdAt" />
 							</p>
 						</div>
 						<UIcon name="i-lucide-chevron-right" class="size-4 mt-0.5 shrink-0 text-dimmed" />

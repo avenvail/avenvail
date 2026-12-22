@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Avenvail.Api.ApiDocs;
+using Avenvail.Api.Configuration;
 using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Workflows;
@@ -41,16 +42,18 @@ public sealed record ValidationIssue([property: ApiValues("error", "warning")] s
     public static ValidationIssue Warning(string code, string message, string? stepId = null, string? path = null) => new("warning", code, stepId, path, message);
 }
 
-/// <summary>A parsed workflow definition (schema version 1). Parsing collects structural problems instead of throwing.</summary>
+/// <summary>A parsed workflow definition with the execution rules of its schema version. Parsing collects structural problems instead of throwing.</summary>
 public sealed partial class WorkflowDefinition
 {
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
     public const string TriggerId = "trigger";
     public const int MaxSteps = 50;
     public const int MaxEdges = 100;
     public const int MaxBytes = 256 * 1024;
     public static readonly string[] HistoryModes = ["standard", "minimal", "failures"];
     public static readonly string[] OnErrorModes = ["fail", "continue", "route"];
+
+    public int Version { get; init; } = SchemaVersion;
 
     public required string Kind { get; init; }
 
@@ -70,6 +73,30 @@ public sealed partial class WorkflowDefinition
         return at > 0 && int.TryParse(type[(at + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v) && v > 0
             ? (type[..at], v)
             : null;
+    }
+
+    /// <summary>Pin the independent UTC defaults of a version 1 draft before enabling inheritance.</summary>
+    internal static bool UpgradeDraft(JsonObject definition)
+    {
+        if (Int(definition["schemaVersion"]) != 1)
+        {
+            return false;
+        }
+        definition["schemaVersion"] = SchemaVersion;
+        definition["options"] ??= new JsonObject();
+        if (definition["options"] is JsonObject options && (options["timeZone"] is null || Str(options["timeZone"]) == ""))
+        {
+            options["timeZone"] = "UTC";
+        }
+        if (definition["trigger"] is JsonObject trigger && ParseType(Str(trigger["type"]) ?? "")?.Id == ScheduleTrigger.TypeId)
+        {
+            trigger["settings"] ??= new JsonObject();
+            if (trigger["settings"] is JsonObject settings && (settings["timeZone"] is null || Str(settings["timeZone"]) == ""))
+            {
+                settings["timeZone"] = "UTC";
+            }
+        }
+        return true;
     }
 
     public static WorkflowDefinition? Parse(string json, List<ValidationIssue> issues)
@@ -106,9 +133,10 @@ public sealed partial class WorkflowDefinition
                 issues.Add(ValidationIssue.Error("unknown_field", $"Unknown field '{key}'.", path: "/" + key));
             }
         }
-        if (Int(o["schemaVersion"]) != SchemaVersion)
+        var version = Int(o["schemaVersion"]);
+        if (version is not (1 or SchemaVersion))
         {
-            issues.Add(ValidationIssue.Error("schema_version_unsupported", $"schemaVersion must be {SchemaVersion}.", path: "/schemaVersion"));
+            issues.Add(ValidationIssue.Error("schema_version_unsupported", $"schemaVersion must be 1 or {SchemaVersion}.", path: "/schemaVersion"));
         }
         var kind = Str(o["kind"]);
         if (kind is not ("library" or "intake"))
@@ -190,7 +218,7 @@ public sealed partial class WorkflowDefinition
         {
             return null;
         }
-        return new WorkflowDefinition { Kind = kind, Trigger = trigger, Steps = steps, Edges = edges, Options = options };
+        return new WorkflowDefinition { Version = version ?? SchemaVersion, Kind = kind, Trigger = trigger, Steps = steps, Edges = edges, Options = options };
     }
 
     private static StepDefinition? ParseStep(JsonObject s, string? fixedId, string path, List<ValidationIssue> issues, bool isTrigger)
@@ -279,10 +307,14 @@ public sealed partial class WorkflowDefinition
                     break;
                 case "timeZone":
                     tz = Str(value);
-                    if (tz is null || !TimeZoneInfo.TryFindSystemTimeZoneById(tz, out _))
+                    if (tz == "")
+                    {
+                        tz = null;
+                        break;
+                    }
+                    if (tz is null || !TimeZoneResolver.IsSupported(tz))
                     {
                         issues.Add(ValidationIssue.Error("option_invalid", "timeZone must be an IANA time zone, such as America/Chicago.", path: "/options/timeZone"));
-                        tz = null;
                     }
                     break;
                 case "onFailure":

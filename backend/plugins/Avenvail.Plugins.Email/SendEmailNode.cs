@@ -19,8 +19,8 @@ public sealed class SendEmailNode : NodeDescriptor<SendEmailNode.Settings>
         [property: Setting("To", Help = AddressesHelp, Placeholder = "you@example.com"), Bindable, Required, MaxLength(2000), Summary] string To,
         [property: Setting("Subject", Placeholder = "Uploaded {{ subject.name }}"), Bindable, Required, MaxLength(SendEmailExecutor.MaxSubject)] string Subject,
         [property: Setting("Message", Help = "Formatting is sent as HTML, with a plain-text version for mail apps that don't show it.", Placeholder = "{{ subject.name }} was uploaded."), Bindable, Required, Multiline, TextFormat(TextFormatAttribute.Markdown), MaxLength(SendEmailExecutor.MaxText)] TextInput Text,
-        [property: Setting("Cc", Help = AddressesHelp), Bindable, MaxLength(2000), Group("recipients")] string? Cc = null,
-        [property: Setting("Bcc", Help = "Recipients who aren't shown to the others. " + AddressesHelp), Bindable, MaxLength(2000), Group("recipients")] string? Bcc = null,
+        [property: Setting("Cc", Help = AddressesHelp, Span = SettingSpan.Half), Bindable, MaxLength(2000), Group("recipients")] string? Cc = null,
+        [property: Setting("Bcc", Help = "Recipients who aren't shown to the others. " + AddressesHelp, Span = SettingSpan.Half), Bindable, MaxLength(2000), Group("recipients")] string? Bcc = null,
         [property: Setting("Reply to", Help = "Where replies go instead of the connection's sender address."), Bindable, MaxLength(500), Group("recipients")] string? ReplyTo = null,
         [property: Setting("File"), Bindable, Group("attachment")] ContentRef? Attachment = null);
 

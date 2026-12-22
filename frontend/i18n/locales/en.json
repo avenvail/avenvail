@@ -1,4 +1,17 @@
 {
+  "timeZones": {
+    "skippedTime": "{time} does not exist in {zone} because the clocks move forward. Choose another time.",
+    "unknownZone": "Your browser doesn't support the time zone {zone}, so this date can't be changed here. Choose another time zone for the workflow.",
+    "invalidTime": "Enter a valid date and time.",
+    "choose": "Choose a time zone",
+    "useServer": "Use server default",
+    "server": "Use server default ({zone})",
+    "account": "Account default ({zone})",
+    "workflow": "Workflow time zone ({zone})",
+    "search": "Search by city, region or UTC offset",
+    "detected": "{zone} (Detected)",
+    "retry": "Couldn’t load time zones. Try again"
+  },
   "common": {
     "today": "Today",
     "yesterday": "Yesterday",
@@ -89,6 +102,8 @@
     "user_self_change": "You can't change your own role, disable or delete yourself, or reset your own password here.",
     "last_admin": "At least one active administrator must remain.",
     "setup_link_invalid": "This link has expired or was already used. Ask your administrator for a new one.",
+    "time_zone_invalid": "Choose a supported time zone, such as America/Chicago.",
+    "time_zone_already_set": "Your time zone has already been saved. Reload to see your current choice.",
     "invalid_job_state": "That job state is not recognized.",
     "job_not_failed": "Only failed jobs can be retried.",
     "job_active": "A queued or running job can't be removed.",
@@ -287,6 +302,7 @@
     "users": "Users",
     "operations": "Operations",
     "docs": "Documentation",
+    "preferences": "Preferences",
     "security": "Sign-in and security",
     "imports": "Imports",
     "watchedFolders": "Watched folders",
@@ -1702,6 +1718,7 @@
       "linkExpired": "Link expired"
     },
     "fileCount": "No files | 1 file | {n} files",
+    "serverTimeZone": "Server default ({zone})",
     "lastSignIn": "Last signed in {date}",
     "linkExpires": "Link expires {date}",
     "actionsFor": "Actions for {name}",
@@ -1885,9 +1902,16 @@
       "failed": "Not saved"
     },
     "saveError": "Couldn't save the draft",
+    "dateZone": "Workflow time zone · {zone}",
     "publish": "Publish",
     "published": "Published",
     "publishedHelp": "Turn it on with the Active switch when you're ready.",
+    "dateRules": {
+      "before": "After your next edit, publishing will switch this workflow to the new date rules.",
+      "after": "This draft uses the new date rules. Publish to apply them to future runs.",
+      "title": "Publish with the new date rules?",
+      "description": "Future runs will use the workflow time zone for local times, waits and date fields. Conditions and switches will compare calendar dates by day. Runs already in progress will keep their original rules."
+    },
     "publishError": "Couldn't publish",
     "discard": "Discard changes",
     "discardTitle": "Discard unpublished changes?",
@@ -2129,7 +2153,8 @@
       "time": "Time",
       "pickDate": "Pick a date",
       "clearTime": "Clear the time",
-      "clearDate": "Clear the date"
+      "clearDate": "Clear the date",
+      "completeTime": "Enter a time to complete this date"
     },
     "fields": {
       "file": "File",
@@ -2242,6 +2267,7 @@
       "retry": "Retry",
       "retryError": "Couldn't retry the run",
       "completed": "Finished",
+      "timeZone": "Time zone",
       "retries": "Retries",
       "history": "Steps",
       "stepHistory": "Step: {name}",
@@ -2549,9 +2575,13 @@
         "fail-if-setHelp": "Stop with an error when the field has a value."
       },
       "timeZone": "Time zone",
-      "timeZoneHelp": "Used for dates in text templates.",
-      "utc": "UTC",
-      "searchZones": "Search time zones",
+      "timeZoneHelp": "Used for dates and local times in this workflow.",
+      "zoneSource": {
+        "account": "Account default · {zone}",
+        "server": "Server default · {zone}",
+        "fallback": "Fallback · {zone}",
+        "workflow": "Workflow default · {zone}"
+      },
       "onFailure": {
         "label": "When a run fails",
         "help": "What happens to an upload whose run fails or doesn't save it.",
@@ -3633,7 +3663,7 @@
             "timeZone": {
               "title": "Time zone",
               "description": "An IANA time zone, such as Europe/Berlin or America/New_York.",
-              "placeholder": "UTC"
+              "placeholder": "America/Chicago"
             },
             "files": {
               "title": "Run on",
@@ -5655,6 +5685,11 @@
             "description": {
               "title": "Description",
               "placeholder": "None"
+            },
+            "location": {
+              "title": "Location",
+              "description": "Where it is, such as an address.",
+              "placeholder": "None"
             }
           },
           "keywords": "home assistant hass smart home home automation calendar event due date reminder schedule",
@@ -5683,7 +5718,7 @@
         },
         "todo-item": {
           "name": "Add Home Assistant to-do",
-          "description": "Adds an item to a Home Assistant to-do list, with a due date if you give one.",
+          "description": "Adds an item, or a list of items, to a Home Assistant to-do list, with a due date if you give one.",
           "settings": {
             "connection": {
               "title": "Connection",
@@ -5695,7 +5730,8 @@
               "placeholder": "todo.household"
             },
             "item": {
-              "title": "Item"
+              "title": "Item",
+              "description": "Leave empty when Items lists them."
             },
             "due": {
               "title": "Due",
@@ -5705,6 +5741,11 @@
             "description": {
               "title": "Description",
               "placeholder": "None"
+            },
+            "items": {
+              "title": "Items",
+              "description": "Several items at once, such as the tasks an AI extract step found, instead of Item. Each gets the same due date and description. An empty list adds nothing.",
+              "placeholder": "Only Item"
             }
           },
           "keywords": "home assistant hass smart home home automation todo to-do task list shopping list reminder due date",
@@ -5715,12 +5756,23 @@
             },
             "item": {
               "label": "Item"
+            },
+            "items": {
+              "label": "Several items"
             }
           },
           "outputs": {
             "item": {
               "label": "Item",
-              "description": "The item that was added."
+              "description": "The item that was added, or the first of several."
+            },
+            "items": {
+              "label": "Items",
+              "description": "Every item that was added."
+            },
+            "count": {
+              "label": "Count",
+              "description": "How many items were added."
             },
             "due": {
               "label": "Due",
@@ -5800,6 +5852,49 @@
               "description": "The event that was fired."
             }
           }
+        },
+        "state": {
+          "name": "Read Home Assistant state",
+          "description": "Reads an entity's current state from Home Assistant, such as whether anyone is home, for a Condition to check.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a Home Assistant connection"
+            },
+            "entity": {
+              "title": "Entity",
+              "description": "The entity id, such as person.alex, zone.home or input_boolean.vacation_mode, or a value from the trigger.",
+              "placeholder": "zone.home"
+            }
+          },
+          "keywords": "home assistant hass smart home home automation state entity sensor presence home away zone attribute",
+          "aliases": "Home Assistant state, Get Home Assistant entity, Is anyone home",
+          "outputs": {
+            "state": {
+              "label": "State",
+              "description": "The entity's state as Home Assistant shows it in Developer tools, such as on, home, 21.5 or unavailable."
+            },
+            "number": {
+              "label": "State as a number",
+              "description": "The state as a number, for a sensor such as a temperature. Missing when the state isn't a number."
+            },
+            "name": {
+              "label": "Name",
+              "description": "The entity's name in Home Assistant."
+            },
+            "entity": {
+              "label": "Entity",
+              "description": "The entity id that was read."
+            },
+            "attributes": {
+              "label": "Attributes",
+              "description": "The entity's attributes, such as persons on zone.home or unit_of_measurement on a sensor. Past 48 KiB, the largest are left out."
+            },
+            "lastChanged": {
+              "label": "Last changed",
+              "description": "When the state last changed."
+            }
+          }
         }
       }
     }
@@ -5836,6 +5931,7 @@
     "limitsHelp": "A step that reaches a limit waits instead of failing. Every request counts, retries and tests included.",
     "perMinute": "Requests a minute",
     "perDay": "Requests a day",
+    "dailyReset": "Resets at midnight UTC.",
     "concurrent": "At the same time",
     "privateNetwork": "Allow private network addresses",
     "privateNetworkHelp": "Lets this connection reach services on your own network, such as a home server. Only admins can turn this on.",
@@ -6023,7 +6119,9 @@
       "tokens14": "Tokens, 14 days",
       "noUsage": "No requests in the last 14 days.",
       "unknownTokens": "{n} request didn't report token counts. | {n} requests didn't report token counts.",
-      "limits": "Limits: {perMinute} a minute, {perDay} a day, {concurrent} at once. Days are UTC.",
+      "limits": "Limits: {perMinute} a minute, {perDay} a day, {concurrent} at once.",
+      "reset": "Daily counts reset at midnight UTC, {time} in {zone}.",
+      "resetUtc": "Daily counts reset at midnight UTC.",
       "followsDefault": "Follows the default model",
       "noWorkflows": "No workflow uses this connection yet."
     },
@@ -7261,6 +7359,16 @@
       "unknown": "not known",
       "connection": "this kind of connection can't"
     }
+  },
+  "preferences": {
+    "timeZone": "Time zone",
+    "timeZoneHelp": "Dates and times are shown in this time zone. Workflows and schedules use it unless they have their own. Runs already in progress keep their original time zone.",
+    "saved": "Time zone saved",
+    "saveError": "Couldn't save your time zone",
+    "notice": "Use your browser's time zone for your account?",
+    "noticeHelp": "Dates and times are shown in the server default ({zone}). You can change this anytime in Preferences.",
+    "useDetected": "Use {zone}",
+    "keepDefault": "Keep server default"
   },
   "security": {
     "title": "Sign-in and security",

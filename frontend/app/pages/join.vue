@@ -20,8 +20,11 @@
 				<p class="text-muted">
 					{{ options?.sso ? (passwordLogin ? t('join.introWithSso') : t('join.ssoOnlyIntro')) : t('join.intro') }}
 				</p>
+				<UFormField v-if="isNew" :label="t('preferences.timeZone')" name="timeZone">
+					<TimeZoneSelect v-model="timeZone" />
+				</UFormField>
 				<template v-if="options?.sso">
-					<UButton block color="neutral" variant="outline" icon="i-lucide-key-round" :loading="ssoLoading" @click="continueWithSso">
+					<UButton block color="neutral" variant="outline" icon="i-lucide-key-round" :loading="ssoLoading" :disabled="awaitingZone" @click="continueWithSso">
 						{{ t('join.sso', { name: options.sso.name }) }}
 					</UButton>
 					<UAlert v-if="error && !passwordLogin" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
@@ -36,7 +39,7 @@
 						<UInput v-model="confirm" type="password" autocomplete="new-password" required class="w-full" />
 					</UFormField>
 					<UAlert v-if="error" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
-					<UButton type="submit" block :loading="loading">
+					<UButton type="submit" block :loading="loading" :disabled="awaitingZone">
 						{{ t('join.submit') }}
 					</UButton>
 				</form>
@@ -54,6 +57,9 @@ const { t } = useI18n()
 
 const token = ref('')
 const userName = ref<string | null>(null)
+const isNew = ref(false)
+const timeZone = ref<string | null>()
+const awaitingZone = computed(() => isNew.value && timeZone.value === undefined)
 const invalid = ref(false)
 const checking = ref(true)
 const password = ref('')
@@ -68,7 +74,9 @@ onMounted(async () => {
 	token.value = window.location.hash.slice(1)
 	history.replaceState(history.state, '', window.location.pathname)
 	try {
-		userName.value = (await Api.checkAccountSetup({ body: { token: token.value } })).data.userName
+		const { data } = await Api.checkAccountSetup({ body: { token: token.value } })
+		userName.value = data.userName
+		isNew.value = data.isNew
 	}
 	catch {
 		invalid.value = true
@@ -79,10 +87,11 @@ onMounted(async () => {
 })
 
 async function continueWithSso() {
+	if (awaitingZone.value) return
 	error.value = null
 	ssoLoading.value = true
 	try {
-		await Api.prepareAccountSetupSso({ body: { token: token.value } })
+		await Api.prepareAccountSetupSso({ body: { token: token.value, timeZone: isNew.value ? timeZone.value : undefined } })
 		window.location.href = '/api/v1/auth/sso/start?intent=setup'
 	}
 	catch (e) {
@@ -92,6 +101,7 @@ async function continueWithSso() {
 }
 
 async function submit() {
+	if (awaitingZone.value) return
 	error.value = null
 	if (password.value !== confirm.value) {
 		error.value = t('password.mismatch')
@@ -99,7 +109,7 @@ async function submit() {
 	}
 	loading.value = true
 	try {
-		await Api.completeAccountSetup({ body: { token: token.value, password: password.value } })
+		await Api.completeAccountSetup({ body: { token: token.value, password: password.value, timeZone: isNew.value ? timeZone.value : undefined } })
 		useState<Me | null>('me').value = (await Api.getMe()).data
 		await navigateTo('/')
 	}

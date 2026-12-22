@@ -38,12 +38,12 @@ public sealed class ScheduleTrigger : PayloadTrigger<ScheduleTrigger.Settings>
             RegularExpression(@"^([01][0-9]|2[0-3]):[0-5][0-9]$")] string? At = "03:00",
         [property: Setting("Every", Help = "At least 5 minutes. Counted from when the workflow is published."), VisibleWhen("repeat", ScheduleRepeat.Interval)] TimeSpan? Every = null,
         [property: Setting("Cron expression", Placeholder = "0 9 * * 1", Help = "0 9 * * 1 runs on Mondays at 09:00."), VisibleWhen("repeat", ScheduleRepeat.Cron), MaxLength(100)] string? Cron = null,
-        [property: Setting("Time zone", Placeholder = "UTC", Help = "An IANA time zone, such as Europe/Berlin or America/New_York."), MaxLength(64)] string? TimeZone = null,
+        [property: Setting("Time zone", Placeholder = "America/Chicago", Help = "An IANA name such as Europe/Berlin. Leave empty to follow the workflow zone in version 2."), MaxLength(64)] string? TimeZone = null,
         [property: Setting("Run on"), Choice(ScheduleFiles.None, "Nothing", Help = "One run each time, without a file."),
             Choice(ScheduleFiles.Search, "Each file a search finds", Help = "One run per matching file, each with that file.")] ScheduleFiles Files = ScheduleFiles.None,
         [property: Setting("Search", Placeholder = "Every file", Help = "The same syntax as the Files search, such as tag:inbox type:image."), VisibleWhen("files", ScheduleFiles.Search), MaxLength(500)] string? Search = null,
-        [property: Setting("Uploaded more than", Placeholder = "Any time", Help = "Only files uploaded at least this long ago."), VisibleWhen("files", ScheduleFiles.Search)] TimeSpan? OlderThan = null,
-        [property: Setting("At most", Help = "Files per scheduled time, up to 500. The oldest go first."), VisibleWhen("files", ScheduleFiles.Search), Range(1, TriggerFiles.MaxFiles)] int Limit = 100);
+        [property: Setting("Uploaded more than", Placeholder = "Any time", Help = "Only files uploaded at least this long ago.", Span = SettingSpan.Half), VisibleWhen("files", ScheduleFiles.Search)] TimeSpan? OlderThan = null,
+        [property: Setting("At most", Help = "Files per scheduled time, up to 500. The oldest go first.", Span = SettingSpan.Half), VisibleWhen("files", ScheduleFiles.Search), Range(1, TriggerFiles.MaxFiles)] int Limit = 100);
 
     public override string Id => TypeId;
 
@@ -73,7 +73,7 @@ public sealed class ScheduleTrigger : PayloadTrigger<ScheduleTrigger.Settings>
 
     protected override IEnumerable<ValidationIssue> Check(Settings settings)
     {
-        if (settings.TimeZone is { Length: > 0 } zone && !TryZone(zone, out _))
+        if (settings.TimeZone is { Length: > 0 } zone && !TimeZoneResolver.IsSupported(zone))
         {
             yield return ValidationIssue.Error("schedule_time_zone_invalid", $"{zone} isn't a time zone. Use a name such as Europe/Berlin.", WorkflowDefinition.TriggerId, "/timeZone");
         }
@@ -96,7 +96,7 @@ public sealed class ScheduleTrigger : PayloadTrigger<ScheduleTrigger.Settings>
 
     /// <summary>The first scheduled time after <paramref name="after"/>, or null when the settings don't describe one.</summary>
     /// <param name="anchor">Where intervals are counted from.</param>
-    public static DateTime? Next(JsonObject settings, DateTime after, DateTime anchor)
+    public static DateTime? Next(JsonObject settings, DateTime after, DateTime anchor, TimeZoneInfo? zone = null)
     {
         var s = TriggerSettings.Read<Settings>(settings);
         if (s.Repeat == ScheduleRepeat.Interval)
@@ -109,11 +109,12 @@ public sealed class ScheduleTrigger : PayloadTrigger<ScheduleTrigger.Settings>
             return anchor + TimeSpan.FromTicks(every.Ticks * steps);
         }
         var expression = s.Repeat == ScheduleRepeat.Daily ? DailyCron(s.At) : s.Cron;
-        if (!TryCron(expression, out var cron) || !TryZone(s.TimeZone is { Length: > 0 } z ? z : "UTC", out var zone))
+        if (!TryCron(expression, out var cron))
         {
             return null;
         }
-        return cron!.GetNextOccurrence(DateTime.SpecifyKind(after, DateTimeKind.Utc), zone!);
+        zone ??= TimeZoneResolver.ScheduleZone(s.TimeZone).Zone;
+        return cron!.GetNextOccurrence(DateTime.SpecifyKind(after, DateTimeKind.Utc), zone);
     }
 
     private static string? DailyCron(string? at) =>
@@ -126,20 +127,6 @@ public sealed class ScheduleTrigger : PayloadTrigger<ScheduleTrigger.Settings>
         cron = null;
         return !string.IsNullOrWhiteSpace(expression) && CronExpression.TryParse(expression.Trim(), CronFormat.Standard, out cron);
     }
-
-    private static bool TryZone(string id, out TimeZoneInfo? zone)
-    {
-        try
-        {
-            zone = TimeZoneInfo.FindSystemTimeZoneById(id);
-            return true;
-        }
-        catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            zone = null;
-            return false;
-        }
-    }
 }
 
 /// <summary>When an enabled workflow with a schedule trigger runs next. Rows exist only while the schedule is active.</summary>
@@ -149,8 +136,13 @@ public sealed class WorkflowSchedule
     public Guid RevisionId { get; set; }
     /// <summary>Where interval schedules are counted from: when this revision's schedule started.</summary>
     public DateTime AnchorAt { get; set; }
+    public string ResolvedTimeZone { get; set; } = "UTC";
     public DateTime? NextRunAt { get; set; }
     public DateTime? LastRunAt { get; set; }
+
+    // A missed occurrence is owed even if the zone changed while the scheduler was offline.
+    public bool NeedsRecalculation(JsonObject settings, ResolvedTimeZone zone, DateTime now) =>
+        NextRunAt > now && ResolvedTimeZone != zone.Id && TriggerSettings.Read<ScheduleTrigger.Settings>(settings).Repeat != ScheduleRepeat.Interval;
 }
 
 /// <summary>
@@ -158,15 +150,15 @@ public sealed class WorkflowSchedule
 /// <see cref="WorkflowTriggerJob"/> for every scheduled time that has come. A time missed while the server was down
 /// runs once when it's back; the next time is counted from then.
 /// </summary>
-public sealed class WorkflowScheduler(AvenvailDbContext db, JobQueue queue, ILogger<WorkflowScheduler> logger)
+public sealed class WorkflowScheduler(AvenvailDbContext db, JobQueue queue, TimeZoneResolver zones, ILogger<WorkflowScheduler> logger)
 {
     public async Task<int> TickAsync(DateTime now, CancellationToken ct)
     {
         var active = await db.Workflows.AsNoTracking()
             .Where(w => w.Enabled && w.DeletedAt == null && w.PublishedRevisionId != null &&
-                db.WorkflowRevisions.Any(r => r.Id == w.PublishedRevisionId && r.TriggerType.StartsWith(ScheduleTrigger.TypeId + "@")) &&
-                db.Users.Any(u => u.Id == w.OwnerId && u.DisabledAt == null && u.DeletedAt == null))
-            .Select(w => new { w.Id, w.OwnerId, RevisionId = w.PublishedRevisionId!.Value })
+                db.WorkflowRevisions.Any(r => r.Id == w.PublishedRevisionId && r.TriggerType.StartsWith(ScheduleTrigger.TypeId + "@")))
+            .Join(db.Users.Where(u => u.DisabledAt == null && u.DeletedAt == null), w => w.OwnerId, u => u.Id,
+                (w, u) => new { w.Id, w.OwnerId, RevisionId = w.PublishedRevisionId!.Value, u.TimeZone })
             .ToListAsync(ct);
         var ids = active.Select(a => a.Id).ToList();
         await db.Set<WorkflowSchedule>().Where(s => !ids.Contains(s.WorkflowId)).ExecuteDeleteAsync(ct);
@@ -176,6 +168,7 @@ public sealed class WorkflowScheduler(AvenvailDbContext db, JobQueue queue, ILog
         {
             var revision = await WorkflowEngine.LoadRevisionAsync(db, workflow.RevisionId, ct);
             var settings = revision.Definition.Trigger.Settings;
+            var zone = zones.ForSchedule(revision.Definition, workflow.TimeZone);
             if (!schedules.TryGetValue(workflow.Id, out var schedule) || schedule.RevisionId != workflow.RevisionId)
             {
                 if (schedule is null)
@@ -185,7 +178,15 @@ public sealed class WorkflowScheduler(AvenvailDbContext db, JobQueue queue, ILog
                 }
                 schedule.RevisionId = workflow.RevisionId;
                 schedule.AnchorAt = now;
-                schedule.NextRunAt = ScheduleTrigger.Next(settings, now, now);
+                schedule.ResolvedTimeZone = zone.Id;
+                schedule.NextRunAt = ScheduleTrigger.Next(settings, now, now, zone.Zone);
+                await db.SaveChangesAsync(ct);
+                continue;
+            }
+            if (schedule.NeedsRecalculation(settings, zone, now))
+            {
+                schedule.ResolvedTimeZone = zone.Id;
+                schedule.NextRunAt = ScheduleTrigger.Next(settings, now, schedule.AnchorAt, zone.Zone);
                 await db.SaveChangesAsync(ct);
                 continue;
             }
@@ -202,7 +203,8 @@ public sealed class WorkflowScheduler(AvenvailDbContext db, JobQueue queue, ILog
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await queue.EnqueueAsync(WorkflowTriggerJob.Type, TriggerFiles.JobPayload(workflow.Id, eventId, payload), dedupKey: $"wf-trigger:{eventId}", ct: ct);
             schedule.LastRunAt = due;
-            schedule.NextRunAt = ScheduleTrigger.Next(settings, now, schedule.AnchorAt);
+            schedule.ResolvedTimeZone = zone.Id;
+            schedule.NextRunAt = ScheduleTrigger.Next(settings, now, schedule.AnchorAt, zone.Zone);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             queued++;
