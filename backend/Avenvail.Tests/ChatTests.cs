@@ -315,6 +315,10 @@ public sealed partial class ChatTests
 
         public Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct) => throw new NotSupportedException();
 
+        public Task<WorkflowContent> StageAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task DiscardAsync(ContentRef content) => throw new NotSupportedException();
+
         public Task<WorkflowContent> LoadAsync(FileRef file, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<Stream> OpenFileAsync(FileRef file, CancellationToken ct) => throw new NotSupportedException();

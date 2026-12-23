@@ -484,6 +484,12 @@ public sealed class RetryLaterException(string code, string message, DateTime re
     public double? Progress { get; init; }
 }
 
+/// <summary>
+/// Avenvail is ending this attempt of the step, for example because the run was canceled or another worker took it over.
+/// A step that catches errors to go on with its other work must let this one through.
+/// </summary>
+public abstract class StepInterruptedException(string message) : Exception(message);
+
 public sealed record FileRef(Guid Id);
 
 public sealed record FolderRef(Guid Id);
@@ -677,7 +683,27 @@ public sealed record WorkflowContent(
     DateTime? TakenAt,
     DateTime ReceivedAt,
     ContentSource? Source,
-    string? Pending = null);
+    string? Pending = null)
+{
+    /// <summary>
+    /// Whether the detected type is one of <paramref name="types"/>, as a setting with <see cref="EditorAttribute.FileTypes"/>
+    /// lists them. An empty list means every type.
+    /// </summary>
+    public bool IsAny(IReadOnlyList<string>? types) => FileTypeList.Matches(types, MimeType, Category);
+}
+
+/// <summary>Lists of kinds of files and MIME types, as settings with <see cref="EditorAttribute.FileTypes"/> hold them.</summary>
+public static class FileTypeList
+{
+    /// <summary>True when the list is empty or any entry matches the detected type or its category.</summary>
+    public static bool Matches(IReadOnlyList<string>? types, string mimeType, string category)
+    {
+        var mime = mimeType.Split(';', 2)[0].Trim();
+        return types is not { Count: > 0 } || types.Any(t => t == category || (t.EndsWith("/*", StringComparison.Ordinal)
+            ? mime.StartsWith(t[..^1], StringComparison.OrdinalIgnoreCase)
+            : string.Equals(t, mime, StringComparison.OrdinalIgnoreCase)));
+    }
+}
 
 /// <param name="Name">The saved file's name; the content's name when null.</param>
 /// <param name="KeepExtension">Adds the content's extension when <paramref name="Name"/> lacks it.</param>
@@ -686,6 +712,15 @@ public sealed record WorkflowContent(
 /// <param name="Replaces">
 /// A library file that gets the content instead of a new file. It keeps its id, links, tags and fields, and its
 /// previous content goes to Trash as a file of its own.
+/// </param>
+/// <param name="Key">
+/// What this save is within the step, for a step that saves a list: the item's place in its source, such as a part of a
+/// message. A repeat finds an earlier save by it. Without a key, saves are matched by the order they're made in, which
+/// changes when an item before them fails.
+/// </param>
+/// <param name="Email">
+/// The email the content was taken from. Who sent it, its subject, date and Message-ID are stored with the new file, for
+/// its owner only.
 /// </param>
 public sealed record SaveFileRequest(
     ContentRef Content,
@@ -698,9 +733,14 @@ public sealed record SaveFileRequest(
     bool Share = false,
     TimeSpan? ShareExpiresIn = null,
     bool Primary = false,
-    FileRef? Replaces = null);
+    FileRef? Replaces = null,
+    string? Key = null,
+    ContentRef? Email = null);
 
-public sealed record SavedFile(WorkflowFile File, string? ShareUrl);
+public sealed record SavedFile(WorkflowFile File, string? ShareUrl)
+{
+    public const string GoneCode = "saved_file_gone";
+}
 
 /// <summary>
 /// The run's working files: staged bytes with a detected type, private to the run and deleted with it. Content
@@ -718,6 +758,16 @@ public interface IWorkflowContent
     /// Fails with <c>working_limit</c> when the run has made too many or too large working files.
     /// </summary>
     Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct);
+
+    /// <summary>
+    /// Like <see cref="CreateAsync"/>, for content this step saves itself before it finishes. It doesn't count toward the
+    /// run's working files, so a step can go through a long list. Call <see cref="DiscardAsync"/> when done with it;
+    /// don't return it as an output.
+    /// </summary>
+    Task<WorkflowContent> StageAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct);
+
+    /// <summary>Deletes content <see cref="StageAsync"/> made. A file saved from it isn't affected.</summary>
+    Task DiscardAsync(ContentRef content);
 
     /// <summary>Copies a library file's content into a new working file.</summary>
     Task<WorkflowContent> LoadAsync(FileRef file, CancellationToken ct);
@@ -770,7 +820,8 @@ public interface IWorkflowFiles
 
     /// <summary>
     /// Saves working content as a library file, with <see cref="SaveFileRequest.Primary"/> as the run's reserved upload,
-    /// or with <see cref="SaveFileRequest.Replaces"/> as the new content of a file already in the library.
+    /// or with <see cref="SaveFileRequest.Replaces"/> as the new content of a file already in the library. Fails with
+    /// <see cref="SavedFile.GoneCode"/> when an earlier attempt made this save and the file was trashed or deleted since.
     /// </summary>
     Task<SavedFile> SaveAsync(SaveFileRequest request, CancellationToken ct);
 

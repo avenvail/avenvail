@@ -75,7 +75,7 @@ public sealed class EmailReceivedTrigger : NodeDescriptor<EmailReceivedTrigger.S
         new("textTruncated", WorkflowType.Boolean, Description: "Whether the email has more text than Text holds. Message has all of it."),
         new("attachmentCount", WorkflowType.Number, Example: "2"),
         new("attachments", WorkflowType.List, Sensitive: true, Description: $"The name, mimeType and size of each attachment, up to {MaxListed}."),
-        new("message", WorkflowType.Content, Sensitive: true, Description: "The original email with its attachments, for Save file."),
+        new("message", WorkflowType.Content, Sensitive: true, Description: "The original email with its attachments, for Save file and Save email attachments."),
     ];
 
     public string WorkflowKind => Avenvail.Plugins.Workflows.WorkflowKinds.Library;
@@ -198,10 +198,10 @@ public sealed class EmailReceivedTrigger : NodeDescriptor<EmailReceivedTrigger.S
         return new()
         {
             ["from"] = sender?.Address,
-            ["fromName"] = sender?.Name is { } name ? Visible(name) : null,
+            ["fromName"] = sender?.Name is { } name ? EmailReader.Visible(name) : null,
             ["to"] = Addresses(email.To),
             ["cc"] = Addresses(email.Cc),
-            ["subject"] = Visible(email.Subject),
+            ["subject"] = EmailReader.Visible(email.Subject),
             ["receivedAt"] = receivedAt,
             ["messageId"] = email.MessageId,
             ["text"] = email.Text,
@@ -209,7 +209,7 @@ public sealed class EmailReceivedTrigger : NodeDescriptor<EmailReceivedTrigger.S
             ["attachmentCount"] = email.Attachments.Count,
             ["attachments"] = new JsonArray([.. email.Attachments.Take(MaxListed).Select((a, i) => new JsonObject
             {
-                ["name"] = AttachmentName(a, i),
+                ["name"] = UploadService.SanitizeFileName(EmailReader.FileName(a.Name, a.MimeType, i + 1)),
                 ["mimeType"] = TypeOf(a),
                 ["size"] = a.Size,
             })]),
@@ -218,26 +218,13 @@ public sealed class EmailReceivedTrigger : NodeDescriptor<EmailReceivedTrigger.S
 
     private static JsonArray Addresses(IEnumerable<EmailAddress> addresses) => new([.. addresses.Take(MaxListed).Select(a => (JsonNode?)a.Address)]);
 
-    private static string AttachmentName(EmailAttachment attachment, int index)
-    {
-        if (!string.IsNullOrWhiteSpace(attachment.Name))
-        {
-            return UploadService.SanitizeFileName(Visible(attachment.Name));
-        }
-        return $"attachment-{index + 1}{(MimeTypes.TryGetExtension(attachment.MimeType, out var extension) ? extension : "")}";
-    }
-
     /// <summary>The name <c>message</c> has when it's saved: the subject, as an .eml file.</summary>
     public static string FileName(EmailContent email)
     {
-        var name = Visible(email.Subject).Replace('/', '-').Replace('\\', '-');
+        var name = EmailReader.Visible(email.Subject).Replace('/', '-').Replace('\\', '-');
         name = name.Length > 200 ? name[..(char.IsHighSurrogate(name[199]) ? 199 : 200)] : name;
         return UploadService.SanitizeFileName($"{(string.IsNullOrWhiteSpace(name) ? "Email" : name.Trim())}.eml");
     }
-
-    /// <summary>Text without control characters or the ones that reverse its direction, which can make exe.pdf out of fdp.exe.</summary>
-    private static string Visible(string text) =>
-        string.Concat(text.Select(c => c is '\r' or '\n' or '\t' ? ' ' : c).Where(c => !char.IsControl(c) && c is not (>= '\u202A' and <= '\u202E') and not (>= '\u2066' and <= '\u2069') and not ('\u200E' or '\u200F')));
 
     /// <summary>A made-up email the filters let through, so any configuration can be tested.</summary>
     public static MimeMessage Sample(Settings settings, DateTime now)

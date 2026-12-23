@@ -1,3 +1,4 @@
+using Avenvail.Plugins.Workflows;
 using System.Text.RegularExpressions;
 
 namespace Avenvail.Api.Files;
@@ -57,32 +58,8 @@ public static partial class FileTypes
     }
 
     /// <summary>True when the list is empty or any entry matches.</summary>
-    public static bool Matches(IReadOnlyList<string>? patterns, string mimeType)
-    {
-        if (patterns is not { Count: > 0 })
-        {
-            return true;
-        }
-        var mime = mimeType.Split(';', 2)[0].Trim();
-        string? category = null;
-        foreach (var p in patterns)
-        {
-            if (Presets.Contains(p, StringComparer.Ordinal))
-            {
-                if ((category ??= FileCategories.Of(mime)) == p)
-                {
-                    return true;
-                }
-            }
-            else if (p.EndsWith("/*", StringComparison.Ordinal)
-                ? mime.StartsWith(p[..^1], StringComparison.OrdinalIgnoreCase)
-                : string.Equals(p, mime, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
+    public static bool Matches(IReadOnlyList<string>? patterns, string mimeType) =>
+        patterns is not { Count: > 0 } || FileTypeList.Matches(patterns, mimeType, FileCategories.Of(mimeType.Split(';', 2)[0].Trim()));
 
     /// <summary>The value for a file input's <c>accept</c> attribute: a hint for the picker, never the check.</summary>
     public static string? Accept(IReadOnlyList<string>? patterns) =>

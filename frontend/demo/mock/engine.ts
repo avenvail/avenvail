@@ -404,6 +404,16 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 			const found = (file ? textOf(file) : null)?.trim() || `Sample text of ${file?.detail.name ?? 'the document'}. In a real run Avenvail reads the text the document contains.`
 			return { port: 'next', outputs: { text: found, preview: found.slice(0, 500), hasText: true, document: { simulated: true } } }
 		}
+		case 'avenvail.documents.save-email-attachments': {
+			const reasonFor = (a: typeof sampleAttachments[number]) => a.size < Number(settings.minSizeKb ?? 0) * 1024
+				? 'too-small'
+				: a.size > Number(settings.maxSizeMb ?? Infinity) * 1024 * 1024
+					? 'too-large'
+					: mimeMatches((settings.fileTypes as string[] | null) ?? [], a.mimeType) ? null : 'file-type'
+			const files = sampleAttachments.filter(a => !reasonFor(a))
+			const skipped = sampleAttachments.filter(reasonFor).map(a => ({ name: a.name, reason: reasonFor(a) }))
+			return { port: files.length ? 'next' : 'none-found', outputs: { files, count: files.length, skipped } }
+		}
 		case 'avenvail.core.already-in-library':
 			return { port: 'no', outputs: { duplicate: false, count: 0, original: null } }
 		case 'avenvail.media.compress-video': {
@@ -602,13 +612,15 @@ export function testUpload(types: string[]): [string, string] {
 	return ['test-upload', types.find(t => t.includes('/'))!.replace('/*', '/test')]
 }
 
+const sampleAttachments = [{ name: 'receipt.pdf', mimeType: 'application/pdf', size: 48_213 }]
+
 /** The email a test runs on. The demo has no mailbox, so nothing else starts these workflows. */
 function sampleEmail(now: string) {
 	const text = 'Hi Maya,\n\nThank you for your order. Your receipt is attached.\n\nTotal: $42.00\n\nExample Garden Supply'
 	return {
 		from: 'orders@garden.example', fromName: 'Example Garden Supply', to: ['maya@example.com'], cc: [], subject: 'Your receipt',
 		receivedAt: now, messageId: 'sample@garden.example', text, textTruncated: false,
-		attachmentCount: 1, attachments: [{ name: 'receipt.pdf', mimeType: 'application/pdf', size: 48_213 }],
+		attachmentCount: 1, attachments: sampleAttachments,
 		message: { type: 'content', name: 'Your receipt.eml', mimeType: 'message/rfc822', size: 66_840 },
 	}
 }

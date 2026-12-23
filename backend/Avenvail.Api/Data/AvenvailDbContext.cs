@@ -15,6 +15,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<Blob> Blobs => Set<Blob>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
+    public DbSet<FileEmail> FileEmails => Set<FileEmail>();
     public DbSet<Share> Shares => Set<Share>();
     public DbSet<ShareFile> ShareFiles => Set<ShareFile>();
     public DbSet<UploadLink> UploadLinks => Set<UploadLink>();
@@ -302,6 +303,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             a.Property(x => x.Action).HasMaxLength(50);
         });
 
+        FileEmail.Configure(model);
         WorkflowModel.Configure(model);
         MailboxModel.Configure(model);
         Connections.ConnectionModel.Configure(model);

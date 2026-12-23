@@ -184,7 +184,7 @@ export const ownerFields: [string, ValueType][] = [['id', 'string'], ['username'
 
 export type Binding = { ref: string } | { template: string }
 
-const namedPorts = ['true', 'false', 'default', 'error', 'yes', 'no', 'unsure', 'no-text', 'no-speech']
+const namedPorts = ['true', 'false', 'default', 'error', 'yes', 'no', 'unsure', 'no-text', 'no-speech', 'none-found']
 
 /** What the canvas calls a port: built-in ports by their translated name, others, such as Switch branches, as they are. */
 export function portName(t: (key: string) => string, port: string) {

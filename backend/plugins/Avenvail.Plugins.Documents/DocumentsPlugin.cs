@@ -12,5 +12,6 @@ public sealed class DocumentsPlugin : IAvenvailPlugin
         plugin.AddFileProcessor<DocumentTextProcessor>();
         plugin.AddFileProcessor<PdfThumbnailProcessor>();
         plugin.AddNode<ReadTextNode, ReadTextExecutor>();
+        plugin.AddNode<SaveAttachmentsNode, SaveAttachmentsExecutor>();
     }
 }

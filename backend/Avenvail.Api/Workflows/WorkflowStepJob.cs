@@ -338,7 +338,7 @@ public sealed class WorkflowStepJob(
             }
             if (failure.Code != "unexpected_error")
             {
-                logger.LogInformation("Step {StepId} of run {RunId} failed: {Code}", step.Id, run.Id, failure.Code);
+                logger.LogInformation("Step {StepId} of run {RunId} failed: {Code}, caused by {Cause}", step.Id, run.Id, failure.Code, (error.InnerException ?? error).GetType().Name);
             }
             else
             {

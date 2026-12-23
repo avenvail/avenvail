@@ -73,7 +73,7 @@ public sealed class BrokenSettingsExecutor : INodeExecutor<BrokenSettingsNode.Se
 }
 
 [Collection(RecordingNotifyConnectionType.Collection)]
-public sealed class EmailReceivedTests : IAsyncLifetime
+public sealed partial class EmailReceivedTests : IAsyncLifetime
 {
     private const string Marker = "zebra-4711";
 

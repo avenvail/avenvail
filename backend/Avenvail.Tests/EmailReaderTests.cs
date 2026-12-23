@@ -148,6 +148,70 @@ public sealed class EmailReaderTests
     }
 
     [Fact]
+    public async Task Files_have_the_same_places_every_time_in_nested_and_forwarded_messages()
+    {
+        var raw = Mixed("""
+            --m
+            Content-Type: multipart/related; boundary=r
+
+            --r
+            Content-Type: text/html
+
+            <p>Hi</p>
+            --r
+            Content-Type: image/png; name=logo.png
+            Content-ID: <logo>
+
+            logo
+            --r--
+            --m
+            Content-Type: multipart/mixed; boundary=n
+
+            --n
+            Content-Type: application/pdf; name=same.pdf
+
+            first
+            --n
+            Content-Type: message/rfc822
+
+            Subject: Fwd 10/2026
+            Content-Type: multipart/mixed; boundary=f
+
+            --f
+            Content-Type: application/pdf; name=inner.pdf
+
+            inner
+            --f--
+            --n--
+            --m
+            Content-Type: application/pdf; name=same.pdf
+
+            second
+            """).ReplaceLineEndings("\r\n");
+
+        async Task<List<(int, string?, bool, string)>> FilesAsync()
+        {
+            using var email = EmailReader.Open(Bytes(raw), MaxBytes, CancellationToken.None);
+            var files = new List<(int, string?, bool, string)>();
+            foreach (var file in email.Files.Reverse())
+            {
+                using var output = new MemoryStream();
+                await file.CopyToAsync(output, CancellationToken.None);
+                Assert.Equal(output.Length, file.Size(CancellationToken.None));
+                files.Insert(0, (file.Position, file.Name, file.Embedded, Encoding.UTF8.GetString(output.ToArray())));
+            }
+            return files;
+        }
+
+        var files = await FilesAsync();
+
+        Assert.Equal([(0, "logo.png", true), (1, "same.pdf", false), (2, "Fwd 10-2026.eml", false), (3, "same.pdf", false)], files.Select(f => (f.Item1, f.Item2!, f.Item3)));
+        Assert.Equal(["logo", "first", "second"], files.Where(f => f.Item1 != 2).Select(f => f.Item4.Trim()));
+        Assert.Contains("inner.pdf", files[2].Item4);
+        Assert.Equal(files, await FilesAsync());
+    }
+
+    [Fact]
     public void Text_is_cut_between_characters_at_the_byte_limit()
     {
         var email = Read("From: ana@example.com\nContent-Type: text/plain; charset=utf-8\n\nab😀cd", maxText: 5);

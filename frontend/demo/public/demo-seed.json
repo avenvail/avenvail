@@ -10310,7 +10310,7 @@
 						"type": "content",
 						"sensitive": true,
 						"label": null,
-						"description": "The original email with its attachments, for Save file.",
+						"description": "The original email with its attachments, for Save file and Save email attachments.",
 						"mayBeEmpty": false,
 						"example": null,
 						"format": null
@@ -13974,6 +13974,271 @@
 					]
 				},
 				"groups": [],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.documents.save-email-attachments@1",
+				"id": "avenvail.documents.save-email-attachments",
+				"version": 1,
+				"kind": "action",
+				"category": "files",
+				"name": "Save email attachments",
+				"description": "Saves the attachments of an email to your library, each as its own file.",
+				"details": "",
+				"icon": "i-lucide-paperclip",
+				"pluginId": "avenvail.documents",
+				"pluginRelease": "1.0.0+8b18b482b892542944babca07d17e226452c5e77",
+				"outputs": [
+					{
+						"name": "files",
+						"type": "list",
+						"sensitive": true,
+						"label": "Saved files",
+						"description": "The id, name, mimeType and size of each saved file. In a message, it lists their names.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "count",
+						"type": "number",
+						"sensitive": false,
+						"label": "Files saved",
+						"description": "How many attachments were saved.",
+						"mayBeEmpty": false,
+						"example": "2",
+						"format": null
+					},
+					{
+						"name": "skipped",
+						"type": "list",
+						"sensitive": true,
+						"label": "Skipped",
+						"description": "The name of each file that wasn't saved and the reason: file-type, too-small, too-large, embedded-image, or deleted when it was saved earlier and you deleted it since.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next",
+					"none-found"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Email",
+							"description": "The email that started the run, or an .eml file from Load content.",
+							"x-nullable": false,
+							"x-bindable": true,
+							"x-advanced": false
+						},
+						"fileTypes": {
+							"x-type": "string-list",
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"maxItems": 20,
+							"title": "File types",
+							"description": "Checked against what each attachment really contains. Empty means every type.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-editor": "file-types",
+							"x-group": "filter",
+							"x-summary": true
+						},
+						"minSizeKb": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 0.001,
+							"maximum": 1000000000,
+							"title": "Smallest size (KB)",
+							"description": "Skips small files such as logos.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "filter",
+							"x-placeholder": "Any size",
+							"x-span": "half"
+						},
+						"maxSizeMb": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 0.001,
+							"maximum": 1000000,
+							"title": "Largest size (MB)",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "filter",
+							"x-placeholder": "Any size",
+							"x-span": "half"
+						},
+						"embeddedImages": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Include images shown in the text",
+							"description": "Such as pasted screenshots. Logos in signatures are often shown this way too.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "filter"
+						},
+						"folder": {
+							"x-type": "folder",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Folder",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "destination",
+							"x-placeholder": "All files",
+							"x-span": "half"
+						},
+						"createPath": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 1000,
+							"title": "Subfolders",
+							"description": "Folders to create inside the folder, such as {{ trigger.receivedAt | date: 'yyyy-MM' }}.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "destination",
+							"x-placeholder": "None",
+							"x-span": "half"
+						},
+						"tags": {
+							"x-type": "list",
+							"type": "array",
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"item": {
+										"x-type": "tag",
+										"type": "object",
+										"properties": {
+											"id": {
+												"type": "string",
+												"format": "uuid"
+											}
+										},
+										"x-nullable": false,
+										"x-bindable": false,
+										"x-advanced": false
+									}
+								},
+								"required": [
+									"item"
+								]
+							},
+							"maxItems": 20,
+							"title": "Tags",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-editor": "tags",
+							"x-editor-with": [
+								"tagNames"
+							],
+							"x-group": "tags"
+						},
+						"tagNames": {
+							"x-type": "string-list",
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"maxItems": 20,
+							"title": "Tag names",
+							"description": "Tags with these names are created when they don't exist.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "tags"
+						}
+					},
+					"required": [
+						"content"
+					]
+				},
+				"internalMutation": true,
+				"externalProcessing": false,
+				"dataTransmitted": "none",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 600,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [],
+				"keywords": [
+					"email",
+					"mail",
+					"eml",
+					"attachment",
+					"invoice",
+					"extract",
+					"pdf",
+					"inbox"
+				],
+				"suggestedNext": {},
+				"groups": [
+					{
+						"id": "filter",
+						"label": "Which attachments",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					},
+					{
+						"id": "destination",
+						"label": "Destination",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"addOptional": false
+					},
+					{
+						"id": "tags",
+						"label": "Tags",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "None",
+						"advanced": false,
+						"addOptional": false
+					}
+				],
 				"surface": "inline",
 				"initialSettings": null,
 				"runsOnFiles": null

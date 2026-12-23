@@ -138,6 +138,10 @@ public static class ReservedFiles
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.FileId, reservation.FileId), ct);
         var original = await db.Files.Include(f => f.Shares).SingleAsync(f => f.Id == originalId, ct);
         await sp.GetRequiredService<FileLifecycleService>().MoveToTrashAsync(original, ct);
+        if (await db.FileEmails.AsNoTracking().SingleOrDefaultAsync(e => e.FileId == originalId, ct) is { } email)
+        {
+            db.FileEmails.Add(email.For(reservation.FileId));
+        }
     }
 
     /// <summary>Moves the reservation from <paramref name="from"/> to discarded or expired and deletes the file for good. False when the state had changed.</summary>

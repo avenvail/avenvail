@@ -2,14 +2,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
+using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Workflows;
 
-public sealed class LeaseLostException() : Exception("The step's job lease was lost; another worker may own it now.");
+public sealed class LeaseLostException() : StepInterruptedException("The step's job lease was lost; another worker may own it now.");
 
-public sealed class RunCanceledException() : Exception("The run was canceled.");
+public sealed class RunCanceledException() : StepInterruptedException("The run was canceled.");
 
-public sealed class FileLockedException(Guid fileId) : Exception($"File {fileId} is being changed by another step.")
+public sealed class FileLockedException(Guid fileId) : StepInterruptedException($"File {fileId} is being changed by another step.")
 {
     public Guid FileId { get; } = fileId;
 }
