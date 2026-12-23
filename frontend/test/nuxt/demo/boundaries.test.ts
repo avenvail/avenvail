@@ -143,9 +143,12 @@ describe('demo file serving', () => {
 	it('counts emails as documents, reads them and only downloads them', async () => {
 		const store = demoStore()
 		const api = demoApi(store)
+		const read = async () => ((await api('GET', '/api/v1/processing/processors/status')).body as Api.ProcessorStatus[]).find(p => p.id === 'avenvail.documents.text')!.succeeded
+		const before = await read()
 		const { body } = await upload(api, new File(['Subject: Water bill\r\n\r\nDue Friday'], 'water.eml'))
 		expect(body.mimeType).toBe('message/rfc822')
 		expect(typeOf(body.mimeType)).toBe('document')
+		expect(await read()).toBe(before + 1)
 		await vi.waitFor(() => expect(fileNamed(store, 'water.eml').detail.attachments.map(a => a.name)).toEqual(['Document text']))
 		const content = await api('GET', `/api/v1/files/${body.id}/content`)
 		expect(content.headers.get('Content-Type')).toBe('application/octet-stream')

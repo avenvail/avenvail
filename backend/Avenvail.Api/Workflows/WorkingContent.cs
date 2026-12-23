@@ -141,7 +141,7 @@ public static class TextSources
                 .SingleOrDefaultAsync(x => x.Id == a.Id && x.OwnerId == run.OwnerId && db.Files.Any(f => f.Id == x.FileId && f.State == FileState.Active), ct);
             if (stored is not null)
             {
-                return await OpenAsync(services, stored.Blob.ObjectKey, "The attachment's content is missing from storage.", maxCharacters, ct);
+                return await OpenAsync(services, stored.Blob.ObjectKey, "The attachment's content is missing from storage.", System.Text.Encoding.UTF8, maxCharacters, ct);
             }
             if (!run.Test)
             {
@@ -153,7 +153,7 @@ public static class TextSources
             .SingleOrDefaultAsync(i => i.Id == itemId && i.RunId == run.RunId && i.OwnerId == run.OwnerId && i.Kind == WorkingItemKinds.WorkingAttachment, ct)
             ?? throw new NodeException("resource_unavailable", "That working attachment belongs to another run or is gone.");
         await using var stream = await WorkingItems.OpenAsync(services, item, ct);
-        return await ReadAsync(stream, maxCharacters, ct);
+        return await ReadAsync(stream, System.Text.Encoding.UTF8, maxCharacters, ct);
     }
 
     /// <summary>Types whose content text settings can read: the same ones share pages show as text.</summary>
@@ -176,7 +176,7 @@ public static class TextSources
                     throw new NodeException("input_invalid", $"{saved.Name} isn't a text file.");
                 }
                 await using var stream = await WorkingItems.OpenAsync(services, saved, ct);
-                return await ReadAsync(stream, maxCharacters, ct);
+                return await ReadAsync(stream, TextEncodings.For(saved.MimeType), maxCharacters, ct);
             }
         }
         var file = await db.Files.AsNoTracking().Include(x => x.Blob)
@@ -185,10 +185,10 @@ public static class TextSources
         {
             throw new NodeException("input_invalid", $"{file.DisplayName} isn't a text file.");
         }
-        return await OpenAsync(services, blob.ObjectKey, "The file's content is missing from storage.", maxCharacters, ct);
+        return await OpenAsync(services, blob.ObjectKey, "The file's content is missing from storage.", TextEncodings.For(file.MimeType), maxCharacters, ct);
     }
 
-    private static async Task<TextRead> OpenAsync(IServiceProvider services, string objectKey, string missing, int maxCharacters, CancellationToken ct)
+    private static async Task<TextRead> OpenAsync(IServiceProvider services, string objectKey, string missing, System.Text.Encoding encoding, int maxCharacters, CancellationToken ct)
     {
         Stream blob;
         try
@@ -201,13 +201,13 @@ public static class TextSources
         }
         await using (blob)
         {
-            return await ReadAsync(blob, maxCharacters, ct);
+            return await ReadAsync(blob, encoding, maxCharacters, ct);
         }
     }
 
-    private static async Task<TextRead> ReadAsync(Stream stream, int maxCharacters, CancellationToken ct)
+    private static async Task<TextRead> ReadAsync(Stream stream, System.Text.Encoding encoding, int maxCharacters, CancellationToken ct)
     {
-        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+        using var reader = new StreamReader(stream, encoding);
         var buffer = new char[Math.Min(maxCharacters, Attachments.MaxBytes) + 1];
         var read = 0;
         while (read < buffer.Length)

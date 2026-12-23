@@ -34,8 +34,8 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
     private static readonly string[] PreviewTypes = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
     /// <summary>
-    /// Reads text from the file, or from <paramref name="attachmentId"/>. Without one it reads a text file itself, otherwise the
-    /// document text, otherwise the file's first text attachment, such as OCR output.
+    /// Reads text from the file, or from <paramref name="attachmentId"/>. Without one it reads a text file itself, otherwise
+    /// (and for emails, whose source is mostly headers and encoded parts) the document text, otherwise the file's first text attachment, such as OCR output.
     /// </summary>
     public Task<LibraryResult<TextPage>> ReadTextAsync(LibraryActor actor, Guid fileId, Guid? attachmentId, int offset, int length, CancellationToken ct) =>
         scopes.InOwnScopeAsync((LibraryContent s) => s.ReadTextCoreAsync(actor, fileId, attachmentId, offset, length, ct));
@@ -70,9 +70,10 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
                 return new LibraryProblem(StatusCodes.Status404NotFound, "attachment_not_found", "The file has no attachment with that id.");
             }
         }
-        else if (Sharing.TextPreview.Supports(file.MimeType) && file.Blob is not null)
+        else if (Sharing.TextPreview.Supports(file.MimeType) && file.Blob is not null
+            && !(file.MimeType == ContentTypes.Email && await attachments.AnyAsync(a => a.NormalizedName == AttachmentEndpoints.DocumentTextName, ct)))
         {
-            return await ReadAsync(file.Blob.ObjectKey, offset, length, ct) is { } text
+            return await ReadAsync(file.Blob.ObjectKey, TextEncodings.For(file.MimeType), offset, length, ct) is { } text
                 ? Page(TextSourceKinds.File, null, offset, length, text)
                 : LibraryProblems.NotFound;
         }
@@ -85,7 +86,7 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
                 return new LibraryProblem(StatusCodes.Status409Conflict, "no_text", "The file has no text to read, such as document text or OCR output.");
             }
         }
-        return await ReadAsync(attachment.Blob.ObjectKey, offset, length, ct) is { } page
+        return await ReadAsync(attachment.Blob.ObjectKey, Encoding.UTF8, offset, length, ct) is { } page
             ? Page(TextSourceKinds.Attachment, attachment, offset, length, page)
             : LibraryProblems.NotFound;
     }
@@ -132,7 +133,7 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
         }
     }
 
-    private async Task<(string Text, bool More)?> ReadAsync(string objectKey, int offset, int length, CancellationToken ct)
+    private async Task<(string Text, bool More)?> ReadAsync(string objectKey, Encoding encoding, int offset, int length, CancellationToken ct)
     {
         Stream stream;
         try
@@ -145,7 +146,7 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
         }
         await using (stream)
         {
-            using var reader = new StreamReader(stream, Encoding.UTF8);
+            using var reader = new StreamReader(stream, encoding);
             var skip = new char[8192];
             var skipped = 0;
             while (skipped < offset)

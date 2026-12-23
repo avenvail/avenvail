@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Avenvail.Api.Files;
 using Avenvail.Api.Security;
 using Avenvail.Api.Sharing;
 
@@ -187,6 +188,23 @@ public sealed class TextPreviewTests
         CodeHighlighter.Render(text, CodeLanguages.ForFileName(fileName), out var lines);
         Assert.Equal(opener.Count(c => c == '\n') + 1, lines);
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5), $"Took {timer.Elapsed}");
+    }
+
+    [Fact]
+    public void Emails_decode_as_utf8_with_other_bytes_read_as_latin1()
+    {
+        var email = TextEncodings.For(ContentTypes.Email);
+        byte[] mixed = [.. Encoding.UTF8.GetBytes("Zoë ✓ 😀 "), .. Encoding.Latin1.GetBytes("Café à ñandú é")];
+        Assert.Equal("Zoë ✓ 😀 Café à ñandú é", TextPreview.Decode(mixed, truncated: false, email).Text);
+
+        // Every alignment against the reader's buffer, so characters split between reads are covered too.
+        for (var pad = 0; pad < 40; pad++)
+        {
+            var padding = new string('x', 1000 + pad);
+            using var reader = new StreamReader(new MemoryStream([.. Encoding.ASCII.GetBytes(padding), .. mixed]), email, true, 1024);
+            Assert.Equal(padding + "Zoë ✓ 😀 Café à ñandú é", reader.ReadToEnd());
+        }
+        Assert.Same(Encoding.UTF8, TextEncodings.For(ContentTypes.PlainText));
     }
 
     [Fact]

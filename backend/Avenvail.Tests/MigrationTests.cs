@@ -143,17 +143,20 @@ public sealed class MigrationTests : IDisposable
         db.Database.ExecuteSql($"PRAGMA foreign_keys = OFF");
         var now = DateTime.UtcNow;
         db.Database.ExecuteSql($"INSERT INTO Files (Id, OwnerId, DisplayName, OriginalName, MimeType, Size, Revision, State, CreatedAt) VALUES ({Guid.CreateVersion7()}, {Guid.CreateVersion7()}, 'Renamed', {name}, {before}, 10, 1, 'Active', {now})");
+        db.Database.ExecuteSql($"INSERT INTO WorkingItems (Id, RunId, OwnerId, Kind, Name, Path, MimeType, Size, Sha256, Baseline, InputBytes, CreatedAt) VALUES ({Guid.CreateVersion7()}, {Guid.CreateVersion7()}, {Guid.CreateVersion7()}, {WorkingItemKinds.Content}, {name}, 'x', {before}, 10, '', 0, 0, {now})");
         var jobs = db.Jobs.Count();
 
         migrator.Migrate();
 
         Assert.Equal(upgraded, db.Files.Select(f => f.MimeType).Single());
+        Assert.Equal(upgraded, db.WorkingItems.Select(i => i.MimeType).Single());
         Assert.Equal(1, db.Files.Select(f => f.Revision).Single());
         Assert.Equal(jobs, db.Jobs.Count());
         Assert.Equal(0, db.OutboxEvents.Count());
 
         migrator.Migrate("AddTimeZones");
         Assert.Equal(rolledBack, db.Files.Select(f => f.MimeType).Single());
+        Assert.Equal(rolledBack, db.WorkingItems.Select(i => i.MimeType).Single());
     }
 
     [Fact]

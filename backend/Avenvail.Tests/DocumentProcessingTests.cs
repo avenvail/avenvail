@@ -9,8 +9,11 @@ using Avenvail.Api.FileData;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Processing;
 using Avenvail.Api.Files;
+using Avenvail.Api.Library;
 using Avenvail.Api.Security;
+using Avenvail.Api.Workflows;
 using Avenvail.Plugins;
+using Avenvail.Plugins.Workflows;
 using Avenvail.Plugins.Documents;
 
 namespace Avenvail.Tests;
@@ -211,16 +214,48 @@ public sealed class DocumentProcessingTests : IDisposable
     }
 
     [Theory]
-    [InlineData("bill.eml", "Subject: Your bill\r\n\r\nDue Friday", ContentTypes.Email)]
-    [InlineData("BILL.EML", "Subject: Your bill\r\n\r\nDue Friday", ContentTypes.Email)]
-    [InlineData("bill.eml", "Subject: Café\r\n\r\nDue Friday", ContentTypes.Email)]
-    [InlineData("bill.txt", "Subject: Your bill\r\n\r\nDue Friday", ContentTypes.PlainText)]
-    [InlineData("bill.eml", "\0\u0001\u0002", ContentTypes.OctetStream)]
-    [InlineData("bill.eml", "%PDF-1.7", "application/pdf")]
-    public void Emails_are_recognized_by_their_extension_and_never_served_inline(string name, string content, string expected)
-    {
-        Assert.Equal(expected, ContentTypes.Detect(System.Text.Encoding.Latin1.GetBytes(content), name));
+    [InlineData("bill.eml", "Subject: Your bill\r\n\r\nDue Friday", "utf-8", ContentTypes.Email)]
+    [InlineData("BILL.EML", "Subject: Your bill\r\n\r\nDue Friday", "utf-8", ContentTypes.Email)]
+    [InlineData("bill.eml", "Subject: Café\r\n\r\nDue Friday", "utf-8", ContentTypes.Email)]
+    [InlineData("bill.eml", "Subject: Café\r\n\r\nDue Friday", "iso-8859-1", ContentTypes.Email)]
+    [InlineData("bill.eml", "\uFEFFSubject: Café", "utf-16", ContentTypes.Utf16LeText)]
+    [InlineData("bill.txt", "Subject: Your bill\r\n\r\nDue Friday", "utf-8", ContentTypes.PlainText)]
+    [InlineData("bill.eml", "\0\u0001\u0002", "utf-8", ContentTypes.OctetStream)]
+    [InlineData("bill.eml", "%PDF-1.7", "utf-8", "application/pdf")]
+    public void Emails_are_recognized_by_their_extension(string name, string content, string encoding, string expected) =>
+        Assert.Equal(expected, ContentTypes.Detect(System.Text.Encoding.GetEncoding(encoding).GetBytes(content), name));
+
+    [Fact]
+    public void Emails_are_never_served_inline() =>
         Assert.Equal((ContentTypes.OctetStream, false), ContentTypes.ServingPolicy(ContentTypes.Email));
+
+    [Fact]
+    public async Task Latin1_emails_keep_their_accents_on_share_pages_in_workflows_and_for_assistants()
+    {
+        var bytes = System.Text.Encoding.Latin1.GetBytes("Subject: Bill\r\nContent-Type: text/plain; charset=iso-8859-1\r\n\r\nCafé Zoë, due Friday\r\n");
+        var id = await UploadAsync(bytes, "cafe.eml");
+        var share = await (await _client.PostAsJsonAsync($"/api/v1/files/{id}/shares", new { })).Content.ReadFromJsonAsync<JsonElement>();
+        using var visitor = _factory.AnonymousClient();
+        var page = WebUtility.HtmlDecode(await visitor.GetStringAsync(new Uri(share.GetProperty("url").GetString()!).AbsolutePath));
+        Assert.Contains("Café Zoë, due Friday", page);
+
+        using var scope = _factory.Services.CreateScope();
+        var run = new RunIdentity(Guid.NewGuid(), Guid.NewGuid(), _factory.AdminId(), 0, [], "read");
+        var workflow = await TextSources.ReadAsync(scope.ServiceProvider, run, new TextInput { File = new FileRef(Guid.Parse(id)) }, 1000, CancellationToken.None);
+        Assert.Contains("Café Zoë, due Friday", workflow.Text);
+
+        var library = scope.ServiceProvider.GetRequiredService<LibraryContent>();
+        var actor = new LibraryActor(_factory.AdminId(), null);
+        var read = (await library.ReadTextAsync(actor, Guid.Parse(id), null, 0, 1000, CancellationToken.None)).Value!;
+        Assert.Equal(TextSourceKinds.Attachment, read.Source);
+        Assert.Contains("Café Zoë, due Friday", read.Text);
+        Assert.DoesNotContain("Content-Type", read.Text);
+
+        var attachment = Assert.Single(await AttachmentsAsync(id)).GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"/api/v1/files/{id}/attachments/{attachment}")).StatusCode);
+        var source = (await library.ReadTextAsync(actor, Guid.Parse(id), null, 0, 1000, CancellationToken.None)).Value!;
+        Assert.Equal(TextSourceKinds.File, source.Source);
+        Assert.Contains("Café Zoë, due Friday", source.Text);
     }
 
     [Fact]
