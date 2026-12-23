@@ -2,7 +2,7 @@
 
 Pushing a tag `vX.Y.Z` that points at a commit on `main` runs the Image workflow, which:
 
-1. Builds the app image, the OCR worker image and the media worker image for `linux/amd64` and `linux/arm64` with the version baked in (reported by `/api/v1/instance`).
+1. Builds the app image and the OCR, media and transcription worker images for `linux/amd64` and `linux/arm64` with the version baked in (reported by `/api/v1/instance`).
 2. Pushes and signs `X.Y.Z` only, for every image, with build provenance (`mode=max`) and an SBOM attached. Signing is keyless cosign with the workflow's GitHub OIDC identity.
 3. Once every image is signed, a single promote job (one at a time across all tags) verifies their signatures and only then moves the mutable tags. It decides from the tags as they are when it runs (`scripts/release-tags.sh`): `X.Y` moves only for the highest stable patch of that minor version, and `latest` only for the highest stable version overall. So a backport such as `v0.8.2` after `v0.9.0`, or rerunning `v0.9.1` after `v0.9.2`, leaves `latest` and `0.9` alone, and its GitHub release isn't marked latest. Pushes to `main` move the `main` tag the same way, unless a newer commit has landed since.
 4. Creates a GitHub Release with notes generated from the merged pull requests, preceded by `docs/release-notes/X.Y.Z.md` when that file exists.
@@ -10,7 +10,7 @@ Pushing a tag `vX.Y.Z` that points at a commit on `main` runs the Image workflow
 
 If several tags are pushed at once, GitHub keeps only the newest waiting promote job and cancels the others. Re-run a cancelled run's failed jobs to promote it; the version checks make that safe.
 
-Base images in `Dockerfile`, `workers/ocr/Dockerfile` and `workers/media/Dockerfile` are pinned by digest. Dependabot's weekly docker update moves the digests when the tags get patched images; merge those before a release.
+Base images in `Dockerfile` and the workers' Dockerfiles are pinned by digest. Dependabot's weekly docker update moves the digests when the tags get patched images; merge those before a release.
 
 A prerelease tag such as `v0.8.0-rc.1` pushes only `0.8.0-rc.1` and creates a prerelease. Pushes to `main` publish the commit SHA and then move `main`, never `latest`.
 

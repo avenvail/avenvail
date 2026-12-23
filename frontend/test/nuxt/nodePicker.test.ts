@@ -53,7 +53,7 @@ const statusOf = (p: Awaited<ReturnType<typeof picker>>, id: string) => p.entrie
 describe('useNodePicker', () => {
 	it('groups steps by what they are for, categories and steps by name', async () => {
 		const p = await picker()
-		expect(p.categories.value.map(c => c.id)).toEqual(['ai-and-text', 'data', 'files', 'images', 'logic', 'share-and-notify', 'storage', 'video-and-audio'])
+		expect(p.categories.value.map(c => c.id)).toEqual(['ai-and-text', 'calendars-and-tasks', 'data', 'files', 'images', 'logic', 'share-and-notify', 'smart-home', 'storage', 'video-and-audio'])
 		const names = p.byCategory('images').map(e => e.name)
 		expect(names).toEqual([...names].sort((a, b) => nameCollator('en').compare(a, b)))
 		expect(p.categories.value.every(c => c.icon.startsWith('i-lucide-'))).toBe(true)

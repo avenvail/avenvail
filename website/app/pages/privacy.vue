@@ -79,8 +79,8 @@ const sections = [
 		id: 'app',
 		title: 'Avenvail itself',
 		body: [
-			'This page covers the websites only. The Avenvail you install has no analytics or telemetry and doesn\'t contact us. It talks to the services you connect it to, and once a day it asks GitHub for the number of the latest release, so it can tell administrators about updates.',
-			'That request carries nothing about your server or files, though GitHub sees the IP address it comes from. Nothing is sent until an administrator has seen a notice about it, which offers to turn it off. You can also turn it off later in Settings › About, or with an environment variable.',
+			'This page covers the websites only. The Avenvail you install has no analytics or telemetry and doesn\'t contact us. It talks to the services you connect it to, and if an administrator agrees, it asks GitHub once a day for the number of the latest release, so it can tell administrators about updates.',
+			'That request carries nothing about your server or files, though GitHub sees the IP address it comes from. Nothing is sent until an administrator chooses to keep it on in a notice about it. You can turn it off later in Settings › About, or with an environment variable.',
 		],
 	},
 ]
