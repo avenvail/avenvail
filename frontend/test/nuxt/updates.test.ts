@@ -137,11 +137,17 @@ describe('update check setting', () => {
 		expect(wrapper.find('[data-testid="update-check-enabled"]').exists()).toBe(true)
 	})
 
-	it('shows the result of a queued check once it lands', async () => {
+	it.each([
+		['the first check', null],
+		['a check after an older one', '2026-12-20T10:00:00Z'],
+	])('shows the result of %s once it lands', async (_, before) => {
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 		try {
-			getStatus.mockResolvedValueOnce({ data: status({ enabled: false, checkedAt: null, available: null }) }).mockResolvedValue({ data: status() })
-			setCheck.mockResolvedValue({ data: status({ checkedAt: null, available: null }) })
+			getStatus
+				.mockResolvedValueOnce({ data: status({ enabled: false, checkedAt: null, available: null }) })
+				.mockResolvedValueOnce({ data: status({ checkedAt: before, available: null }) })
+				.mockResolvedValue({ data: status() })
+			setCheck.mockResolvedValue({ data: status({ checkedAt: before, available: null }) })
 			const { result, unmount } = await withSetup(() => useUpdateStatus())
 			mounted.push({ unmount })
 			await result.load()
@@ -149,7 +155,24 @@ describe('update check setting', () => {
 			expect(result.status.value?.available).toBeNull()
 			await vi.advanceTimersByTimeAsync(20_000)
 			expect(result.status.value?.available?.version).toBe('1.3.0')
-			expect(getStatus).toHaveBeenCalledTimes(2)
+			expect(getStatus).toHaveBeenCalledTimes(3)
+		}
+		finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('waits for nothing when checks are turned off', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+		try {
+			getStatus.mockResolvedValue({ data: status() })
+			setCheck.mockResolvedValue({ data: status({ enabled: false, checkedAt: null, available: null }) })
+			const { result, unmount } = await withSetup(() => useUpdateStatus())
+			mounted.push({ unmount })
+			await result.load()
+			const timers = vi.getTimerCount()
+			await result.change(false)
+			expect(vi.getTimerCount()).toBe(timers)
 		}
 		finally {
 			vi.useRealTimers()

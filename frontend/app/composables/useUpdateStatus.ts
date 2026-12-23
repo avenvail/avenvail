@@ -20,10 +20,10 @@ export function useUpdateStatus() {
 		loaded.value = false
 	}
 
-	async function awaitFirstCheck() {
+	async function awaitCheck(before: string | null) {
 		for (const delay of followUps) {
 			await new Promise(resolve => setTimeout(resolve, delay))
-			if (!status.value?.enabled || status.value.checkedAt) return
+			if (!status.value?.enabled || status.value.checkedAt !== before) return
 			await refresh().catch(() => {})
 		}
 	}
@@ -32,8 +32,9 @@ export function useUpdateStatus() {
 	async function change(enabled: boolean) {
 		switching.value = true
 		try {
-			cached.value = (await Api.setUpdateCheck({ body: { enabled } })).data
-			void awaitFirstCheck()
+			const { data } = await Api.setUpdateCheck({ body: { enabled } })
+			cached.value = data
+			if (data.enabled) void awaitCheck(data.checkedAt)
 		}
 		catch (e) {
 			notifyError(t('updates.check.error'), e)
