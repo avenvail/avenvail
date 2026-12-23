@@ -647,7 +647,7 @@ export const getMe = <ThrowOnError extends boolean = true>(options?: Options<Get
 /**
  * Change your password
  *
- * Changes the password, or sets a first one for an account that signs in with single sign-on only. The new session counts as a recent confirmation, so an account with two-factor on has to confirm with a code first.
+ * Changes the password, or sets a first one for an account that signs in with single sign-on only. Setting a first one, or changing it with two-factor on, needs a recent confirmation.
  *
  * Dashboard session only; API tokens are refused.
  */
@@ -829,18 +829,14 @@ export const enableTwoFactor = <ThrowOnError extends boolean = true>(options: Op
  *
  * Dashboard session only; API tokens are refused.
  */
-export const disableTwoFactor = <ThrowOnError extends boolean = true>(options: Options<DisableTwoFactorData, ThrowOnError>): RequestResult<DisableTwoFactorResponses, DisableTwoFactorErrors, ThrowOnError> => (options.client ?? client).post<DisableTwoFactorResponses, DisableTwoFactorErrors, ThrowOnError>({
+export const disableTwoFactor = <ThrowOnError extends boolean = true>(options?: Options<DisableTwoFactorData, ThrowOnError>): RequestResult<DisableTwoFactorResponses, DisableTwoFactorErrors, ThrowOnError> => (options?.client ?? client).post<DisableTwoFactorResponses, DisableTwoFactorErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'avenvail_session',
             type: 'apiKey'
         }],
     url: '/api/v1/account/two-factor/disable',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
+    ...options
 });
 
 /**
@@ -848,18 +844,14 @@ export const disableTwoFactor = <ThrowOnError extends boolean = true>(options: O
  *
  * Dashboard session only; API tokens are refused.
  */
-export const replaceRecoveryCodes = <ThrowOnError extends boolean = true>(options: Options<ReplaceRecoveryCodesData, ThrowOnError>): RequestResult<ReplaceRecoveryCodesResponses, ReplaceRecoveryCodesErrors, ThrowOnError> => (options.client ?? client).post<ReplaceRecoveryCodesResponses, ReplaceRecoveryCodesErrors, ThrowOnError>({
+export const replaceRecoveryCodes = <ThrowOnError extends boolean = true>(options?: Options<ReplaceRecoveryCodesData, ThrowOnError>): RequestResult<ReplaceRecoveryCodesResponses, ReplaceRecoveryCodesErrors, ThrowOnError> => (options?.client ?? client).post<ReplaceRecoveryCodesResponses, ReplaceRecoveryCodesErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'avenvail_session',
             type: 'apiKey'
         }],
     url: '/api/v1/account/two-factor/recovery-codes',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
+    ...options
 });
 
 /**

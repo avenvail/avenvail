@@ -3286,16 +3286,6 @@
         "summary": "Turn off two-factor authentication",
         "description": "Dashboard session only; API tokens are refused.",
         "operationId": "DisableTwoFactor",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CodeRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "204": {
             "description": "No Content"
@@ -3346,16 +3336,6 @@
         "summary": "Replace recovery codes",
         "description": "Dashboard session only; API tokens are refused.",
         "operationId": "ReplaceRecoveryCodes",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CodeRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "OK",
@@ -17694,7 +17674,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Every scope an app can be given."
+            "description": "The scopes the person can choose from: the requested ones, or every scope when the app asked for none."
           }
         }
       },

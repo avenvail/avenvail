@@ -107,7 +107,7 @@ public static class AdminCommands
         DatabaseMigrator.Migrate(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>());
         var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
         var user = await users.FindByNameAsync(userName);
-        if (user is null)
+        if (user is null || user.DeletedAt is not null)
         {
             await output.WriteLineAsync($"No user named '{userName}'.");
             return 1;

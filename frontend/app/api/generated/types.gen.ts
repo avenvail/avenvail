@@ -402,7 +402,7 @@ export type ConsentInfo = {
      */
     requested: Array<string>;
     /**
-     * Every scope an app can be given.
+     * The scopes the person can choose from: the requested ones, or every scope when the app asked for none.
      */
     available: Array<string>;
 };
@@ -4690,7 +4690,7 @@ export type EnableTwoFactorResponses = {
 export type EnableTwoFactorResponse = EnableTwoFactorResponses[keyof EnableTwoFactorResponses];
 
 export type DisableTwoFactorData = {
-    body: CodeRequest;
+    body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/account/two-factor/disable';
@@ -4723,7 +4723,7 @@ export type DisableTwoFactorResponses = {
 export type DisableTwoFactorResponse = DisableTwoFactorResponses[keyof DisableTwoFactorResponses];
 
 export type ReplaceRecoveryCodesData = {
-    body: CodeRequest;
+    body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/account/two-factor/recovery-codes';

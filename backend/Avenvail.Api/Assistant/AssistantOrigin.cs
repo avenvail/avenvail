@@ -100,7 +100,8 @@ public static class AssistantRuns
         }
         var now = DateTime.UtcNow;
         var scopes = await db.ApiTokens.AsNoTracking()
-            .Where(t => t.Id == cause.TokenId && t.OwnerId == workflow.OwnerId && t.Kind == ApiTokenKinds.Assistant && t.RevokedAt == null && (t.ExpiresAt == null || t.ExpiresAt > now))
+            .Where(t => t.Id == cause.TokenId && t.OwnerId == workflow.OwnerId && t.Kind == ApiTokenKinds.Assistant && t.RevokedAt == null && (t.ExpiresAt == null || t.ExpiresAt > now)
+                && t.Owner.DisabledAt == null && t.Owner.DeletedAt == null)
             .Select(t => t.Scopes)
             .SingleOrDefaultAsync(ct);
         return scopes is not null && scopes.Split(' ').Contains(AssistantScopes.WorkflowsRun);

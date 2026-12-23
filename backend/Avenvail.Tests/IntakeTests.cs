@@ -106,7 +106,7 @@ public sealed class IntakeTests : IDisposable
 
     private JobRunner Runner => _factory.Services.GetRequiredService<JobRunner>();
 
-    private async Task<string> CookieAsync() => _cookie ??= await _factory.LoginAsync();
+    private async Task<string> CookieAsync() => _cookie ??= await _factory.ConfirmedLoginAsync();
 
     private async Task<HttpResponseMessage> ApiAsync(HttpMethod method, string path, object? body = null)
     {

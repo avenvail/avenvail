@@ -174,7 +174,7 @@ public static class TwoFactor
         return Results.Ok(new RecoveryCodes(codes));
     }
 
-    private static async Task<IResult> DisableAsync(CodeRequest body, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, AvenvailDbContext db)
+    private static async Task<IResult> DisableAsync(ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, AvenvailDbContext db)
     {
         var user = await users.GetUserAsync(principal);
         if (user is null)
@@ -185,10 +185,6 @@ public static class TwoFactor
         {
             return Results.NoContent();
         }
-        if (!await CheckCodeAsync(users, user, body.Code))
-        {
-            return CodeInvalid();
-        }
         await ClearAsync(users, user);
         Audit.Add(db, user.Id, "user.two_factor_disabled", user.Id);
         await db.SaveChangesAsync();
@@ -196,7 +192,7 @@ public static class TwoFactor
         return Results.NoContent();
     }
 
-    private static async Task<IResult> RegenerateAsync(CodeRequest body, ClaimsPrincipal principal, UserManager<User> users, AvenvailDbContext db)
+    private static async Task<IResult> RegenerateAsync(ClaimsPrincipal principal, UserManager<User> users, AvenvailDbContext db)
     {
         var user = await users.GetUserAsync(principal);
         if (user is null)
@@ -206,10 +202,6 @@ public static class TwoFactor
         if (!user.TwoFactorEnabled)
         {
             return ApiProblems.Result(StatusCodes.Status409Conflict, "two_factor_disabled", "Turn on two-factor authentication first.");
-        }
-        if (!await CheckCodeAsync(users, user, body.Code))
-        {
-            return CodeInvalid();
         }
         var codes = (await users.GenerateNewTwoFactorRecoveryCodesAsync(user, RecoveryCodeCount))!.ToList();
         Audit.Add(db, user.Id, "user.recovery_codes_regenerated", user.Id);

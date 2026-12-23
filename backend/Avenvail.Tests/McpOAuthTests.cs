@@ -93,6 +93,28 @@ public sealed class McpOAuthTests : IDisposable
     }
 
     [Fact]
+    public async Task An_app_gets_only_scopes_it_asked_for_or_any_when_it_asked_for_none()
+    {
+        await _factory.SetAssistantsAsync(true);
+        var cookie = await _factory.ConfirmedLoginAsync();
+        var clientId = await RegisterAsync();
+        using var http = _factory.AnonymousClient();
+
+        async Task<int> OfferedAsync(string request) =>
+            (await (await GetAsync(http, "/api/v1/oauth/consent?request=" + Uri.EscapeDataString(request), cookie)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("available").GetArrayLength();
+        async Task<HttpStatusCode> ApproveWriteAsync(string request) =>
+            (await http.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, "/api/v1/oauth/consent", JsonContent.Create(new { request, scopes = new[] { "files:write" } }), cookie))).StatusCode;
+
+        var readOnly = AuthorizeQuery(clientId, "http://127.0.0.1/callback", "files:read")[1..];
+        Assert.Equal(1, await OfferedAsync(readOnly));
+        Assert.Equal(HttpStatusCode.BadRequest, await ApproveWriteAsync(readOnly));
+
+        var unspecified = AuthorizeQuery(clientId, "http://127.0.0.1/callback", "")[1..];
+        Assert.True(await OfferedAsync(unspecified) > 2);
+        Assert.Equal(HttpStatusCode.OK, await ApproveWriteAsync(unspecified));
+    }
+
+    [Fact]
     public async Task An_approval_connects_the_app_once_and_not_after_a_disconnect()
     {
         await _factory.SetAssistantsAsync(true);
@@ -132,7 +154,7 @@ public sealed class McpOAuthTests : IDisposable
 
     private async Task<(string Access, string Refresh)> ConnectAsync(string clientId, string redirectUri, string cookie, params string[] scopes)
     {
-        var back = await ApproveAsync(AuthorizeQuery(clientId, redirectUri), cookie, scopes);
+        var back = await ApproveAsync(AuthorizeQuery(clientId, redirectUri, string.Join(' ', scopes)), cookie, scopes);
         var code = QueryHelpers.ParseQuery(back.Query)["code"].ToString();
         var tokens = await TokenAsync(new()
         {

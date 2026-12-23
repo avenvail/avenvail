@@ -300,6 +300,15 @@ public sealed partial class McpTests
         Assert.StartsWith("intake_not_allowed", await ErrorAsync(client, "save_text", new { text = "hello" }));
 
         await SessionAsync(HttpMethod.Put, $"/api/v1/workflows/{intake}/assistants", new { allowed = true });
+        var tokenId = await WithDbAsync(db => db.ApiTokens.OrderByDescending(t => t.Id).Select(t => t.Id).FirstAsync());
+        using (var scope = _factory.Services.CreateScope())
+        using (AssistantOrigin.Begin(new AssistantCause(tokenId, MayRunWorkflows: false)))
+        {
+            var narrowed = await scope.ServiceProvider.GetRequiredService<LibraryUploads>()
+                .SaveTextAsync(new LibraryActor(_factory.AdminId(), tokenId, Assistant: true), null, "hello", null, CancellationToken.None);
+            Assert.Equal("intake_not_allowed", narrowed.Problem?.Code);
+        }
+        Assert.Empty(await RunsOfAsync(intake));
         var saved = await CallAsync(client, "save_text", new { text = "hello" });
         Assert.Contains(saved.GetProperty("state").GetString(), new[] { "active", "pending" });
         Assert.NotNull(Assert.Single(await RunsOfAsync(intake)).AssistantTokenId);

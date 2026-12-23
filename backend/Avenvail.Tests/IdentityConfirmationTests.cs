@@ -135,10 +135,11 @@ public sealed class IdentityConfirmationTests : IDisposable
         (HttpMethod Method, string Path, object? Body)[] gated =
         [
             (HttpMethod.Post, "/api/v1/auth/password", change),
-            (HttpMethod.Post, "/api/v1/account/two-factor/disable", new { code = TwoFactorTests.Totp(key) }),
-            (HttpMethod.Post, "/api/v1/account/two-factor/recovery-codes", new { code = TwoFactorTests.Totp(key) }),
+            (HttpMethod.Post, "/api/v1/account/two-factor/disable", null),
+            (HttpMethod.Post, "/api/v1/account/two-factor/recovery-codes", null),
             (HttpMethod.Delete, "/api/v1/account/passkeys/AQID", null),
             (HttpMethod.Delete, "/api/v1/auth/sso", null),
+            (HttpMethod.Put, $"/api/v1/tokens/{Guid.NewGuid()}/intake", new { mode = "bypass", waitSeconds = 0 }),
         ];
         foreach (var (method, path, body) in gated)
         {

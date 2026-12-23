@@ -163,7 +163,7 @@ public static class OAuthServer
     /// <param name="Verified">The name comes from a document on the app's own site, rather than a registration anyone could send.</param>
     /// <param name="RedirectUri">Where approval sends the person back to.</param>
     /// <param name="Requested">The scopes the app asked for that Avenvail offers.</param>
-    /// <param name="Available">Every scope an app can be given.</param>
+    /// <param name="Available">The scopes the person can choose from: the requested ones, or every scope when the app asked for none.</param>
     public sealed record ConsentInfo(string ClientId, string ClientName, string? Host, bool Verified, string RedirectUri, IReadOnlyList<string> Requested, IReadOnlyList<string> Available);
 
     /// <param name="Request">The authorization request's query string, as the consent page received it.</param>
@@ -399,15 +399,15 @@ public static class OAuthServer
     private static async Task<IResult> ApproveAsync(ApproveConsentRequest body, ClaimsPrincipal principal, UserManager<User> users, ConsentTickets tickets,
         IOpenIddictApplicationManager applications, AssistantToolRegistry registry, CancellationToken ct)
     {
-        var (problem, _) = await DescribeAsync(body.Request, applications, registry, ct);
+        var (problem, info) = await DescribeAsync(body.Request, applications, registry, ct);
         if (problem is not null)
         {
             return problem;
         }
         var scopes = (body.Scopes ?? []).Distinct(StringComparer.Ordinal).ToArray();
-        if (scopes.Length == 0 || scopes.Any(s => !registry.Scopes.Contains(s)))
+        if (scopes.Length == 0 || scopes.Any(s => !info!.Available.Contains(s)))
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "token_scopes_invalid", $"Scopes must be one or more of: {string.Join(", ", registry.Scopes)}.");
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "token_scopes_invalid", $"Scopes must be one or more of: {string.Join(", ", info!.Available)}.");
         }
         var user = await users.GetUserAsync(principal);
         if (user is null)
@@ -435,8 +435,9 @@ public static class OAuthServer
         var properties = await applications.GetPropertiesAsync(application, ct);
         var verified = properties.TryGetValue(OAuthClients.SourceProperty, out var source) && source.GetString() == OAuthClients.DocumentSource;
         var asked = parameters[Parameters.Scope].ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string[] requested = [.. registry.Scopes.Where(asked.Contains)];
         return (null, new ConsentInfo(clientId, await applications.GetDisplayNameAsync(application, ct) ?? clientId, OAuthClients.Host(clientId, redirectUri),
-            verified, redirectUri, [.. registry.Scopes.Where(asked.Contains)], registry.Scopes));
+            verified, redirectUri, requested, requested.Length > 0 ? requested : registry.Scopes));
     }
 
     /// <summary>Revokes matching connected apps and every access and refresh token issued to them.</summary>
