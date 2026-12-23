@@ -244,6 +244,24 @@ public sealed class UpdateCheckTests
     }
 
     [Fact]
+    public async Task Turning_it_off_takes_the_next_check_out_of_the_queue_and_on_puts_it_back()
+    {
+        using var factory = Factory(new FakeGitHub());
+        int Queued() => WithDb(factory, db => db.Jobs.Count(j => j.Type == CheckForUpdatesJob.Type && j.State == JobState.Queued));
+
+        await SendAsync(factory, HttpMethod.Put, body: new { enabled = true });
+        await RunQueuedCheckAsync(factory);
+        Assert.Equal(1, Queued());
+
+        await SendAsync(factory, HttpMethod.Put, body: new { enabled = false });
+        Assert.Equal(0, Queued());
+
+        await SendAsync(factory, HttpMethod.Put, body: new { enabled = true });
+        Assert.Equal(1, Queued());
+        Assert.True(WithDb(factory, db => db.Jobs.Single(j => j.Type == CheckForUpdatesJob.Type && j.State == JobState.Queued).DueAt) > DateTime.UtcNow.AddHours(23));
+    }
+
+    [Fact]
     public void The_request_keeps_no_cookies_and_follows_few_redirects()
     {
         using var handler = ReleaseFeed.CreateHandler();
