@@ -136,6 +136,9 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
         /// <summary>The most a server may send in answer to one call, so a faulty one can't fill the memory.</summary>
         public const int MaxAnswerBytes = 16 * 1024 * 1024;
 
+        /// <summary>How many failed calls one page may take to find the messages the server can't read.</summary>
+        private const int MaxHeaderFailures = 30;
+
         private ImapClient? _imap;
         private MeteredStream? _stream;
 
@@ -181,7 +184,7 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
                     SslHandshakeException => Failed("connection_unreachable", "A secure connection to the server couldn't be made. Check the port and encryption, or the server's certificate."),
                     NotSupportedException => Failed("connection_unreachable", "The server doesn't offer STARTTLS. Choose TLS and port 993, or check the server.", retryable: false),
                     ImapProtocolException or IOException => Failed("connection_unreachable", "The server didn't answer like an IMAP server. Check the port and encryption."),
-                    _ => Classify(e, ct) ?? e,
+                    _ => Classify(e, ct) is { } failure ? NotReached(failure) : e,
                 };
             }
             (_imap, _stream) = (imap, stream);
@@ -195,11 +198,31 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
             }
             catch (Exception e) when (Outbound.Failure(e, ct) is { } failure)
             {
+                throw NotReached(failure);
+            }
+        }
+
+        /// <summary>A server that stops answering before the sign-in is done is out of reach, whatever is asked of it.</summary>
+        private static NodeException NotReached(NodeException e) => e.Code switch
+        {
+            "connection_timeout" => Failed("connection_unreachable", "The mail server didn't answer in time."),
+            "connection_lost" or "provider_error" => Failed("connection_unreachable", "The connection to the mail server failed."),
+            _ => e,
+        };
+
+        public async Task SignInAsync(CancellationToken ct)
+        {
+            try
+            {
+                await AuthenticateAsync(ct);
+            }
+            catch (NodeException e) when (NotReached(e) is var failure && failure != e)
+            {
                 throw failure;
             }
         }
 
-        public Task SignInAsync(CancellationToken ct) => CallAsync(_imap!, async (imap, token) =>
+        private Task AuthenticateAsync(CancellationToken ct) => CallAsync(_imap!, async (imap, token) =>
         {
             try
             {
@@ -275,54 +298,98 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
             {
                 return new InboxPage([], after, false);
             }
-            var messages = new List<InboxHeaders>();
-            var unreadable = new List<InboxPosition>();
-            await FetchHeadersAsync(folder, after.Validity, chosen, messages, unreadable, ct);
-            return new InboxPage([.. messages.OrderBy(m => m.Position.Uid)], new InboxPosition(after.Validity, chosen[^1].Id), waiting.Count > chosen.Count) { Unreadable = unreadable };
+            return await ReadPageAsync(folder, after, chosen, waiting.Count > chosen.Count, ct);
         }
 
-        /// <summary>Reads the headers together. When that fails, halves the list until only the messages that cause it are left out.</summary>
-        private async Task FetchHeadersAsync(string folder, uint validity, List<UniqueId> uids, List<InboxHeaders> messages, List<InboxPosition> unreadable, CancellationToken ct)
+        /// <summary>
+        /// Reads the headers of all messages together. When that fails, halves the list to find the messages that cause it.
+        /// One is unreadable only when it fails twice while the server gives another message's headers; otherwise the
+        /// server is at fault, and the call fails. After many failures the page ends early.
+        /// </summary>
+        private async Task<InboxPage> ReadPageAsync(string folder, InboxPosition after, List<UniqueId> chosen, bool more, CancellationToken ct)
         {
-            for (var attempt = 1; ; attempt++)
+            var messages = new List<InboxHeaders>();
+            var unreadable = new List<InboxPosition>();
+            var parts = new Stack<List<UniqueId>>([chosen]);
+            var (next, failures) = (after, 0);
+            while (parts.TryPop(out var part))
             {
                 try
                 {
-                    messages.AddRange(await RunAsync(async (imap, token) =>
-                    {
-                        var opened = await ExamineAsync(imap, folder, validity, token);
-                        var summaries = await opened.FetchAsync(uids, new FetchRequest(
-                            MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.InternalDate | MessageSummaryItems.Size, [Capabilities.Email.ServerMarkHeader]), token);
-                        return summaries.Where(s => s.UniqueId.IsValid).Select(s => new InboxHeaders(
-                            new InboxPosition(validity, s.UniqueId.Id), Addresses(s.Envelope?.From), Addresses(s.Envelope?.To), Addresses(s.Envelope?.Cc),
-                            s.Envelope?.Subject ?? "", s.InternalDate, s.Envelope?.MessageId, s.Size ?? 0, s.Headers?[Capabilities.Email.ServerMarkHeader]?.Trim())).ToList();
-                    }, ct));
-                    return;
+                    messages.AddRange(await FetchHeadersAsync(folder, after.Validity, part, ct));
                 }
                 catch (NodeException e) when (e.Code is "response_too_large" or "provider_error" or "connection_lost")
                 {
-                    if (uids.Count > 1)
+                    if (++failures > MaxHeaderFailures && next != after)
                     {
+                        more = true;
                         break;
                     }
-                    // The message is to blame only when the server still answers without its headers.
-                    var exists = await RunAsync(async (imap, token) =>
-                        (await (await ExamineAsync(imap, folder, validity, token)).FetchAsync(uids, MessageSummaryItems.UniqueId, token)).Any(s => s.UniqueId == uids[0]), ct);
-                    if (!exists)
+                    if (part.Count > 1)
                     {
-                        return;
+                        parts.Push(part[(part.Count / 2)..]);
+                        parts.Push(part[..(part.Count / 2)]);
+                        continue;
                     }
-                    if (attempt == 2)
+                    if (e.Code != "response_too_large" && !await ReadsAnotherAsync(part[0]))
                     {
-                        unreadable.Add(new InboxPosition(validity, uids[0].Id));
-                        return;
+                        throw;
+                    }
+                    if (await RetryAsync(part) is { } retried)
+                    {
+                        messages.AddRange(retried);
+                    }
+                    else if (e.Code != "response_too_large" && !await ReadsAnotherAsync(part[0]))
+                    {
+                        throw;
+                    }
+                    else if (await ExistsAsync(part[0]))
+                    {
+                        unreadable.Add(new InboxPosition(after.Validity, part[0].Id));
                     }
                 }
+                next = new InboxPosition(after.Validity, part[^1].Id);
             }
-            var half = uids.Count / 2;
-            await FetchHeadersAsync(folder, validity, uids[..half], messages, unreadable, ct);
-            await FetchHeadersAsync(folder, validity, uids[half..], messages, unreadable, ct);
+            return new InboxPage([.. messages.OrderBy(m => m.Position.Uid)], next, more) { Unreadable = unreadable };
+
+            async Task<List<InboxHeaders>?> RetryAsync(List<UniqueId> uids)
+            {
+                try
+                {
+                    return await FetchHeadersAsync(folder, after.Validity, uids, ct);
+                }
+                catch (NodeException e) when (e.Code is "response_too_large" or "provider_error" or "connection_lost")
+                {
+                    return null;
+                }
+            }
+
+            async Task<bool> ReadsAnotherAsync(UniqueId failed)
+            {
+                uint[] others = messages.Count > 0 ? [messages[^1].Position.Uid] : [chosen[^1].Id, chosen[chosen.Count / 2].Id, after.Uid];
+                foreach (var other in others.Distinct().Where(o => o > 0 && o != failed.Id))
+                {
+                    if (await RetryAsync([new UniqueId(other)]) is { Count: > 0 })
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            Task<bool> ExistsAsync(UniqueId uid) => RunAsync(async (imap, token) =>
+                (await (await ExamineAsync(imap, folder, after.Validity, token)).FetchAsync([uid], MessageSummaryItems.UniqueId, token)).Any(s => s.UniqueId == uid), ct);
         }
+
+        private Task<List<InboxHeaders>> FetchHeadersAsync(string folder, uint validity, List<UniqueId> uids, CancellationToken ct) => RunAsync(async (imap, token) =>
+        {
+            var opened = await ExamineAsync(imap, folder, validity, token);
+            var summaries = await opened.FetchAsync(uids, new FetchRequest(
+                MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.InternalDate | MessageSummaryItems.Size, [Capabilities.Email.ServerMarkHeader]), token);
+            return summaries.Where(s => s.UniqueId.IsValid).Select(s => new InboxHeaders(
+                new InboxPosition(validity, s.UniqueId.Id), Addresses(s.Envelope?.From), Addresses(s.Envelope?.To), Addresses(s.Envelope?.Cc),
+                s.Envelope?.Subject ?? "", s.InternalDate, s.Envelope?.MessageId, s.Size ?? 0, s.Headers?[Capabilities.Email.ServerMarkHeader]?.Trim())).ToList();
+        }, ct);
 
         public async Task<long> CopyMessageAsync(string folder, InboxPosition message, Stream destination, long maxBytes, CancellationToken ct)
         {

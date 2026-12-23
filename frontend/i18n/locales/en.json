@@ -163,6 +163,7 @@
     "connection_unreachable": "Avenvail couldn't connect to the service.",
     "connection_timeout": "The service didn't answer in time.",
     "connection_lost": "The connection to the service failed. It may have received the request.",
+    "response_too_large": "The service sent more than Avenvail reads at once.",
     "connection_unavailable": "The connection can't be used right now.",
     "mailbox_folder_missing": "The folder isn't in the mailbox any more. Choose another one in the trigger.",
     "mail_not_stopped": "This workflow is already reading new mail.",

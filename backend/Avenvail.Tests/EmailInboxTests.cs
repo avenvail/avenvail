@@ -160,6 +160,15 @@ public sealed class EmailInboxTests
     }
 
     [Fact]
+    public async Task A_server_that_stops_answering_before_the_sign_in_is_unreachable()
+    {
+        await using var client = new ImapConnectionType.Client(ConnectionFakes.Context(
+            new ImapConnection.Settings("mail.example.com", "ana@example.com", "secret"), connect: (_, _, _) => throw new TimeoutException()));
+
+        Assert.Equal("connection_unreachable", (await Assert.ThrowsAsync<NodeException>(() => client.GetEndAsync("INBOX", CancellationToken.None))).Code);
+    }
+
+    [Fact]
     public async Task A_position_before_the_first_message_has_no_message()
     {
         await using var server = new ScriptedImapServer();
@@ -226,6 +235,68 @@ public sealed class EmailInboxTests
         Assert.Equal([1u, 2u, 4u, 5u], page.Messages.Select(m => m.Position.Uid));
         Assert.Equal([new InboxPosition(7, 3)], page.Unreadable);
         Assert.Equal(new InboxPosition(7, 5), page.Next);
+    }
+
+    /// <summary>A folder of messages 1 to <paramref name="count"/> that answers a request for headers only when <paramref name="reads"/> says so.</summary>
+    private static ScriptedImapServer HeadersServer(int count, Func<List<int>, bool> reads) => new((tag, command) =>
+    {
+        if (command.Contains("SEARCH", StringComparison.Ordinal))
+        {
+            return $"* SEARCH {string.Join(' ', Enumerable.Range(1, count))}\r\n{tag} OK done";
+        }
+        if (!command.StartsWith("UID FETCH ", StringComparison.Ordinal))
+        {
+            return null;
+        }
+        var uids = command.Split(' ')[2].Split(',').SelectMany(r => r.Split(':') is [var from, var to] ? Enumerable.Range(int.Parse(from), int.Parse(to) - int.Parse(from) + 1) : [int.Parse(r)]).ToList();
+        return command.Contains("ENVELOPE", StringComparison.Ordinal) && !reads(uids)
+            ? $"{tag} NO [UNAVAILABLE] try later"
+            : string.Concat(uids.Select(u => $"* {u} FETCH (UID {u})\r\n")) + $"{tag} OK done";
+    });
+
+    [Fact]
+    public async Task A_server_that_gives_no_headers_at_all_fails_the_call_and_blames_no_message()
+    {
+        await using var server = HeadersServer(100, _ => false);
+        await using var client = server.Client();
+
+        Assert.Equal("provider_error", (await Assert.ThrowsAsync<NodeException>(() => client.ReadHeadersAsync("INBOX", new(7, 0), 100, CancellationToken.None))).Code);
+        Assert.InRange(server.Commands.Count(c => c.Contains("ENVELOPE", StringComparison.Ordinal)), 1, 12);
+    }
+
+    [Fact]
+    public async Task Messages_that_fail_only_for_a_while_are_not_blamed()
+    {
+        var calls = 0;
+        await using var server = HeadersServer(8, _ => ++calls > 4);
+        await using var client = server.Client();
+
+        var page = await client.ReadHeadersAsync("INBOX", new(7, 0), 100, CancellationToken.None);
+
+        Assert.Equal((8, 0), (page.Messages.Count, page.Unreadable.Count));
+    }
+
+    [Fact]
+    public async Task A_page_with_many_unreadable_messages_ends_early_and_the_next_goes_on()
+    {
+        await using var server = HeadersServer(100, uids => uids.TrueForAll(u => u > 40));
+        await using var client = server.Client();
+
+        var page = await client.ReadHeadersAsync("INBOX", new(7, 0), 100, CancellationToken.None);
+
+        Assert.True(page.More);
+        Assert.Empty(page.Messages);
+        Assert.InRange(page.Next.Uid, 1u, 39u);
+        Assert.Equal(page.Next.Uid, (uint)page.Unreadable.Count);
+    }
+
+    [Fact]
+    public async Task A_lone_unreadable_message_is_told_apart_by_the_one_before_it()
+    {
+        await using var server = HeadersServer(4, uids => !uids.Contains(4));
+        await using var client = server.Client();
+
+        Assert.Equal([new InboxPosition(7, 4)], (await client.ReadHeadersAsync("INBOX", new(7, 3), 100, CancellationToken.None)).Unreadable);
     }
 
     [Fact]

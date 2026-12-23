@@ -30,14 +30,14 @@ public static class ServerMark
 
     public static async Task<string> GetAsync(AvenvailDbContext db, CancellationToken ct)
     {
-        if (await StoredAsync(db, ct) is { } stored)
+        if (await StoredAsync(db, ct) is { Length: > 0 } stored)
         {
             return stored;
         }
         var made = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var now = DateTime.UtcNow;
         await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO "InstanceSettings" ("Key", "Value", "UpdatedAt") VALUES ({SettingKey}, {made}, {now}) ON CONFLICT ("Key") DO NOTHING
+            INSERT INTO "InstanceSettings" ("Key", "Value", "UpdatedAt") VALUES ({SettingKey}, {made}, {now}) ON CONFLICT ("Key") DO UPDATE SET "Value" = excluded."Value" WHERE "Value" = ''
             """, ct);
         return (await StoredAsync(db, ct))!;
     }

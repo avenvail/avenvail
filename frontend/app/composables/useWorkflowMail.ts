@@ -50,6 +50,7 @@ export function useWorkflowMail(workflow: () => WorkflowItem) {
 		if (id !== previous?.[0] || !reads.value) {
 			latest++
 			mail.value = null
+			discarding.value = null
 		}
 		if (reads.value) load()
 	}, { immediate: true })

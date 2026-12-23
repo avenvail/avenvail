@@ -71,6 +71,15 @@ describe('mail waiting for a workflow', () => {
 		expect(wrapper.find('[data-testid="workflow-mail"]').exists()).toBe(false)
 	})
 
+	it('closes the discard dialog when another workflow is shown', async () => {
+		const wrapper = await mountMail(status({ failed: 1 }))
+		await wrapper.find('[data-testid="mail-discard-failed"]').trigger('click')
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="mail-discard-confirm"]')).not.toBeNull())
+		await wrapper.setProps({ workflow: workflow({ id: 'w2' }) })
+		await flushPromises()
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="mail-discard-confirm"]')).toBeNull())
+	})
+
 	it('counts emails that couldn\'t start a run', async () => {
 		const wrapper = await mountMail(status({ failed: 3 }))
 		expect(wrapper.find('[data-testid="mail-failed"]').text()).toContain('3 emails couldn\'t start a run')

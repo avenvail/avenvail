@@ -131,7 +131,7 @@ public sealed class MailboxSignal
         }
     }
 
-    public Task WaitAsync(TimeSpan timeout, CancellationToken ct) => _wake.WaitAsync(timeout, ct);
+    public Task<bool> WaitAsync(TimeSpan timeout, CancellationToken ct) => _wake.WaitAsync(timeout, ct);
 }
 
 /// <summary>Keeps each enabled workflow's <see cref="EmailCursor"/> in step with what's published, and queues checks that are due.</summary>
@@ -142,8 +142,12 @@ public sealed class MailboxScheduler(AvenvailDbContext db, JobQueue queue, Mailb
         db.Workflows.Where(w => w.Enabled && w.DeletedAt == null && w.PublishedRevisionId != null &&
             db.Users.Any(u => u.Id == w.OwnerId && u.DisabledAt == null && u.DeletedAt == null));
 
+    /// <summary>Whether a mailbox was due while its last check was still finishing, so the next tick should come soon.</summary>
+    public bool Busy { get; private set; }
+
     public async Task<int> TickAsync(DateTime now, CancellationToken ct)
     {
+        Busy = false;
         await SyncAsync(now, ct);
         var reading = db.Set<EmailCursor>().Where(c => c.ErrorCode != EmailCursor.Reset).Select(c => c.ConnectionId);
         var delivering = db.Set<PendingEmail>()
@@ -171,7 +175,8 @@ public sealed class MailboxScheduler(AvenvailDbContext db, JobQueue queue, Mailb
             {
                 continue;
             }
-            await queue.EnqueueAsync(MailboxCheckJob.Type, new MailboxCheckJob.Payload(item.Id), $"mailbox:{item.Id}", ct: ct);
+            var job = await queue.EnqueueAsync(MailboxCheckJob.Type, new MailboxCheckJob.Payload(item.Id), $"mailbox:{item.Id}", ct: ct);
+            Busy |= job.State == JobState.Running;
             queued++;
         }
         return queued;
@@ -244,7 +249,7 @@ public sealed class MailboxScheduler(AvenvailDbContext db, JobQueue queue, Mailb
     }
 
     private Task CheckSoonAsync(Guid connectionId, DateTime now, CancellationToken ct) =>
-        db.Set<Mailbox>().Where(m => m.ConnectionId == connectionId && m.NextCheckAt > now).ExecuteUpdateAsync(s => s.SetProperty(m => m.NextCheckAt, now), ct);
+        db.Set<Mailbox>().Where(m => m.ConnectionId == connectionId).ExecuteUpdateAsync(s => s.SetProperty(m => m.NextCheckAt, now), ct);
 
     /// <summary>Forgets the workflow's place, so that turning it on again starts from then. Mail already waiting is kept.</summary>
     public Task StopAsync(Guid workflowId, CancellationToken ct) => db.Set<EmailCursor>().Where(c => c.WorkflowId == workflowId).ExecuteDeleteAsync(ct);
@@ -279,6 +284,7 @@ public sealed class MailboxCheckJob(
     ConnectionService connections,
     WorkflowStarter starter,
     StagingAccounting staging,
+    MailboxSignal signal,
     IOptions<AvenvailOptions> options,
     ILogger<MailboxCheckJob> logger) : IJobHandler
 {
@@ -302,6 +308,8 @@ public sealed class MailboxCheckJob(
     private bool _unfinished;
     private int _connectionFailures;
     private string? _connectionError;
+    private bool _answered;
+    private IReadOnlyCollection<string> _secrets = [];
 
     public async Task RunAsync(JobContext job, CancellationToken ct)
     {
@@ -313,13 +321,14 @@ public sealed class MailboxCheckJob(
         {
             return;
         }
-        var next = now + Options.EmailCheckInterval;
+        var scheduled = now + Options.EmailCheckInterval;
         await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO "Mailboxes" ("ConnectionId", "NextCheckAt", "SignInFailures", "ConnectionRevision") VALUES ({connectionId}, {next}, 0, {entity.Revision})
+            INSERT INTO "Mailboxes" ("ConnectionId", "NextCheckAt", "SignInFailures", "ConnectionRevision") VALUES ({connectionId}, {scheduled}, 0, {entity.Revision})
             ON CONFLICT ("ConnectionId") DO UPDATE SET "NextCheckAt" = excluded."NextCheckAt", "ConnectionRevision" = excluded."ConnectionRevision"
             """, ct);
 
         string? error = null;
+        DateTime? retryAt = null;
         try
         {
             if (await connections.ResolveAsync(entity, ct) is not { } resolved || !ConnectionService.Offers(resolved.Type, entity, EmailInbox.CapabilityKey))
@@ -329,6 +338,7 @@ public sealed class MailboxCheckJob(
             else
             {
                 await using var lease = ConnectionClientLease.Create(connections, resolved, connections.Registry.Capability(EmailInbox.CapabilityKey)!);
+                _secrets = resolved.Secrets;
                 await CheckAsync(connectionId, (IEmailInboxClient)lease.Client, resolved.ServerMark, ct);
                 error = _connectionError;
             }
@@ -336,7 +346,7 @@ public sealed class MailboxCheckJob(
         catch (RetryLaterException e)
         {
             error = e.Code;
-            next = e.RetryAt > next ? e.RetryAt : next;
+            retryAt = e.RetryAt;
         }
         catch (NodeException e)
         {
@@ -346,20 +356,39 @@ public sealed class MailboxCheckJob(
         {
             logger.LogWarning("Checking the mailbox of connection {ConnectionId} failed: {Code}", connectionId, error);
         }
-        await RecordAsync(connectionId, error, _unfinished && error is null ? DateTime.UtcNow : next, ct);
+        await RecordAsync(connectionId, error, scheduled, retryAt, ct);
     }
 
-    private async Task RecordAsync(Guid connectionId, string? error, DateTime next, CancellationToken ct)
+    private async Task RecordAsync(Guid connectionId, string? error, DateTime scheduled, DateTime? retryAt, CancellationToken ct)
+    {
+        if (error is not null || _answered)
+        {
+            await RecordResultAsync(connectionId, error, ct);
+        }
+        var now = DateTime.UtcNow;
+        var next = _unfinished && error is null ? now : now + Options.EmailCheckInterval;
+        var row = db.Set<Mailbox>().Where(m => m.ConnectionId == connectionId);
+        if (retryAt > next)
+        {
+            next = retryAt.Value;
+        }
+        else
+        {
+            // Anything else in the column means a workflow asked for another check meanwhile.
+            row = row.Where(m => m.NextCheckAt == scheduled);
+        }
+        if (await row.ExecuteUpdateAsync(s => s.SetProperty(m => m.NextCheckAt, next), ct) == 0 || next <= now)
+        {
+            signal.Wake();
+        }
+    }
+
+    private async Task RecordResultAsync(Guid connectionId, string? error, CancellationToken ct)
     {
         var mailbox = await db.Set<Mailbox>().SingleOrDefaultAsync(m => m.ConnectionId == connectionId, ct);
         if (mailbox is null)
         {
             return;
-        }
-        // A workflow turned on during the check may have asked for another one sooner.
-        if (mailbox.NextCheckAt > DateTime.UtcNow)
-        {
-            mailbox.NextCheckAt = next;
         }
         mailbox.ErrorCode = error;
         if (error is null)
@@ -377,7 +406,10 @@ public sealed class MailboxCheckJob(
 
     private async Task CheckAsync(Guid connectionId, IEmailInboxClient client, string serverMark, CancellationToken ct)
     {
-        await FollowAccountAsync(connectionId, client.Account, ct);
+        if (!await FollowAccountAsync(connectionId, client, ct))
+        {
+            return;
+        }
         var cursors = await db.Set<EmailCursor>().AsNoTracking().Where(c => c.ConnectionId == connectionId && c.ErrorCode != EmailCursor.Reset).ToListAsync(ct);
         foreach (var folder in cursors.GroupBy(c => (c.Folder, c.Validity)))
         {
@@ -393,6 +425,7 @@ public sealed class MailboxCheckJob(
                     await ReadAsync(client, folder.Key.Folder, group, serverMark, ct);
                 }
                 await SetErrorAsync(group, null, ct);
+                _answered = true;
                 _connectionFailures = 0;
             }
             catch (NodeException e)
@@ -404,6 +437,10 @@ public sealed class MailboxCheckJob(
                 }
             }
         }
+        if (cursors.Count > 0 && !_answered && !await AnswersAsync(client, cursors[0].Folder, ct))
+        {
+            return;
+        }
         await DeliverAsync(connectionId, client, ct);
     }
 
@@ -413,15 +450,16 @@ public sealed class MailboxCheckJob(
     /// </summary>
     private bool Lost(NodeException e)
     {
-        if (e.Code is "connection_lost" or "connection_timeout")
+        if (Dropped(e.Code))
         {
             if (++_connectionFailures < MaxConnectionFailures)
             {
                 return false;
             }
         }
-        else if (!e.Code.StartsWith("connection_", StringComparison.Ordinal))
+        else if (!Unreachable(e.Code))
         {
+            _answered |= e.Code != "response_too_large";
             _connectionFailures = 0;
             return false;
         }
@@ -429,10 +467,48 @@ public sealed class MailboxCheckJob(
         return true;
     }
 
-    /// <summary>When the connection opens another mailbox than before, its workflows start from now, and mail waiting in the old one can't be fetched.</summary>
-    private async Task FollowAccountAsync(Guid connectionId, string account, CancellationToken ct)
+    private static bool Dropped(string code) => code is "connection_lost" or "connection_timeout";
+
+    private static bool Unreachable(string code) => !Dropped(code) && (code == "outbound_blocked" || code.StartsWith("connection_", StringComparison.Ordinal));
+
+    /// <summary>Whether the server signs in and answers about the folder. When it doesn't, the check ends without holding it against any mail.</summary>
+    private async Task<bool> AnswersAsync(IEmailInboxClient client, string folder, CancellationToken ct)
     {
-        foreach (var cursor in await db.Set<EmailCursor>().AsNoTracking().Where(c => c.ConnectionId == connectionId && c.Account != null && c.Account != account).ToListAsync(ct))
+        try
+        {
+            await client.GetEndAsync(folder, ct);
+        }
+        catch (NodeException e) when (e.Code is not ("mailbox_folder_missing" or "provider_error"))
+        {
+            _connectionError = e.Code;
+            return false;
+        }
+        catch (NodeException)
+        {
+        }
+        _answered = true;
+        return true;
+    }
+
+    /// <summary>
+    /// When the connection opens another mailbox than before, its workflows start from now, and mail waiting in the old one
+    /// can't be fetched. Waits until the new one lets Avenvail in, so a mistyped address loses nothing. False when it doesn't.
+    /// </summary>
+    private async Task<bool> FollowAccountAsync(Guid connectionId, IEmailInboxClient client, CancellationToken ct)
+    {
+        var account = client.Account;
+        var cursors = await db.Set<EmailCursor>().AsNoTracking().Where(c => c.ConnectionId == connectionId && c.Account != null && c.Account != account).ToListAsync(ct);
+        var left = db.Set<PendingEmail>().Where(p => p.ConnectionId == connectionId && p.Account != account && p.State == PendingEmailState.Waiting);
+        var folder = cursors.FirstOrDefault()?.Folder ?? await left.Select(p => p.Folder).FirstOrDefaultAsync(ct);
+        if (folder is null)
+        {
+            return true;
+        }
+        if (!await AnswersAsync(client, folder, ct))
+        {
+            return false;
+        }
+        foreach (var cursor in cursors)
         {
             var id = Guid.CreateVersion7();
             await db.Set<EmailCursor>().Where(c => c.Id == cursor.Id).ExecuteUpdateAsync(s => s
@@ -442,10 +518,11 @@ public sealed class MailboxCheckJob(
                 .SetProperty(c => c.Uid, 0u)
                 .SetProperty(c => c.ErrorCode, (string?)null), ct);
         }
-        await db.Set<PendingEmail>().Where(p => p.ConnectionId == connectionId && p.Account != account && p.State == PendingEmailState.Waiting).ExecuteUpdateAsync(s => s
+        await left.ExecuteUpdateAsync(s => s
             .SetProperty(p => p.State, PendingEmailState.Failed)
             .SetProperty(p => p.ErrorCode, "mailbox_changed")
             .SetProperty(p => p.ErrorMessage, "The connection now opens another mailbox."), ct);
+        return true;
     }
 
     private Task SetErrorAsync(List<EmailCursor> cursors, string? code, CancellationToken ct)
@@ -516,14 +593,19 @@ public sealed class MailboxCheckJob(
             Size = headers?.Size ?? 0,
             ReceivedAt = headers?.ReceivedAt?.UtcDateTime,
         };
-        foreach (var message in page.Messages.Where(m => m.Position.Uid > cursor.Uid && m.ServerMark != serverMark))
+        // A server that uses a number twice must not stop the check at the list's unique index.
+        var known = await db.Set<PendingEmail>()
+            .Where(p => p.WorkflowId == cursor.WorkflowId && p.ConnectionId == cursor.ConnectionId && p.Account == account && p.Folder == cursor.Folder
+                && p.Validity == page.Next.Validity && p.Uid > cursor.Uid)
+            .Select(p => p.Uid).ToHashSetAsync(ct);
+        foreach (var message in page.Messages.Where(m => m.Position.Uid > cursor.Uid && m.ServerMark != serverMark && known.Add(m.Position.Uid)))
         {
             if (EmailReceivedTrigger.MatchesHeaders(settings, message.From, message.To.Concat(message.Cc), message.Subject))
             {
                 db.Add(Pending(message.Position, message));
             }
         }
-        foreach (var position in page.Unreadable.Where(p => p.Uid > cursor.Uid))
+        foreach (var position in page.Unreadable.Where(p => p.Uid > cursor.Uid && known.Add(p.Uid)))
         {
             var pending = Pending(position, null);
             pending.State = PendingEmailState.Failed;
@@ -542,6 +624,10 @@ public sealed class MailboxCheckJob(
         var due = await db.Set<PendingEmail>()
             .Where(p => p.ConnectionId == connectionId && p.State == PendingEmailState.Waiting && p.NextAttemptAt <= now && MailboxScheduler.Active(db).Any(w => w.Id == p.WorkflowId))
             .OrderBy(p => p.CreatedAt).ThenBy(p => p.Uid).Select(p => p.Id).ToListAsync(ct);
+        if (due.Count > 0 && !_answered && !await AnswersAsync(client, await db.Set<PendingEmail>().Where(p => p.Id == due[0]).Select(p => p.Folder).FirstOrDefaultAsync(ct) ?? "INBOX", ct))
+        {
+            return;
+        }
         var tooFull = 0;
         foreach (var id in due)
         {
@@ -555,9 +641,10 @@ public sealed class MailboxCheckJob(
             {
                 continue;
             }
-            if (pending.Size > Math.Min(Options.MaxStagingBytes, Options.MaxStagingBytesPerUser))
+            if (!staging.CanEverFit(pending.Size))
             {
-                await FailAsync(pending, "email_too_large", "This email is larger than Avenvail's temporary storage.", ct);
+                var tooLarge = StagingAccounting.EmailTooLarge();
+                await FailAsync(pending, tooLarge.Code, tooLarge.Message, ct);
                 continue;
             }
             if (!await staging.FitsAsync(workflow.OwnerId, pending.Size, ct))
@@ -570,9 +657,10 @@ public sealed class MailboxCheckJob(
                 continue;
             }
             StartOutcome outcome;
+            long size;
             try
             {
-                outcome = await StartAsync(workflow, pending, client, ct);
+                (outcome, size) = await StartAsync(workflow, pending, client, ct);
                 _connectionFailures = 0;
             }
             catch (IOException e)
@@ -583,12 +671,16 @@ public sealed class MailboxCheckJob(
             catch (NodeException e)
             {
                 db.ChangeTracker.Clear();
-                if (e.Code.StartsWith("connection_", StringComparison.Ordinal) && e.Code is not ("connection_lost" or "connection_timeout"))
+                if (Unreachable(e.Code))
                 {
                     _connectionError = e.Code;
                     return;
                 }
-                await TriedAsync(pending, e.Code, e.Message, e.Retryable || e.Code == "mailbox_folder_missing", ct);
+                if (Dropped(e.Code) && !await AnswersAsync(client, pending.Folder, ct))
+                {
+                    return;
+                }
+                await TriedAsync(pending, e.Code, Redactor.Redact(e.Message, _secrets), e.Retryable || e.Code == "mailbox_folder_missing", ct);
                 if (Lost(e))
                 {
                     return;
@@ -605,6 +697,12 @@ public sealed class MailboxCheckJob(
             db.ChangeTracker.Clear();
             if (outcome == StartOutcome.LimitReached)
             {
+                if (size > pending.Size)
+                {
+                    // With the real size on record, it isn't downloaded again until it fits.
+                    await db.Set<PendingEmail>().Where(p => p.Id == pending.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Size, size), ct);
+                    continue;
+                }
                 return;
             }
             if (outcome is StartOutcome.Duplicate or StartOutcome.Filtered)
@@ -614,14 +712,15 @@ public sealed class MailboxCheckJob(
         }
     }
 
-    private async Task<StartOutcome> StartAsync(Workflow workflow, PendingEmail pending, IEmailInboxClient client, CancellationToken ct)
+    private async Task<(StartOutcome Outcome, long Size)> StartAsync(Workflow workflow, PendingEmail pending, IEmailInboxClient client, CancellationToken ct)
     {
         var revision = await WorkflowEngine.LoadRevisionAsync(db, pending.RevisionId, ct);
+        long size = 0;
         var started = await starter.StartEmailAsync(workflow, revision,
-            (target, token) => client.CopyMessageAsync(pending.Folder, new InboxPosition(pending.Validity, pending.Uid), target, Options.EmailMaxMessageBytes, token),
+            async (target, token) => size = await client.CopyMessageAsync(pending.Folder, new InboxPosition(pending.Validity, pending.Uid), target, Options.EmailMaxMessageBytes, token),
             pending.ReceivedAt, EventId(pending), null, ct,
             async token => await db.Set<PendingEmail>().Where(p => p.Id == pending.Id && MailboxScheduler.Active(db).Any(w => w.Id == p.WorkflowId)).ExecuteDeleteAsync(token) == 1);
-        return started.Outcome;
+        return (started.Outcome, size);
     }
 
     /// <summary>The same for the same message of the same mailbox, so it starts the workflow once.</summary>
@@ -654,6 +753,8 @@ public sealed class MailboxCheckJob(
 
 public sealed class MailboxService(IServiceScopeFactory scopes, MailboxSignal signal, IOptions<AvenvailOptions> options, ILogger<MailboxService> logger) : BackgroundService
 {
+    private static readonly TimeSpan BusyInterval = TimeSpan.FromSeconds(1);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (options.Value.Jobs.Workers == 0)
@@ -663,16 +764,19 @@ public sealed class MailboxService(IServiceScopeFactory scopes, MailboxSignal si
         await Task.Yield();
         while (!stoppingToken.IsCancellationRequested)
         {
+            var busy = false;
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<MailboxScheduler>().TickAsync(DateTime.UtcNow, stoppingToken);
+                var scheduler = scope.ServiceProvider.GetRequiredService<MailboxScheduler>();
+                await scheduler.TickAsync(DateTime.UtcNow, stoppingToken);
+                busy = scheduler.Busy;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 logger.LogWarning(e, "Looking for mailboxes to check failed");
             }
-            await signal.WaitAsync(options.Value.Workflows.ScheduleCheckInterval, stoppingToken);
+            await signal.WaitAsync(busy ? BusyInterval : options.Value.Workflows.ScheduleCheckInterval, stoppingToken);
         }
     }
 }

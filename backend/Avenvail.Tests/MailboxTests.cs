@@ -30,6 +30,9 @@ public sealed class FakeMailbox
     public ConcurrentDictionary<string, List<Message>> Folders { get; } = new() { ["Bills"] = [], ["Other"] = [] };
     public string Password = "secret";
     public string? Down;
+    public bool HidesSizes;
+    public int RetryAfterReads = int.MaxValue;
+    public DateTime RetryAt;
     public int SignIns;
     public int Copies;
     public string? ServerMark;
@@ -48,7 +51,7 @@ public sealed class FakeMailbox
 
 public sealed class FakeInboxConnection : ConnectionTypeDescriptor<FakeInboxConnection.Settings>
 {
-    public sealed record Settings([property: Setting("Mailbox")] string Mailbox, [property: Setting("Password")] string Password = "secret");
+    public sealed record Settings([property: Setting("Mailbox")] string Mailbox, [property: Setting("Password"), Secret] string Password = "secret");
 
     public override string Id => "example.mailbox.fake";
     public override string Name => "Fake inbox";
@@ -100,9 +103,13 @@ public sealed class FakeInboxConnectionType : IConnectionType<FakeInboxConnectio
             var waiting = Open(folder, after.Validity).Where(m => m.Uid > after.Uid).ToList();
             var chosen = waiting.Take(limit).ToList();
             _box.OnRead?.Invoke();
+            if (_box.RetryAfterReads-- <= 0)
+            {
+                throw new RetryLaterException("connection_limit_reached", "Enough for today.", _box.RetryAt);
+            }
             return Task.FromResult(new InboxPage(
                 [.. chosen.Where(m => !_box.Unreadable.Contains(m.Uid)).Select(m => new InboxHeaders(
-                    new(_box.Validity, m.Uid), [new(m.From)], [new("me@example.com")], [], m.Subject, DateTimeOffset.UtcNow, null, m.Size ?? m.Raw.Length, m.Mark))],
+                    new(_box.Validity, m.Uid), [new(m.From)], [new("me@example.com")], [], m.Subject, DateTimeOffset.UtcNow, null, _box.HidesSizes ? 0 : m.Size ?? m.Raw.Length, m.Mark))],
                 chosen.Count == 0 ? after : new(_box.Validity, chosen[^1].Uid), waiting.Count > chosen.Count)
             { Unreadable = [.. chosen.Where(m => _box.Unreadable.Contains(m.Uid)).Select(m => new InboxPosition(_box.Validity, m.Uid))] });
         }
@@ -255,6 +262,8 @@ public sealed class MailboxTests : IDisposable
         .Select(o => (string)JsonNode.Parse(o)!["text"]!).ToList());
 
     private Task<List<PendingEmail>> PendingAsync() => WithDb(db => db.Set<PendingEmail>().AsNoTracking().OrderBy(p => p.Uid).ToListAsync());
+
+    private Task<Mailbox> MailboxAsync() => WithDb(db => db.Set<Mailbox>().AsNoTracking().SingleAsync());
 
     private Task FinishRunsAsync() => WithDb(db => db.WorkflowRuns.ExecuteUpdateAsync(s => s.SetProperty(r => r.State, RunState.Succeeded)));
 
@@ -668,5 +677,215 @@ public sealed class MailboxTests : IDisposable
         Assert.Equal(0, await WithDb(db => db.Set<EmailCursor>().CountAsync()));
         await CheckAsync();
         Assert.Empty(await PendingAsync());
+    }
+
+    [Theory]
+    [InlineData("connection_timeout")]
+    [InlineData("connection_lost")]
+    [InlineData("outbound_blocked")]
+    public async Task A_server_that_answers_nothing_is_a_failed_check_and_uses_up_no_attempts(string code)
+    {
+        var workflow = await CreateAsync();
+        await CheckAsync();
+        _box.Add("One");
+        _box.OnCopy = _ => { _box.Down = code; throw new NodeException(code, "Gone.", true); };
+        await CheckAsync();
+        _box.OnCopy = null;
+        var last = (await MailboxAsync()).LastCheckedAt;
+        for (var i = 0; i < 10; i++)
+        {
+            await CheckAsync();
+        }
+        Assert.Equal((code, last), ((await MailboxAsync()).ErrorCode, (await MailboxAsync()).LastCheckedAt));
+        Assert.Equal((PendingEmailState.Waiting, 0), ((await PendingAsync()).Single().State, (await PendingAsync()).Single().Attempts));
+
+        _box.Down = null;
+        await CheckAsync();
+        Assert.Equal(["One"], await EchoedAsync(workflow));
+    }
+
+    [Fact]
+    public async Task A_check_with_nothing_to_ask_leaves_the_last_result()
+    {
+        var workflow = await CreateAsync();
+        await CheckAsync();
+        await WithDb(db => db.Set<Mailbox>().ExecuteUpdateAsync(s => s.SetProperty(m => m.SignInFailures, 2).SetProperty(m => m.ErrorCode, "connection_auth_failed")));
+        var before = await MailboxAsync();
+        await TurnAsync(workflow, false);
+        await WithDb(async db =>
+        {
+            db.Jobs.Add(new Job { Type = MailboxCheckJob.Type, Payload = JsonSerializer.Serialize(new MailboxCheckJob.Payload(_connection)), MaxAttempts = 1 });
+            return await db.SaveChangesAsync();
+        });
+        await DrainAsync();
+
+        var after = await MailboxAsync();
+        Assert.Equal((2, "connection_auth_failed", before.LastCheckedAt), (after.SignInFailures, after.ErrorCode, after.LastCheckedAt));
+    }
+
+    [Theory]
+    [InlineData("connection_unreachable")]
+    [InlineData("connection_auth_failed")]
+    public async Task A_mistyped_mailbox_loses_neither_the_place_nor_waiting_mail(string code)
+    {
+        var typo = new FakeMailbox { Down = code };
+        FakeMailbox.All[_name + "2"] = typo;
+        var workflow = await CreateAsync();
+        await CheckAsync();
+        _box.Add("Waiting");
+        _box.OnCopy = _ => throw new NodeException("connection_lost", "Lost.", true);
+        await CheckAsync();
+        _box.OnCopy = null;
+        await ApiAsync(HttpMethod.Patch, $"/api/v1/connections/{_connection}", new { settings = new { mailbox = _name + "2" } });
+        await CheckAsync();
+        _box.Add("Meanwhile");
+        await ApiAsync(HttpMethod.Patch, $"/api/v1/connections/{_connection}", new { settings = new { mailbox = _name } });
+        _now += TimeSpan.FromHours(1);
+        await CheckAsync();
+
+        Assert.Equal(["Meanwhile", "Waiting"], (await EchoedAsync(workflow)).Order());
+        FakeMailbox.All.TryRemove(_name + "2", out _);
+    }
+
+    [Fact]
+    public async Task Mail_larger_than_the_server_said_is_downloaded_once_and_newer_mail_goes_on()
+    {
+        var workflow = await CreateAsync();
+        await CheckAsync();
+        _box.HidesSizes = true;
+        _box.Add("Huge", raw: $"From: billing@example.com\r\nTo: me@example.com\r\nSubject: Huge\r\n\r\n{new string('x', 150_000)}");
+        _box.Add("Fine");
+        await CheckAsync();
+        await CheckAsync();
+
+        Assert.Equal(["Fine"], await EchoedAsync(workflow));
+        Assert.Equal(("email_too_large", PendingEmailState.Failed), (await PendingAsync()).Select(p => (p.ErrorCode!, p.State)).Single());
+        Assert.Equal(2, _box.Copies);
+    }
+
+    [Fact]
+    public async Task Mail_of_unknown_size_is_not_downloaded_again_while_storage_is_full()
+    {
+        var workflow = await CreateAsync();
+        await CheckAsync();
+        await WithDb(async db =>
+        {
+            db.Add(new WorkingItem { OwnerId = await db.Users.Select(u => u.Id).FirstAsync(), Path = "x", Name = "x", MimeType = "x/y", Size = 99_000, Sha256 = "x" });
+            return await db.SaveChangesAsync();
+        });
+        _box.HidesSizes = true;
+        _box.Add("Big", raw: $"From: billing@example.com\r\nTo: me@example.com\r\nSubject: Big\r\n\r\n{new string('x', 5_000)}");
+        _box.Add("Small");
+        await CheckAsync();
+        await CheckAsync();
+
+        Assert.Equal(["Small"], await EchoedAsync(workflow));
+        Assert.Equal((2, PendingEmailState.Waiting), (_box.Copies, (await PendingAsync()).Single().State));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_next_check_is_timed_from_the_end_of_a_slow_one(bool limited)
+    {
+        await CreateAsync();
+        await CheckAsync();
+        _box.RetryAt = DateTime.UtcNow.AddHours(9);
+        _box.RetryAfterReads = limited ? 0 : int.MaxValue;
+        _box.OnRead = () => Thread.Sleep(1500);
+        _factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Avenvail.Api.Configuration.AvenvailOptions>>().Value.Workflows.EmailCheckInterval = TimeSpan.FromSeconds(1);
+        await CheckAsync();
+
+        var next = (await MailboxAsync()).NextCheckAt;
+        Assert.True(limited ? next == _box.RetryAt : next > DateTime.UtcNow, $"{next:O}");
+    }
+
+    [Fact]
+    public async Task A_check_asked_for_during_a_check_is_kept_and_follows_soon()
+    {
+        await CreateAsync();
+        await CheckAsync();
+        var busy = false;
+        _box.OnRead = () =>
+        {
+            WithDb(db => db.Set<Mailbox>().ExecuteUpdateAsync(s => s.SetProperty(m => m.NextCheckAt, DateTime.UtcNow))).GetAwaiter().GetResult();
+            using var scope = _factory.Services.CreateScope();
+            var scheduler = scope.ServiceProvider.GetRequiredService<MailboxScheduler>();
+            scheduler.TickAsync(DateTime.UtcNow, CancellationToken.None).GetAwaiter().GetResult();
+            busy = scheduler.Busy;
+        };
+        await CheckAsync();
+
+        Assert.True(busy);
+        Assert.True((await MailboxAsync()).NextCheckAt <= DateTime.UtcNow);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Changing_or_testing_the_connection_looks_for_checks_right_away(bool changed)
+    {
+        await CreateAsync();
+        var signal = _factory.Services.GetRequiredService<MailboxSignal>();
+        await signal.WaitAsync(TimeSpan.Zero, CancellationToken.None);
+
+        await ApiAsync(changed ? HttpMethod.Patch : HttpMethod.Post, $"/api/v1/connections/{_connection}{(changed ? "" : "/test")}", changed ? new { name = "Renamed" } : null);
+
+        Assert.True(await signal.WaitAsync(TimeSpan.Zero, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_number_used_twice_does_not_stop_the_check()
+    {
+        var workflow = await CreateAsync();
+        await CheckAsync();
+        var uid = _box.Add("Broken", raw: "not an email");
+        await CheckAsync();
+        await WithDb(db => db.Set<EmailCursor>().ExecuteUpdateAsync(s => s.SetProperty(c => c.Uid, uid - 1)));
+        _box.Folders["Bills"].Add(new(uid + 1, "a@example.com", "Twice", "From: a@example.com\r\nSubject: Twice\r\n\r\nHello", null));
+        _box.Add("Fine");
+        _box.Folders["Bills"].Add(new(uid + 2, "a@example.com", "Again", "x", null));
+        _box.OnCopy = number => number == uid + 2 ? throw new NodeException("message_missing", "Gone.") : Task.CompletedTask;
+        await CheckAsync();
+
+        Assert.Equal(["Twice"], await EchoedAsync(workflow));
+        Assert.Equal([uid, uid + 2], (await PendingAsync()).Select(p => p.Uid));
+    }
+
+    [Fact]
+    public async Task Failed_mail_is_forgotten_after_its_retention_and_waiting_mail_is_kept()
+    {
+        await CreateAsync();
+        await CheckAsync();
+        _box.Add("Broken", raw: "not an email");
+        _box.Add("Waits");
+        _box.OnCopy = uid => uid == 2 ? throw new NodeException("connection_lost", "Lost.", true) : Task.CompletedTask;
+        await CheckAsync();
+        _box.Add("Broken lately", raw: "not an email");
+        await CheckAsync();
+        await WithDb(db => db.Set<PendingEmail>().Where(p => p.Uid < 3).ExecuteUpdateAsync(s => s.SetProperty(p => p.CreatedAt, DateTime.UtcNow.AddDays(-31))));
+
+        await WithDb(async db =>
+        {
+            db.Jobs.Add(new Job { Type = _factory.Services.GetRequiredService<JobRegistry>().Recurring.Select(r => r.JobType).Single(t => t == "workflow.prune"), Payload = "{}", MaxAttempts = 1 });
+            return await db.SaveChangesAsync();
+        });
+        await DrainAsync();
+
+        Assert.Equal([(2u, PendingEmailState.Waiting), (3u, PendingEmailState.Failed)], (await PendingAsync()).Select(p => (p.Uid, p.State)));
+    }
+
+    [Fact]
+    public async Task Errors_are_stored_without_the_connections_secrets()
+    {
+        await CreateAsync();
+        await ApiAsync(HttpMethod.Patch, $"/api/v1/connections/{_connection}", new { settings = new { password = "hunter2hunter2" } });
+        _box.Password = "hunter2hunter2";
+        await CheckAsync();
+        _box.Add("One");
+        _box.OnCopy = _ => throw new NodeException("provider_error", "Refused hunter2hunter2.");
+        await CheckAsync();
+
+        Assert.Equal("Refused [redacted].", (await PendingAsync()).Single().ErrorMessage);
     }
 }

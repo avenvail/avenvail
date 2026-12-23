@@ -174,7 +174,12 @@ public sealed class WorkflowStarter(
             {
                 return new Started(StartOutcome.Filtered, null);
             }
-            if (!await services.GetRequiredService<StagingAccounting>().FitsAsync(workflow.OwnerId, size, ct))
+            var staging = services.GetRequiredService<StagingAccounting>();
+            if (!staging.CanEverFit(size))
+            {
+                throw StagingAccounting.EmailTooLarge();
+            }
+            if (!await staging.FitsAsync(workflow.OwnerId, size, ct))
             {
                 return new Started(StartOutcome.LimitReached, null);
             }
