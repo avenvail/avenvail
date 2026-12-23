@@ -3,6 +3,7 @@ import type { DemoStore } from './store'
 import { http } from 'msw'
 import { fromDate } from '@internationalized/date'
 import * as H from '~/api/generated/msw.gen'
+import { readsText } from './documents'
 import { on, origin, Problem, problemResponse, unavailable } from './http'
 import { supportedTimeZone } from './workflowDates'
 
@@ -81,7 +82,7 @@ export function accountHandlers(store: DemoStore): HttpHandler[] {
 			const count = (match: (m: string) => boolean) => files.filter(match).length
 			const status = (id: string, n: number, bytesPerFile: number) => ({ id, succeeded: n, waiting: 0, failed: 0, skipped: 0, outputFiles: n, outputBytes: n * bytesPerFile, pending: [], waitingForConnection: 0, needsSetup: 0, unknownDuration: 0 })
 			return [
-				status('avenvail.documents.text', count(m => m === 'application/pdf' || m.startsWith('text/') || m.includes('officedocument')), 6 * 1024),
+				status('avenvail.documents.text', count(readsText), 6 * 1024),
 				status('avenvail.images.thumbnails', count(m => m.startsWith('image/')), 40 * 1024),
 				status('avenvail.documents.pdf-thumbnail', count(m => m === 'application/pdf'), 40 * 1024),
 				status('avenvail.media.facts', count(m => m.startsWith('video/') || m.startsWith('audio/')), 0),

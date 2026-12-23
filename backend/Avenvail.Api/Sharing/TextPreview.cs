@@ -10,11 +10,11 @@ public sealed record TextPreview(string Text, bool Truncated)
 {
     public const int MaxBytes = 512 * 1024;
 
-    /// <summary>Markup is shown as source, encoded; it is still never served inline.</summary>
+    /// <summary>Markup and emails are shown as source, encoded; they are still never served inline.</summary>
     public static bool Supports(string mimeType) =>
-        mimeType is ContentTypes.PlainText or "text/html" or "application/xml" or "image/svg+xml";
+        mimeType is ContentTypes.PlainText or "text/html" or ContentTypes.Email or "application/xml" or "image/svg+xml";
 
-    public static async Task<TextPreview?> ReadAsync(IStorageProvider storage, Blob blob, CancellationToken ct)
+    public static async Task<TextPreview?> ReadAsync(IStorageProvider storage, Blob blob, string mimeType, CancellationToken ct)
     {
         if (blob.Size == 0)
         {
@@ -31,10 +31,10 @@ public sealed record TextPreview(string Text, bool Truncated)
         {
             return null;
         }
-        return Decode(buffer, length < blob.Size);
+        return Decode(buffer, length < blob.Size, TextEncodings.For(mimeType));
     }
 
-    public static TextPreview Decode(ReadOnlySpan<byte> bytes, bool truncated)
+    public static TextPreview Decode(ReadOnlySpan<byte> bytes, bool truncated, Encoding? encoding = null)
     {
         if (bytes.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
         {
@@ -55,7 +55,7 @@ public sealed record TextPreview(string Text, bool Truncated)
                 bytes = bytes[..^(cut + 1)];
             }
         }
-        var text = Encoding.UTF8.GetString(bytes);
+        var text = (encoding ?? Encoding.UTF8).GetString(bytes);
         return new TextPreview(text.Contains('\r') ? text.Replace("\r\n", "\n", StringComparison.Ordinal) : text, truncated);
     }
 

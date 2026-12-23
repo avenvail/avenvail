@@ -3,7 +3,7 @@ import type * as Api from '~/api/generated'
 import type { DemoFile, DemoStore, EventOrigin } from './store'
 import * as H from '~/api/generated/msw.gen'
 import { deleteBlob, getBlob, putBlob } from './blobs'
-import { detectType, isInlineImage, plainText, servingHeaders, sniffBytes } from './contentTypes'
+import { detectType, email, isInlineImage, plainText, servingHeaders, sniffBytes } from './contentTypes'
 import { pdfThumbnail } from './pdfThumbnails'
 import { attachDocumentText, boundedText, docx, docxText, maxTextBytes, pdfText, processingItem, readsText } from './documents'
 import { hasTranscript } from './transcripts'
@@ -134,7 +134,7 @@ export async function storeUpload(store: DemoStore, blob: File, folderId: string
 		const mimeType = detectType(new Uint8Array(await blob.slice(0, sniffBytes).arrayBuffer()), blob.name)
 		await putBlob(id, blob)
 		const [width, height] = await imageSize(blob, mimeType)
-		const text = mimeType === plainText ? boundedText(await blob.slice(0, maxTextBytes + 4).text()) : null
+		const text = mimeType === plainText || mimeType === email ? boundedText(await blob.slice(0, maxTextBytes + 4).text()) : null
 		if (store.generation !== generation) {
 			await deleteBlob(id)
 			throw new Problem(409, 'demo_reset', 'The demo was reset while this file was uploading.')

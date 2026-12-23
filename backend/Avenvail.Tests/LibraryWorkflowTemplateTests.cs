@@ -86,7 +86,7 @@ public sealed partial class AiWorkflowTests
         var later = $"Water {Guid.NewGuid():N}"[..13];
 
         _answers.Enqueue($$"""{"payee":"{{soon}}","amount":84.2,"dueDate":"{{DateTime.UtcNow.AddDays(-1):yyyy-MM-dd}}"}""");
-        var bill = await UploadDocumentAsync(TestDocuments.Word("Northside Power", "Amount due 84.20"), "power.docx", bills);
+        var bill = await UploadDocumentAsync(TestDocuments.Email("Northside Power", "Amount due 84.20"), "power.eml", bills);
         _answers.Enqueue($$"""{"payee":"{{later}}","amount":31,"dueDate":"{{DateTime.UtcNow.AddDays(90):yyyy-MM-dd}}"}""");
         await UploadDocumentAsync(TestDocuments.Word("City Water", "Amount due 31.00"), "water.docx", bills);
         await DrainAsync();
@@ -94,7 +94,7 @@ public sealed partial class AiWorkflowTests
         Assert.Equal(3, await WithDbAsync(db => db.Set<FileField>().CountAsync(f => f.FileId == bill)));
         var sent = RecordingNotifyConnectionType.Sent.Select(s => s.Text).ToList();
         Assert.Contains(sent, s => s.StartsWith("84.2 due ") && s.EndsWith("You'll get a reminder on the due date."));
-        Assert.Contains(sent, s => s == $"84.2 is due {DateTime.UtcNow.AddDays(-1):MMM d, yyyy}. The bill is power.docx in Avenvail.");
+        Assert.Contains(sent, s => s == $"84.2 is due {DateTime.UtcNow.AddDays(-1):MMM d, yyyy}. The bill is power.eml in Avenvail.");
         Assert.Contains(sent, s => s.StartsWith("31 due "));
         Assert.Contains(sent, s => s.EndsWith("more than 30 days away, so Avenvail can't wait that long to remind you."));
         Assert.All(await RunsOfAsync(workflow), r => Assert.NotEqual("failed", r.GetProperty("state").GetString()));

@@ -11,6 +11,8 @@ public sealed class FileTypesTests
     [InlineData("image", "video/mp4", false)]
     [InlineData("document", "application/pdf", true)]
     [InlineData("document", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", true)]
+    [InlineData("document", "message/rfc822", true)]
+    [InlineData("text", "message/rfc822", false)]
     [InlineData("text", "text/plain; charset=utf-8", true)]
     [InlineData("archive", "application/zip", true)]
     [InlineData("image/*", "image/webp", true)]
@@ -47,8 +49,11 @@ public sealed class FileTypesTests
     }
 
     [Fact]
-    public void The_picker_hint_covers_each_kind() =>
+    public void The_picker_hint_covers_each_kind()
+    {
         Assert.Equal("image/*,application/pdf", FileTypes.Accept(["image", "application/pdf"]));
+        Assert.Contains(".eml", FileTypes.Accept(["document"])!.Split(','));
+    }
 
     [Fact]
     public void Intake_triggers_accept_kinds_of_files()

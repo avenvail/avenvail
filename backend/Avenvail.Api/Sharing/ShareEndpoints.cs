@@ -419,7 +419,7 @@ public static class ShareEndpoints
                 preview = $"<div class=\"placeholder\">{FileIcon}<span>{Enc(l["NoPreview"])}</span></div>";
             }
         }
-        else if (TextPreview.Supports(file.MimeType) && file.Blob is { } blob && (text = await TextPreview.ReadAsync(storage, blob, ct)) is not null)
+        else if (TextPreview.Supports(file.MimeType) && file.Blob is { } blob && (text = await TextPreview.ReadAsync(storage, blob, file.MimeType, ct)) is not null)
         {
             meta.Append("<meta property=\"og:type\" content=\"website\"><meta name=\"twitter:card\" content=\"summary\">");
             summaryText = text.Summary();

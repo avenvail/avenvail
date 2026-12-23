@@ -157,7 +157,7 @@ function fileType(mimeType: string) {
 	if (mimeType.startsWith('image/')) return 'image'
 	if (mimeType.startsWith('video/')) return 'video'
 	if (mimeType.startsWith('audio/')) return 'audio'
-	if (['application/pdf', 'application/rtf', 'application/epub+zip', 'application/msword', 'application/vnd.ms-excel', 'application/vnd.ms-powerpoint'].includes(mimeType)
+	if (['application/pdf', 'application/rtf', 'application/epub+zip', 'message/rfc822', 'application/msword', 'application/vnd.ms-excel', 'application/vnd.ms-powerpoint'].includes(mimeType)
 		|| mimeType.startsWith('application/vnd.openxmlformats-officedocument.') || mimeType.startsWith('application/vnd.oasis.opendocument.')) return 'document'
 	if (mimeType.startsWith('text/') || mimeType === 'application/json' || mimeType === 'application/xml') return 'text'
 	if (['application/zip', 'application/gzip', 'application/x-tar', 'application/x-7z-compressed', 'application/vnd.rar', 'application/x-bzip2', 'application/x-xz', 'application/zstd'].includes(mimeType)) return 'archive'
