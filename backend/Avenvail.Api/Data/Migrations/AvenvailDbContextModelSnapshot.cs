@@ -2213,6 +2213,46 @@ namespace Avenvail.Api.Data.Migrations
                     b.ToTable("WatchedFolderEntries");
                 });
 
+            modelBuilder.Entity("Avenvail.Api.Workflows.EmailCursor", b =>
+                {
+                    b.Property<Guid>("WorkflowId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Account")
+                        .HasMaxLength(600)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Folder")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RevisionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<uint>("Uid")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("Validity")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("WorkflowId");
+
+                    b.HasIndex("ConnectionId");
+
+                    b.ToTable("EmailCursors", (string)null);
+                });
+
             modelBuilder.Entity("Avenvail.Api.Workflows.FileLock", b =>
                 {
                     b.Property<Guid>("FileId")
@@ -2293,6 +2333,106 @@ namespace Avenvail.Api.Data.Migrations
                     b.HasIndex("State", "ExpiresAt");
 
                     b.ToTable("IntakeReservations");
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Workflows.Mailbox", b =>
+                {
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ConnectionRevision")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastCheckedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("NextCheckAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PausedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SignInFailures")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ConnectionId");
+
+                    b.ToTable("Mailboxes", (string)null);
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Workflows.PendingEmail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Account")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Folder")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("NextAttemptAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReceivedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RevisionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<uint>("Uid")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Validity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("WorkflowId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RevisionId");
+
+                    b.HasIndex("ConnectionId", "State", "NextAttemptAt");
+
+                    b.HasIndex("WorkflowId", "ConnectionId", "Account", "Folder", "Validity", "Uid")
+                        .IsUnique();
+
+                    b.ToTable("PendingEmails", (string)null);
                 });
 
             modelBuilder.Entity("Avenvail.Api.Workflows.Workflow", b =>
@@ -2558,6 +2698,10 @@ namespace Avenvail.Api.Data.Migrations
                     b.HasIndex("SubjectFileId");
 
                     b.HasIndex("OwnerId", "State");
+
+                    b.HasIndex("WorkflowId", "EventId")
+                        .IsUnique()
+                        .HasFilter("\"EventId\" IS NOT NULL AND \"SubjectFileId\" IS NULL");
 
                     b.HasIndex("WorkflowId", "EventId", "SubjectFileId")
                         .IsUnique()
@@ -3569,6 +3713,21 @@ namespace Avenvail.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Avenvail.Api.Workflows.EmailCursor", b =>
+                {
+                    b.HasOne("Avenvail.Api.Connections.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Avenvail.Api.Workflows.Workflow", null)
+                        .WithOne()
+                        .HasForeignKey("Avenvail.Api.Workflows.EmailCursor", "WorkflowId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Avenvail.Api.Workflows.FileLock", b =>
                 {
                     b.HasOne("Avenvail.Api.Data.StoredFile", null)
@@ -3589,6 +3748,36 @@ namespace Avenvail.Api.Data.Migrations
                     b.HasOne("Avenvail.Api.Data.User", null)
                         .WithMany()
                         .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Workflows.Mailbox", b =>
+                {
+                    b.HasOne("Avenvail.Api.Connections.Connection", null)
+                        .WithOne()
+                        .HasForeignKey("Avenvail.Api.Workflows.Mailbox", "ConnectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Workflows.PendingEmail", b =>
+                {
+                    b.HasOne("Avenvail.Api.Connections.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Avenvail.Api.Workflows.WorkflowRevision", null)
+                        .WithMany()
+                        .HasForeignKey("RevisionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Avenvail.Api.Workflows.Workflow", null)
+                        .WithMany()
+                        .HasForeignKey("WorkflowId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

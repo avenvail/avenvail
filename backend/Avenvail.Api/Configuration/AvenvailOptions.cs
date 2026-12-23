@@ -369,6 +369,12 @@ public sealed class WorkflowEngineOptions
     /// <summary>The largest email the Email received trigger reads, attachments included.</summary>
     public long EmailMaxMessageBytes { get; set; } = 50L * 1024 * 1024;
 
+    /// <summary>How often each mailbox that Email received workflows read is checked for new mail.</summary>
+    public TimeSpan EmailCheckInterval { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long an email that couldn't start its workflow stays listed.</summary>
+    public TimeSpan FailedEmailRetention { get; set; } = TimeSpan.FromDays(30);
+
     public TimeSpan LibraryExecutionLifetime { get; set; } = TimeSpan.FromDays(30);
 
     /// <summary>How long a failed run keeps its execution data, so it can be retried.</summary>

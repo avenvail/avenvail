@@ -105,6 +105,11 @@ public sealed class StagingAccounting(AvenvailDbContext db, WorkingStorage stora
             .Where(r => r.OwnerId == ownerId && (r.State == ReservationStates.Quarantined || (r.State == ReservationStates.Pending && r.QuarantineReserved)))
             .SumAsync(r => (long?)r.ReservedBytes, ct) ?? 0;
 
+    /// <summary>Whether this many bytes fit when nothing else is staged.</summary>
+    public bool CanEverFit(long bytes) => bytes <= Math.Min(Options.MaxStagingBytes, Options.MaxStagingBytesPerUser);
+
+    public static NodeException EmailTooLarge() => new("email_too_large", "This email is larger than Avenvail's temporary storage.");
+
     /// <summary>Whether <paramref name="bytes"/> more fit within the global and per-user staging limits and the free disk floor.</summary>
     public async Task<bool> FitsAsync(Guid ownerId, long bytes, CancellationToken ct)
     {

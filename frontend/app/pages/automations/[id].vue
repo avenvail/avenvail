@@ -90,6 +90,7 @@
 					</template>
 				</template>
 			</UDashboardToolbar>
+			<AutomationsWorkflowMail v-if="workflow" :workflow="workflow" />
 		</template>
 
 		<template #body>

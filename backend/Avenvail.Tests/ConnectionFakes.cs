@@ -37,6 +37,7 @@ public static class ConnectionFakes
             Reach = (_, _) => Task.CompletedTask,
             Connect = connect ?? ((_, _, _) => throw new NotSupportedException()),
             Timeout = TimeSpan.FromSeconds(5),
+            ServerMark = "this-server",
         };
 
     private sealed class NoUsage : IConnectionUsage

@@ -246,6 +246,30 @@ public sealed class MigrationTests : IDisposable
     }
 
     [Fact]
+    public void Upgrading_keeps_the_event_on_the_first_of_repeated_runs_without_a_file()
+    {
+        using var db = OpenDb();
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate("RecognizeEmails");
+        db.Database.OpenConnection();
+        db.Database.ExecuteSql($"PRAGMA foreign_keys = OFF");
+        var (workflow, repeated, file) = (Guid.CreateVersion7(), Guid.NewGuid(), Guid.NewGuid());
+        var start = DateTime.UtcNow;
+        WorkflowRun Run(Guid? eventId, int second, Guid? subject = null) =>
+            new() { WorkflowId = workflow, EventId = eventId, SubjectFileId = subject, CreatedAt = start.AddSeconds(second), TriggerData = "{}" };
+        WorkflowRun[] runs = [Run(repeated, 2), Run(repeated, 1), Run(repeated, 2), Run(repeated, 3, file), Run(Guid.NewGuid(), 4), Run(null, 5), Run(null, 6)];
+        db.AddRange(runs);
+        db.SaveChanges();
+
+        migrator.Migrate();
+
+        var after = db.WorkflowRuns.AsNoTracking().ToDictionary(r => r.Id, r => r.EventId);
+        Assert.Equal([null, repeated, null, repeated, runs[4].EventId, null, null], runs.Select(r => after[r.Id]));
+        migrator.Migrate("RecognizeEmails");
+        Assert.Equal(7, db.WorkflowRuns.Count());
+    }
+
+    [Fact]
     public void Upgrading_adds_audio_to_existing_media_connections_only()
     {
         using var db = OpenDb();

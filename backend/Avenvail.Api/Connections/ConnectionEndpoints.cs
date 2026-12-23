@@ -167,7 +167,7 @@ public static class ConnectionEndpoints
         return Results.Json(await ItemAsync(db, service, registry, connection, ct), WorkflowJson.Options, statusCode: StatusCodes.Status201Created);
     }
 
-    private static async Task<IResult> UpdateAsync(Guid id, UpdateRequest body, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, JobQueue queue, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
+    private static async Task<IResult> UpdateAsync(Guid id, UpdateRequest body, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, JobQueue queue, [FromServices] IEnumerable<IFileProcessor> processors, MailboxSignal mailboxes, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } connection)
         {
@@ -240,6 +240,7 @@ public static class ConnectionEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status409Conflict, "connection_changed", "The connection changed in the meantime. Reload it and try again.");
         }
+        WakeMailboxes(type, mailboxes);
         return Results.Json(await ItemAsync(db, service, registry, connection, ct), WorkflowJson.Options);
     }
 
@@ -262,7 +263,7 @@ public static class ConnectionEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> TestAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, JobQueue queue, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
+    private static async Task<IResult> TestAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, JobQueue queue, [FromServices] IEnumerable<IFileProcessor> processors, MailboxSignal mailboxes, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } connection)
         {
@@ -282,7 +283,17 @@ public static class ConnectionEndpoints
             }
         }
         await db.SaveChangesAsync(ct);
+        WakeMailboxes(resolved.Type, mailboxes);
         return Results.Json(await ItemAsync(db, service, registry, connection, ct), WorkflowJson.Options);
+    }
+
+    /// <summary>A paused mailbox may be fixed now.</summary>
+    private static void WakeMailboxes(ConnectionTypeRegistration type, MailboxSignal mailboxes)
+    {
+        if (type.Descriptor.Provides.Any(p => p.Key == Avenvail.Plugins.Capabilities.EmailInbox.CapabilityKey))
+        {
+            mailboxes.Wake();
+        }
     }
 
     /// <summary>

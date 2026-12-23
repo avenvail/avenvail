@@ -303,6 +303,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
         });
 
         WorkflowModel.Configure(model);
+        MailboxModel.Configure(model);
         Connections.ConnectionModel.Configure(model);
         Connections.HostedAuthorization.Configure(model);
         Ai.AiModelCatalog.Configure(model);

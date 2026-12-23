@@ -232,6 +232,9 @@ export async function backfill(store: DemoStore) {
 	store.state.runs.sort((a, b) => b.run.createdAt.localeCompare(a.run.createdAt))
 }
 
+/** The demo has no mailbox to read, so no mail ever waits. */
+const noMail: Api.MailStatus = { waiting: 0, failed: 0, problem: null, connectionId: null, lastCheckedAt: null }
+
 export function workflowHandlers(store: DemoStore): HttpHandler[] {
 	return [
 		on(H.handleListWorkflowNodes, () => ({ items: store.catalog.nodes })),
@@ -352,6 +355,11 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 			workflow.workflow.enabled = false
 			changed(store, workflow)
 			return item(store, workflow)
+		}),
+		on(H.handleGetWorkflowMail, () => noMail),
+		on(H.handleDiscardWorkflowMail, () => noMail),
+		on(H.handleContinueWorkflowMail, () => {
+			throw new Problem(409, 'mail_not_stopped', 'This workflow is already reading new mail.')
 		}),
 		on(H.handleGetWorkflowWebhook, () => ({ exists: false, createdAt: null, lastUsedAt: null })),
 

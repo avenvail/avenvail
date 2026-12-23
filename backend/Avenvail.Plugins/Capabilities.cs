@@ -109,6 +109,12 @@ public sealed class Email : Capability<IEmailClient>
 
     public override bool CanSendTest => true;
 
+    /// <summary>
+    /// The header every client adds with <see cref="ConnectionContext{TSettings}.ServerMark"/> as its value, so the server
+    /// recognizes its own emails when they reach a mailbox it reads.
+    /// </summary>
+    public const string ServerMarkHeader = "X-Avenvail-Server";
+
     protected override async Task<string> SendTestAsync(IEmailClient client, CancellationToken ct)
     {
         const string text = "This is a test email from Avenvail. The connection works.";
@@ -124,7 +130,8 @@ public interface IEmailClient
 
     /// <summary>
     /// Sends one email from <see cref="From"/>. The client never shortens or drops any part of it. When the service
-    /// can't take it, such as attachments that are too large, it fails with <c>input_invalid</c> before sending.
+    /// can't take it, such as attachments that are too large, it fails with <c>input_invalid</c> before sending. The email
+    /// carries <see cref="Email.ServerMarkHeader"/>.
     /// </summary>
     Task<EmailResult> SendAsync(EmailMessage message, CancellationToken ct);
 }
@@ -168,6 +175,12 @@ public sealed class EmailInbox : Capability<IEmailInboxClient>
 /// </summary>
 public interface IEmailInboxClient
 {
+    /// <summary>
+    /// Which mailbox this is, such as the user name and server. When it changes, message positions read before mean nothing.
+    /// Known without connecting.
+    /// </summary>
+    string Account { get; }
+
     /// <summary>The folders that hold messages, the Inbox first.</summary>
     Task<IReadOnlyList<InboxFolder>> ListFoldersAsync(CancellationToken ct);
 
@@ -202,10 +215,14 @@ public sealed record InboxPosition(uint Validity, uint Uid);
 public sealed record InboxPage(IReadOnlyList<InboxHeaders> Messages, InboxPosition Next, bool More)
 {
     public const int MaxMessages = 200;
+
+    /// <summary>Messages whose headers the server can't give in a readable form, though it still has them.</summary>
+    public IReadOnlyList<InboxPosition> Unreadable { get; init; } = [];
 }
 
 /// <param name="ReceivedAt">When the server received the message, not the date its sender wrote.</param>
 /// <param name="Size">The size the server states, in bytes.</param>
+/// <param name="ServerMark">The value of <see cref="Email.ServerMarkHeader"/>, for an email an Avenvail server sent.</param>
 public sealed record InboxHeaders(
     InboxPosition Position,
     IReadOnlyList<EmailAddress> From,
@@ -214,7 +231,8 @@ public sealed record InboxHeaders(
     string Subject,
     DateTimeOffset? ReceivedAt,
     string? MessageId,
-    long Size);
+    long Size,
+    string? ServerMark = null);
 
 /// <summary>
 /// File content to send. The receiver of this value opens the stream, reads it and disposes it; it may open it more

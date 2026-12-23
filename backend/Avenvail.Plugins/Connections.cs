@@ -360,6 +360,12 @@ public sealed class ConnectionContext<TSettings>
     /// <summary>How long one request may take: the type's timeout, or the connection's own when it's shorter.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// Random text that stands for this server and says nothing about it. Emails carry it in
+    /// <see cref="Capabilities.Email.ServerMarkHeader"/>.
+    /// </summary>
+    public string ServerMark { get; init; } = "";
+
     public bool Has(Capability capability, string feature) => Features.TryGetValue(capability.Key, out var f) && f.Contains(feature);
 }
 

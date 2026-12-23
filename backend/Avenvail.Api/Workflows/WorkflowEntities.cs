@@ -323,6 +323,8 @@ public static class WorkflowModel
             r.Property(x => x.ErrorCode).HasMaxLength(100);
             r.Property(x => x.ErrorMessage).HasMaxLength(2000);
             r.HasIndex(x => new { x.WorkflowId, x.EventId, x.SubjectFileId }).IsUnique().HasFilter("\"EventId\" IS NOT NULL");
+            // SQLite never counts two NULLs as equal, so the index above lets runs without a file repeat.
+            r.HasIndex(x => new { x.WorkflowId, x.EventId }).IsUnique().HasFilter("\"EventId\" IS NOT NULL AND \"SubjectFileId\" IS NULL");
             r.HasIndex(x => new { x.WorkflowId, x.State, x.CreatedAt });
             r.HasIndex(x => new { x.OwnerId, x.State });
             r.HasIndex(x => x.SubjectFileId);

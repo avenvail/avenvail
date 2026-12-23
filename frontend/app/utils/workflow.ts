@@ -228,7 +228,11 @@ export function scalarItem(schema: SettingSchema): SettingSchema | null {
 
 /** Whether an email starts the workflow. Its runs have no file, only the original message as content. */
 export function startsFromEmail(definition: Pick<WorkflowDefinition, 'trigger'>) {
-	return definition.trigger.type.startsWith(`${emailTrigger}@`)
+	return triggeredByEmail(definition.trigger.type)
+}
+
+export function triggeredByEmail(triggerType: string | null) {
+	return triggerType?.startsWith(`${emailTrigger}@`) ?? false
 }
 
 /** The run history a workflow keeps when it doesn't choose. Same as WorkflowDefinition.DefaultHistory on the server. */
