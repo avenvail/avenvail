@@ -33,6 +33,10 @@ public static class UpdateEndpoints
         {
             await runner.RunRecurringNowAsync(CheckForUpdatesJob.Type, ct);
         }
+        else
+        {
+            await runner.ScheduleRecurringAsync(ct);
+        }
         return Results.Ok(await checker.StatusAsync(ct));
     }
 

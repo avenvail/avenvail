@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -142,6 +143,21 @@ public sealed class JobTests : IDisposable
         content.Add(file, "file", "a.bin");
         using var client = _factory.TokenClient();
         return (await client.PostAsync("/api/v1/uploads", content)).StatusCode;
+    }
+
+    [Fact]
+    public async Task Every_job_has_a_name_in_Operations_and_scheduled_ones_a_description()
+    {
+        using var factory = new AvenvailFactory();
+        var registry = factory.Services.GetRequiredService<JobRegistry>();
+        var path = Path.Combine(DocsStepCatalogTests.RepositoryRoot(), "frontend", "i18n", "locales", "en.json");
+        var labels = JsonNode.Parse(await File.ReadAllTextAsync(path))!["operations"]!["types"];
+        string? Label(string type, string key) => (string?)type.Split('.').Aggregate(labels, (node, part) => node?[part])?[key];
+
+        var missing = factory.Services.GetServices<JobType>().Where(t => Label(t.Name, "name") is null).Select(t => $"{t.Name}.name")
+            .Concat(registry.Recurring.Where(r => Label(r.JobType, "description") is null).Select(r => $"{r.JobType}.description"))
+            .ToList();
+        Assert.True(missing.Count == 0, $"Add these to operations.types in frontend/i18n/locales/en.json: {string.Join(", ", missing)}");
     }
 
     [Fact]

@@ -393,7 +393,7 @@ public sealed class JobRunner(
         return events.Count;
     }
 
-    /// <summary>Makes sure each recurring job has its next run queued.</summary>
+    /// <summary>Makes sure each recurring job has its next run queued, and that one that is turned off has none.</summary>
     public async Task ScheduleRecurringAsync(CancellationToken ct)
     {
         using var operation = PerformanceMetrics.Start("schedule");
@@ -416,11 +416,12 @@ public sealed class JobRunner(
         var now = DateTime.UtcNow;
         foreach (var recurring in registry.Recurring)
         {
+            var key = RecurringKey(recurring.JobType);
             if (!await recurring.IsActiveAsync(scope.ServiceProvider, ct))
             {
+                await db.Jobs.Where(j => j.DedupKey == key && j.State == JobState.Queued).ExecuteDeleteAsync(ct);
                 continue;
             }
-            var key = RecurringKey(recurring.JobType);
             if (await db.Jobs.AnyAsync(j => j.DedupKey == key && (j.State == JobState.Queued || j.State == JobState.Running), ct))
             {
                 continue;
