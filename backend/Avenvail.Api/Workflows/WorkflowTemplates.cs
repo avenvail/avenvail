@@ -100,6 +100,9 @@ public static class TemplateCategories
 /// <summary>What a connection resource has to offer, from the steps that use it.</summary>
 public sealed record TemplateConnectionNeed(string Capability, int Version, IReadOnlyList<string> Features);
 
+/// <summary>The list a connection resource offers for an input, from the settings that take the input.</summary>
+public sealed record TemplateInputSuggestions(string Resource, string List, string? Filter);
+
 /// <summary>
 /// A portable workflow: a definition whose connections, folders, tags and fields are named by
 /// <c>{"resource": "key"}</c> placeholders instead of ids, so it can be added to any instance.
@@ -836,6 +839,43 @@ public sealed partial class WorkflowTemplate
             }
         }
         return needs;
+    }
+
+    /// <summary>
+    /// The list each text input can be picked from, for inputs used in settings with
+    /// <see cref="Avenvail.Plugins.Connections.ConnectionOptionsAttribute"/>. An input whose settings name different
+    /// lists has none.
+    /// </summary>
+    public Dictionary<string, TemplateInputSuggestions> InputSuggestions(NodeRegistry registry)
+    {
+        var texts = Inputs.Where(i => i.Type == TemplateInputTypes.Text).Select(i => i.Key).ToHashSet();
+        var found = new Dictionary<string, HashSet<TemplateInputSuggestions>>();
+        foreach (var (step, node) in Steps(registry, Definition, []))
+        {
+            if (step["settings"] is not JsonObject settings)
+            {
+                continue;
+            }
+            foreach (var spec in registry.Settings(node))
+            {
+                if (spec.Suggestions is not { } options || Placeholder(settings[options.Connection]) is not { } resource)
+                {
+                    continue;
+                }
+                var filter = options.FilterBy is { } setting ? Str(settings[setting]) : null;
+                var value = settings[spec.Name];
+                IEnumerable<JsonNode?> values = value is JsonArray items ? items : new[] { value };
+                foreach (var key in values.Select(InputPlaceholder).OfType<string>().Where(texts.Contains))
+                {
+                    if (!found.TryGetValue(key, out var lists))
+                    {
+                        found[key] = lists = [];
+                    }
+                    lists.Add(new TemplateInputSuggestions(resource, options.List, filter));
+                }
+            }
+        }
+        return found.Where(f => f.Value.Count == 1).ToDictionary(f => f.Key, f => f.Value.Single());
     }
 
     /// <summary>

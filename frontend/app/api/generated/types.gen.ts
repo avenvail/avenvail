@@ -1043,11 +1043,27 @@ export type InputItem = {
     max: null | number;
     integer: boolean;
     maxLength: null | number;
+    suggestions: null | InputSuggestionsItem;
 };
 
 export type InputOptionItem = {
     value: string;
     label: string;
+};
+
+export type InputSuggestionsItem = {
+    /**
+     * The key of the connection resource that offers the values.
+     */
+    resource: string;
+    /**
+     * The list to ask the chosen connection for.
+     */
+    list: string;
+    /**
+     * What narrows the list, if anything.
+     */
+    filter: null | string;
 };
 
 export type InspectRequest = {

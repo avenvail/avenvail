@@ -80,6 +80,18 @@
 					:data-testid="`template-input-${input.key}`"
 					@update:model-value="inputs[input.key] = $event ?? null"
 				/>
+				<AutomationsFieldsConnectionOptions
+					v-else-if="input.suggestions"
+					:model-value="inputs[input.key]"
+					:options="{ list: input.suggestions.list, connection: 'connection', filterBy: 'filter' }"
+					:siblings="suggestionSource(input.suggestions)"
+					:disabled="disabled"
+					:clearable="!input.required"
+					:placeholder="t('automations.templates.chooseOrType')"
+					warn-unlisted
+					:data-testid="`template-input-${input.key}`"
+					@update:model-value="inputs[input.key] = ($event as string | undefined) ?? null"
+				/>
 				<UInput
 					v-else
 					:model-value="(inputs[input.key] as string | null) ?? ''"
@@ -249,6 +261,10 @@ function connectionHelp(resource: TemplateResource) {
 	return resource.capability
 		? t('automations.templates.resourceHelp.connection', { capability: connections.capabilityName(resource.capability, resource.capabilityVersion ?? 1) })
 		: undefined
+}
+
+function suggestionSource(suggestions: NonNullable<TemplateInput['suggestions']>) {
+	return { connection: { id: choices.value[suggestions.resource] }, filter: suggestions.filter }
 }
 
 function inputError(input: TemplateInput) {

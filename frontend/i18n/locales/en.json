@@ -2972,6 +2972,7 @@
       },
       "name": "Workflow name",
       "connectionUnavailable": "This connection's steps aren't installed.",
+      "chooseOrType": "Choose or type a value",
       "chooseLater": "You can also choose it later in the editor. The workflow can't run until you do.",
       "fieldsTable": {
         "field": "Template field",
@@ -3035,6 +3036,7 @@
     "connectionOptions": {
       "chooseConnection": "Choose a connection to list what it offers, or type a value.",
       "unavailable": "Couldn't load the list from the connection. Type a value instead.",
+      "unlisted": "The connection doesn't list {value}. Choose another, or keep it if you'll add it there.",
       "use": "Use {value}"
     },
     "ocr": {

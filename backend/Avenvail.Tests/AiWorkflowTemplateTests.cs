@@ -339,6 +339,45 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task Text_inputs_say_which_list_the_connection_offers_for_them()
+    {
+        static JsonObject Setting(string kind, string key) => new() { [kind] = key };
+        static JsonObject Step(string id, string type, JsonObject settings) => new() { ["id"] = id, ["type"] = type, ["settings"] = settings };
+        static JsonObject Input(string key) => new() { ["key"] = key, ["type"] = "text", ["name"] = key };
+        var template = new JsonObject
+        {
+            ["format"] = "avenvail.workflow-template",
+            ["version"] = 1,
+            ["name"] = "Notify",
+            ["inputs"] = new JsonArray(Input("phone"), Input("light"), Input("reused"), Input("message")),
+            ["resources"] = new JsonArray(new JsonObject { ["key"] = "home", ["type"] = "connection", ["name"] = "Home Assistant" }),
+            ["definition"] = new JsonObject
+            {
+                ["schemaVersion"] = 2,
+                ["kind"] = "library",
+                ["trigger"] = new JsonObject { ["type"] = "avenvail.core.manual@1" },
+                ["steps"] = new JsonArray(
+                    Step("send", "avenvail.homeassistant.notify@1", new() { ["connection"] = Setting("resource", "home"), ["phone"] = Setting("input", "phone"), ["message"] = Setting("input", "message") }),
+                    Step("again", "avenvail.homeassistant.notify@1", new() { ["connection"] = Setting("resource", "home"), ["phone"] = Setting("input", "phone"), ["message"] = "Hi" }),
+                    Step("light", "avenvail.homeassistant.call@1", new() { ["connection"] = Setting("resource", "home"), ["action"] = "light.turn_on", ["entities"] = new JsonArray(Setting("input", "light"), Setting("input", "reused")) }),
+                    Step("state", "avenvail.homeassistant.state@1", new() { ["connection"] = Setting("resource", "home"), ["entity"] = Setting("input", "reused") })),
+                ["edges"] = new JsonArray(
+                    new JsonObject { ["from"] = "trigger", ["to"] = "send" }, new JsonObject { ["from"] = "send", ["to"] = "again" },
+                    new JsonObject { ["from"] = "again", ["to"] = "light" }, new JsonObject { ["from"] = "light", ["to"] = "state" }),
+            },
+        };
+        var inspected = await ApiAsync(HttpMethod.Post, "/api/v1/workflow-templates/inspect", new { template });
+        var suggestions = inspected.GetProperty("inputs").EnumerateArray().ToDictionary(i => i.GetProperty("key").GetString()!, i => i.GetProperty("suggestions"));
+
+        Assert.Equal(("home", "phones", null), Of(suggestions["phone"]));
+        Assert.Equal(("home", "entities", "light.turn_on"), Of(suggestions["light"]));
+        Assert.Equal(JsonValueKind.Null, suggestions["reused"].ValueKind);
+        Assert.Equal(JsonValueKind.Null, suggestions["message"].ValueKind);
+
+        static (string?, string?, string?) Of(JsonElement s) => (s.GetProperty("resource").GetString(), s.GetProperty("list").GetString(), s.GetProperty("filter").GetString());
+    }
+
+    [Fact]
     public async Task Template_metadata_and_inputs_are_checked()
     {
         var template = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "workflow-library", "describe-and-tag-images", "template.json")))!.AsObject();
