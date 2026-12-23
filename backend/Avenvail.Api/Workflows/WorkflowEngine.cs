@@ -103,7 +103,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
             ExecutionExpiresAt = now + (intake ? Options.IntakeExecutionLifetime : Options.LibraryExecutionLifetime),
         };
         db.WorkflowRuns.Add(run);
-        db.WorkflowStepRuns.Add(new WorkflowStepRun
+        var started = new WorkflowStepRun
         {
             RunId = run.Id,
             StepId = WorkflowDefinition.TriggerId,
@@ -114,7 +114,12 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
             Outputs = triggerData.ToJsonString(),
             StartedAt = now,
             CompletedAt = now,
-        });
+        };
+        db.WorkflowStepRuns.Add(started);
+        if (nodes.Find(definition.Trigger.Type)?.Descriptor is EmailReceivedTrigger email && definition.Options.History == WorkflowDefinition.StandardHistory)
+        {
+            db.WorkflowStepHistory.Add(History(run, definition.Options.History, started, null, email, null));
+        }
         foreach (var step in definition.Steps)
         {
             db.WorkflowStepRuns.Add(new WorkflowStepRun
@@ -208,7 +213,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
         var s = steps.Single(x => x.StepId == step.Id);
         s.State = StepState.Failed;
         s.ErrorCode = code;
-        s.ErrorMessage = message.Length <= 2000 ? message : message[..2000];
+        s.ErrorMessage = ShownError(revision.Definition, message);
         s.ContinuationReason = null;
         s.CompletedAt = DateTime.UtcNow;
         switch (step.OnError)
@@ -219,17 +224,23 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
                 break;
             case "route":
                 s.Port = NodeDescriptor.ErrorPort;
-                s.Outputs = new JsonObject { ["error"] = new JsonObject { ["code"] = code, ["message"] = s.ErrorMessage } }.ToJsonString();
+                s.Outputs = new JsonObject { ["error"] = new JsonObject { ["code"] = code, ["message"] = message.Length <= 2000 ? message : message[..2000] } }.ToJsonString();
                 break;
         }
         db.WorkflowStepHistory.Add(History(run, revision.Definition.Options.History, s, settings, null, log));
         if (step.OnError == "fail")
         {
-            Finish(db, run, revision, steps, RunState.Failed, code, $"{step.Id}: {message}");
+            Finish(db, run, revision, steps, RunState.Failed, code, $"{step.Id}: {ShownError(revision.Definition, message)}");
             return true;
         }
         return false;
     }
+
+    public const string HiddenError = "The error message isn't kept because this workflow's run history is Minimal.";
+
+    /// <summary>What a run keeps of a step's error. The message can quote the values the step worked with, so minimal history keeps only the code.</summary>
+    public static string ShownError(WorkflowDefinition definition, string message) =>
+        definition.Options.History == WorkflowDefinition.MinimalHistory ? HiddenError : message.Length <= 2000 ? message : message[..2000];
 
     /// <summary>
     /// Settles a step that stopped for confirmation after an outside change whose outcome is unknown: run it again,
@@ -388,6 +399,10 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
                 {
                     o[output.Name] = text[..SensitiveHistoryLength] + "…";
                 }
+                else if (o[output.Name] is JsonArray list && node is EmailReceivedTrigger)
+                {
+                    o[output.Name] = Shorten(list);
+                }
             }
             outputs = o.ToJsonString();
         }
@@ -404,11 +419,28 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
             Settings = detailed ? settings?.ToJsonString() : null,
             Outputs = outputs,
             ErrorCode = step.ErrorCode,
-            ErrorMessage = mode == "minimal" ? null : step.ErrorMessage,
+            ErrorMessage = mode == WorkflowDefinition.MinimalHistory ? null : step.ErrorMessage,
             Log = detailed ? log : null,
             StartedAt = step.StartedAt,
             CompletedAt = step.CompletedAt ?? DateTime.UtcNow,
         };
+    }
+
+    private static JsonArray Shorten(JsonArray list)
+    {
+        var kept = new JsonArray();
+        var length = 0;
+        foreach (var item in list)
+        {
+            length += item?.ToJsonString().Length ?? 0;
+            if (length > SensitiveHistoryLength)
+            {
+                kept.Add("…");
+                break;
+            }
+            kept.Add(item?.DeepClone());
+        }
+        return kept;
     }
 
     /// <summary>

@@ -140,8 +140,8 @@ describe('FileDetail', () => {
 describe('WorkflowSettings', () => {
 	const workflow = { id: 'w1', name: 'Receipts', kind: 'library', enabled: true } as unknown as WorkflowItem
 
-	function mount(options?: Record<string, unknown>) {
-		const definition = { kind: 'library', steps: [], edges: [], ...(options ? { options } : {}) } as unknown as WorkflowDefinition
+	function mount(options?: Record<string, unknown>, trigger = 'avenvail.core.manual@1') {
+		const definition = { kind: 'library', trigger: { type: trigger }, steps: [], edges: [], ...(options ? { options } : {}) } as unknown as WorkflowDefinition
 		return mountSuspended(WorkflowSettings, { props: { workflow, definition, issues: [], toggling: false, zone: null, inheritedZone: { id: 'UTC', source: 'fallback' } } })
 	}
 
@@ -152,6 +152,15 @@ describe('WorkflowSettings', () => {
 		expect(wrapper.emitted('setOptions')).toEqual([[{ maxConcurrentRuns: 6 }]])
 		expect(wrapper.emitted('change')).toHaveLength(1)
 		expect(wrapper.props('definition').options).toBeUndefined()
+		wrapper.unmount()
+	})
+
+	it('starts email workflows on minimal history and stores a choice of more', async () => {
+		const wrapper = await mount(undefined, 'avenvail.core.email-received@1')
+		const select = wrapper.find('[data-testid="option-history"]').findComponent({ name: 'USelect' })
+		expect(select.props('modelValue')).toBe('minimal')
+		select.vm.$emit('update:modelValue', 'standard')
+		expect(wrapper.emitted('setOptions')).toEqual([[{ history: 'standard' }]])
 		wrapper.unmount()
 	})
 

@@ -116,7 +116,7 @@
 							data-testid="test-status"
 						>
 							<UIcon :name="runStatus[testRun.run.state].icon" class="size-4 shrink-0" :class="statusText[runStatus[testRun.run.state].color]" />
-							<span class="min-w-0 truncate">{{ t('automations.test.status', { state: t(`automations.runStates.${testRun.run.state}`), file: testRun.run.subjectFileName ?? '' }) }}</span>
+							<span class="min-w-0 truncate">{{ t(testRun.run.subjectFileName ? 'automations.test.status' : 'automations.test.statusNoFile', { state: t(`automations.runStates.${testRun.run.state}`), file: testRun.run.subjectFileName ?? '' }) }}</span>
 							<UButton :to="`/automations/runs/${testRun.run.id}`" size="xs" color="neutral" variant="link" class="px-0">
 								{{ t('automations.test.details') }}
 							</UButton>
@@ -246,7 +246,7 @@
 				@test="stepEvents.test"
 			/>
 
-			<AutomationsTestDialog v-model:open="testOpen" :needs-tag="needsTag" :needs-file="needsFile" :sample-body="sampleBody" :busy="testing" :external="testExternal" @start="startTest" />
+			<AutomationsTestDialog v-model:open="testOpen" :needs-tag="needsTag" :needs-file="needsFile" :sample-body="sampleBody" :sample-email="sampleEmail" :minimal-history="minimalHistory" :busy="testing" :external="testExternal" @start="startTest" />
 
 			<AutomationsNodePicker
 				v-if="definition"
@@ -458,6 +458,7 @@ const stepBindings = computed(() => {
 		testHistory: testHistory.value,
 		sourceLabel,
 		sourceIcon,
+		sendsEmail: readsEmail(definition.value, step.id),
 		usages: (output: string, value: string) => usages(step.id, output, value),
 		renameBranch: (from: string, to: string, stillUsed: boolean) => {
 			if (definition.value) definition.value.edges = renameBranchEdges(definition.value.edges, step.id, from, to, stillUsed)
@@ -488,7 +489,7 @@ const stepEvents = computed(() => {
 		},
 	}
 })
-const { testing, testRun, needsTag, needsFile, sampleBody, testStates, testStep, testHistory, testExternal, start: startTest, clear: clearTest } = useWorkflowTest({
+const { testing, testRun, needsTag, needsFile, sampleBody, sampleEmail, minimalHistory, testStates, testStep, testHistory, testExternal, start: startTest, clear: clearTest } = useWorkflowTest({
 	id: () => id.value,
 	definition,
 	findNode: catalogue.find,

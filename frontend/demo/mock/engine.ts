@@ -4,6 +4,7 @@ import type { DemoFile, DemoStore, EventOrigin } from './store'
 import { addTag, setField } from './library'
 import { fold, typeOf, words } from './search'
 import { simulatedInDemo } from '~/utils/demo'
+import { defaultHistory, startsFromEmail } from '~/utils/workflow'
 import { textOf } from './documents'
 import { imageDescriptions } from './samples'
 import { hasTranscript, sampleRecording, transcriptText } from './transcripts'
@@ -601,6 +602,17 @@ export function testUpload(types: string[]): [string, string] {
 	return ['test-upload', types.find(t => t.includes('/'))!.replace('/*', '/test')]
 }
 
+/** The email a test runs on. The demo has no mailbox, so nothing else starts these workflows. */
+function sampleEmail(now: string) {
+	const text = 'Hi Maya,\n\nThank you for your order. Your receipt is attached.\n\nTotal: $42.00\n\nExample Garden Supply'
+	return {
+		from: 'orders@garden.example', fromName: 'Example Garden Supply', to: ['maya@example.com'], cc: [], subject: 'Your receipt',
+		receivedAt: now, messageId: 'sample@garden.example', text, textTruncated: false,
+		attachmentCount: 1, attachments: [{ name: 'receipt.pdf', mimeType: 'application/pdf', size: 48_213 }],
+		message: { type: 'content', name: 'Your receipt.eml', mimeType: 'message/rfc822', size: 66_840 },
+	}
+}
+
 /** The trigger's outputs other than the file and tag: from the event, or made up for a test like the server does. */
 function triggerValues(store: DemoStore, definition: Definition, file: DemoFile | null, options: RunOptions, now: string): Record<string, unknown> {
 	const type = definition.trigger.type
@@ -617,6 +629,7 @@ function triggerValues(store: DemoStore, definition: Definition, file: DemoFile 
 	if (type.startsWith('avenvail.core.file-processed@')) return { failed: false, waiting: false, hasTranscript: file ? hasTranscript(file) : false, ...options.trigger }
 	if (type.startsWith('avenvail.core.schedule@')) return { scheduledAt: now }
 	if (type.startsWith('avenvail.core.webhook@')) return { body: null, query: {}, headers: {}, method: 'POST', receivedAt: now, ...options.trigger }
+	if (startsFromEmail(definition)) return sampleEmail(now)
 	if (type.startsWith('avenvail.core.upload-quarantined@')) {
 		const [name, mimeType] = testUpload((settings.mimeTypes as string[] | undefined) ?? [])
 		const expires = new Date(Date.parse(now) + 7 * 86_400_000).toISOString()
@@ -921,6 +934,8 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 }
 
 function record(run: Api.WorkflowRunDetail, def: StepDef, step: Api.StepItem, settings: Record<string, unknown>, outputs: Record<string, unknown>, log: string | null) {
+	const definition = run.definition as unknown as Definition
+	const minimal = (definition.options?.history ?? defaultHistory(definition)) === 'minimal'
 	run.history.push({
 		stepId: def.id,
 		retryNumber: 0,
@@ -929,11 +944,11 @@ function record(run: Api.WorkflowRunDetail, def: StepDef, step: Api.StepItem, se
 		state: step.state,
 		port: step.port,
 		attempts: step.attempts,
-		settings: settings as Api.JsonNode,
-		outputs: step.state === 'failed' ? null : outputs as Api.JsonNode,
+		settings: minimal ? null : settings as Api.JsonNode,
+		outputs: minimal || step.state === 'failed' ? null : outputs as Api.JsonNode,
 		errorCode: step.errorCode,
-		errorMessage: step.errorMessage,
-		log,
+		errorMessage: minimal ? null : step.errorMessage,
+		log: minimal ? null : log,
 		startedAt: step.startedAt,
 		completedAt: step.completedAt ?? new Date().toISOString(),
 	})
@@ -954,6 +969,8 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 		change()
 		if (!test && file) touch(store, file)
 	}
+	// A step that works on a file an earlier step saved. The demo only pretends to save files, so it only pretends to change them.
+	if (!file && s.target) return { ...sampleOutputs(store, node, s, file), log: simulatedLog }
 	switch (node.id) {
 		case 'avenvail.core.condition': {
 			const rules = (s.rules as Parameters<typeof evaluateRule>[0][] | undefined) ?? []

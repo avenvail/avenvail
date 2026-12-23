@@ -812,64 +812,64 @@ public sealed class WorkflowContentStore(
     private async Task<WorkingItem> FindAsync(AvenvailDbContext db, Guid id, CancellationToken ct) =>
         await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id && i.RunId == run.RunId && i.OwnerId == run.OwnerId, ct)
         ?? throw new NodeException("resource_unavailable", "That working file belongs to another run or is gone.");
+}
 
-    /// <summary>Refuses writes past <paramref name="maxBytes"/> and hashes what passes through, so the content isn't read again to hash it.</summary>
-    private sealed class LimitedWriteStream(Stream inner, long maxBytes) : Stream
+/// <summary>Refuses writes past <paramref name="maxBytes"/> and hashes what passes through, so the content isn't read again to hash it.</summary>
+internal sealed class LimitedWriteStream(Stream inner, long maxBytes, NodeException? tooLarge = null) : Stream
+{
+    private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+    private long _written;
+
+    public string Sha256() => Convert.ToHexStringLower(_hash.GetCurrentHash());
+
+    public override bool CanRead => false;
+    public override bool CanSeek => false;
+    public override bool CanWrite => true;
+    public override long Length => _written;
+    public override long Position { get => _written; set => throw new NotSupportedException(); }
+
+    public override void Write(byte[] buffer, int offset, int count)
     {
-        private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        private long _written;
+        Account(count);
+        _hash.AppendData(buffer, offset, count);
+        inner.Write(buffer, offset, count);
+    }
 
-        public string Sha256() => Convert.ToHexStringLower(_hash.GetCurrentHash());
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        Account(buffer.Length);
+        _hash.AppendData(buffer.Span);
+        await inner.WriteAsync(buffer, cancellationToken);
+    }
 
-        public override bool CanRead => false;
-        public override bool CanSeek => false;
-        public override bool CanWrite => true;
-        public override long Length => _written;
-        public override long Position { get => _written; set => throw new NotSupportedException(); }
-
-        public override void Write(byte[] buffer, int offset, int count)
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
         {
-            Account(count);
-            _hash.AppendData(buffer, offset, count);
-            inner.Write(buffer, offset, count);
+            _hash.Dispose();
         }
+        base.Dispose(disposing);
+    }
 
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    public override void Flush() => inner.Flush();
+
+    public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    private void Account(int count)
+    {
+        _written += count;
+        if (_written > maxBytes)
         {
-            Account(buffer.Length);
-            _hash.AppendData(buffer.Span);
-            await inner.WriteAsync(buffer, cancellationToken);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                _hash.Dispose();
-            }
-            base.Dispose(disposing);
-        }
-
-        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-            WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
-
-        public override void Flush() => inner.Flush();
-
-        public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
-
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        private void Account(int count)
-        {
-            _written += count;
-            if (_written > maxBytes)
-            {
-                throw new NodeException("working_limit", "The step's output is larger than the run's working files may be.");
-            }
+            throw tooLarge ?? new NodeException("working_limit", "The step's output is larger than the run's working files may be.");
         }
     }
 }

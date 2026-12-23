@@ -145,10 +145,16 @@ public sealed class WorkflowStepJob(
             await FailStepAsync(run.Id, revision, step, e, null, null);
             return;
         }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            LogUnexpected(run.Id, revision, step.Id, e);
+            await FailStepAsync(run.Id, revision, step, Unexpected(e, retryable: false), null, null);
+            return;
+        }
 
         if (!gate.TryEnter(descriptor.ResourceClass))
         {
-            await RescheduleAsync(run.Id, step.Id, "resource", DateTime.UtcNow + options.Value.Workflows.BusyDelay, refund: true, null, null);
+            await RescheduleAsync(run.Id, revision, step.Id, "resource", DateTime.UtcNow + options.Value.Workflows.BusyDelay, refund: true, null, null);
             return;
         }
         try
@@ -291,13 +297,13 @@ public sealed class WorkflowStepJob(
         }
         if (error is FileLockedException)
         {
-            await RescheduleAsync(run.Id, step.Id, "file-lock", DateTime.UtcNow + options.Value.Workflows.BusyDelay, refund: true, resolved, logText);
+            await RescheduleAsync(run.Id, revision, step.Id, "file-lock", DateTime.UtcNow + options.Value.Workflows.BusyDelay, refund: true, resolved, logText);
             return;
         }
         if (error is RetryLaterException later)
         {
             logger.LogInformation("Step {StepId} of run {RunId} waits until {RetryAt}: {Code}", step.Id, run.Id, later.RetryAt, later.Code);
-            await ThrottledAsync(run.Id, step.Id, later.Code, Redactor.Redact(later.Message, secrets), Later(later.RetryAt), resolved, logText, later.Progress is { } p && double.IsFinite(p) ? Math.Clamp(p, 0, 1) : null);
+            await ThrottledAsync(run.Id, revision, step.Id, later.Code, Redactor.Redact(later.Message, secrets), Later(later.RetryAt), resolved, logText, later.Progress is { } p && double.IsFinite(p) ? Math.Clamp(p, 0, 1) : null);
             return;
         }
         if (error is not null)
@@ -307,7 +313,7 @@ public sealed class WorkflowStepJob(
                 NodeException n => n,
                 OperationCanceledException when timeout.IsCancellationRequested => new NodeException("timeout", $"The step took longer than {descriptor.Timeout}.", retryable: true),
                 _ when Outbound.Failure(error, linked.Token) is { } mapped => mapped,
-                _ => new NodeException("unexpected_error", $"{error.GetType().Name}: {error.Message}", retryable: descriptor.RetrySafety != RetrySafety.Unsafe, error),
+                _ => Unexpected(error, retryable: descriptor.RetrySafety != RetrySafety.Unsafe),
             };
             failure = Redactor.Describe(failure, secrets);
             var workflows = options.Value.Workflows;
@@ -327,7 +333,7 @@ public sealed class WorkflowStepJob(
                     return;
                 case StepNext.Wait:
                     logger.LogInformation("Step {StepId} of run {RunId} waits until {RetryAt}: {Code}", step.Id, run.Id, at, failure.Code);
-                    await ThrottledAsync(run.Id, step.Id, failure.Code, failure.Message, at!.Value, resolved, logText);
+                    await ThrottledAsync(run.Id, revision, step.Id, failure.Code, failure.Message, at!.Value, resolved, logText);
                     return;
             }
             if (failure.Code != "unexpected_error")
@@ -336,11 +342,11 @@ public sealed class WorkflowStepJob(
             }
             else
             {
-                logger.LogWarning(error, "Step {StepId} of run {RunId} threw", step.Id, run.Id);
+                LogUnexpected(run.Id, revision, step.Id, error);
             }
             if (next == StepNext.Retry)
             {
-                await RescheduleAsync(run.Id, step.Id, "retry", at!.Value, refund: false, resolved, logText, failure);
+                await RescheduleAsync(run.Id, revision, step.Id, "retry", at!.Value, refund: false, resolved, logText, failure);
                 return;
             }
             await FailStepAsync(run.Id, revision, step, failure, resolved, logText);
@@ -384,6 +390,21 @@ public sealed class WorkflowStepJob(
                 }
                 await CompleteAsync(run.Id, revision, step.Id, result.Port!, outputs, resolved, logText, node);
                 break;
+        }
+    }
+
+    private static NodeException Unexpected(Exception error, bool retryable) =>
+        new("unexpected_error", $"{error.GetType().Name}: {error.Message}", retryable, error);
+
+    private void LogUnexpected(Guid runId, LoadedRevision revision, string stepId, Exception error)
+    {
+        if (revision.Definition.Options.History == WorkflowDefinition.MinimalHistory)
+        {
+            logger.LogWarning("Step {StepId} of run {RunId} threw {Error}, whose message is left out because the workflow's history is minimal:\n{StackTrace}", stepId, runId, error.GetType().Name, error.StackTrace);
+        }
+        else
+        {
+            logger.LogWarning(error, "Step {StepId} of run {RunId} threw", stepId, runId);
         }
     }
 
@@ -760,7 +781,7 @@ public sealed class WorkflowStepJob(
             var s = steps.Single(x => x.StepId == stepId);
             s.State = StepState.NeedsConfirmation;
             s.ErrorCode = failure.Code;
-            s.ErrorMessage = Trim(failure.Message);
+            s.ErrorMessage = WorkflowEngine.ShownError(revision.Definition, failure.Message);
             s.ContinuationReason = "confirm";
             s.ResumeAt = null;
             db.WorkflowStepHistory.Add(WorkflowEngine.History(run, revision.Definition.Options.History, s, settings, null, log));
@@ -776,7 +797,7 @@ public sealed class WorkflowStepJob(
     }
 
     /// <summary>A limit or the service asked to wait. The step waits without using an attempt or counting toward the run's steps.</summary>
-    private Task ThrottledAsync(Guid runId, string stepId, string code, string message, DateTime retryAt, JsonObject? settings, string? log, double? progress = null) =>
+    private Task ThrottledAsync(Guid runId, LoadedRevision revision, string stepId, string code, string message, DateTime retryAt, JsonObject? settings, string? log, double? progress = null) =>
         BookkeepAsync(runId, async (db, run, steps) =>
         {
             var s = steps.Single(x => x.StepId == stepId);
@@ -794,7 +815,7 @@ public sealed class WorkflowStepJob(
             s.ResumeAt = retryAt;
             s.Progress = progress;
             s.ErrorCode = code;
-            s.ErrorMessage = Trim(message);
+            s.ErrorMessage = revision.Definition.Options.History == WorkflowDefinition.MinimalHistory ? null : Trim(message);
             run.State = RunState.Waiting;
             await RescheduleJobAsync(db, retryAt, refund: true);
             return JobState.Queued;
@@ -809,7 +830,7 @@ public sealed class WorkflowStepJob(
             s.CompletedAt = DateTime.UtcNow;
             db.WorkflowStepHistory.Add(WorkflowEngine.History(run, revision.Definition.Options.History, s, settings, node.Descriptor, log));
             var state = steps.Any(x => x.State == StepState.Failed) ? RunState.CompletedWithErrors : RunState.Succeeded;
-            engine.Finish(db, run, revision, steps, state, null, reason);
+            engine.Finish(db, run, revision, steps, state, null, revision.Definition.Options.History == WorkflowDefinition.MinimalHistory ? null : reason);
             CompleteJob(db);
             return Task.FromResult(JobState.Succeeded);
         });
@@ -832,7 +853,7 @@ public sealed class WorkflowStepJob(
             return JobState.Queued;
         });
 
-    private Task RescheduleAsync(Guid runId, string stepId, string reason, DateTime dueAt, bool refund, JsonObject? settings, string? log, NodeException? failure = null) =>
+    private Task RescheduleAsync(Guid runId, LoadedRevision revision, string stepId, string reason, DateTime dueAt, bool refund, JsonObject? settings, string? log, NodeException? failure = null) =>
         BookkeepAsync(runId, async (db, run, steps) =>
         {
             var s = steps.Single(x => x.StepId == stepId);
@@ -843,7 +864,7 @@ public sealed class WorkflowStepJob(
                 s.State = StepState.Retrying;
                 s.Progress = null;
                 s.ErrorCode = failure?.Code;
-                s.ErrorMessage = failure is null ? null : Trim(failure.Message);
+                s.ErrorMessage = failure is null ? null : WorkflowEngine.ShownError(revision.Definition, failure.Message);
                 run.State = RunState.Retrying;
             }
             else

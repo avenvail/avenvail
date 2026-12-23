@@ -371,6 +371,84 @@
       }
     ]
   },
+  "avenvail.core.email-received@1": {
+    "name": "Email received",
+    "kind": "trigger",
+    "category": "triggers",
+    "workflowKinds": [
+      "library"
+    ],
+    "connection": "inbox",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "from",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "fromName",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "to",
+        "type": "string-list",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "cc",
+        "type": "string-list",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "subject",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "receivedAt",
+        "type": "date-time",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "messageId",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "text",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "textTruncated",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "attachmentCount",
+        "type": "number",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "attachments",
+        "type": "list",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "message",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.core.field-changed@1": {
     "name": "Field changed",
     "kind": "trigger",

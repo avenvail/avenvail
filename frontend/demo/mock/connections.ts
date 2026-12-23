@@ -33,6 +33,15 @@ const homeAssistantOptions: Record<string, Api.ConnectionOption[]> = {
 	'helpers': inDomain('input_number', 'input_text', 'input_select'),
 }
 
+const folder = (value: string, label = value): Api.ConnectionOption => ({ value, label, description: null, group: null })
+/** The folders of the sample mailbox. */
+const mailboxFolders = [folder('INBOX', 'Inbox'), folder('Receipts'), folder('Travel')]
+
+function optionsOf(connection: Api.ConnectionItem, list: string) {
+	if (connection.typeId === 'avenvail.homeassistant.server') return homeAssistantOptions[list] ?? []
+	return connection.typeId === 'avenvail.email.imap' && list === 'folders' ? mailboxFolders : []
+}
+
 function findConnection(store: DemoStore, id: string) {
 	const connection = store.state.connections.find(c => c.id === id)
 	if (!connection) throw notFound('connection')
@@ -95,7 +104,7 @@ export function connectionHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleGetConnectionUsage, () => ({ items: [] })),
 		on(H.handleListInheritingWorkflows, () => ({ items: [] })),
 		on(H.handleListConnectionOptions, ({ params }) => ({
-			items: findConnection(store, params.id).typeId === 'avenvail.homeassistant.server' ? homeAssistantOptions[params.list] ?? [] : [],
+			items: optionsOf(findConnection(store, params.id), params.list),
 		})),
 		on(H.handleListConnectionModels, ({ params }) => catalog(store, findConnection(store, params.id))),
 		on(H.handleRefreshConnectionModels, ({ params }) => catalog(store, findConnection(store, params.id))),

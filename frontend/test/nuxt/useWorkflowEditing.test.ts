@@ -123,6 +123,29 @@ describe('useWorkflowEditing', () => {
 		expect(library.definition.value!.steps.at(-1)!.settings).toEqual({})
 	})
 
+	it('gives steps after an email a saved file, or the original email until one is saved', async () => {
+		const save = node('avenvail.core.save-file', { settings: { type: 'object', required: ['content'], properties: { content: { 'x-type': 'content', 'x-bindable': true } } } as unknown as ObjectSchema })
+		const copy = node('avenvail.webdav.copy', { settings: { type: 'object', properties: { target: { 'x-type': 'file', 'x-bindable': true }, content: { 'x-type': 'content', 'x-bindable': true } } } as unknown as ObjectSchema })
+		const tag = node('avenvail.core.tag', { settings: { type: 'object', properties: { target: { 'x-type': 'file', 'x-bindable': true } } } as unknown as ObjectSchema })
+		const outputs: Record<string, NodeOutput[]> = {
+			'trigger': [{ name: 'text', type: 'string' }, { name: 'message', type: 'content' }] as NodeOutput[],
+			'save-file': [{ name: 'file', type: 'file' }] as NodeOutput[],
+		}
+		const { editing, definition } = await setup({ outputsOf: id => outputs[id] ?? [] })
+		definition.value = { ...definition.value!, trigger: { type: 'avenvail.core.email-received@1' }, steps: [], edges: [] }
+		const add = (from: string, picked: NodeItem) => {
+			editing.openPicker(from)
+			editing.pick(picked)
+			return definition.value!.steps.at(-1)!
+		}
+		expect(add('trigger', copy).settings).toEqual({ content: { ref: 'trigger.message' } })
+		expect(add('trigger', tag).settings).toEqual({})
+		const saved = add('trigger', save)
+		expect(saved.settings).toEqual({ content: { ref: 'trigger.message' } })
+		expect(add(saved.id, tag).settings).toEqual({ target: { ref: 'steps.save-file.file' } })
+		expect(add(saved.id, copy).settings).toEqual({ target: { ref: 'steps.save-file.file' } })
+	})
+
 	it('leaves settings picked from a connection\'s list or a date picker for their editors', async () => {
 		const calendar = node('avenvail.homeassistant.calendar-event', {
 			settings: {

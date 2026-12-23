@@ -87,7 +87,7 @@
 					<AutomationsStepOutputs :node="node" :step-id="step.id" :outputs="outputs" :test-step="testStep" :test-history="testHistory" />
 				</AutomationsInspectorSection>
 				<div v-if="external" class="px-4 py-3 border-t border-default">
-					<AutomationsStepDisclosure :node="node" :settings="step.settings" />
+					<AutomationsStepDisclosure :node="node" :settings="step.settings" :email="sendsEmail" />
 				</div>
 			</template>
 
@@ -103,7 +103,7 @@
 						data-testid="step-configure"
 						@click="emit('configure')"
 					/>
-					<AutomationsStepDisclosure v-if="external && node" :node="node" :settings="step.settings" />
+					<AutomationsStepDisclosure v-if="external && node" :node="node" :settings="step.settings" :email="sendsEmail" />
 					<UAlert
 						v-for="(issue, i) in stepIssues"
 						:key="i"
@@ -224,6 +224,8 @@ const props = defineProps<{
 	testHistory: HistoryItem[]
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
+	/** Whether the step reads the email that started the run, directly or through earlier steps. */
+	sendsEmail?: boolean
 	usages?: (output: string, value: string) => string[]
 	renameBranch?: (from: string, to: string, stillUsed: boolean) => void
 }>()

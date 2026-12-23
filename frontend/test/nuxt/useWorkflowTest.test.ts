@@ -35,6 +35,7 @@ const nodes = new Map([
 	node('avenvail.core.tag-added'),
 	node('avenvail.core.schedule'),
 	node('avenvail.core.webhook'),
+	node('avenvail.core.email-received'),
 	node('avenvail.core.rename'),
 	node('avenvail.ai.classify', { externalProcessing: true }),
 ].map(n => [n.type, n]))
@@ -209,6 +210,15 @@ describe('useWorkflowTest', () => {
 		expect(hook.test.needsFile.value).toBe(false)
 		expect(hook.test.sampleBody.value).toBe(true)
 		expect((await setup('avenvail.core.webhook@1', { files: 'request' })).test.needsFile.value).toBe(true)
+	})
+
+	it('offers a sample email instead of requiring a file, and says when results stay hidden', async () => {
+		const { test, definition } = await setup('avenvail.core.email-received@1')
+		expect([test.needsFile.value, test.sampleEmail.value, test.minimalHistory.value]).toEqual([false, true, true])
+		definition.value!.options = { history: 'standard' }
+		expect(test.minimalHistory.value).toBe(false)
+		definition.value = { ...definition.value!, trigger: { type: 'avenvail.core.manual@1' }, options: { history: 'minimal' } }
+		expect([test.sampleEmail.value, test.minimalHistory.value]).toEqual([false, true])
 	})
 
 	it('sends the sample body and no file for a webhook test', async () => {

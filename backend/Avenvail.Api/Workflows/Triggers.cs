@@ -27,6 +27,9 @@ public interface IWorkflowTrigger
     /// <summary>Whether people can send chosen files to workflows with this trigger.</summary>
     bool RunsOnFiles { get; }
 
+    /// <summary>Whether a step can count on the run having a file. False makes using it a problem when the workflow is checked.</summary>
+    bool HasFile => true;
+
     /// <summary>
     /// The payload a run sent from Files starts with, standing in for the event, or null when the file has nothing the
     /// trigger needs, such as a tag it listens for.
@@ -365,7 +368,8 @@ public static class CoreTriggers
         foreach (var trigger in new NodeDescriptor[]
         {
             new ManualTrigger(), new FileUploadedTrigger(), new PasteSavedTrigger(), new TagAddedTrigger(), new FieldChangedTrigger(), new FileReceivedTrigger(),
-            new FileProcessedTrigger(), new ScheduleTrigger(), new WebhookTrigger(), new UploadQuarantinedTrigger(),
+            new FileProcessedTrigger(), new ScheduleTrigger(), new WebhookTrigger(), new EmailReceivedTrigger(),
+            new UploadQuarantinedTrigger(),
         })
         {
             services.AddWorkflowNode(new NodeRegistration(PluginId, release, trigger, null));

@@ -5,9 +5,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
+using Avenvail.Api.Files;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Live;
 using Avenvail.Plugins;
+using Avenvail.Plugins.Documents;
 using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Workflows;
@@ -105,46 +107,173 @@ public sealed class WorkflowStarter(
                 ["content"] = JsonSerializer.SerializeToNode(WorkingItems.ToValue(item, DateTime.UtcNow), WorkflowJson.Options),
                 ["source"] = JsonNode.Parse(source),
             };
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            var run = await engine.AddRunAsync(db, workflow, revision, data, Guid.CreateVersion7(), null, 0, [], ct, test: true, switches);
-            var path = WorkingStorage.WorkingPath(run.Id, item.Id);
-            db.WorkingItems.Add(new WorkingItem
+            return await AddContentRunAsync(workflow, revision, item, incoming, data, Guid.CreateVersion7(), null, switches, async run =>
             {
-                Id = item.Id,
-                RunId = run.Id,
-                OwnerId = item.OwnerId,
-                Path = path,
-                Name = item.Name,
-                MimeType = item.MimeType,
-                Size = item.Size,
-                Sha256 = item.Sha256,
-                Width = item.Width,
-                Height = item.Height,
-                TakenAt = item.TakenAt,
-                Source = item.Source,
-                Baseline = true,
-            });
-            if (await TestWorkflowFiles.SampleAsync(db, run.Id, fileId, workflow.OwnerId, ct) is { } sample)
-            {
-                db.WorkflowTestFiles.Add(sample);
-            }
-            await db.SaveChangesAsync(ct);
-            working.Move(incoming, path);
-            var held = true;
-            if (await engine.CanStartAsync(db, workflow.Id, workflow.OwnerId, revision.Definition.Options.MaxConcurrentRuns, run.Id, ct))
-            {
-                var steps = await db.WorkflowStepRuns.Where(s => s.RunId == run.Id).ToListAsync(ct);
-                engine.Advance(db, run, revision, steps);
-                held = false;
-                await db.SaveChangesAsync(ct);
-            }
-            await tx.CommitAsync(ct);
-            return new Started(held ? StartOutcome.Held : StartOutcome.Started, run.Id);
+                if (await TestWorkflowFiles.SampleAsync(db, run.Id, fileId, workflow.OwnerId, ct) is { } sample)
+                {
+                    db.WorkflowTestFiles.Add(sample);
+                }
+            }, ct);
         }
         finally
         {
             working.Delete(incoming);
         }
+    }
+
+    /// <summary>
+    /// Starts a run for one email, or a test run when <paramref name="test"/> is given. The message is copied into the
+    /// run byte for byte, and read from there to check the trigger's filters and fill in its values.
+    /// </summary>
+    /// <param name="copyTo">Writes the original message. It isn't held in memory.</param>
+    /// <param name="receivedAt">When the mailbox received it, or null for the date the message gives.</param>
+    /// <param name="eventId">The same for the same message, so a repeat starts nothing.</param>
+    /// <exception cref="NodeException">The message can't be read, or is past a limit. The error never quotes it.</exception>
+    public async Task<Started> StartEmailAsync(Workflow workflow, LoadedRevision revision, Func<Stream, CancellationToken, Task> copyTo, DateTime? receivedAt, Guid? eventId, TestSwitches? test, CancellationToken ct)
+    {
+        if (await RefusalAsync(workflow, null, eventId, ct) is { } refused)
+        {
+            return new Started(refused, null);
+        }
+        var working = services.GetRequiredService<WorkingStorage>();
+        var incoming = $"{WorkingStorage.WorkingDir}/incoming/{Guid.CreateVersion7():N}";
+        try
+        {
+            EmailContent email;
+            string sha;
+            long size;
+            var limit = options.Value.Workflows.EmailMaxMessageBytes;
+            await using (var file = working.Create(incoming))
+            {
+                await using (var limited = new LimitedWriteStream(file, limit, EmailReader.TooLarge(limit)))
+                {
+                    try
+                    {
+                        await copyTo(limited, ct);
+                    }
+                    catch (Exception) when (limited.Length > limit)
+                    {
+                        throw EmailReader.TooLarge(limit);
+                    }
+                    if (limited.Length > limit)
+                    {
+                        throw EmailReader.TooLarge(limit);
+                    }
+                    await limited.FlushAsync(ct);
+                    size = limited.Length;
+                    sha = limited.Sha256();
+                }
+                email = EmailReader.Read(file, limit, EmailReceivedTrigger.MaxTextBytes, ct);
+            }
+            if (!EmailReceivedTrigger.Matches(EmailReceivedTrigger.Read(revision.Definition.Trigger.Settings), email))
+            {
+                return new Started(StartOutcome.Filtered, null);
+            }
+            if (!await services.GetRequiredService<StagingAccounting>().FitsAsync(workflow.OwnerId, size, ct))
+            {
+                return new Started(StartOutcome.LimitReached, null);
+            }
+            var received = receivedAt ?? email.Date?.UtcDateTime ?? DateTime.UtcNow;
+            var item = new WorkingItem
+            {
+                OwnerId = workflow.OwnerId,
+                Path = "",
+                Name = EmailReceivedTrigger.FileName(email),
+                MimeType = ContentTypes.Email,
+                Size = size,
+                Sha256 = sha,
+                Baseline = true,
+            };
+            var data = EmailReceivedTrigger.Data(email, received);
+            data["message"] = JsonSerializer.SerializeToNode(WorkingItems.ToValue(item, received), WorkflowJson.Options);
+            return await AddContentRunAsync(workflow, revision, item, incoming, data, null, eventId, test, null, ct);
+        }
+        finally
+        {
+            working.Delete(incoming);
+        }
+    }
+
+    /// <summary>
+    /// Adds a run that starts with content of its own, moves that content into the run, and starts it when the limits
+    /// allow. The transaction holds the write lock from its start, so checking for a duplicate in it is final.
+    /// </summary>
+    /// <param name="item">The content as the trigger data describes it.</param>
+    /// <param name="incoming">Where its bytes are now.</param>
+    private async Task<Started> AddContentRunAsync(
+        Workflow workflow, LoadedRevision revision, WorkingItem item, string incoming, JsonObject data, Guid? subject, Guid? eventId, TestSwitches? test, Func<WorkflowRun, Task>? prepare, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (await RefusalAsync(workflow, subject, eventId, ct) is { } refused)
+        {
+            return new Started(refused, null);
+        }
+        var run = await engine.AddRunAsync(db, workflow, revision, data, subject, eventId, 0, [], ct, test is not null, test);
+        var path = WorkingStorage.WorkingPath(run.Id, item.Id);
+        db.WorkingItems.Add(new WorkingItem
+        {
+            Id = item.Id,
+            RunId = run.Id,
+            OwnerId = item.OwnerId,
+            Path = path,
+            Name = item.Name,
+            MimeType = item.MimeType,
+            Size = item.Size,
+            Sha256 = item.Sha256,
+            Width = item.Width,
+            Height = item.Height,
+            TakenAt = item.TakenAt,
+            Source = item.Source,
+            Baseline = true,
+        });
+        if (prepare is not null)
+        {
+            await prepare(run);
+        }
+        await db.SaveChangesAsync(ct);
+        var working = services.GetRequiredService<WorkingStorage>();
+        working.Move(incoming, path);
+        try
+        {
+            var held = await AdvanceAsync(workflow, revision, run, ct);
+            await tx.CommitAsync(CancellationToken.None);
+            return new Started(held ? StartOutcome.Held : StartOutcome.Started, run.Id);
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            working.Delete(path);
+            throw;
+        }
+    }
+
+    /// <summary>Queues the run's first step when the limits allow. Returns whether the run is held instead.</summary>
+    private async Task<bool> AdvanceAsync(Workflow workflow, LoadedRevision revision, WorkflowRun run, CancellationToken ct)
+    {
+        if (!await engine.CanStartAsync(db, workflow.Id, workflow.OwnerId, revision.Definition.Options.MaxConcurrentRuns, run.Id, ct))
+        {
+            return true;
+        }
+        var steps = await db.WorkflowStepRuns.Where(s => s.RunId == run.Id).ToListAsync(ct);
+        engine.Advance(db, run, revision, steps);
+        await db.SaveChangesAsync(ct);
+        return false;
+    }
+
+    /// <summary>Why no run may start for the event, or null when one may.</summary>
+    private async Task<StartOutcome?> RefusalAsync(Workflow workflow, Guid? subject, Guid? eventId, CancellationToken ct)
+    {
+        if (eventId is { } e && await db.WorkflowRuns.AnyAsync(r => r.WorkflowId == workflow.Id && r.EventId == e && r.SubjectFileId == subject, ct))
+        {
+            return StartOutcome.Duplicate;
+        }
+        if (await db.WorkflowRuns.CountAsync(r => r.OwnerId == workflow.OwnerId && r.State != RunState.Succeeded && r.State != RunState.CompletedWithErrors
+                && r.State != RunState.Failed && r.State != RunState.Canceled, ct) >= options.Value.Workflows.MaxOpenRunsPerUser)
+        {
+            logger.LogWarning("Workflow {WorkflowId} started no run: its owner has too many unfinished runs", workflow.Id);
+            return StartOutcome.LimitReached;
+        }
+        return null;
     }
 
     private async Task<Started> StartRevisionAsync(Workflow workflow, LoadedRevision revision, JsonObject payload, Guid? eventId, int depth, IReadOnlyList<Guid> ancestry, bool test, CancellationToken ct, TestSwitches? switches = null, Guid? assistantTokenId = null)
@@ -161,15 +290,9 @@ public sealed class WorkflowStarter(
             logger.LogInformation("Workflow {WorkflowId} doesn't start on file {FileId}: it created that file", workflow.Id, file);
             return new Started(StartOutcome.OwnFile, null);
         }
-        if (eventId is { } e && await db.WorkflowRuns.AnyAsync(r => r.WorkflowId == workflow.Id && r.EventId == e && r.SubjectFileId == subject, ct))
+        if (await RefusalAsync(workflow, subject, eventId, ct) is { } refused)
         {
-            return new Started(StartOutcome.Duplicate, null);
-        }
-        if (await db.WorkflowRuns.CountAsync(r => r.OwnerId == workflow.OwnerId && r.State != RunState.Succeeded && r.State != RunState.CompletedWithErrors
-                && r.State != RunState.Failed && r.State != RunState.Canceled, ct) >= options.Value.Workflows.MaxOpenRunsPerUser)
-        {
-            logger.LogWarning("Workflow {WorkflowId} started no run: its owner has too many unfinished runs", workflow.Id);
-            return new Started(StartOutcome.LimitReached, null);
+            return new Started(refused, null);
         }
         var data = await trigger.TriggerDataAsync(db, workflow.OwnerId, payload, revision.Definition.Trigger.Settings, ct);
         if (data is null)
@@ -188,14 +311,7 @@ public sealed class WorkflowStarter(
             db.ChangeTracker.Clear();
             return new Started(StartOutcome.Duplicate, null);
         }
-        var held = true;
-        if (await engine.CanStartAsync(db, workflow.Id, workflow.OwnerId, revision.Definition.Options.MaxConcurrentRuns, run.Id, ct))
-        {
-            var steps = await db.WorkflowStepRuns.Where(s => s.RunId == run.Id).ToListAsync(ct);
-            engine.Advance(db, run, revision, steps);
-            held = false;
-            await db.SaveChangesAsync(ct);
-        }
+        var held = await AdvanceAsync(workflow, revision, run, ct);
         await tx.CommitAsync(ct);
         return new Started(held ? StartOutcome.Held : StartOutcome.Started, run.Id);
     }
@@ -319,7 +435,8 @@ public sealed class PruneWorkflowsJob(AvenvailDbContext db, WorkflowEngine engin
                 }
                 else
                 {
-                    engine.Finish(db, run, revision, steps, RunState.Failed, "engine_error", lastError ?? "The run's step job stopped.");
+                    engine.Finish(db, run, revision, steps, RunState.Failed, "engine_error",
+                        lastError is null ? "The run's step job stopped." : WorkflowEngine.ShownError(revision.Definition, lastError));
                 }
                 await db.SaveChangesAsync(ct);
                 stranded++;

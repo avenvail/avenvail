@@ -75,12 +75,12 @@
 				:description="t('automations.settings.onFailure.saveReceivedWarning')"
 				data-testid="save-received-warning"
 			/>
-			<UFormField :label="t('automations.settings.history.label')" :error="optionError('history')" data-testid="option-history">
+			<UFormField :label="t('automations.settings.history.label')" :help="startsFromEmail(definition) ? t('automations.settings.history.emailHelp') : undefined" :error="optionError('history')" data-testid="option-history">
 				<USelect
-					:model-value="(options.history as string | undefined) ?? 'standard'"
+					:model-value="(options.history as string | undefined) ?? defaultHistory(definition)"
 					:items="historyItems"
 					class="w-full"
-					@update:model-value="setOption('history', $event === 'standard' ? undefined : $event)"
+					@update:model-value="setOption('history', $event === defaultHistory(definition) ? undefined : $event)"
 				/>
 			</UFormField>
 			<UFormField :label="t('automations.settings.fieldWrites.label')" :help="t('automations.settings.fieldWrites.help')" :error="optionError('fieldWrites')" data-testid="option-fieldWrites">
