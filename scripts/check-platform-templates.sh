@@ -48,7 +48,8 @@ for el in [root.find("Icon"), *root.findall("Screenshot"), profile.find("Icon")]
     if url.startswith(prefix) and not os.path.isfile(url[len(prefix):]):
         errors.append(f"{url} points at a file that is not in the repository")
 for name, worker_image, port, token in (("avenvail-ocr", "ghcr.io/avenvail/avenvail-ocr:latest", "8457", "OCR_TOKEN"),
-                                       ("avenvail-media", "ghcr.io/avenvail/avenvail-media:latest", "8458", "MEDIA_TOKEN")):
+                                       ("avenvail-media", "ghcr.io/avenvail/avenvail-media:latest", "8458", "MEDIA_TOKEN"),
+                                       ("avenvail-transcribe", "ghcr.io/avenvail/avenvail-transcribe:latest", "8459", "TRANSCRIBE_TOKEN")):
     w = ET.parse(f"deployments/unraid/templates/{name}.xml").getroot()
     wconfigs = {c.get("Target"): c for c in w.findall("Config")}
     if (w.findtext("Repository") or "").strip() != worker_image: errors.append(f"{name}: <Repository> must be {worker_image}")
