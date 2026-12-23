@@ -8,6 +8,8 @@ services:
       - "127.0.0.1:8090:8080"
     environment:
       Avenvail__BaseUrl: http://files.home.arpa
+      # Keeps the update check's one-time notice out of the screenshots.
+      Avenvail__Updates__Check: "false"
       Avenvail__BootstrapSecret: website-screenshots-bootstrap-secret
       Avenvail__Outbound__AllowedHosts__0: avenvail-ocr
       Avenvail__Outbound__AllowedHosts__1: webdav
