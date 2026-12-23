@@ -1,3 +1,4 @@
+using Avenvail.Plugins;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -221,16 +222,5 @@ public sealed class UploadService(
     }
 
     /// <summary>Strips path components and control characters from a client-supplied name.</summary>
-    public static string SanitizeFileName(string? name)
-    {
-        var baseName = (name ?? "").Replace('\\', '/');
-        baseName = baseName[(baseName.LastIndexOf('/') + 1)..];
-        baseName = new string([.. baseName.Where(c => !char.IsControl(c))]).Trim().Trim('.');
-        if (baseName.Length > 255)
-        {
-            var ext = Path.GetExtension(baseName);
-            baseName = string.Concat(baseName.AsSpan(0, 255 - Math.Min(ext.Length, 32)), ext.Length <= 32 ? ext : "");
-        }
-        return baseName.Length == 0 ? "upload" : baseName;
-    }
+    public static string SanitizeFileName(string? name) => FileNames.Clean(name) ?? "upload";
 }

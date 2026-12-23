@@ -407,10 +407,10 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 		case 'avenvail.documents.save-email-attachments': {
 			const reasonFor = (a: typeof sampleAttachments[number]) => a.size < Number(settings.minSizeKb ?? 0) * 1024
 				? 'too-small'
-				: a.size > Number(settings.maxSizeMb ?? Infinity) * 1024 * 1024
+				: a.size > (Number(settings.maxSizeMb) || Infinity) * 1024 * 1024
 					? 'too-large'
 					: mimeMatches((settings.fileTypes as string[] | null) ?? [], a.mimeType) ? null : 'file-type'
-			const files = sampleAttachments.filter(a => !reasonFor(a))
+			const files = sampleAttachments.filter(a => !reasonFor(a)).map((a, i) => ({ id: `sample-attachment-${i + 1}`, ...a }))
 			const skipped = sampleAttachments.filter(reasonFor).map(a => ({ name: a.name, reason: reasonFor(a) }))
 			return { port: files.length ? 'next' : 'none-found', outputs: { files, count: files.length, skipped } }
 		}

@@ -23,7 +23,8 @@ public sealed record EmailContent(
 
 /// <param name="Name">The name the sender gave it, or null. It's untrusted: it may hold paths or control characters.</param>
 /// <param name="Size">Decoded size in bytes.</param>
-public sealed record EmailAttachment(string? Name, string MimeType, long Size);
+/// <param name="Position">Its <see cref="EmailFile.Position"/>.</param>
+public sealed record EmailAttachment(string? Name, string MimeType, long Size, int Position);
 
 /// <summary>A parsed email whose files are read from its content when asked for.</summary>
 public sealed class OpenEmail(MimeMessage message, IReadOnlyList<EmailAddress> from, IReadOnlyList<EmailFile> files) : IDisposable
@@ -55,14 +56,11 @@ public sealed class EmailFile
         _entity = entity;
         Position = position;
         Embedded = embedded;
-        Name = entity.ContentDisposition?.FileName ?? entity.ContentType.Name;
+        Name = EmailReader.GivenName(entity);
         if (entity is MessagePart attached)
         {
-            Name ??= attached.Message?.Subject is { Length: > 0 } subject ? subject.Replace('/', '-').Replace('\\', '-') : null;
-            if (Name is not null && !Name.EndsWith(".eml", StringComparison.OrdinalIgnoreCase))
-            {
-                Name += ".eml";
-            }
+            var name = EmailReader.Clean(Name) ?? EmailReader.Clean(attached.Message?.Subject?.Replace('/', '-').Replace('\\', '-'));
+            Name = name is null || name.EndsWith(".eml", StringComparison.OrdinalIgnoreCase) ? name : $"{name}.eml";
         }
     }
 
@@ -137,7 +135,7 @@ public static class EmailReader
             var (text, truncated) = new Body(maxTextBytes, ct).Read(email.Message.Body);
             return new EmailContent(
                 email.From, Addresses(email.Message.To), Addresses(email.Message.Cc), email.Subject, email.Date, email.MessageId, text, truncated,
-                [.. email.Files.Where(f => !f.Embedded).Select(f => new EmailAttachment(f.Name, f.MimeType, f.Size(ct)))]);
+                [.. email.Files.Where(f => !f.Embedded).Select(f => new EmailAttachment(f.Name, f.MimeType, f.Size(ct), f.Position))]);
         }
         catch (FormatException)
         {
@@ -147,12 +145,13 @@ public static class EmailReader
 
     /// <summary>Checks and parses an email, so its files can be read one at a time.</summary>
     /// <param name="content">Seekable, and open until the result is disposed.</param>
+    /// <param name="maxBytes">The largest email to read, or null for any size. Memory is bounded either way.</param>
     /// <exception cref="NodeException"><c>email_too_large</c>, <c>email_too_complex</c> or <c>email_unreadable</c>.</exception>
-    public static OpenEmail Open(Stream content, long maxBytes, CancellationToken ct)
+    public static OpenEmail Open(Stream content, long? maxBytes, CancellationToken ct)
     {
         if (content.Length > maxBytes)
         {
-            throw TooLarge(maxBytes);
+            throw TooLarge(maxBytes.Value);
         }
         var options = new ParserOptions { MaxMimeDepth = MaxDepth + 1, MaxHeaderLength = MaxHeaderLength };
         try
@@ -171,17 +170,40 @@ public static class EmailReader
         }
     }
 
+    /// <summary>Reads who sent an email, when and about what, from its first <see cref="MaxHeaderBytes"/> at most. It lists no files.</summary>
+    public static async Task<OpenEmail> OpenHeadersAsync(Stream content, CancellationToken ct)
+    {
+        content.Position = 0;
+        var bytes = new byte[Math.Min(content.Length, MaxHeaderBytes)];
+        await content.ReadExactlyAsync(bytes, ct);
+        try
+        {
+            var message = new MimeMessage();
+            message.Headers.Clear();
+            foreach (var header in HeaderList.Load(new ParserOptions { MaxHeaderLength = MaxHeaderLength }, new MemoryStream(bytes), ct))
+            {
+                message.Headers.Add(header);
+            }
+            return new OpenEmail(message, Addresses(message.From), []);
+        }
+        catch (FormatException)
+        {
+            throw Unreadable();
+        }
+    }
+
     private static NodeException Unreadable() => new("email_unreadable", "This isn't an email Avenvail can read. It may be damaged or cut off.");
 
-    /// <summary>
-    /// A name to save an attachment under: the sender's without hidden characters, or a numbered one when there's none. It
-    /// may still hold a path.
-    /// </summary>
-    /// <param name="number">The attachment's place in the email, from 1.</param>
-    public static string FileName(string? name, string mimeType, int number) =>
-        name is not null && Visible(name) is var visible && !string.IsNullOrWhiteSpace(visible)
-            ? visible
-            : $"attachment-{number}{(MimeTypes.TryGetExtension(mimeType, out var extension) ? extension : "")}";
+    /// <summary>A name to save an attachment under: the sender's made safe, or a numbered one when there's none.</summary>
+    /// <param name="position">The attachment's <see cref="EmailFile.Position"/>.</param>
+    public static string FileName(string? name, string mimeType, int position) =>
+        Clean(name) ?? $"attachment-{position + 1}{(MimeTypes.TryGetExtension(mimeType, out var extension) ? extension : "")}";
+
+    internal static string? Clean(string? name) => name is null ? null : FileNames.Clean(Visible(name));
+
+    /// <summary>The first name the part's headers give that isn't blank.</summary>
+    internal static string? GivenName(MimeEntity entity) =>
+        new[] { entity.ContentDisposition?.FileName, entity.ContentType.Name }.FirstOrDefault(n => n is not null && !string.IsNullOrWhiteSpace(Visible(n)));
 
     /// <summary>Text without control characters or the ones that reverse its direction, which can make exe.pdf out of fdp.exe.</summary>
     public static string Visible(string text) =>
@@ -229,7 +251,7 @@ public static class EmailReader
         {
             return true;
         }
-        var named = !string.IsNullOrWhiteSpace(entity.ContentDisposition?.FileName ?? entity.ContentType.Name);
+        var named = GivenName(entity) is not null;
         return entity switch
         {
             TextPart text when text.IsPlain || text.IsHtml => named,

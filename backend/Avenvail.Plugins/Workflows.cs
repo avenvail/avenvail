@@ -766,7 +766,7 @@ public interface IWorkflowContent
     /// </summary>
     Task<WorkflowContent> StageAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct);
 
-    /// <summary>Deletes content <see cref="StageAsync"/> made. A file saved from it isn't affected.</summary>
+    /// <summary>Deletes content <see cref="StageAsync"/> made. A file saved from it isn't affected. Never throws: what can't be deleted now is cleaned up later.</summary>
     Task DiscardAsync(ContentRef content);
 
     /// <summary>Copies a library file's content into a new working file.</summary>

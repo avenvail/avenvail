@@ -211,6 +211,19 @@ public sealed class EmailReaderTests
         Assert.Equal(files, await FilesAsync());
     }
 
+    [Theory]
+    [InlineData("Content-Disposition: attachment; filename=\"\"", "Report", "Report.eml")]
+    [InlineData("Content-Disposition: attachment; filename=\"  \"", "10/2026", "10-2026.eml")]
+    [InlineData("Content-Disposition: attachment; filename=\"mail.EML\"", "Report", "mail.EML")]
+    [InlineData("Content-Disposition: attachment; filename=\"folder/\"", "Report", "Report.eml")]
+    [InlineData("Content-Disposition: attachment", "=?utf-8?q?=09=E2=80=AE?=", null)]
+    public void An_attached_email_without_a_usable_name_gets_its_subject(string disposition, string subject, string? expected)
+    {
+        using var email = EmailReader.Open(Bytes($"Content-Type: message/rfc822\r\n{disposition}\r\n\r\nSubject: {subject}\r\n\r\nHi\r\n"), null, CancellationToken.None);
+
+        Assert.Equal(expected, Assert.Single(email.Files).Name);
+    }
+
     [Fact]
     public void Text_is_cut_between_characters_at_the_byte_limit()
     {
@@ -361,7 +374,7 @@ public sealed class EmailReceivedFilterTests
     public void Every_filled_in_setting_must_match_and_any_value_in_it_is_enough()
     {
         var settings = Settings("""{ "from": ["example.com"], "to": ["nobody@home.example", "work.example"], "subject": ["receipt", "INVOICE"], "attachments": "with" }""");
-        var pdf = new EmailAttachment("a.pdf", "application/pdf", 1);
+        var pdf = new EmailAttachment("a.pdf", "application/pdf", 1, 0);
 
         Assert.True(EmailReceivedTrigger.Matches(settings, Email(attachments: pdf)));
         Assert.False(EmailReceivedTrigger.Matches(settings, Email()));
@@ -375,16 +388,16 @@ public sealed class EmailReceivedFilterTests
     {
         var settings = Settings("""{ "attachments": "types", "attachmentTypes": ["application/pdf"] }""");
 
-        Assert.True(EmailReceivedTrigger.Matches(settings, Email(attachments: [new("a.png", "image/png", 1), new("b.pdf", "application/octet-stream", 1)])));
-        Assert.False(EmailReceivedTrigger.Matches(settings, Email(attachments: new EmailAttachment("a.png", "image/png", 1))));
+        Assert.True(EmailReceivedTrigger.Matches(settings, Email(attachments: [new("a.png", "image/png", 1, 0), new("b.pdf", "application/octet-stream", 1, 1)])));
+        Assert.False(EmailReceivedTrigger.Matches(settings, Email(attachments: new EmailAttachment("a.png", "image/png", 1, 0))));
         Assert.True(EmailReceivedTrigger.Matches(Settings("""{ "attachments": "without" }"""), Email()));
-        Assert.False(EmailReceivedTrigger.Matches(Settings("""{ "attachments": "without" }"""), Email(attachments: new EmailAttachment("a.png", "image/png", 1))));
+        Assert.False(EmailReceivedTrigger.Matches(Settings("""{ "attachments": "without" }"""), Email(attachments: new EmailAttachment("a.png", "image/png", 1, 0))));
     }
 
     [Fact]
     public void Names_from_the_message_are_made_safe()
     {
-        var data = EmailReceivedTrigger.Data(Email(attachments: [new("../../etc/pass\u0000wd", "text/plain", 1), new("invoice\u202Efdp.exe", "application/pdf", 1), new(null, "application/pdf", 1)]), DateTime.UtcNow);
+        var data = EmailReceivedTrigger.Data(Email(attachments: [new("../../etc/pass\u0000wd", "text/plain", 1, 0), new("invoice\u202Efdp.exe", "application/pdf", 1, 1), new(null, "application/pdf", 1, 2)]), DateTime.UtcNow);
 
         Assert.Equal(["passwd", "invoicefdp.exe", "attachment-3.pdf"], data["attachments"]!.AsArray().Select(a => (string?)a!["name"]));
         Assert.Equal("Invoice 10-2026.eml", EmailReceivedTrigger.FileName(Email(subject: "Invoice\n10/2026")));

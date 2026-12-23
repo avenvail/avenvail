@@ -207,9 +207,9 @@ public sealed class EmailReceivedTrigger : NodeDescriptor<EmailReceivedTrigger.S
             ["text"] = email.Text,
             ["textTruncated"] = email.TextTruncated,
             ["attachmentCount"] = email.Attachments.Count,
-            ["attachments"] = new JsonArray([.. email.Attachments.Take(MaxListed).Select((a, i) => new JsonObject
+            ["attachments"] = new JsonArray([.. email.Attachments.Take(MaxListed).Select(a => new JsonObject
             {
-                ["name"] = UploadService.SanitizeFileName(EmailReader.FileName(a.Name, a.MimeType, i + 1)),
+                ["name"] = EmailReader.FileName(a.Name, a.MimeType, a.Position),
                 ["mimeType"] = TypeOf(a),
                 ["size"] = a.Size,
             })]),

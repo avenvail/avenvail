@@ -78,25 +78,30 @@ public sealed class SaveAttachmentsExecutor : INodeExecutor<SaveAttachmentsNode.
             throw new NodeException("email_required", $"“{info.Name}” isn't an email. Choose the email that started the run, or an .eml file.");
         }
         await using var content = await step.Content.OpenReadAsync(s.Content, ct);
-        using var email = await Task.Run(() => EmailReader.Open(content, content.Length, ct), ct);
+        using var email = await Task.Run(() => EmailReader.Open(content, null, ct), ct);
         var files = new Listed();
         var skipped = new Listed();
         var failures = new List<Failure>();
         foreach (var file in email.Files)
         {
-            var name = EmailReader.FileName(file.Name, file.MimeType, file.Position + 1);
-            if ((file.Embedded && !s.EmbeddedImages ? "embedded-image" : SizeProblem(s, file.Size(ct))) is { } reason)
+            var name = EmailReader.FileName(file.Name, file.MimeType, file.Position);
+            if (file.Embedded && !s.EmbeddedImages)
             {
-                Skip(name, reason);
+                Skip(name, "embedded-image");
                 continue;
             }
             WorkflowContent? staged = null;
             try
             {
+                if ((s.MinSizeKb is not null || s.MaxSizeMb is not null) && SizeProblem(s, await Task.Run(() => file.Size(ct), ct)) is { } reason)
+                {
+                    Skip(name, reason);
+                    continue;
+                }
                 staged = await step.Content.StageAsync(name, file.CopyToAsync, ct);
                 if (!staged.IsAny(s.FileTypes))
                 {
-                    Skip(staged.Name, "file-type");
+                    Skip(name, "file-type");
                     continue;
                 }
                 var saved = (await step.Files.SaveAsync(new SaveFileRequest(new ContentRef(staged.Id), Folder: s.Folder, CreatePath: s.CreatePath, Tags: s.Tags, TagNames: s.TagNames,
@@ -105,13 +110,13 @@ public sealed class SaveAttachmentsExecutor : INodeExecutor<SaveAttachmentsNode.
             }
             catch (NodeException e) when (e.Code == SavedFile.GoneCode)
             {
-                Skip(staged?.Name ?? name, "deleted");
+                Skip(name, "deleted");
             }
             catch (Exception e) when (!ct.IsCancellationRequested && e is not (StepInterruptedException or RetryLaterException))
             {
                 failures.Add(e is NodeException known
-                    ? new Failure(staged?.Name ?? name, known.Message, known.Retryable, e)
-                    : new Failure(staged?.Name ?? name, $"{e.GetType().Name}: {e.Message}", true, e));
+                    ? new Failure(name, known.Message, known.Retryable, e)
+                    : new Failure(name, $"{e.GetType().Name}: {e.Message}", true, e));
             }
             finally
             {
@@ -137,11 +142,18 @@ public sealed class SaveAttachmentsExecutor : INodeExecutor<SaveAttachmentsNode.
 
     private static NodeException Failed(List<Failure> failures, int saved)
     {
+        var count = failures.Count + saved == 1 ? "the attachment" : $"{failures.Count} of {failures.Count + saved} attachments";
+        var rest = saved switch
+        {
+            0 => "",
+            1 => " The other one is saved, and a retry doesn't save it again.",
+            _ => $" The other {saved} are saved, and a retry doesn't save them again.",
+        };
         var named = string.Join(" ", failures.Take(MaxNamedFailures).Select(f => $"“{f.Name}”: {f.Reason}"));
         var more = failures.Count > MaxNamedFailures ? $" And {failures.Count - MaxNamedFailures} more." : "";
-        var rest = saved > 0 ? $" The other {saved} are saved, and a retry doesn't save them again." : "";
-        return new NodeException("attachments_not_saved", $"Couldn't save {failures.Count} of {failures.Count + saved} attachments. {named}{more}{rest}",
-            failures.Any(f => f.Retryable), failures[0].Error);
+        var unexpected = failures.Select(f => f.Error).Where(e => e is not NodeException).DistinctBy(e => e.GetType()).ToList();
+        return new NodeException("attachments_not_saved", $"Couldn't save {count}.{rest} {named}{more}",
+            failures.Any(f => f.Retryable), unexpected.Count > 0 ? new AggregateException(unexpected) : failures[0].Error);
     }
 
     /// <summary>A list for the step's outputs that stops growing before it's too large, and still counts what it leaves out.</summary>

@@ -338,7 +338,14 @@ public sealed class WorkflowStepJob(
             }
             if (failure.Code != "unexpected_error")
             {
-                logger.LogInformation("Step {StepId} of run {RunId} failed: {Code}, caused by {Cause}", step.Id, run.Id, failure.Code, (error.InnerException ?? error).GetType().Name);
+                logger.LogInformation("Step {StepId} of run {RunId} failed: {Code}", step.Id, run.Id, failure.Code);
+                if (error is NodeException { InnerException: AggregateException causes })
+                {
+                    foreach (var cause in causes.InnerExceptions)
+                    {
+                        LogUnexpected(run.Id, revision, step.Id, cause);
+                    }
+                }
             }
             else
             {

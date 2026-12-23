@@ -477,7 +477,7 @@ public sealed class WorkflowFiles(
         if (_email is null)
         {
             await using var content = await WorkingItems.OpenAsync(sp, message, ct);
-            using var email = EmailReader.Open(content, content.Length, ct);
+            using var email = await EmailReader.OpenHeadersAsync(content, ct);
             var received = run.SubjectFileId is null && StartedRun(message)
                 ? (DateTime?)JsonNode.Parse(await db.WorkflowRuns.Where(r => r.Id == run.RunId).Select(r => r.TriggerData).SingleAsync(ct))?["receivedAt"]
                 : null;

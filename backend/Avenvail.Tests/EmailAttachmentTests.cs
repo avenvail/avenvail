@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -104,6 +105,9 @@ public sealed partial class EmailReceivedTests
         Assert.Contains("1 of 3", step.ErrorMessage);
         Assert.Contains("b.pdf", step.ErrorMessage);
         Assert.DoesNotContain("a.pdf", step.ErrorMessage);
+        Assert.Contains("The other 2 are saved", step.ErrorMessage);
+        Assert.Contains(_logs.Entries, l => l.Contains($"Step save of run {run} threw") && l.Contains("disk full"));
+        Assert.False(await WithDb(db => db.Blobs.AnyAsync(b => b.State == BlobState.Pending || b.State == BlobState.PendingDelete)));
         Assert.Equal([("a.pdf", "%PDF-a"), ("c.pdf", "%PDF-c")], await SavedAsync());
 
         await SqlAsync("DROP TRIGGER fail_b");
@@ -142,45 +146,53 @@ public sealed partial class EmailReceivedTests
         Assert.Empty(WorkingFiles());
     }
 
-    [Fact]
-    public async Task Two_attempts_at_once_save_each_attachment_once()
+    /// <summary>A run that stops before the step, and the job a worker would run it with.</summary>
+    private async Task<(WorkflowRun Run, ClaimedJob Job)> WaitingRunAsync(string message)
     {
         var workflow = await CreateAsync([Step("wait", "avenvail.core.wait@1", """{ "duration": "PT1H" }"""), SaveAttachments()]);
-        var runId = (await DeliverAsync(workflow, ThreeParts)).RunId!.Value;
+        var runId = (await DeliverAsync(workflow, message)).RunId!.Value;
         var run = await WithDb(db => db.WorkflowRuns.AsNoTracking().SingleAsync(r => r.Id == runId));
         await WithDb(db => db.Jobs.Where(j => j.State == JobState.Queued).ExecuteUpdateAsync(u => u.SetProperty(j => j.DueAt, DateTime.UtcNow.AddMinutes(-1))));
         var job = await _factory.Services.GetRequiredService<JobRunner>().ClaimAsync("test", CancellationToken.None);
+        return (run, job!);
+    }
+
+    private async Task<NodeResult> AttemptAsync(WorkflowRun run, ClaimedJob job, Func<IWorkflowContent, IWorkflowContent>? wrap = null, double? minSizeKb = null)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var lease = scope.ServiceProvider.GetRequiredService<JobLease>();
+        lease.Set(job);
+        var scopes = _factory.Services.GetRequiredService<IServiceScopeFactory>();
         var message = new ContentRef((Guid)JsonNode.Parse(run.TriggerData)!["message"]!["id"]!);
-
-        async Task<NodeResult> AttemptAsync()
+        var options = _factory.Services.GetRequiredService<IOptions<AvenvailOptions>>();
+        var identity = new RunIdentity(run.Id, run.WorkflowId, run.OwnerId, 0, [], "save", NodeType: "avenvail.documents.save-email-attachments@1");
+        var content = new WorkflowContentStore(scopes, identity, _factory.Services.GetRequiredService<WorkingStorage>(), options);
+        return await new SaveAttachmentsExecutor().ExecuteAsync(new NodeContext<SaveAttachmentsNode.Settings>
         {
-            await using var scope = _factory.Services.CreateAsyncScope();
-            var lease = scope.ServiceProvider.GetRequiredService<JobLease>();
-            lease.Set(job!);
-            var scopes = _factory.Services.GetRequiredService<IServiceScopeFactory>();
-            var options = _factory.Services.GetRequiredService<IOptions<AvenvailOptions>>();
-            var identity = new RunIdentity(run.Id, run.WorkflowId, run.OwnerId, 0, [], "save", NodeType: "avenvail.documents.save-email-attachments@1");
-            return await new SaveAttachmentsExecutor().ExecuteAsync(new NodeContext<SaveAttachmentsNode.Settings>
-            {
-                RunId = run.Id,
-                StepId = "save",
-                Attempt = 1,
-                IdempotencyKey = "",
-                DryRun = false,
-                OwnerId = run.OwnerId,
-                Deadline = DateTime.UtcNow.AddMinutes(1),
-                Settings = new SaveAttachmentsNode.Settings(message),
-                Subject = null,
-                Files = new WorkflowFiles(scopes, lease, identity, options),
-                Content = new WorkflowContentStore(scopes, identity, _factory.Services.GetRequiredService<WorkingStorage>(), options),
-                Log = _ => { },
-                Connections = null!,
-                Http = null!,
-                BeginExternal = null!,
-            }, CancellationToken.None);
-        }
+            RunId = run.Id,
+            StepId = "save",
+            Attempt = 1,
+            IdempotencyKey = "",
+            DryRun = false,
+            OwnerId = run.OwnerId,
+            Deadline = DateTime.UtcNow.AddMinutes(1),
+            Settings = new SaveAttachmentsNode.Settings(message, MinSizeKb: minSizeKb),
+            Subject = null,
+            Files = new WorkflowFiles(scopes, lease, identity, options),
+            Content = wrap is null ? content : wrap(content),
+            Log = _ => { },
+            Connections = null!,
+            Http = null!,
+            BeginExternal = null!,
+        }, CancellationToken.None);
+    }
 
-        var results = await Task.WhenAll(Task.Run(AttemptAsync), Task.Run(AttemptAsync), Task.Run(AttemptAsync));
+    [Fact]
+    public async Task Two_attempts_at_once_save_each_attachment_once()
+    {
+        var (run, job) = await WaitingRunAsync(ThreeParts);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => Task.Run(() => AttemptAsync(run, job))));
 
         Assert.Equal([("a.pdf", "%PDF-a"), ("b.pdf", "%PDF-b"), ("c.pdf", "%PDF-c")], (await SavedAsync()).Order());
         Assert.Single(results.Select(r => r.Outputs.ToJsonString()).Distinct());
@@ -251,7 +263,7 @@ public sealed partial class EmailReceivedTests
             return (await ApiAsync(HttpMethod.Get, $"/api/v1/workflow-runs/{run}"), await SaveStepAsync(run));
         }
         await _factory.LoginAsync();
-        var email = await UploadAsync(ThreeParts, "old.eml");
+        var email = await UploadAsync(Mail(Part("a.pdf", "%PDF-a"), Part("b.pdf", "%PDF-" + new string('b', 150_000)), Part("c.pdf", "%PDF-c")), "old.eml");
         var note = await UploadAsync("hello", "note.txt");
         await DrainAsync();
 
@@ -294,6 +306,139 @@ public sealed partial class EmailReceivedTests
         Assert.Equal(3, await WithDb(db => db.FileEmails.CountAsync()));
         await ApiAsync(HttpMethod.Delete, $"/api/v1/trash/{bill}", expected: HttpStatusCode.NoContent);
         Assert.False(await WithDb(db => db.FileEmails.AnyAsync(l => l.FileId == bill)));
+    }
+
+    /// <summary>Passes calls on to <c>Inner</c>, with the stream of the email replaced.</summary>
+    public class DamagedEmail : DispatchProxy
+    {
+        private IWorkflowContent _inner = null!;
+        private byte[] _damage = null!;
+
+        public static IWorkflowContent Wrap(IWorkflowContent inner, string damage)
+        {
+            var proxy = Create<IWorkflowContent, DamagedEmail>();
+            ((DamagedEmail)(object)proxy)._inner = inner;
+            ((DamagedEmail)(object)proxy)._damage = Encoding.ASCII.GetBytes(damage);
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args) =>
+            method!.Name == nameof(IWorkflowContent.OpenReadAsync) ? OpenAsync((ContentRef)args![0]!) : method.Invoke(_inner, args);
+
+        private async Task<Stream> OpenAsync(ContentRef content)
+        {
+            await using var stream = await _inner.OpenReadAsync(content, CancellationToken.None);
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy);
+            return new Damaged(copy.ToArray(), _damage);
+        }
+
+        /// <summary>Reads fine while the email is parsed, which goes through it twice, and fails at the damage after that.</summary>
+        private sealed class Damaged(byte[] bytes, byte[] damage) : MemoryStream(bytes)
+        {
+            private readonly int _at = bytes.AsSpan().IndexOf(damage);
+            private int _ends;
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                var from = Position;
+                if (_ends >= 2 && from <= _at && from + count > _at)
+                {
+                    throw new IOException("bad sector");
+                }
+                var read = base.Read(buffer, offset, count);
+                _ends += from + read == Length && read > 0 ? 1 : 0;
+                return read;
+            }
+
+            public override int Read(Span<byte> buffer)
+            {
+                var copy = new byte[buffer.Length];
+                var read = Read(copy, 0, copy.Length);
+                copy.AsSpan(0, read).CopyTo(buffer);
+                return read;
+            }
+
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => Task.Run(() => Read(buffer, offset, count), cancellationToken);
+
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => new(Read(buffer.Span));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_attachment_that_cannot_be_read_does_not_stop_the_others(bool sizeLimit)
+    {
+        string Large(char c) => "%PDF-" + new string(c, 20_000);
+        var second = Part("b.pdf", Large('b'));
+        var (run, job) = await WaitingRunAsync(Mail(Part("a.pdf", Large('a')), second, Part("c.pdf", Large('c'))));
+
+        var error = await Assert.ThrowsAsync<NodeException>(() => AttemptAsync(run, job, c => DamagedEmail.Wrap(c, second[^12_000..^11_900]), sizeLimit ? 0.001 : null));
+
+        Assert.Equal(("attachments_not_saved", true), (error.Code, error.Retryable));
+        Assert.Contains("“b.pdf”: IOException", error.Message);
+        Assert.IsType<IOException>(Assert.Single(Assert.IsType<AggregateException>(error.InnerException).InnerExceptions));
+        Assert.Equal(["a.pdf", "c.pdf"], (await SavedAsync()).Select(f => f.Name));
+    }
+
+    [Fact]
+    public async Task An_attachment_larger_than_the_staging_room_left_is_tried_again()
+    {
+        var limits = _factory.Services.GetRequiredService<IOptions<AvenvailOptions>>().Value.Workflows;
+        var workflow = await CreateAsync([SaveAttachments()], new JsonObject { ["history"] = "standard" });
+        var message = Mail(Part("big.pdf", "%PDF-" + new string('x', 5000)));
+        limits.MaxStagingBytesPerUser = Encoding.UTF8.GetByteCount(message) + 1000;
+
+        var run = (await DeliverAsync(workflow, message)).RunId!.Value;
+
+        var step = await SaveStepAsync(run);
+        Assert.Equal((StepState.Failed, 3), (step.State, step.Attempts));
+        Assert.Equal("Couldn't save the attachment. “big.pdf”: There's no room to stage more working files right now.", step.ErrorMessage);
+
+        limits.MaxStagingBytesPerUser = 1_000_000;
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{run}/retry");
+        await DrainAsync();
+        Assert.Equal(["big.pdf"], (await SavedAsync()).Select(f => f.Name));
+    }
+
+    [Fact]
+    public async Task Staged_content_that_cannot_be_deleted_does_not_fail_the_step()
+    {
+        var workflow = await CreateAsync([SaveAttachments()]);
+        await SqlAsync("CREATE TRIGGER keep BEFORE DELETE ON WorkingItems WHEN OLD.Kind = 'staged' BEGIN SELECT RAISE(ABORT, 'locked'); END");
+
+        var run = (await DeliverAsync(workflow, ThreeParts)).RunId!.Value;
+
+        Assert.Equal((StepState.Succeeded, 1), ((await SaveStepAsync(run)).State, (await SaveStepAsync(run)).Attempts));
+        Assert.Equal(3, (await SavedAsync()).Count);
+    }
+
+    [Fact]
+    public async Task Skipped_names_are_cleaned_like_saved_ones()
+    {
+        var workflow = await CreateAsync([SaveAttachments(new { minSizeKb = 1 })]);
+        var message = Mail(Part("../../etc/small.pdf", "%PDF-1"),
+            $"--m\r\nContent-Type: image/png\r\nContent-ID: <x>\r\nContent-Disposition: inline; filename=\"../{new string('n', 30_000)}.png\"\r\n\r\npng\r\n",
+            Part("last.pdf", "%PDF-2")).Replace("multipart/mixed", "multipart/related");
+
+        var step = await SaveStepAsync((await DeliverAsync(workflow, message)).RunId!.Value);
+
+        Assert.Equal([("small.pdf", "too-small"), ($"{new string('n', 251)}.png", "embedded-image"), ("last.pdf", "too-small")],
+            JsonNode.Parse(step.Outputs!)!["skipped"]!.AsArray().Select(s => ((string)s!["name"]!, (string)s["reason"]!)));
+    }
+
+    [Fact]
+    public async Task An_unnamed_attachment_has_the_same_name_in_the_trigger_and_the_library()
+    {
+        var workflow = await CreateAsync([SaveAttachments(), Echo("{{trigger.attachments}}")]);
+        var message = Mail("--m\r\nContent-Type: image/png\r\nContent-ID: <x>\r\nContent-Disposition: inline\r\n\r\npng\r\n",
+            "--m\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"\"\r\n\r\n%PDF-1\r\n").Replace("multipart/mixed", "multipart/related");
+
+        var run = (await DeliverAsync(workflow, message)).RunId!.Value;
+
+        Assert.Equal(["attachment-2.pdf"], (await SavedAsync()).Select(f => f.Name));
+        Assert.Contains("attachment-2.pdf", await EchoedAsync(run));
     }
 
     [Fact]
