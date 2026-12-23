@@ -142,7 +142,7 @@ public static class SingleSignOn
         auth.MapGet("/sso/configuration", Configuration).RequireAuthorization(AuthPolicies.Admin).WithName("GetSsoConfiguration").WithSummary("Get the single sign-on configuration").Produces<SsoConfiguration>();
         auth.MapGet("/sso/start", StartAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithName("StartSso").WithSummary("Start single sign-on").Produces(StatusCodes.Status302Found);
         auth.MapGet("/sso/complete", CompleteAsync).WithName("CompleteSso").WithSummary("Finish single sign-on").Produces(StatusCodes.Status302Found);
-        auth.MapDelete("/sso", UnlinkAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery().WithName("UnlinkSso").WithSummary("Unlink single sign-on").Produces(StatusCodes.Status204NoContent);
+        auth.MapDelete("/sso", UnlinkAsync).RequireAuthorization(AuthPolicies.Session).RequireIdentityConfirmation().DisableAntiforgery().WithName("UnlinkSso").WithSummary("Unlink single sign-on").Produces(StatusCodes.Status204NoContent);
         app.MapPost("/api/v1/account-setup/sso", PrepareSetupAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).DisableAntiforgery().WithName("PrepareAccountSetupSso").WithSummary("Prepare account setup with single sign-on").Produces(StatusCodes.Status204NoContent);
     }
 
@@ -376,10 +376,6 @@ public static class SingleSignOn
         if (!await signIn.CanSignInAsync(user))
         {
             return Results.Redirect(ErrorPage(Intent.SignIn, "account_disabled"));
-        }
-        if (await signIn.UserManager.IsLockedOutAsync(user))
-        {
-            return Results.Redirect(ErrorPage(Intent.SignIn, "locked_out"));
         }
         await signIn.SignInAsync(user, isPersistent: false, AuthenticationMethod);
         var now = DateTime.UtcNow;

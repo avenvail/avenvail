@@ -289,6 +289,38 @@ public sealed class SsoTests : IDisposable
     }
 
     [Fact]
+    public async Task Wrong_passwords_neither_lock_an_account_without_one_nor_stop_sso()
+    {
+        var factory = Factory(("Avenvail:Oidc:AutoCreateUsers", "true"), ("Avenvail:SignInsPerMinute", "100"));
+        using var browser = new Browser(factory);
+        await browser.SignInAsync(_idp, "s1", new() { ["preferred_username"] = "hana" });
+
+        async Task GuessAsync()
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                using var guesser = new Browser(factory);
+                Assert.Equal("invalid_credentials", await Code(await guesser.JsonAsync(HttpMethod.Post, "/api/v1/auth/login", new { userName = "hana", password = "wrong password!" })));
+            }
+        }
+        async Task<bool> LockedAsync()
+        {
+            using var scope = factory.Services.CreateScope();
+            var hana = await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().Users.SingleAsync(u => u.UserName == "hana");
+            return hana.LockoutEnd > DateTimeOffset.UtcNow;
+        }
+
+        await GuessAsync();
+        Assert.False(await LockedAsync());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await browser.JsonAsync(HttpMethod.Post, "/api/v1/auth/password", new { newPassword = AvenvailFactory.AdminPassword })).StatusCode);
+        await GuessAsync();
+        Assert.True(await LockedAsync());
+        using var again = new Browser(factory);
+        Assert.Equal("/", await again.SignInAsync(_idp, "s1"));
+    }
+
+    [Fact]
     public async Task Linking_needs_a_session()
     {
         var factory = Factory();

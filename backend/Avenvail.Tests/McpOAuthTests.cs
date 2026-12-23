@@ -17,6 +17,7 @@ using Avenvail.Api.Assistant;
 using Avenvail.Api.Assistant.OAuth;
 using Avenvail.Api.Data;
 using Avenvail.Api.Security;
+using Avenvail.Plugins.Assistant;
 
 namespace Avenvail.Tests;
 
@@ -68,6 +69,15 @@ public sealed class McpOAuthTests : IDisposable
     private async Task<Uri> ApproveAsync(string query, string cookie, params string[] scopes)
     {
         using var http = _factory.AnonymousClient();
+        var done = await GetAsync(http, await ApprovedPathAsync(query, cookie, scopes), cookie);
+        Assert.Equal(HttpStatusCode.Redirect, done.StatusCode);
+        return done.Headers.Location!;
+    }
+
+    /// <summary>Approves on the consent page and returns the authorization address with the approval, not yet opened.</summary>
+    private async Task<string> ApprovedPathAsync(string query, string cookie, params string[] scopes)
+    {
+        using var http = _factory.AnonymousClient();
         var start = await GetAsync(http, OAuthServer.AuthorizePath + query, cookie);
         Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
         var consentPage = start.Headers.Location!.ToString();
@@ -79,9 +89,58 @@ public sealed class McpOAuthTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         var ticket = (await approved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ticket").GetString()!;
 
-        var done = await GetAsync(http, $"{OAuthServer.AuthorizePath}?{request}&consent_ticket={Uri.EscapeDataString(ticket)}", cookie);
-        Assert.Equal(HttpStatusCode.Redirect, done.StatusCode);
-        return done.Headers.Location!;
+        return $"{OAuthServer.AuthorizePath}?{request}&consent_ticket={Uri.EscapeDataString(ticket)}";
+    }
+
+    [Fact]
+    public async Task An_app_gets_only_scopes_it_asked_for_or_any_when_it_asked_for_none()
+    {
+        await _factory.SetAssistantsAsync(true);
+        var cookie = await _factory.ConfirmedLoginAsync();
+        var clientId = await RegisterAsync();
+        using var http = _factory.AnonymousClient();
+
+        async Task<int> OfferedAsync(string request) =>
+            (await (await GetAsync(http, "/api/v1/oauth/consent?request=" + Uri.EscapeDataString(request), cookie)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("available").GetArrayLength();
+        async Task<HttpStatusCode> ApproveWriteAsync(string request) =>
+            (await http.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, "/api/v1/oauth/consent", JsonContent.Create(new { request, scopes = new[] { "files:write" } }), cookie))).StatusCode;
+
+        var readOnly = AuthorizeQuery(clientId, "http://127.0.0.1/callback", "files:read")[1..];
+        Assert.Equal(1, await OfferedAsync(readOnly));
+        Assert.Equal(HttpStatusCode.BadRequest, await ApproveWriteAsync(readOnly));
+
+        var unspecified = AuthorizeQuery(clientId, "http://127.0.0.1/callback", "")[1..];
+        Assert.True(await OfferedAsync(unspecified) > 2);
+        Assert.Equal(HttpStatusCode.OK, await ApproveWriteAsync(unspecified));
+    }
+
+    [Fact]
+    public async Task An_approval_connects_the_app_once_and_not_after_a_disconnect()
+    {
+        await _factory.SetAssistantsAsync(true);
+        var cookie = await _factory.ConfirmedLoginAsync();
+        var query = AuthorizeQuery(await RegisterAsync(), "http://127.0.0.1/callback");
+        using var http = _factory.AnonymousClient();
+
+        async Task<string> OpenAsync(string path) => (await GetAsync(http, path, cookie)).Headers.Location!.ToString();
+        async Task DisconnectAsync()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            var id = await db.ApiTokens.Where(t => t.RevokedAt == null).Select(t => t.Id).SingleAsync();
+            Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Delete, $"/api/v1/assistant-tokens/{id}", null, cookie))).StatusCode);
+        }
+
+        var used = await ApprovedPathAsync(query, cookie, AvenvailClaims.FilesRead);
+        Assert.StartsWith("http://127.0.0.1/callback", await OpenAsync(used));
+        Assert.StartsWith(OAuthServer.ConsentPage + "?", await OpenAsync(used));
+
+        var unused = await ApprovedPathAsync(query, cookie, AvenvailClaims.FilesRead);
+        await DisconnectAsync();
+        Assert.StartsWith(OAuthServer.ConsentPage + "?", await OpenAsync(used));
+        Assert.StartsWith(OAuthServer.ConsentPage + "?", await OpenAsync(unused));
+
+        Assert.StartsWith("http://127.0.0.1/callback", await OpenAsync(await ApprovedPathAsync(query, cookie, AvenvailClaims.FilesRead)));
     }
 
     private async Task<JsonElement> TokenAsync(Dictionary<string, string> form, HttpStatusCode expected = HttpStatusCode.OK)
@@ -95,7 +154,7 @@ public sealed class McpOAuthTests : IDisposable
 
     private async Task<(string Access, string Refresh)> ConnectAsync(string clientId, string redirectUri, string cookie, params string[] scopes)
     {
-        var back = await ApproveAsync(AuthorizeQuery(clientId, redirectUri), cookie, scopes);
+        var back = await ApproveAsync(AuthorizeQuery(clientId, redirectUri, string.Join(' ', scopes)), cookie, scopes);
         var code = QueryHelpers.ParseQuery(back.Query)["code"].ToString();
         var tokens = await TokenAsync(new()
         {
@@ -483,6 +542,39 @@ public sealed class McpOAuthTests : IDisposable
         Assert.Equal(AvenvailFactory.BaseUrl + OAuthServer.RevokePath, server.GetProperty("revocation_endpoint").GetString());
         Assert.Equal(["none"], server.GetProperty("token_endpoint_auth_methods_supported").EnumerateArray().Select(m => m.GetString()));
         Assert.Equal(["none"], server.GetProperty("revocation_endpoint_auth_methods_supported").EnumerateArray().Select(m => m.GetString()));
+    }
+
+    [Fact]
+    public async Task What_a_narrowed_access_token_saves_is_marked_as_unable_to_run_workflows()
+    {
+        await _factory.SetAssistantsAsync(true);
+        var cookie = await _factory.ConfirmedLoginAsync();
+        var clientId = await RegisterAsync();
+        var (access, refresh) = await ConnectAsync(clientId, "http://127.0.0.1/callback", cookie, AssistantScopes.UploadCreate, AssistantScopes.WorkflowsRun);
+
+        async Task<bool> MayRunWorkflowsAsync(string token)
+        {
+            using var http = _factory.AnonymousClient();
+            var request = new HttpRequestMessage(HttpMethod.Post, McpServer.Path)
+            {
+                Content = new StringContent("""{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"save_text","arguments":{"text":"hello"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}""", Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Accept.ParseAdd("application/json");
+            request.Headers.Accept.ParseAdd("text/event-stream");
+            request.Headers.Add("MCP-Protocol-Version", "2026-07-28");
+            request.Headers.Add("Mcp-Method", "tools/call");
+            request.Headers.Add("Mcp-Name", "save_text");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            var body = await (await http.SendAsync(request)).Content.ReadAsStringAsync();
+            Assert.Contains("openUrl", body);
+            using var scope = _factory.Services.CreateScope();
+            var payload = await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().Set<OutboxEvent>().OrderByDescending(e => e.Id).Select(e => e.Payload).FirstAsync();
+            return AssistantOrigin.Read(System.Text.Json.Nodes.JsonNode.Parse(payload)!["origin"])!.MayRunWorkflows;
+        }
+
+        Assert.True(await MayRunWorkflowsAsync(access));
+        var narrowed = await TokenAsync(new() { ["grant_type"] = "refresh_token", ["refresh_token"] = refresh, ["client_id"] = clientId, ["scope"] = AssistantScopes.UploadCreate });
+        Assert.False(await MayRunWorkflowsAsync(narrowed.GetProperty("access_token").GetString()!));
     }
 
     [Fact]

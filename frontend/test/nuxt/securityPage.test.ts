@@ -109,7 +109,12 @@ describe('sign-in and security page', () => {
 		button('Manage', row('two-factor-row')!)!.click()
 		await vi.waitFor(() => expect(button('New recovery codes')).toBeTruthy())
 		button('New recovery codes')!.click()
-		await submitDialog('two-factor-confirm', ['123456'])
+		const dialog = await vi.waitFor(() => {
+			const found = [...document.body.querySelectorAll('[role="dialog"]')].find(d => d.textContent?.includes('Get new recovery codes?'))
+			expect(found).toBeTruthy()
+			return found!
+		})
+		button('New recovery codes', dialog)!.click()
 		await vi.waitFor(() => expect(mocked(Api.getTwoFactorStatus)).toHaveBeenCalled())
 		await new Promise(resolve => setTimeout(resolve, 100))
 		expect(document.body.querySelectorAll('[data-testid="recovery-codes"] li')).toHaveLength(10)

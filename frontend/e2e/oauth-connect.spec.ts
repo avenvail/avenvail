@@ -42,6 +42,7 @@ test('assistants: an app that signs in with OAuth is approved on the consent pag
 		await expect(page.getByTestId('connect-host')).toHaveText('app.example')
 		await expect(page.getByTestId('connect-unverified')).toBeVisible()
 
+		await expect(page.getByTestId('connect-scopes').getByRole('checkbox')).toHaveCount(2)
 		await page.getByTestId('connect-scopes').getByText('Organise files').click()
 		await page.getByTestId('connect-approve').click()
 		await expect(page.getByText('Back in the app')).toBeVisible()

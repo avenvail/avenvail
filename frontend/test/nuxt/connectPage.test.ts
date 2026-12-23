@@ -19,7 +19,7 @@ function info(overrides: Partial<ConsentInfo>): ConsentInfo {
 		verified: false,
 		redirectUri: 'https://app.example/cb',
 		requested: ['files:read', 'files:write'],
-		available: ['files:read', 'files:write', 'files:trash'],
+		available: ['files:read', 'files:write'],
 		...overrides,
 	}
 }

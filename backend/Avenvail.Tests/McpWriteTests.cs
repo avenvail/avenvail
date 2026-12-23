@@ -13,6 +13,7 @@ using Avenvail.Api.FileData;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Security;
 using Avenvail.Api.Workflows;
+using Avenvail.Api.Assistant;
 using Avenvail.Api.Assistant.Tools;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Library;
@@ -258,6 +259,31 @@ public sealed partial class McpTests
     }
 
     [Fact]
+    public async Task A_token_used_without_workflows_run_starts_nothing_even_when_its_grant_has_it()
+    {
+        var workflow = await WorkflowAsync("avenvail.core.file-uploaded", AddTag("allowed"), ToTag, allowAssistants: true);
+        var secret = await WriterAsync(AssistantScopes.UploadCreate, AssistantScopes.WorkflowsRun);
+        var tokenId = await WithDbAsync(db => db.ApiTokens.Where(t => t.SecretHash == SecretTokens.Hash(secret)).Select(t => t.Id).SingleAsync());
+
+        async Task SaveAsync(bool mayRunWorkflows)
+        {
+            using var scope = _factory.Services.CreateScope();
+            using (AssistantOrigin.Begin(new AssistantCause(tokenId, mayRunWorkflows)))
+            {
+                var uploads = scope.ServiceProvider.GetRequiredService<LibraryUploads>();
+                var saved = await uploads.SaveTextAsync(new LibraryActor(_factory.AdminId(), tokenId, Assistant: true), null, $"hello {mayRunWorkflows}", null, CancellationToken.None);
+                Assert.Null(saved.Problem);
+            }
+            await DrainAsync();
+        }
+
+        await SaveAsync(mayRunWorkflows: false);
+        Assert.Empty(await RunsOfAsync(workflow));
+        await SaveAsync(mayRunWorkflows: true);
+        Assert.Single(await RunsOfAsync(workflow));
+    }
+
+    [Fact]
     public async Task Uploads_from_an_assistant_are_refused_when_an_intake_workflow_does_not_allow_assistants()
     {
         var definition = """
@@ -274,6 +300,15 @@ public sealed partial class McpTests
         Assert.StartsWith("intake_not_allowed", await ErrorAsync(client, "save_text", new { text = "hello" }));
 
         await SessionAsync(HttpMethod.Put, $"/api/v1/workflows/{intake}/assistants", new { allowed = true });
+        var tokenId = await WithDbAsync(db => db.ApiTokens.OrderByDescending(t => t.Id).Select(t => t.Id).FirstAsync());
+        using (var scope = _factory.Services.CreateScope())
+        using (AssistantOrigin.Begin(new AssistantCause(tokenId, MayRunWorkflows: false)))
+        {
+            var narrowed = await scope.ServiceProvider.GetRequiredService<LibraryUploads>()
+                .SaveTextAsync(new LibraryActor(_factory.AdminId(), tokenId, Assistant: true), null, "hello", null, CancellationToken.None);
+            Assert.Equal("intake_not_allowed", narrowed.Problem?.Code);
+        }
+        Assert.Empty(await RunsOfAsync(intake));
         var saved = await CallAsync(client, "save_text", new { text = "hello" });
         Assert.Contains(saved.GetProperty("state").GetString(), new[] { "active", "pending" });
         Assert.NotNull(Assert.Single(await RunsOfAsync(intake)).AssistantTokenId);

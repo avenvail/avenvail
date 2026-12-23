@@ -308,6 +308,20 @@ public sealed class TrustedHeaderTests : IDisposable
     }
 
     [Fact]
+    public async Task Wrong_passwords_do_not_stop_proxy_sign_in()
+    {
+        var factory = Factory();
+        factory.CreateUser("erin");
+        using var client = factory.AnonymousClient();
+        for (var i = 0; i < 5; i++)
+        {
+            await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, "/api/v1/auth/login", JsonContent.Create(new { userName = "erin", password = "wrong password!" })));
+        }
+        Assert.True(FindUser(factory, "erin").LockoutEnd > DateTimeOffset.UtcNow);
+        Assert.Equal("erin", (await MeAsync(factory, "erin")).Name);
+    }
+
+    [Fact]
     public async Task Tokens_webhooks_and_pages_outside_the_api_ignore_the_header()
     {
         var factory = Factory();

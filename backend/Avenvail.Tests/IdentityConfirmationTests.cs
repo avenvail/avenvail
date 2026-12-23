@@ -123,6 +123,51 @@ public sealed class IdentityConfirmationTests : IDisposable
     }
 
     [Fact]
+    public async Task Changing_how_an_account_with_two_factor_signs_in_needs_a_recent_confirmation()
+    {
+        var cookies = await _factory.ConfirmedLoginAsync();
+        var setup = await (await SendAsync(HttpMethod.Post, "/api/v1/account/two-factor/setup", cookie: cookies)).Content.ReadFromJsonAsync<JsonElement>();
+        var key = setup.GetProperty("sharedKey").GetString()!;
+        var enabled = await SendAsync(HttpMethod.Post, "/api/v1/account/two-factor/enable", new { code = TwoFactorTests.Totp(key) }, cookies);
+        var session = AvenvailFactory.SessionCookie(enabled)!;
+        var change = new { currentPassword = AvenvailFactory.AdminPassword, newPassword = "a brand new passphrase" };
+
+        (HttpMethod Method, string Path, object? Body)[] gated =
+        [
+            (HttpMethod.Post, "/api/v1/auth/password", change),
+            (HttpMethod.Post, "/api/v1/account/two-factor/disable", null),
+            (HttpMethod.Post, "/api/v1/account/two-factor/recovery-codes", null),
+            (HttpMethod.Delete, "/api/v1/account/passkeys/AQID", null),
+            (HttpMethod.Delete, "/api/v1/auth/sso", null),
+            (HttpMethod.Put, $"/api/v1/tokens/{Guid.NewGuid()}/intake", new { mode = "bypass", waitSeconds = 0 }),
+        ];
+        foreach (var (method, path, body) in gated)
+        {
+            var refused = await SendAsync(method, path, body, session);
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.False(refused.Headers.Contains("Set-Cookie"));
+            Assert.Equal(IdentityConfirmation.RequiredCode, await Code(refused));
+        }
+
+        var confirmed = await SendAsync(HttpMethod.Post, "/api/v1/account/confirm-identity", new { password = AvenvailFactory.AdminPassword, code = TwoFactorTests.Totp(key) }, session);
+        var marker = AvenvailFactory.Cookie(confirmed, IdentityConfirmation.CookieName);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Post, "/api/v1/auth/password", change, $"{session}; {marker}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Guessing_the_current_password_while_changing_it_locks_the_account()
+    {
+        var session = await _factory.LoginAsync();
+        HttpResponseMessage? last = null;
+        for (var i = 0; i < 5; i++)
+        {
+            last = await SendAsync(HttpMethod.Post, "/api/v1/auth/password", new { currentPassword = "wrong password", newPassword = "a brand new passphrase" }, session);
+        }
+        Assert.Equal("locked_out", await Code(last!));
+        Assert.Equal("locked_out", await Code(await SendAsync(HttpMethod.Post, "/api/v1/auth/password", new { currentPassword = AvenvailFactory.AdminPassword, newPassword = "a brand new passphrase" }, session)));
+    }
+
+    [Fact]
     public async Task Wrong_passwords_lock_the_account()
     {
         var session = await _factory.LoginAsync();

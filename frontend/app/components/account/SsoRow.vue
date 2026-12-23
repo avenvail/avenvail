@@ -55,7 +55,8 @@ async function unlink() {
 	error.value = null
 	unlinking.value = true
 	try {
-		await Api.unlinkSso()
+		const unlinked = await identity.run(() => Api.unlinkSso())
+		if (!unlinked) return
 		toast.add({ title: t('security.ssoUnlinkedToast'), color: 'success', icon: 'i-lucide-check' })
 		emit('changed')
 	}

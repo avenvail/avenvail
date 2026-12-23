@@ -14,7 +14,7 @@ using Avenvail.Api.Security;
 namespace Avenvail.Api.Auth;
 
 /// <summary>
-/// Adding a way to sign in, creating an API token or managing users needs a recent sign-in or a fresh proof of identity,
+/// Adding or removing a way to sign in, turning off two-factor, creating an API token, changing its intake workflow or managing users needs a recent sign-in or a fresh proof of identity,
 /// so a stolen session cookie alone can't add a passkey, turn on two-factor, set a first password, link single sign-on,
 /// mint a lasting token or create an administrator. Signing in, or confirming with a
 /// password (plus a code when two-factor is on), a passkey or single sign-on, sets a short-lived cookie tied to the
@@ -201,7 +201,7 @@ public static class IdentityConfirmation
         return Results.NoContent();
     }
 
-    private static IResult LockedOut() =>
+    internal static IResult LockedOut() =>
         ApiProblems.Result(StatusCodes.Status400BadRequest, "locked_out", "Too many failed sign-in attempts. Try again in a few minutes.");
 
     private static IResult Unauthorized() => ApiProblems.Result(StatusCodes.Status401Unauthorized, "unauthorized", "Sign in to continue.");

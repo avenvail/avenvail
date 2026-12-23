@@ -25,7 +25,7 @@ public static class TokenEndpoints
         tokens.MapGet("/", ListAsync).WithName("ListTokens").WithSummary("List API tokens").Produces<IReadOnlyList<TokenItem>>();
         tokens.MapPost("/", CreateAsync).RequireIdentityConfirmation().DisableAntiforgery().WithName("CreateToken").WithSummary("Create an API token").Produces<CreatedToken>(StatusCodes.Status201Created);
         tokens.MapDelete("/{id:guid}", RevokeAsync).DisableAntiforgery().WithName("RevokeToken").WithSummary("Revoke an API token").Produces(StatusCodes.Status204NoContent);
-        tokens.MapPut("/{id:guid}/intake", SetIntakeAsync).DisableAntiforgery().WithName("SetTokenIntake").WithSummary("Set a token's intake workflow").Produces<TokenIntake>();
+        tokens.MapPut("/{id:guid}/intake", SetIntakeAsync).RequireIdentityConfirmation().DisableAntiforgery().WithName("SetTokenIntake").WithSummary("Set a token's intake workflow").Produces<TokenIntake>();
     }
 
     private static Guid OwnerId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);

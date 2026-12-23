@@ -263,10 +263,11 @@ async function saveIntake() {
 	intakeSaving.value = true
 	intakeError.value = null
 	try {
-		await Api.setTokenIntake({
+		const saved = await identity.run(() => Api.setTokenIntake({
 			path: { id: token.id },
 			body: { mode: intake.mode, workflowId: intake.mode === 'workflow' ? intake.workflowId : null, waitSeconds: intake.waitSeconds },
-		})
+		}))
+		if (!saved) return
 		toast.add({ title: t('tokens.intake.saved'), description: token.name, color: 'success', icon: 'i-lucide-check' })
 		intakeToken.value = null
 		await refresh()

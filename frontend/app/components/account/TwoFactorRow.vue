@@ -70,28 +70,19 @@
 			</template>
 		</UModal>
 
-		<UModal :open="!!confirmOpen" :title="confirmOpen === 'disable' ? t('twoFactor.turnOffTitle') : t('twoFactor.newCodesTitle')" @update:open="v => { if (!v) confirmOpen = null }">
-			<template #body>
-				<form id="two-factor-confirm" class="space-y-4" @submit.prevent="confirm">
-					<p class="text-muted text-pretty">
-						{{ confirmOpen === 'disable' ? t('twoFactor.turnOffHelp') : t('twoFactor.newCodesHelp') }}
-					</p>
-					<UFormField :label="t('twoFactor.codeOrRecovery')" name="code" :error="error ?? undefined">
-						<UInput v-model="code" autocomplete="one-time-code" required class="w-full" autofocus />
-					</UFormField>
-				</form>
-			</template>
-			<template #footer>
-				<div class="flex w-full justify-end gap-2">
-					<UButton color="neutral" variant="ghost" @click="confirmOpen = null">
-						{{ t('common.cancel') }}
-					</UButton>
-					<UButton type="submit" form="two-factor-confirm" :color="confirmOpen === 'disable' ? 'error' : 'primary'" :loading="busy" :disabled="!code.trim()">
-						{{ confirmOpen === 'disable' ? t('twoFactor.turnOff') : t('twoFactor.newCodes') }}
-					</UButton>
-				</div>
-			</template>
-		</UModal>
+		<AppConfirmDialog
+			:open="!!confirmOpen"
+			:title="confirmOpen === 'disable' ? t('twoFactor.turnOffTitle') : t('twoFactor.newCodesTitle')"
+			:confirm-label="confirmOpen === 'disable' ? t('twoFactor.turnOff') : t('twoFactor.newCodes')"
+			:color="confirmOpen === 'disable' ? 'error' : 'primary'"
+			:busy="busy"
+			@update:open="v => { if (!v) confirmOpen = null }"
+			@confirm="confirm"
+		>
+			<p class="text-muted text-pretty">
+				{{ confirmOpen === 'disable' ? t('twoFactor.turnOffHelp') : t('twoFactor.newCodesHelp') }}
+			</p>
+		</AppConfirmDialog>
 
 		<UModal :open="!!codes" :title="t('twoFactor.codesTitle')" :description="t('twoFactor.codesIntro')" :dismissible="false" :close="false">
 			<template #body>
@@ -177,28 +168,28 @@ async function enable() {
 }
 
 function ask(kind: 'disable' | 'regenerate') {
-	error.value = null
-	code.value = ''
 	manageOpen.value = false
 	confirmOpen.value = kind
 }
 
 async function confirm() {
-	error.value = null
 	busy.value = true
 	try {
 		if (confirmOpen.value === 'disable') {
-			await Api.disableTwoFactor({ body: { code: code.value } })
+			const disabled = await identity.run(() => Api.disableTwoFactor())
+			if (!disabled) return
 			toast.add({ title: t('twoFactor.disabled'), color: 'success', icon: 'i-lucide-check' })
 		}
 		else {
-			codes.value = (await Api.replaceRecoveryCodes({ body: { code: code.value } })).data.codes
+			const replaced = await identity.run(() => Api.replaceRecoveryCodes())
+			if (!replaced) return
+			codes.value = replaced.data.codes
 		}
 		confirmOpen.value = null
 		emit('changed')
 	}
 	catch (e) {
-		error.value = problemMessage(e)
+		notifyError(problemMessage(e))
 	}
 	finally {
 		busy.value = false

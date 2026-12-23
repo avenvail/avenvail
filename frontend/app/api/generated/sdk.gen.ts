@@ -612,6 +612,8 @@ export const streamEvents = <ThrowOnError extends boolean = true>(options?: Opti
 
 /**
  * Sign in with a password
+ *
+ * Unknown, passwordless, locked and disabled accounts all get the answer and roughly the timing of a wrong password, so sign-in doesn't tell whether a user name exists. An account without a password is never locked from here.
  */
 export const login = <ThrowOnError extends boolean = true>(options: Options<LoginData, ThrowOnError>): RequestResult<LoginResponses, LoginErrors, ThrowOnError> => (options.client ?? client).post<LoginResponses, LoginErrors, ThrowOnError>({
     url: '/api/v1/auth/login',
@@ -645,7 +647,7 @@ export const getMe = <ThrowOnError extends boolean = true>(options?: Options<Get
 /**
  * Change your password
  *
- * Changes the password, or sets a first one for an account that signs in with single sign-on only.
+ * Changes the password, or sets a first one for an account that signs in with single sign-on only. Setting a first one, or changing it with two-factor on, needs a recent confirmation.
  *
  * Dashboard session only; API tokens are refused.
  */
@@ -827,18 +829,14 @@ export const enableTwoFactor = <ThrowOnError extends boolean = true>(options: Op
  *
  * Dashboard session only; API tokens are refused.
  */
-export const disableTwoFactor = <ThrowOnError extends boolean = true>(options: Options<DisableTwoFactorData, ThrowOnError>): RequestResult<DisableTwoFactorResponses, DisableTwoFactorErrors, ThrowOnError> => (options.client ?? client).post<DisableTwoFactorResponses, DisableTwoFactorErrors, ThrowOnError>({
+export const disableTwoFactor = <ThrowOnError extends boolean = true>(options?: Options<DisableTwoFactorData, ThrowOnError>): RequestResult<DisableTwoFactorResponses, DisableTwoFactorErrors, ThrowOnError> => (options?.client ?? client).post<DisableTwoFactorResponses, DisableTwoFactorErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'avenvail_session',
             type: 'apiKey'
         }],
     url: '/api/v1/account/two-factor/disable',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
+    ...options
 });
 
 /**
@@ -846,18 +844,14 @@ export const disableTwoFactor = <ThrowOnError extends boolean = true>(options: O
  *
  * Dashboard session only; API tokens are refused.
  */
-export const replaceRecoveryCodes = <ThrowOnError extends boolean = true>(options: Options<ReplaceRecoveryCodesData, ThrowOnError>): RequestResult<ReplaceRecoveryCodesResponses, ReplaceRecoveryCodesErrors, ThrowOnError> => (options.client ?? client).post<ReplaceRecoveryCodesResponses, ReplaceRecoveryCodesErrors, ThrowOnError>({
+export const replaceRecoveryCodes = <ThrowOnError extends boolean = true>(options?: Options<ReplaceRecoveryCodesData, ThrowOnError>): RequestResult<ReplaceRecoveryCodesResponses, ReplaceRecoveryCodesErrors, ThrowOnError> => (options?.client ?? client).post<ReplaceRecoveryCodesResponses, ReplaceRecoveryCodesErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'avenvail_session',
             type: 'apiKey'
         }],
     url: '/api/v1/account/two-factor/recovery-codes',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
+    ...options
 });
 
 /**

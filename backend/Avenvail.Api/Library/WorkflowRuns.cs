@@ -68,7 +68,7 @@ public sealed class WorkflowRuns(IServiceScopeFactory scopes, AvenvailDbContext 
         {
             return LibraryProblems.WorkflowNotFound;
         }
-        if (actor.Assistant && !await Assistant.AssistantRuns.AllowedAsync(db, workflow, actor.TokenId!.Value, ct))
+        if (actor.Assistant && !await Assistant.AssistantRuns.AllowedAsync(db, workflow, Assistant.AssistantOrigin.Cause ?? new(actor.TokenId!.Value, MayRunWorkflows: false), ct))
         {
             return NotAllowed;
         }

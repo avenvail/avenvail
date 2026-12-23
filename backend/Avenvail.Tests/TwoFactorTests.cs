@@ -151,19 +151,32 @@ public sealed class TwoFactorTests : IDisposable
     }
 
     [Fact]
-    public async Task Turning_off_and_new_recovery_codes_need_a_current_code()
+    public async Task One_recovery_code_confirms_replacing_the_codes_or_turning_two_factor_off()
     {
-        var (key, recovery, cookie) = await EnableAsync();
-        Assert.Equal("two_factor_code_invalid", await Code(await SendAsync(HttpMethod.Post, "/api/v1/account/two-factor/recovery-codes", new { code = "000000" }, cookie)));
-        var regenerated = await SendAsync(HttpMethod.Post, "/api/v1/account/two-factor/recovery-codes", new { code = recovery[1] }, cookie);
+        var (_, recovery, cookie) = await EnableAsync();
+        var session = cookie.Split(';')[0];
+
+        async Task<string> ConfirmAsync(string code)
+        {
+            var confirmed = await SendAsync(HttpMethod.Post, "/api/v1/account/confirm-identity", new { password = AvenvailFactory.AdminPassword, code }, session);
+            Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
+            return $"{session}; {Cookie(confirmed, IdentityConfirmation.CookieName)}";
+        }
+
+        Assert.Equal(IdentityConfirmation.RequiredCode, await Code(await SendAsync(HttpMethod.Post, "/api/v1/account/two-factor/recovery-codes", cookie: session)));
+        var regenerated = await SendAsync(HttpMethod.Post, "/api/v1/account/two-factor/recovery-codes", cookie: await ConfirmAsync(recovery[1]));
         var fresh = (await regenerated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("codes").EnumerateArray().Select(c => c.GetString()!).ToArray();
         Assert.Empty(fresh.Intersect(recovery));
 
-        Assert.Equal("two_factor_code_invalid", await Code(await SendAsync(HttpMethod.Post, "/api/v1/account/two-factor/disable", new { code = recovery[2] }, cookie)));
-        var disabled = await SendAsync(HttpMethod.Post, "/api/v1/account/two-factor/disable", new { code = Totp(key) }, cookie);
+        // Down to the last recovery code.
+        foreach (var code in fresh[1..])
+        {
+            await ConfirmAsync(code);
+        }
+        var disabled = await SendAsync(HttpMethod.Post, "/api/v1/account/two-factor/disable", cookie: await ConfirmAsync(fresh[0]));
         Assert.Equal(HttpStatusCode.NoContent, disabled.StatusCode);
-        var session = AvenvailFactory.SessionCookie(disabled)!;
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/v1/auth/me", cookie: session)).StatusCode);
+        var renewed = AvenvailFactory.SessionCookie(disabled)!;
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/v1/auth/me", cookie: renewed)).StatusCode);
 
         await _factory.LoginAsync();
         using var scope = _factory.Services.CreateScope();
