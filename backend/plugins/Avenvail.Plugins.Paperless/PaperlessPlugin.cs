@@ -51,6 +51,14 @@ public sealed record PaperlessDocument(OutboundFile File, string? Title, DateOnl
 /// <param name="DocumentId">The document consumption created, or the one it duplicates.</param>
 public sealed record PaperlessTask(string Status, int? DocumentId, string? Result);
 
+/// <summary>What <see cref="PaperlessConnectionType"/> lists for step settings.</summary>
+public static class PaperlessLists
+{
+    public const string Tags = "tags";
+    public const string Correspondents = "correspondents";
+    public const string DocumentTypes = "document-types";
+}
+
 public interface IPaperlessClient
 {
     /// <summary>The id of the tag, correspondent or document type with this name, ignoring case. Creates it when missing and <paramref name="create"/> is set, otherwise fails with <c>paperless_not_found</c>.</summary>
@@ -131,7 +139,7 @@ public sealed partial class PaperlessConnectionType : IConnectionType<PaperlessC
     [GeneratedRegex(@"#(\d+)\)?")]
     internal static partial Regex DocumentNumber();
 
-    internal sealed class Client(ConnectionContext<PaperlessConnection.Settings> connection) : IPaperlessClient
+    internal sealed class Client(ConnectionContext<PaperlessConnection.Settings> connection) : IPaperlessClient, IConnectionOptions
     {
         private readonly Uri _base = PaperlessConnection.Base(connection.Settings);
 
@@ -139,12 +147,7 @@ public sealed partial class PaperlessConnectionType : IConnectionType<PaperlessC
 
         public async Task<int> ResolveAsync(PaperlessKind kind, string name, bool create, CancellationToken ct)
         {
-            var path = kind switch
-            {
-                PaperlessKind.Tag => "api/tags/",
-                PaperlessKind.Correspondent => "api/correspondents/",
-                _ => "api/document_types/",
-            };
+            var path = PathOf(kind);
             using (var response = await Outbound.SendAsync(connection.Http, Request(HttpMethod.Get, $"{path}?name__iexact={Uri.EscapeDataString(name)}"), ct, NotStored))
             {
                 var found = await Outbound.ReadJsonAsync(response, 256 * 1024, ct);
@@ -163,6 +166,44 @@ public sealed partial class PaperlessConnectionType : IConnectionType<PaperlessC
             return (int?)(await Outbound.ReadJsonAsync(created, 64 * 1024, ct))?["id"]
                 ?? throw Outbound.Classified("provider_invalid_response", $"Paperless didn't return the new {Name(kind)}'s id.", ExternalOutcome.Uncertain, retryable: false);
         }
+
+        private const int ListPageSize = 500;
+        private const int MaxListPages = 4;
+
+        public async Task<IReadOnlyList<ConnectionOption>> ListOptionsAsync(string list, string? filter, CancellationToken ct)
+        {
+            PaperlessKind? kind = list switch
+            {
+                PaperlessLists.Tags => PaperlessKind.Tag,
+                PaperlessLists.Correspondents => PaperlessKind.Correspondent,
+                PaperlessLists.DocumentTypes => PaperlessKind.DocumentType,
+                _ => null,
+            };
+            if (kind is null)
+            {
+                return [];
+            }
+            var names = new List<string>();
+            for (var page = 1; page <= MaxListPages; page++)
+            {
+                using var response = await Outbound.SendAsync(connection.Http,
+                    Request(HttpMethod.Get, string.Create(CultureInfo.InvariantCulture, $"{PathOf(kind.Value)}?ordering=name&page_size={ListPageSize}&page={page}")), ct, NotStored);
+                var body = await Outbound.ReadJsonAsync(response, 1024 * 1024, ct);
+                names.AddRange((body?["results"] as JsonArray ?? []).OfType<JsonObject>().Select(r => (string?)r["name"]).OfType<string>().Where(n => !string.IsNullOrWhiteSpace(n)));
+                if (body?["next"] is null)
+                {
+                    break;
+                }
+            }
+            return [.. names.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).Select(n => new ConnectionOption(n, n))];
+        }
+
+        private static string PathOf(PaperlessKind kind) => kind switch
+        {
+            PaperlessKind.Tag => "api/tags/",
+            PaperlessKind.Correspondent => "api/correspondents/",
+            _ => "api/document_types/",
+        };
 
         private static string Name(PaperlessKind kind) => kind switch
         {

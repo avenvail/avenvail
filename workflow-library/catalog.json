@@ -2464,7 +2464,11 @@
         "max": null,
         "integer": false,
         "maxLength": null,
-        "suggestions": null
+        "suggestions": {
+          "resource": "immich",
+          "list": "albums",
+          "filter": null
+        }
       }
     ],
     "definition": null,
@@ -2545,7 +2549,11 @@
         "max": null,
         "integer": false,
         "maxLength": null,
-        "suggestions": null
+        "suggestions": {
+          "resource": "immich",
+          "list": "albums",
+          "filter": null
+        }
       }
     ],
     "definition": null,

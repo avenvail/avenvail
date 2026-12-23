@@ -27,8 +27,8 @@
 		<p v-else-if="error" class="text-meta text-warning">
 			{{ t('automations.connectionOptions.unavailable') }}
 		</p>
-		<p v-else-if="warnUnlisted && status === 'success' && unlisted.length" class="text-meta text-warning" data-testid="connection-options-unlisted">
-			{{ t('automations.connectionOptions.unlisted', { value: unlisted.join(', ') }) }}
+		<p v-else-if="warnUnlisted && status === 'success' && missing.length" class="text-meta text-warning" data-testid="connection-options-unlisted">
+			{{ t('automations.connectionOptions.unlisted', { value: missing.join(', ') }) }}
 		</p>
 	</div>
 </template>
@@ -91,6 +91,11 @@ function add(value: string) {
 const unlisted = computed(() => {
 	const known = new Set((data.value ?? []).map(o => o.value))
 	return values.value.filter(v => !known.has(v))
+})
+/** Names match ignoring case, as the steps that take them do. */
+const missing = computed(() => {
+	const known = new Set((data.value ?? []).map(o => o.value.toLowerCase()))
+	return unlisted.value.filter(v => !known.has(v.toLowerCase()))
 })
 const items = computed<SelectMenuItem[][]>(() => {
 	const listed = data.value ?? []

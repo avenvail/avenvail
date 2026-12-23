@@ -86,6 +86,26 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task Immich_lists_each_album_name_once_in_steps_and_template_setup()
+    {
+        var connection = await ImmichConnectionAsync();
+        _immichAlbums["a1"] = ("Trips", []);
+        _immichAlbums["a2"] = ("family ", []);
+        _immichAlbums["a3"] = ("trips", []);
+        _immichAlbums["a4"] = (" ", []);
+
+        var albums = await OptionValuesAsync(connection, "albums");
+        Assert.Equal(["family", "trips"], albums.Select(a => a.ToLowerInvariant()));
+        Assert.Empty(await OptionValuesAsync(connection, "unknown"));
+
+        var templates = (await ApiAsync(HttpMethod.Get, "/api/v1/workflow-templates")).GetProperty("items").EnumerateArray()
+            .Where(t => t.GetProperty("capabilities").EnumerateArray().Any(c => c.GetString() == "avenvail.immich.photos")).ToList();
+        Assert.Equal(2, templates.Count);
+        Assert.All(templates, t => Assert.Equal("albums",
+            t.GetProperty("inputs").EnumerateArray().Single(i => i.GetProperty("key").GetString() == "album").GetProperty("suggestions").GetProperty("list").GetString()));
+    }
+
+    [Fact]
     public async Task Testing_an_Immich_connection_reads_the_keys_user()
     {
         var good = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{await ImmichConnectionAsync()}/test");

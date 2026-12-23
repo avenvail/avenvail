@@ -3036,7 +3036,7 @@
     "connectionOptions": {
       "chooseConnection": "Choose a connection to list what it offers, or type a value.",
       "unavailable": "Couldn't load the list from the connection. Type a value instead.",
-      "unlisted": "The connection doesn't list {value}. Choose another, or keep it if you'll add it there.",
+      "unlisted": "The connection doesn't list {value}. Choose another, or keep it if it will be created.",
       "use": "Use {value}"
     },
     "ocr": {
