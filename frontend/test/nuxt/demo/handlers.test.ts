@@ -90,6 +90,15 @@ describe('demo API', () => {
 		expect(JSON.stringify(store.state)).not.toContain('real-key')
 	})
 
+	it('never connects to a mailbox', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const mailbox = { typeId: 'avenvail.email.imap', presetId: 'gmail', settings: { address: 'ana@example.com', password: 'real-password' } }
+		expect(store.catalog.connectionTypes.items.some(t => t.id === mailbox.typeId)).toBe(true)
+		expect((await api('POST', '/api/v1/connections', { ...mailbox, name: 'Mail' })).status).toBe(403)
+		expect((await api('POST', '/api/v1/connections/draft/test', mailbox)).status).toBe(403)
+	})
+
 	it('resets to the seed', async () => {
 		const store = demoStore()
 		const api = demoApi(store)

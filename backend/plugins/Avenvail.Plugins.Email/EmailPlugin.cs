@@ -22,6 +22,7 @@ public sealed class EmailPlugin : IAvenvailPlugin
         plugin.AddConnectionType<PostmarkConnection, PostmarkConnectionType>();
         plugin.AddConnectionType<BrevoConnection, BrevoConnectionType>();
         plugin.AddConnectionType<EmailApiConnection, EmailApiConnectionType>();
+        plugin.AddConnectionType<ImapConnection, ImapConnectionType>();
         plugin.AddNode<SendEmailNode, SendEmailExecutor>();
     }
 }

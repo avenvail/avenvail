@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Description>Email connections (SMTP and email APIs) and the Send email step.</Description>
+    <Description>Email connections (SMTP, email APIs and IMAP inboxes) and the Send email step.</Description>
   </PropertyGroup>
 
   <ItemGroup>

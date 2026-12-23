@@ -148,6 +148,74 @@ public sealed record EmailMessage(IReadOnlyList<EmailAddress> To, string Subject
 /// <param name="MessageId">The service's id for the email, when it returns one.</param>
 public sealed record EmailResult(string? MessageId);
 
+/// <summary>Reads a mailbox. Nothing in this contract can mark, move or delete a message.</summary>
+public sealed class EmailInbox : Capability<IEmailInboxClient>
+{
+    public const string CapabilityId = "inbox";
+    public const int CapabilityVersion = 1;
+    public static readonly string CapabilityKey = KeyOf(CapabilityId, CapabilityVersion);
+
+    public override string Id => CapabilityId;
+
+    public override int Version => CapabilityVersion;
+
+    public override string Name => "Email inbox";
+}
+
+/// <summary>
+/// Reads one mailbox, always read-only. The client signs in once, on its first call, and keeps that session until it's
+/// disposed. Make one call at a time. Errors never contain addresses, subjects or message text.
+/// </summary>
+public interface IEmailInboxClient
+{
+    /// <summary>The folders that hold messages, the Inbox first.</summary>
+    Task<IReadOnlyList<InboxFolder>> ListFoldersAsync(CancellationToken ct);
+
+    /// <summary>The end of the folder: passing it to <see cref="ReadHeadersAsync"/> gives only messages that arrive later. Reads no message.</summary>
+    Task<InboxPosition> GetEndAsync(string folder, CancellationToken ct);
+
+    /// <summary>
+    /// The headers of up to <paramref name="limit"/> messages after <paramref name="after"/>, oldest first, at most
+    /// <see cref="InboxPage.MaxMessages"/>. Fails with <c>mailbox_reset</c> when the server has renumbered the folder.
+    /// </summary>
+    Task<InboxPage> ReadHeadersAsync(string folder, InboxPosition after, int limit, CancellationToken ct);
+
+    /// <summary>
+    /// Copies one whole message, exactly as the server stores it, in parts so that it's never held in memory. Fails with
+    /// <c>message_too_large</c> past <paramref name="maxBytes"/>, <c>message_missing</c> or <c>mailbox_reset</c>.
+    /// </summary>
+    /// <returns>The bytes written.</returns>
+    Task<long> CopyMessageAsync(string folder, InboxPosition message, Stream destination, long maxBytes, CancellationToken ct);
+}
+
+/// <param name="Path">The full name the other calls take, such as <c>Bills/2026</c>.</param>
+/// <param name="Name">The last part of the path.</param>
+public sealed record InboxFolder(string Path, string Name);
+
+/// <summary>A message's place in a folder. Numbers only grow, and mean something else once <paramref name="Validity"/> changes.</summary>
+/// <param name="Validity">The folder's UIDVALIDITY.</param>
+/// <param name="Uid">The message's UID, or 0 for before the first message.</param>
+public sealed record InboxPosition(uint Validity, uint Uid);
+
+/// <param name="Next">Where to continue. It's past every message that was looked at, including any deleted meanwhile.</param>
+/// <param name="More">More messages were waiting after these.</param>
+public sealed record InboxPage(IReadOnlyList<InboxHeaders> Messages, InboxPosition Next, bool More)
+{
+    public const int MaxMessages = 200;
+}
+
+/// <param name="ReceivedAt">When the server received the message, not the date its sender wrote.</param>
+/// <param name="Size">The size the server states, in bytes.</param>
+public sealed record InboxHeaders(
+    InboxPosition Position,
+    IReadOnlyList<EmailAddress> From,
+    IReadOnlyList<EmailAddress> To,
+    IReadOnlyList<EmailAddress> Cc,
+    string Subject,
+    DateTimeOffset? ReceivedAt,
+    string? MessageId,
+    long Size);
+
 /// <summary>
 /// File content to send. The receiver of this value opens the stream, reads it and disposes it; it may open it more
 /// than once, and must never keep it after the call returns.

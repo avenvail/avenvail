@@ -59,6 +59,7 @@ public static class ConnectionServiceCollectionExtensions
         services.AddCapability(new CapabilityRegistration(null, new Notify()));
         services.AddCapability(new CapabilityRegistration(null, new HttpEndpoint()));
         services.AddCapability(new CapabilityRegistration(null, new Email()));
+        services.AddCapability(new CapabilityRegistration(null, new EmailInbox()));
         services.AddCapability(new CapabilityRegistration(null, new AiChat()));
         services.AddCapability(new CapabilityRegistration(null, new AiDecide()));
         services.AddCapability(new CapabilityRegistration(null, new AiExtract()));

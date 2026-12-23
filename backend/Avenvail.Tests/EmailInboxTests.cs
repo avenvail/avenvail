@@ -1,0 +1,276 @@
+using System.Globalization;
+using System.Text;
+using Avenvail.Plugins.Capabilities;
+using Avenvail.Plugins.Connections;
+using Avenvail.Plugins.Email;
+using Avenvail.Plugins.Workflows;
+using MailKit;
+using MailKit.Net.Imap;
+using MailKit.Security;
+using MimeKit;
+
+namespace Avenvail.Tests;
+
+/// <summary>What the inbox client refuses and leaves out of its errors, against a scripted server.</summary>
+public sealed class EmailInboxTests
+{
+    private static async Task<NodeException> FailsAsync(Func<Task> call) => await Assert.ThrowsAsync<NodeException>(call);
+
+    [Theory]
+    [InlineData(993, ImapSecurity.Auto, SecureSocketOptions.SslOnConnect)]
+    [InlineData(1993, ImapSecurity.Auto, SecureSocketOptions.SslOnConnect)]
+    [InlineData(143, ImapSecurity.Auto, SecureSocketOptions.StartTls)]
+    [InlineData(143, ImapSecurity.Tls, SecureSocketOptions.SslOnConnect)]
+    [InlineData(993, ImapSecurity.StartTls, SecureSocketOptions.StartTls)]
+    public void Every_encryption_setting_encrypts(int port, ImapSecurity security, SecureSocketOptions expected)
+    {
+        Assert.Equal(expected, ImapConnectionType.Client.Options(new("mail.example.com", "ana@example.com", "secret", Port: port, Security: security)));
+    }
+
+    [Fact]
+    public void The_login_is_the_address_unless_a_user_name_is_set()
+    {
+        var settings = new ImapConnection.Settings("mail.example.com", "ana@example.com", "secret");
+
+        Assert.Equal("ana@example.com", ImapConnection.Login(settings));
+        Assert.Equal("ana", ImapConnection.Login(settings with { Username = "ana" }));
+    }
+
+    [Fact]
+    public async Task The_test_reports_each_part_and_opens_no_folder()
+    {
+        await using var server = new ScriptedImapServer();
+
+        var passed = await ImapConnectionType.TestAsync(server.Client(), CancellationToken.None);
+        var refused = await ImapConnectionType.TestAsync(server.Client(password: "wrong"), CancellationToken.None);
+
+        Assert.Equal([("reachable", CheckStatus.Passed), ("auth", CheckStatus.Passed), ("folders", CheckStatus.Passed)], passed.Checks.Select(c => (c.Id, c.Status)));
+        Assert.Equal([("reachable", CheckStatus.Passed), ("auth", CheckStatus.Failed)], refused.Checks.Select(c => (c.Id, c.Status)));
+        Assert.DoesNotContain(refused.Checks, c => c.Message!.Contains("ana", StringComparison.Ordinal) || c.Message.Contains("wrong", StringComparison.Ordinal));
+        Assert.DoesNotContain(server.Commands, c => c.StartsWith("SELECT", StringComparison.Ordinal) || c.StartsWith("EXAMINE", StringComparison.Ordinal) || c.Contains("FETCH", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_folder_list_that_fails_is_told_apart_from_the_sign_in()
+    {
+        var signedIn = false;
+        await using var server = new ScriptedImapServer((tag, command) =>
+        {
+            signedIn |= command.StartsWith("LOGIN", StringComparison.Ordinal);
+            return signedIn && command.EndsWith("\"*\"", StringComparison.Ordinal) ? $"{tag} NO private words" : null;
+        });
+
+        var result = await ImapConnectionType.TestAsync(server.Client(), CancellationToken.None);
+
+        Assert.Equal([("reachable", CheckStatus.Passed), ("auth", CheckStatus.Passed), ("folders", CheckStatus.Failed)], result.Checks.Select(c => (c.Id, c.Status)));
+    }
+
+    [Fact]
+    public async Task An_untrusted_certificate_or_missing_encryption_stops_before_signing_in()
+    {
+        await using var untrusted = new ScriptedImapServer();
+        await using var plain = new ScriptedImapServer(tls: false);
+
+        var certificate = await ImapConnectionType.TestAsync(untrusted.Client(trusted: false), CancellationToken.None);
+        var noStartTls = await ImapConnectionType.TestAsync(plain.Client(security: ImapSecurity.StartTls), CancellationToken.None);
+        var noTls = await ImapConnectionType.TestAsync(plain.Client(), CancellationToken.None);
+
+        Assert.Contains("certificate", Assert.Single(certificate.Checks).Message);
+        Assert.Contains("STARTTLS", Assert.Single(noStartTls.Checks).Message);
+        Assert.All([certificate, noStartTls, noTls], r => Assert.Equal(ConnectionTestStatus.Failed, r.Status));
+        Assert.DoesNotContain(untrusted.Commands.Concat(plain.Commands), c => c.StartsWith("LOGIN", StringComparison.Ordinal) || c.StartsWith("AUTHENTICATE", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Errors_leave_out_what_the_server_said()
+    {
+        await using var server = new ScriptedImapServer((tag, command) =>
+            command.Contains("FETCH", StringComparison.Ordinal) || command.Contains("SEARCH", StringComparison.Ordinal) ? $"{tag} NO ana@example.com: Your payslip for secret" : null);
+        await using var client = server.Client();
+
+        var headers = await FailsAsync(() => client.ReadHeadersAsync("INBOX", new(7, 0), 10, CancellationToken.None));
+        var message = await FailsAsync(() => client.CopyMessageAsync("INBOX", new(7, 1), Stream.Null, 1000, CancellationToken.None));
+
+        Assert.All([headers, message], e =>
+        {
+            Assert.Equal("provider_error", e.Code);
+            Assert.Equal("The mail server refused the request.", e.Message);
+            Assert.Null(e.Detail);
+            Assert.Null(e.InnerException);
+        });
+        Assert.Equal(1, server.Sessions);
+        Assert.Contains("EXAMINE INBOX", server.Commands);
+        Assert.DoesNotContain(server.Commands, c => c.StartsWith("SELECT", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_renumbered_folder_is_refused()
+    {
+        await using var server = new ScriptedImapServer();
+        await using var client = server.Client();
+
+        Assert.Equal("mailbox_reset", (await FailsAsync(() => client.ReadHeadersAsync("INBOX", new(6, 0), 10, CancellationToken.None))).Code);
+        Assert.Equal("mailbox_reset", (await FailsAsync(() => client.CopyMessageAsync("INBOX", new(6, 1), Stream.Null, 1000, CancellationToken.None))).Code);
+        Assert.DoesNotContain(server.Commands, c => c.Contains("FETCH", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_endless_answer_is_cut_off()
+    {
+        var line = $"* LIST () \"/\" \"{new string('x', 1000)}\"\r\n";
+        await using var server = new ScriptedImapServer((tag, command) => command.EndsWith("\"*\"", StringComparison.Ordinal)
+            ? string.Concat(Enumerable.Repeat(line, ImapConnectionType.Client.MaxAnswerBytes / 1000)) + $"{tag} OK done"
+            : null);
+        await using var client = server.Client();
+
+        Assert.Equal("response_too_large", (await FailsAsync(() => client.ListFoldersAsync(CancellationToken.None))).Code);
+    }
+}
+
+/// <summary>The inbox client against a real mail server, when AVENVAIL_TEST_IMAP_PASSWORD is set.</summary>
+public sealed class EmailInboxServerTests
+{
+    private const string Host = "localhost";
+    private readonly string _user = $"{Guid.NewGuid():N}@example.com";
+
+    private static int Port(string name, int fallback) => int.Parse(Environment.GetEnvironmentVariable(name) ?? $"{fallback}", CultureInfo.InvariantCulture);
+
+    private static string Password => Environment.GetEnvironmentVariable("AVENVAIL_TEST_IMAP_PASSWORD")!;
+
+    private static int TlsPort => Port("AVENVAIL_TEST_IMAP_PORT", 31993);
+
+    private ImapConnectionType.Client Client(ImapSecurity security = ImapSecurity.Tls, bool trusted = true, string? password = null) => new(
+        ConnectionFakes.Context(
+            new ImapConnection.Settings(Host, "alias@example.com", password ?? Password, _user, security == ImapSecurity.StartTls ? Port("AVENVAIL_TEST_IMAP_STARTTLS_PORT", 31143) : TlsPort, security),
+            connect: async (host, port, ct) =>
+            {
+                var tcp = new System.Net.Sockets.TcpClient();
+                await tcp.ConnectAsync(host, port, ct);
+                return tcp.GetStream();
+            }),
+        trusted ? (_, _, _, _) => true : null);
+
+    private async Task<T> AsOwnerAsync<T>(Func<ImapClient, Task<T>> act)
+    {
+        using var imap = new ImapClient { ServerCertificateValidationCallback = (_, _, _, _) => true, CheckCertificateRevocation = false };
+        await imap.ConnectAsync(Host, TlsPort, SecureSocketOptions.SslOnConnect);
+        await imap.AuthenticateAsync(_user, Password);
+        var result = await act(imap);
+        await imap.DisconnectAsync(true);
+        return result;
+    }
+
+    private Task<uint> DeliverAsync(string subject, string text = "Hello") => AsOwnerAsync(async imap =>
+    {
+        var message = new MimeMessage { Subject = subject, MessageId = $"{subject.Length}@example.com", Body = new TextPart("plain") { Text = text } };
+        message.From.Add(new MailboxAddress("Åsa Energy", "bills@example.com"));
+        message.To.Add(new MailboxAddress(null, "alias@example.com"));
+        message.Cc.Add(new MailboxAddress("Bo", "bo@example.com"));
+        return (await imap.Inbox!.AppendAsync(new AppendRequest(message, MessageFlags.None)))!.Value.Id;
+    });
+
+    private Task<byte[]> StoredAsync(uint uid) => AsOwnerAsync(async imap =>
+    {
+        await imap.Inbox!.OpenAsync(FolderAccess.ReadOnly);
+        using var copy = new MemoryStream();
+        await (await imap.Inbox.GetStreamAsync(new UniqueId(uid), "")).CopyToAsync(copy);
+        return copy.ToArray();
+    });
+
+    [ImapFact]
+    public async Task Tests_and_lists_folders_over_tls_and_starttls()
+    {
+        await AsOwnerAsync(async imap => await imap.GetFolder(imap.PersonalNamespaces[0]).CreateAsync("Räkningar", true));
+
+        foreach (var security in new[] { ImapSecurity.Tls, ImapSecurity.StartTls })
+        {
+            var result = await ImapConnectionType.TestAsync(Client(security), CancellationToken.None);
+            Assert.Equal(ConnectionTestStatus.Passed, result.Status);
+            Assert.Equal(3, result.Checks.Count);
+        }
+        await using var client = Client();
+        var folders = await client.ListFoldersAsync(CancellationToken.None);
+        Assert.Equal("INBOX", folders[0].Path);
+        Assert.Contains(folders, f => f.Path == "Räkningar");
+        Assert.Equal(folders.Select(f => f.Path), (await client.ListOptionsAsync("folders", null, CancellationToken.None)).Select(o => o.Value));
+
+        Assert.Equal("reachable", Assert.Single((await ImapConnectionType.TestAsync(Client(trusted: false), CancellationToken.None)).Checks).Id);
+        Assert.Equal(CheckStatus.Failed, (await ImapConnectionType.TestAsync(Client(password: "wrong"), CancellationToken.None)).Checks[1].Status);
+    }
+
+    [ImapFact]
+    public async Task Reads_only_headers_after_the_given_message()
+    {
+        await DeliverAsync("Old");
+        await using var client = Client();
+        var end = await client.GetEndAsync("INBOX", CancellationToken.None);
+        Assert.Empty((await client.ReadHeadersAsync("INBOX", end, 10, CancellationToken.None)).Messages);
+
+        await DeliverAsync("First ä");
+        await DeliverAsync("Second");
+        await DeliverAsync("Third");
+        var page = await client.ReadHeadersAsync("INBOX", end, 2, CancellationToken.None);
+        var rest = await client.ReadHeadersAsync("INBOX", page.Next, 2, CancellationToken.None);
+        var done = await client.ReadHeadersAsync("INBOX", rest.Next, 2, CancellationToken.None);
+
+        Assert.Equal(["First ä", "Second"], page.Messages.Select(m => m.Subject));
+        Assert.True(page.More);
+        var third = Assert.Single(rest.Messages);
+        Assert.Equal(rest.Next, third.Position);
+        Assert.False(rest.More);
+        Assert.Empty(done.Messages);
+        Assert.Equal(rest.Next, done.Next);
+        Assert.Equal([new EmailAddress("bills@example.com", "Åsa Energy")], third.From);
+        Assert.Equal([new EmailAddress("alias@example.com")], third.To);
+        Assert.Equal([new EmailAddress("bo@example.com", "Bo")], third.Cc);
+        Assert.Equal("5@example.com", third.MessageId);
+        Assert.True(third.Size > 0);
+        Assert.True(third.ReceivedAt > DateTimeOffset.UtcNow.AddHours(-1));
+    }
+
+    [ImapFact]
+    public async Task Copies_a_message_byte_for_byte_and_leaves_it_unread_and_in_place()
+    {
+        const int part = ImapConnectionType.Client.PartBytes;
+        var small = await DeliverAsync("Small");
+        var overhead = (await StoredAsync(small)).Length - "Hello".Length;
+        var large = await DeliverAsync("Large", string.Concat(Enumerable.Repeat("0123456789abcde\n", (part * 2 + 5000) / 17)));
+        var exact = await DeliverAsync("Exact", new string('x', part - overhead));
+        await using var client = Client();
+        var validity = (await client.GetEndAsync("INBOX", CancellationToken.None)).Validity;
+
+        foreach (var uid in new[] { small, large, exact })
+        {
+            using var copy = new MemoryStream();
+            var length = await client.CopyMessageAsync("INBOX", new(validity, uid), copy, 10 * part, CancellationToken.None);
+            var stored = await StoredAsync(uid);
+            Assert.Equal(stored.Length, length);
+            Assert.Equal(stored, copy.ToArray());
+        }
+        await client.ReadHeadersAsync("INBOX", new(validity, 0), 10, CancellationToken.None);
+
+        var tooLarge = await Assert.ThrowsAsync<NodeException>(() => client.CopyMessageAsync("INBOX", new(validity, large), Stream.Null, part, CancellationToken.None));
+        var missing = await Assert.ThrowsAsync<NodeException>(() => client.CopyMessageAsync("INBOX", new(validity, exact + 50), Stream.Null, part, CancellationToken.None));
+        var folder = await Assert.ThrowsAsync<NodeException>(() => client.GetEndAsync("Nowhere", CancellationToken.None));
+        Assert.Equal(["message_too_large", "message_missing", "mailbox_folder_missing"], [tooLarge.Code, missing.Code, folder.Code]);
+
+        var flags = await AsOwnerAsync(async imap =>
+        {
+            await imap.Inbox!.OpenAsync(FolderAccess.ReadOnly);
+            return (await imap.Inbox.FetchAsync(0, -1, MessageSummaryItems.UniqueId | MessageSummaryItems.Flags)).ToDictionary(m => m.UniqueId.Id, m => m.Flags!.Value);
+        });
+        Assert.Equal([small, large, exact], flags.Keys.Order());
+        Assert.All(flags.Values, f => Assert.Equal(MessageFlags.None, f & ~MessageFlags.Recent));
+    }
+
+    private sealed class ImapFactAttribute : FactAttribute
+    {
+        public ImapFactAttribute()
+        {
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AVENVAIL_TEST_IMAP_PASSWORD")))
+            {
+                Skip = "Set AVENVAIL_TEST_IMAP_PASSWORD to run against a mail server that takes any user name with that password.";
+            }
+        }
+    }
+}

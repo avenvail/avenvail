@@ -1209,6 +1209,51 @@ public sealed class ConnectionTests : IAsyncLifetime
         Assert.Contains("RCPT TO:<avenvail@example.com>", server.Commands);
     }
 
+    private async Task<Guid> InboxAsync(int port) => (await ApiJsonAsync(HttpMethod.Post, "/api/v1/connections",
+        new { typeId = "avenvail.email.imap", name = "Inbox", settings = new { host = "127.0.0.1", port, address = "ana@example.com", password = "secret-1" } }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+    [Fact]
+    public async Task An_inbox_asks_for_the_password_again_when_its_server_changes()
+    {
+        await using var elsewhere = new ScriptedImapServer();
+        var id = await InboxAsync(993);
+
+        await ApiJsonAsync(HttpMethod.Patch, $"/api/v1/connections/{id}", new { settings = new { host = "127.0.0.1", port = 993, username = "ana", password = "" } });
+        var moved = new { host = "127.0.0.1", port = elsewhere.Port, password = "" };
+        var saved = await ApiJsonAsync(HttpMethod.Patch, $"/api/v1/connections/{id}", new { settings = moved }, HttpStatusCode.UnprocessableEntity);
+        var tested = await ApiJsonAsync(HttpMethod.Post, "/api/v1/connections/draft/test", new { connectionId = id, settings = moved }, HttpStatusCode.UnprocessableEntity);
+
+        foreach (var refused in new[] { saved, tested })
+        {
+            var issue = Assert.Single(refused.GetProperty("args").GetProperty("issues").EnumerateArray());
+            Assert.Equal("secret_required_again", issue.GetProperty("code").GetString());
+            Assert.Equal("/password", issue.GetProperty("path").GetString());
+        }
+        Assert.Equal(0, elsewhere.Sessions);
+        Assert.Equal("imap://127.0.0.1:993/", (await ApiJsonAsync(HttpMethod.Get, $"/api/v1/connections/{id}")).GetProperty("endpoint").GetString());
+
+        await ApiJsonAsync(HttpMethod.Patch, $"/api/v1/connections/{id}", new { settings = new { host = "127.0.0.1", port = elsewhere.Port, password = "secret-2" } });
+        var untrusted = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/connections/{id}/test");
+        Assert.Contains("certificate", Assert.Single(untrusted.GetProperty("lastTest").GetProperty("checks").EnumerateArray()).GetProperty("message").GetString());
+        Assert.Empty(elsewhere.Commands);
+    }
+
+    [Fact]
+    public async Task Another_administrator_cannot_use_an_inbox_or_list_its_folders()
+    {
+        await using var server = new ScriptedImapServer();
+        var id = await InboxAsync(server.Port);
+        _factory.CreateUser("other-admin", UserRole.Admin);
+        _cookie = await _factory.LoginAsync("other-admin");
+
+        await ApiJsonAsync(HttpMethod.Get, $"/api/v1/connections/{id}", expected: HttpStatusCode.NotFound);
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/connections/{id}/test", expected: HttpStatusCode.NotFound);
+        await ApiJsonAsync(HttpMethod.Get, $"/api/v1/connections/{id}/options/folders", expected: HttpStatusCode.NotFound);
+        await ApiJsonAsync(HttpMethod.Post, "/api/v1/connections/draft/test", new { connectionId = id, settings = new { } }, HttpStatusCode.NotFound);
+        await ApiJsonAsync(HttpMethod.Patch, $"/api/v1/connections/{id}", new { name = "Mine" }, HttpStatusCode.NotFound);
+        Assert.Equal(0, server.Sessions);
+    }
+
     [Fact]
     public async Task A_connection_type_returning_the_wrong_client_fails_the_step()
     {

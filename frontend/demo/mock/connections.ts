@@ -83,13 +83,14 @@ export function connectionHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleDeleteConnection, () => {
 			throw unavailable()
 		}),
+		// Before the saved connection's test, whose path also matches /connections/draft/test.
+		on(H.handleTestDraftConnection, () => {
+			throw unavailable()
+		}),
 		on(H.handleTestConnection, ({ params }) => {
 			const connection = findConnection(store, params.id)
 			connection.lastTest = unverified(store)
 			return view(store, connection)
-		}),
-		on(H.handleTestDraftConnection, () => {
-			throw unavailable()
 		}),
 		on(H.handleGetConnectionUsage, () => ({ items: [] })),
 		on(H.handleListInheritingWorkflows, () => ({ items: [] })),
