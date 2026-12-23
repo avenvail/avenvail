@@ -1839,6 +1839,67 @@
       "check-for-updates": {
         "name": "Update check",
         "description": "Asks GitHub whether a newer Avenvail release is out. Turn it off in Settings › About."
+      },
+      "search": {
+        "reconcile": {
+          "name": "Search index check",
+          "description": "Compares the search index with your files and repairs anything missing or out of date."
+        }
+      },
+      "transcription": {
+        "cleanup": {
+          "name": "Transcription cleanup",
+          "description": "Removes old transcription jobs and temporary audio, and closes jobs that stopped partway."
+        },
+        "submit": {
+          "name": "Send audio for transcription"
+        },
+        "poll": {
+          "name": "Get transcription result"
+        },
+        "retranscribe": {
+          "name": "Transcribe files again"
+        }
+      },
+      "workflow": {
+        "prune": {
+          "name": "Workflow history cleanup",
+          "description": "Removes workflow run data and quarantined uploads past their retention, and closes runs that stopped partway."
+        },
+        "step": {
+          "name": "Workflow step",
+          "long": {
+            "name": "Long workflow step"
+          }
+        },
+        "dispatch": {
+          "name": "Start workflows for an event"
+        },
+        "trigger": {
+          "name": "Start a workflow"
+        },
+        "finalize": {
+          "name": "Finish a workflow run"
+        }
+      },
+      "media": {
+        "encode": {
+          "release": {
+            "name": "Encoding cleanup"
+          }
+        }
+      },
+      "import": {
+        "name": "Import"
+      },
+      "watched-folder": {
+        "name": "Watched folder"
+      },
+      "process-bulk": {
+        "name": "File processing changes"
+      },
+      "redetect-file-types": {
+        "name": "File type detection"
       }
     },
     "processorJob": "File processing ({id})"
