@@ -40,6 +40,7 @@ export const triggerIcons: Record<string, string> = {
 	'avenvail.core.field-changed@1': 'i-lucide-text-cursor-input',
 	'avenvail.core.schedule@1': 'i-lucide-clock',
 	'avenvail.core.webhook@1': 'i-lucide-webhook',
+	'avenvail.core.email-received@1': 'i-lucide-mail-open',
 	'avenvail.core.manual@1': 'i-lucide-play',
 	'avenvail.core.file-processed@1': 'i-lucide-list-checks',
 }

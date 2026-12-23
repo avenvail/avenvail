@@ -109,6 +109,7 @@
     "job_active": "A queued or running job can't be removed.",
     "job_running": "This job is running now.",
     "test_file_required": "Choose a file to test with.",
+    "test_email_required": "Choose an email saved as an .eml file, or test with the sample email.",
     "test_filtered": "The trigger wouldn't start for this file. Choose another file or change the trigger's settings.",
     "workflow_run_limit": "Too many runs are unfinished. Try again when some have finished.",
     "intake_unavailable": "This token's intake workflow isn't available. It may be disabled, deleted or unpublished.",
@@ -2371,6 +2372,7 @@
       "start": "Start test",
       "error": "Couldn't start the test",
       "status": "Test on {file}: {state}",
+      "statusNoFile": "Test: {state}",
       "details": "Details",
       "clear": "Clear test results",
       "stepResult": "Test result: {state}",
@@ -2381,6 +2383,11 @@
       "externalProcessing": "Allow sending content to outside services",
       "externalProcessingHelp": "Steps that send file content or text to a service for processing really send it.",
       "externalBadge": "Reaches outside",
+      "helpEmail": "Runs the current draft on an email. Changes stay in the test and don't touch your library or mailbox.",
+      "email": "Email",
+      "emailHelp": "The sample matches your filters. You can also choose an .eml file from your library.",
+      "sampleEmail": "Sample email",
+      "minimalHistory": "Run history is Minimal, so the test shows whether each step worked but not what it produced. To see values while you build, choose Everything in the workflow's settings.",
       "helpNoFile": "Runs the current draft. Changes stay in the test and don't touch your library.",
       "body": "Request body",
       "bodyHelp": "What the webhook receives in this test. JSON is read as JSON, anything else as text."
@@ -2563,6 +2570,7 @@
         "settings": "the {items}"
       },
       "sendsTo": "Sends {data} to {where}.",
+      "sendsEmail": "That includes content from the email that started the run.",
       "changesOutside": "Makes a change at {where}.",
       "toHost": "{name} ({host})",
       "toService": "the connection you choose",
@@ -2630,6 +2638,7 @@
         "standardHelp": "States, timing, outputs and logs.",
         "minimal": "Minimal",
         "minimalHelp": "States, timing and error codes only.",
+        "emailHelp": "Minimal keeps nothing from the email, not even in error messages. With the other choices, later steps can show email content in their outputs and logs.",
         "failures": "Details for failures",
         "failuresHelp": "Outputs and logs only for failed steps."
       },

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
@@ -12,8 +13,10 @@ using Avenvail.Api.Files;
 using Avenvail.Api.Library;
 using Avenvail.Api.Processing;
 using Avenvail.Api.Security;
+using Avenvail.Api.Storage;
 using Avenvail.Api.Transcription;
 using Avenvail.Plugins.Capabilities;
+using Avenvail.Plugins.Documents;
 using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Workflows;
@@ -337,7 +340,7 @@ public static class WorkflowEndpoints
 
     /// <summary>Validates the draft, snapshots it and runs the snapshot on a file in the run's test workspace.</summary>
     private static async Task<IResult> TestAsync(
-        Guid id, TestRequest body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, WorkflowStarter starter, NodeRegistry registry, CancellationToken ct)
+        Guid id, TestRequest body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, WorkflowStarter starter, NodeRegistry registry, IServiceProvider services, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -350,38 +353,96 @@ public static class WorkflowEndpoints
             return ApiProblems.Result(StatusCodes.Status422UnprocessableEntity, "workflow_invalid", "Fix the problems in the workflow before testing it.",
                 new { issues = result.Issues });
         }
-        var payloadTrigger = registry.Find(result.Definition!.Trigger.Type)?.Descriptor as IPayloadTrigger;
+        var trigger = registry.Find(result.Definition!.Trigger.Type)?.Descriptor;
+        if (trigger is EmailReceivedTrigger)
+        {
+            return await TestEmailAsync(workflow, draft.Definition, result.Definition, body, db, starter, services, ct);
+        }
+        var payloadTrigger = trigger as IPayloadTrigger;
         var needsFile = payloadTrigger?.UsesFile(result.Definition.Trigger.Settings) ?? true;
         if (needsFile && body.FileId is null)
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "test_file_required", "Choose a file to test with.");
         }
         var fileId = needsFile ? body.FileId : null;
-        var snapshot = new WorkflowRevision
-        {
-            WorkflowId = id,
-            Definition = draft.Definition,
-            TriggerType = result.Definition.Trigger.Type,
-            Test = true,
-        };
-        db.WorkflowRevisions.Add(snapshot);
-        await db.SaveChangesAsync(ct);
+        var snapshot = await SnapshotAsync(db, id, draft.Definition, result.Definition, ct);
         var payload = payloadTrigger?.TestPayload(workflow.OwnerId, fileId, body.Body, result.Definition.Trigger.Settings, DateTime.UtcNow)
             ?? new JsonObject { ["fileId"] = fileId, ["ownerId"] = workflow.OwnerId };
         if (body.TagId is { } tagId)
         {
             payload["tagId"] = tagId;
         }
-        var loaded = await WorkflowEngine.LoadRevisionAsync(db, snapshot.Id, ct);
         var switches = new TestSwitches(body.ExternalProcessing ?? false, body.ExternalMutations ?? false);
         var started = workflow.Kind == WorkflowKinds.Intake
-            ? await starter.StartIntakeTestAsync(workflow, loaded, fileId!.Value, switches, ct)
-            : await starter.StartTestAsync(workflow, loaded, payload, switches, ct);
+            ? await starter.StartIntakeTestAsync(workflow, snapshot, fileId!.Value, switches, ct)
+            : await starter.StartTestAsync(workflow, snapshot, payload, switches, ct);
+        return await TestResultAsync(db, snapshot, started, ct);
+    }
+
+    private static async Task<LoadedRevision> SnapshotAsync(AvenvailDbContext db, Guid workflowId, string json, WorkflowDefinition definition, CancellationToken ct)
+    {
+        var snapshot = new WorkflowRevision { WorkflowId = workflowId, Definition = json, TriggerType = definition.Trigger.Type, Test = true };
+        db.WorkflowRevisions.Add(snapshot);
+        await db.SaveChangesAsync(ct);
+        return await WorkflowEngine.LoadRevisionAsync(db, snapshot.Id, ct);
+    }
+
+    /// <summary>Tests an Email received workflow on an email in the library, or on a made-up one that passes its filters.</summary>
+    private static async Task<IResult> TestEmailAsync(
+        Workflow workflow, string json, WorkflowDefinition definition, TestRequest body, AvenvailDbContext db, WorkflowStarter starter, IServiceProvider services, CancellationToken ct)
+    {
+        Func<Stream, CancellationToken, Task> copyTo;
+        DateTime? receivedAt = null;
+        if (body.FileId is { } fileId)
+        {
+            var file = await db.Files.AsNoTracking().Include(f => f.Blob)
+                .SingleOrDefaultAsync(f => f.Id == fileId && f.OwnerId == workflow.OwnerId && f.State == FileState.Active, ct);
+            if (file?.Blob is not { } blob || file.MimeType != ContentTypes.Email)
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "test_email_required", "Choose an email saved as an .eml file, or test with the sample email.");
+            }
+            var limit = services.GetRequiredService<IOptions<AvenvailOptions>>().Value.Workflows.EmailMaxMessageBytes;
+            if (file.Size > limit)
+            {
+                return Unreadable(EmailReader.TooLarge(limit));
+            }
+            copyTo = async (target, token) =>
+            {
+                await using var source = await services.GetRequiredService<IStorageProvider>().OpenReadAsync(blob.ObjectKey, null, token);
+                await source.CopyToAsync(target, token);
+            };
+        }
+        else
+        {
+            receivedAt = DateTime.UtcNow;
+            copyTo = async (target, token) =>
+            {
+                using var sample = EmailReceivedTrigger.Sample(EmailReceivedTrigger.Read(definition.Trigger.Settings), receivedAt.Value);
+                await sample.WriteToAsync(target, token);
+            };
+        }
+        var snapshot = await SnapshotAsync(db, workflow.Id, json, definition, ct);
+        try
+        {
+            var switches = new TestSwitches(body.ExternalProcessing ?? false, body.ExternalMutations ?? false);
+            return await TestResultAsync(db, snapshot, await starter.StartEmailAsync(workflow, snapshot, copyTo, receivedAt, null, switches, ct), ct);
+        }
+        catch (NodeException e)
+        {
+            await db.WorkflowRevisions.Where(r => r.Id == snapshot.Revision.Id).ExecuteDeleteAsync(ct);
+            return Unreadable(e);
+        }
+
+        static IResult Unreadable(NodeException e) => ApiProblems.Result(StatusCodes.Status422UnprocessableEntity, e.Code, e.Message);
+    }
+
+    private static async Task<IResult> TestResultAsync(AvenvailDbContext db, LoadedRevision snapshot, WorkflowStarter.Started started, CancellationToken ct)
+    {
         if (started.RunId is { } runId)
         {
             return Results.Ok(new TestStarted(runId));
         }
-        await db.WorkflowRevisions.Where(r => r.Id == snapshot.Id).ExecuteDeleteAsync(ct);
+        await db.WorkflowRevisions.Where(r => r.Id == snapshot.Revision.Id).ExecuteDeleteAsync(ct);
         return started.Outcome == StartOutcome.LimitReached
             ? ApiProblems.Result(StatusCodes.Status429TooManyRequests, "workflow_run_limit", "Too many runs are unfinished. Try again when some have finished.")
             : ApiProblems.Result(StatusCodes.Status409Conflict, "test_filtered", "The trigger wouldn't start for this file. Choose another file or change the trigger's settings.");

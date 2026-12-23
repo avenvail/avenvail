@@ -1,8 +1,8 @@
 <template>
-	<UModal v-model:open="open" :title="t('automations.test.title')" :description="t(needsFile ? 'automations.test.help' : 'automations.test.helpNoFile')">
+	<UModal v-model:open="open" :title="t('automations.test.title')" :description="t(needsFile ? 'automations.test.help' : sampleEmail ? 'automations.test.helpEmail' : 'automations.test.helpNoFile')">
 		<template #body>
 			<form id="workflow-test" class="space-y-4" @submit.prevent="submit">
-				<UFormField v-if="needsFile" :label="t('automations.test.file')" required>
+				<UFormField v-if="needsFile || sampleEmail" :label="t(sampleEmail ? 'automations.test.email' : 'automations.test.file')" :help="sampleEmail ? t('automations.test.emailHelp') : undefined" :required="needsFile">
 					<template #hint>
 						<AppDocsLink path="/automations/testing" />
 					</template>
@@ -28,6 +28,9 @@
 				<UFormField v-if="needsTag" :label="t('automations.test.tag')" :help="t('automations.test.tagHelp')" required>
 					<USelectMenu v-model="tagId" :items="tagItems" value-key="value" :placeholder="t('automations.values.chooseTag')" class="w-full" data-testid="test-tag" />
 				</UFormField>
+				<p v-if="minimalHistory" class="text-sm text-muted" data-testid="test-minimal-history">
+					{{ t('automations.test.minimalHistory') }}
+				</p>
 				<div v-if="external?.processing || external?.mutations" class="space-y-3 border-t border-default pt-4">
 					<p class="text-sm text-muted">
 						{{ t('automations.test.externalHelp') }}
@@ -69,9 +72,11 @@ const props = withDefaults(defineProps<{
 	needsTag: boolean
 	needsFile?: boolean
 	sampleBody?: boolean
+	sampleEmail?: boolean
+	minimalHistory?: boolean
 	busy: boolean
 	external?: { processing: boolean, mutations: boolean }
-}>(), { needsFile: true, sampleBody: false })
+}>(), { needsFile: true, sampleBody: false, sampleEmail: false, minimalHistory: false })
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ start: [fileId: string | null, tagId: string | null, switches: { externalProcessing: boolean, externalMutations: boolean }, body?: unknown] }>()
 
@@ -80,7 +85,8 @@ const { tags, refresh: refreshTags, loaded: tagsLoaded } = useTags()
 
 const allowProcessing = ref(false)
 const allowMutations = ref(false)
-const fileId = ref<string | undefined>()
+const sample = 'sample'
+const fileId = ref<string | undefined>(props.sampleEmail ? sample : undefined)
 const tagId = ref<string | undefined>()
 const search = ref('')
 const files = ref<FileItem[]>([])
@@ -91,7 +97,7 @@ const body = ref('')
 async function find() {
 	loading.value = true
 	try {
-		files.value = (await Api.listFiles({ query: { q: search.value || undefined, sort: hasSearchWords(search.value) ? 'best' : undefined, limit: 20 } })).data.items
+		files.value = (await Api.listFiles({ query: { q: (props.sampleEmail ? `type:document eml ${search.value}` : search.value) || undefined, sort: hasSearchWords(search.value) ? 'best' : undefined, limit: 20 } })).data.items
 		invalid.value = null
 	}
 	catch (e) {
@@ -114,17 +120,22 @@ watch(open, (value) => {
 	if (!value) return
 	allowProcessing.value = false
 	allowMutations.value = false
-	if (props.needsFile) find()
+	fileId.value ??= props.sampleEmail ? sample : undefined
+	if (props.needsFile || props.sampleEmail) find()
 	if (props.needsTag && !tagsLoaded.value) refreshTags().catch(() => {})
 }, { immediate: true })
 
-const fileItems = computed(() => files.value.map(f => ({ label: f.name, value: f.id, icon: fileIcon(f.mimeType) })))
+const fileItems = computed(() => [
+	...(props.sampleEmail ? [{ label: t('automations.test.sampleEmail'), value: sample, icon: 'i-lucide-flask-conical' }] : []),
+	...files.value.filter(f => !props.sampleEmail || f.mimeType === 'message/rfc822').map(f => ({ label: f.name, value: f.id, icon: fileIcon(f.mimeType) })),
+])
 const tagItems = computed(() => tags.value.map(tag => ({ label: tag.name, value: tag.id })))
 const ready = computed(() => (!props.needsFile || !!fileId.value) && (!props.needsTag || !!tagId.value))
 
 function submit() {
 	if (!ready.value) return
 	const switches = { externalProcessing: allowProcessing.value, externalMutations: allowMutations.value }
-	emit('start', props.needsFile ? fileId.value! : null, tagId.value ?? null, switches, props.sampleBody ? sampleValue(body.value) : undefined)
+	const chosen = (props.needsFile || props.sampleEmail) && fileId.value !== sample ? fileId.value : undefined
+	emit('start', chosen ?? null, tagId.value ?? null, switches, props.sampleBody ? sampleValue(body.value) : undefined)
 }
 </script>

@@ -127,6 +127,7 @@ async function seed(browser, a) {
 		ocr: await a.post('/api/v1/connections', { typeId: 'avenvail.ocr.worker', presetId: 'avenvail-ocr', name: 'Avenvail OCR', settings: { url: 'http://avenvail-ocr.home.arpa:8080', apiKey: 'demo-placeholder' } }),
 		nas: await a.post('/api/v1/connections', { typeId: 'avenvail.webdav.server', presetId: 'nextcloud', name: 'Home NAS', settings: { url: 'https://nas.home.arpa/remote.php/dav/files/maya/Avenvail/', username: 'maya', password: 'demo-placeholder' } }),
 		phone: await a.post('/api/v1/connections', { typeId: 'avenvail.notifications.ntfy', name: 'Phone', settings: { url: 'https://ntfy.home.arpa', topic: 'maya-uploads', markdown: false } }),
+		mail: await a.post('/api/v1/connections', { typeId: 'avenvail.email.imap', presetId: 'imap', name: 'Family mail', settings: { address: 'maya@example.com', password: 'demo-placeholder', host: 'mail.home.arpa' } }),
 		home: await a.post('/api/v1/connections', { typeId: 'avenvail.homeassistant.server', name: 'Home Assistant', settings: { url: 'http://homeassistant.home.arpa:8123', token: 'demo-placeholder' } }),
 		transcribe: await a.post('/api/v1/connections', { typeId: 'avenvail.transcription.worker', presetId: 'avenvail-transcription', name: 'Avenvail Transcription', settings: { url: 'http://avenvail-transcribe.home.arpa:8080', apiKey: 'demo-placeholder', model: 'small' } }),
 	}

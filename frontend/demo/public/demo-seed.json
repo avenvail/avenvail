@@ -6910,6 +6910,54 @@
 			"usage": {
 				"items": []
 			}
+		},
+		{
+			"detail": {
+				"id": "01a270ba-5868-7988-add3-0e6d61696c01",
+				"typeId": "avenvail.email.imap",
+				"presetId": "imap",
+				"hosting": "self-hosted",
+				"installed": true,
+				"name": "Family mail",
+				"settings": {
+					"host": "mail.home.arpa",
+					"address": "maya@example.com",
+					"password": {
+						"set": true
+					}
+				},
+				"features": {
+					"inbox@1": []
+				},
+				"provides": [
+					{
+						"key": "inbox@1",
+						"id": "inbox",
+						"version": 1,
+						"name": "Email inbox",
+						"features": []
+					}
+				],
+				"endpoint": "imap://mail.home.arpa:993/",
+				"allowPrivateNetwork": false,
+				"limits": {
+					"perMinute": null,
+					"perDay": null,
+					"concurrent": null,
+					"tokensPerDay": null
+				},
+				"lastTest": null,
+				"today": null,
+				"usedBy": [],
+				"revision": 1,
+				"createdAt": "2026-12-13T18:46:30.2759274Z",
+				"updatedAt": "2026-12-13T18:46:30.2759274Z",
+				"timeoutSeconds": null,
+				"destination": null
+			},
+			"usage": {
+				"items": []
+			}
 		}
 	],
 	"catalog": {
@@ -10133,6 +10181,321 @@
 				"surface": "inline",
 				"initialSettings": null,
 				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.core.email-received@1",
+				"id": "avenvail.core.email-received",
+				"version": 1,
+				"kind": "trigger",
+				"category": "triggers",
+				"name": "Email received",
+				"description": "Runs when a matching email arrives in a mailbox folder.",
+				"details": "",
+				"icon": "i-lucide-mail-open",
+				"pluginId": "avenvail.core",
+				"pluginRelease": "1.0.0+523b1bb65345dbcbacd0480b06de1966ed160630",
+				"outputs": [
+					{
+						"name": "from",
+						"type": "string",
+						"sensitive": true,
+						"label": null,
+						"description": "The sender's email address. Senders can fake it.",
+						"mayBeEmpty": true,
+						"example": "billing@example.com",
+						"format": null
+					},
+					{
+						"name": "fromName",
+						"type": "string",
+						"sensitive": true,
+						"label": null,
+						"description": "The name the sender goes by.",
+						"mayBeEmpty": true,
+						"example": "Example Billing",
+						"format": null
+					},
+					{
+						"name": "to",
+						"type": "string-list",
+						"sensitive": true,
+						"label": null,
+						"description": "The addresses in To, up to 100.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "cc",
+						"type": "string-list",
+						"sensitive": true,
+						"label": null,
+						"description": "The addresses in Cc, up to 100.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "subject",
+						"type": "string",
+						"sensitive": true,
+						"label": null,
+						"description": null,
+						"mayBeEmpty": true,
+						"example": "Your October invoice",
+						"format": null
+					},
+					{
+						"name": "receivedAt",
+						"type": "date-time",
+						"sensitive": false,
+						"label": null,
+						"description": "When the mailbox received the email.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "messageId",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "The id the sender's mail server gave the email.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "text",
+						"type": "string",
+						"sensitive": true,
+						"label": null,
+						"description": "The email's text, up to 32 KB. An email with only HTML is turned into text.",
+						"mayBeEmpty": true,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "textTruncated",
+						"type": "boolean",
+						"sensitive": false,
+						"label": null,
+						"description": "Whether the email has more text than Text holds. Message has all of it.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "attachmentCount",
+						"type": "number",
+						"sensitive": false,
+						"label": null,
+						"description": null,
+						"mayBeEmpty": false,
+						"example": "2",
+						"format": null
+					},
+					{
+						"name": "attachments",
+						"type": "list",
+						"sensitive": true,
+						"label": null,
+						"description": "The name, mimeType and size of each attachment, up to 100.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					},
+					{
+						"name": "message",
+						"type": "content",
+						"sensitive": true,
+						"label": null,
+						"description": "The original email with its attachments, for Save file.",
+						"mayBeEmpty": false,
+						"example": null,
+						"format": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "inbox",
+							"x-capability-version": 1,
+							"x-features": [],
+							"title": "Connection",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "Choose a mailbox"
+						},
+						"folder": {
+							"x-type": "string",
+							"type": "string",
+							"x-connection-options": {
+								"list": "folders",
+								"connection": "connection",
+								"filterBy": null
+							},
+							"maxLength": 500,
+							"title": "Folder",
+							"description": "A folder or label your mail app sorts email into works best.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "Choose a folder",
+							"x-summary": true
+						},
+						"from": {
+							"x-type": "string-list",
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"maxItems": 50,
+							"title": "From",
+							"description": "Email addresses, or whole domains such as example.com. A subdomain needs its own entry.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "Anyone"
+						},
+						"to": {
+							"x-type": "string-list",
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"maxItems": 50,
+							"title": "To",
+							"description": "Addresses or domains in To or Cc.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "Any address"
+						},
+						"subject": {
+							"x-type": "string-list",
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"maxItems": 50,
+							"title": "Subject contains",
+							"description": "Any one of these words or phrases. Upper and lower case count as the same.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-placeholder": "Any subject"
+						},
+						"attachments": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"any",
+								"with",
+								"without",
+								"types"
+							],
+							"default": "any",
+							"title": "Attachments",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-choices": [
+								{
+									"value": "any",
+									"label": "With or without",
+									"help": null,
+									"workflowKind": null
+								},
+								{
+									"value": "with",
+									"label": "With attachments",
+									"help": null,
+									"workflowKind": null
+								},
+								{
+									"value": "without",
+									"label": "Without attachments",
+									"help": null,
+									"workflowKind": null
+								},
+								{
+									"value": "types",
+									"label": "With certain file types",
+									"help": null,
+									"workflowKind": null
+								}
+							]
+						},
+						"attachmentTypes": {
+							"x-type": "string-list",
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"maxItems": 20,
+							"title": "File types",
+							"description": "Runs when at least one attachment is one of these.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-editor": "file-types",
+							"x-visible-when": {
+								"setting": "attachments",
+								"equals": "types"
+							}
+						}
+					},
+					"required": [
+						"connection",
+						"folder"
+					]
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "none",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": "library",
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": [
+					"library"
+				],
+				"aliases": [],
+				"keywords": [
+					"email",
+					"mail",
+					"inbox",
+					"imap",
+					"message",
+					"attachment",
+					"incoming"
+				],
+				"suggestedNext": {},
+				"groups": [],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": false
 			},
 			{
 				"type": "avenvail.core.field-changed@1",

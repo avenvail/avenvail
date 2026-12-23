@@ -109,15 +109,20 @@ export function useWorkflowEditing(o: WorkflowEditingOptions) {
 
 	/**
 	 * Fills required settings with the closest matching value, except ones picked from a connection's list or a date picker. In an intake workflow, a step that reads the run's file
-	 * unless given content also gets content, since the upload isn't a saved file yet.
+	 * unless given content also gets content, since the upload isn't a saved file yet. Runs an email starts have no file, so there a step's file
+	 * comes from an earlier step, or the step gets content when none saved one.
 	 */
 	function suggest(stepId: string, node: NodeItem, settings: Record<string, unknown>) {
 		const choices = valuesFor(o.graph.value, stepId, o.outputsOf, o.fields())
 		const paths = new Set<string>()
 		const properties = Object.entries(node.settings.properties ?? {})
+		const fileless = !!o.definition.value && startsFromEmail(o.definition.value)
+		const needsFile = fileless && properties.some(([key, s]) => key === 'target' && s['x-type'] === 'file')
+		const savedFile = needsFile ? suggestValue(choices, 'file') : null
 		const readsUpload = o.definition.value?.kind === 'intake' && properties.some(([, s]) => s['x-type'] === 'file')
 		for (const [key, schema] of properties) {
 			const wanted = node.settings.required?.includes(key) || (readsUpload && schema['x-type'] === 'content')
+				|| (needsFile && (savedFile ? key === 'target' : schema['x-type'] === 'content'))
 			if (!wanted || settings[key] !== undefined) continue
 			if (schema['x-type'] === 'list' && !scalarItem(schema)) settings[key] = [{}]
 			if (!schema['x-bindable'] || schema['x-connection-options'] || schema['x-editor'] === 'date-or-time') continue

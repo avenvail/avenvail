@@ -25,9 +25,11 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 	const triggerId = computed(() => o.findNode(o.definition.value?.trigger.type)?.id)
 	const needsTag = computed(() => triggerId.value === 'avenvail.core.tag-added')
 	const sampleBody = computed(() => triggerId.value === 'avenvail.core.webhook')
+	const sampleEmail = computed(() => !!o.definition.value && startsFromEmail(o.definition.value))
+	const minimalHistory = computed(() => !!o.definition.value && (o.definition.value.options?.history ?? defaultHistory(o.definition.value)) === 'minimal')
 	const needsFile = computed(() => {
 		const files = o.definition.value?.trigger.settings?.files ?? 'none'
-		if (triggerId.value === 'avenvail.core.upload-quarantined') return false
+		if (triggerId.value === 'avenvail.core.upload-quarantined' || sampleEmail.value) return false
 		if (triggerId.value === 'avenvail.core.schedule' || sampleBody.value) return files !== 'none'
 		return true
 	})
@@ -93,6 +95,8 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 		needsTag,
 		needsFile,
 		sampleBody,
+		sampleEmail,
+		minimalHistory,
 		testStates,
 		testStep,
 		testHistory,

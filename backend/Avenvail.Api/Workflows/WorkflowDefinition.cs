@@ -50,7 +50,9 @@ public sealed partial class WorkflowDefinition
     public const int MaxSteps = 50;
     public const int MaxEdges = 100;
     public const int MaxBytes = 256 * 1024;
-    public static readonly string[] HistoryModes = ["standard", "minimal", "failures"];
+    public const string StandardHistory = "standard";
+    public const string MinimalHistory = "minimal";
+    public static readonly string[] HistoryModes = [StandardHistory, MinimalHistory, "failures"];
     public static readonly string[] OnErrorModes = ["fail", "continue", "route"];
 
     public int Version { get; init; } = SchemaVersion;
@@ -213,7 +215,7 @@ public sealed partial class WorkflowDefinition
             issues.Add(ValidationIssue.Error("too_many_edges", $"A workflow can have at most {MaxEdges} edges.", path: "/edges"));
         }
 
-        var options = ParseOptions(o["options"] as JsonObject, kind, issues);
+        var options = ParseOptions(o["options"] as JsonObject, kind, trigger, issues);
         if (trigger is null || kind is null)
         {
             return null;
@@ -270,10 +272,13 @@ public sealed partial class WorkflowDefinition
         return new StepDefinition(id, type, name, settings, onError);
     }
 
-    private static WorkflowOptions ParseOptions(JsonObject? o, string? kind, List<ValidationIssue> issues)
+    /// <summary>The history a workflow keeps when it doesn't say: little for email, whose text would otherwise show in every step that passes it on.</summary>
+    private static string DefaultHistory(string? triggerId) => triggerId == EmailReceivedTrigger.TypeId ? MinimalHistory : StandardHistory;
+
+    private static WorkflowOptions ParseOptions(JsonObject? o, string? kind, StepDefinition? trigger, List<ValidationIssue> issues)
     {
         var max = 4;
-        var history = "standard";
+        var history = DefaultHistory(trigger?.ParsedType?.Id);
         string? tz = null;
         var onFailure = OnFailurePolicies.Quarantine;
         var fieldWrites = FieldWriteModes.KeepUserValues;

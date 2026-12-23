@@ -105,6 +105,7 @@ export type RunDetail = Refine<Api.WorkflowRunDetail, { definition: WorkflowDefi
 
 export const triggerId = 'trigger'
 export const errorPort = 'error'
+const emailTrigger = 'avenvail.core.email-received'
 
 export const nodeCategories = ['triggers', 'files', 'images', 'video-and-audio', 'ai-and-text', 'data', 'logic', 'share-and-notify', 'calendars-and-tasks', 'storage', 'smart-home'] as const
 
@@ -223,6 +224,48 @@ export function scalarItem(schema: SettingSchema): SettingSchema | null {
 	if (!items?.properties) return null
 	const keys = Object.keys(items.properties)
 	return keys.length === 1 && keys[0] === 'item' ? items.properties.item! : null
+}
+
+/** Whether an email starts the workflow. Its runs have no file, only the original message as content. */
+export function startsFromEmail(definition: Pick<WorkflowDefinition, 'trigger'>) {
+	return definition.trigger.type.startsWith(`${emailTrigger}@`)
+}
+
+/** The run history a workflow keeps when it doesn't choose. Same as WorkflowDefinition.DefaultHistory on the server. */
+export function defaultHistory(definition: Pick<WorkflowDefinition, 'trigger'>) {
+	return startsFromEmail(definition) ? 'minimal' : 'standard'
+}
+
+const plainEmailValues = new Set(['receivedAt', 'textTruncated', 'attachmentCount'])
+const templateTag = /\{\{(.*?)\}\}/gs
+const templatePath = /\b(trigger|steps)\.([\w-]+)/g
+
+/** What a step's settings read: names of trigger values and ids of earlier steps. */
+function reads(settings: unknown, found = { trigger: new Set<string>(), steps: new Set<string>() }) {
+	if (isRefBinding(settings) || isTemplate(settings)) {
+		const texts = isRefBinding(settings) ? [settings.ref] : [...settings.template.matchAll(templateTag)].map(m => m[1]!)
+		for (const [, source, name] of texts.flatMap(text => [...text.matchAll(templatePath)])) found[source as 'trigger' | 'steps'].add(name!)
+	}
+	else if (settings && typeof settings === 'object') {
+		for (const value of Object.values(settings)) reads(value, found)
+	}
+	return found
+}
+
+/** Whether a step reads the email that started the run, directly or through what earlier steps made of it. */
+export function readsEmail(definition: WorkflowDefinition, stepId: string) {
+	if (!startsFromEmail(definition)) return false
+	const seen = new Set<string>()
+	const pending = [stepId]
+	while (pending.length) {
+		const id = pending.pop()!
+		if (seen.has(id)) continue
+		seen.add(id)
+		const used = reads(definition.steps.find(s => s.id === id)?.settings)
+		if ([...used.trigger].some(name => !plainEmailValues.has(name))) return true
+		pending.push(...used.steps)
+	}
+	return false
 }
 
 export class WorkflowGraph {
@@ -390,7 +433,7 @@ function expand(path: string, type: ValueType, source: string, label: string, ma
 	}
 }
 
-/** Values a step can read: its ancestors' outputs, the subject, the run and the owner. Nearest sources come first. */
+/** Values a step can read: its ancestors' outputs, the subject when runs have one, the run and the owner. Nearest sources come first. */
 export function valuesFor(graph: WorkflowGraph, stepId: string, outputsOf: (id: string) => NodeOutput[], fields: FieldDefinition[] = []): ValueChoice[] {
 	const subject = expand('subject', 'file', 'subject', 'subject', false)
 	if (fields.length) {
@@ -403,7 +446,7 @@ export function valuesFor(graph: WorkflowGraph, stepId: string, outputsOf: (id: 
 			children: fields.map(f => ({ path: `subject.fields.${f.id}`, type: fieldValueTypes[f.type], source: 'subject', label: f.label, mayBeMissing: true })),
 		})
 	}
-	const result: ValueChoice[] = [subject]
+	const result: ValueChoice[] = startsFromEmail(graph.definition) ? [] : [subject]
 	const ancestors = [...graph.ancestors(stepId)].sort((a, b) => a[1] - b[1])
 	for (const [source] of ancestors) {
 		const step = graph.step(source)
@@ -447,10 +490,10 @@ export function findChoice(choices: ValueChoice[], path: string): ValueChoice | 
 	}
 }
 
-/** The nearest compatible value for a required input: a target gets the subject, others the closest exact-type output. */
+/** The nearest compatible value for a required input: a target gets the subject when there is one, others the closest exact-type output. */
 export function suggestValue(choices: ValueChoice[], want: ValueType, accepts?: string[]): string | null {
 	if (want === 'any') return null
-	if (want === 'file') return 'subject'
+	if (want === 'file' && choices.some(c => c.source === 'subject')) return 'subject'
 	if (want === 'text') {
 		const text = choices.find(c => (c.type === 'attachment' || c.type === 'working-attachment') && c.source !== 'subject' && !c.mayBeMissing
 			&& choiceFits(want, accepts, c) && (!!accepts?.length || !c.format || !structuredFormats.has(c.format)))

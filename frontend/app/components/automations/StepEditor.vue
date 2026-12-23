@@ -192,7 +192,7 @@
 
 				<footer class="shrink-0 flex items-center gap-4 px-6 py-3 border-t border-default max-sm:flex-wrap">
 					<div class="flex-1 min-w-0">
-						<AutomationsStepDisclosure v-if="external && node" :node="node" :settings="step.settings" />
+						<AutomationsStepDisclosure v-if="external && node" :node="node" :settings="step.settings" :email="sendsEmail" />
 					</div>
 					<UButton
 						v-if="errors.length || warnings.length"
@@ -248,6 +248,8 @@ const props = defineProps<{
 	testHistory: HistoryItem[]
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
+	/** Whether the step reads the email that started the run, directly or through earlier steps. */
+	sendsEmail?: boolean
 	usages?: (output: string, value: string) => string[]
 	renameBranch?: (from: string, to: string, stillUsed: boolean) => void
 	focus?: string | null

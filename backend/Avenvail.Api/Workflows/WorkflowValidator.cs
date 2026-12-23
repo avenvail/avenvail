@@ -95,6 +95,10 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
         if (!graph.HasCycle)
         {
             CheckPrimarySaves(definition, graph, nodes, workflowKind, issues);
+            if (!HasFile(nodes))
+            {
+                CheckFileless(definition, nodes, issues);
+            }
         }
 
         var resources = new List<(WorkflowType Type, Guid Id, string? StepId, string Path)>();
@@ -270,6 +274,14 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
                 break;
             case "subject":
                 output = segments.Length == 1 ? new NodeOutput("subject", WorkflowType.File) : null;
+                if (!HasFile(nodes))
+                {
+                    if (path != "/target" || segments.Length > 1)
+                    {
+                        issues.Add(ValidationIssue.Error("subject_missing", NoFile, step.Id, path));
+                    }
+                    return;
+                }
                 if (definition.Kind == WorkflowKinds.Intake && !graph.AlwaysAfter([.. PrimarySaves(definition)], step.Id))
                 {
                     issues.Add(ValidationIssue.Error("target_pending", "The upload isn't saved yet at this step. Put it after the Save file step that saves the upload.", step.Id, path));
@@ -425,13 +437,49 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
             {
                 continue;
             }
-            var target = HasTarget(node) && !ReadsContent(node, step);
-            if (target && (!step.Settings.TryGetPropertyValue("target", out var value) || (SettingsCheck.IsBinding(value, out var reference, out _) && reference == "subject")))
+            if (UsesSubjectAsTarget(node, step))
             {
                 issues.Add(ValidationIssue.Error("target_pending", "The upload isn't saved yet at this step. Put it after the Save file step that saves the upload, or choose another file.", step.Id, "/target"));
             }
         }
     }
+
+    private const string NoFile = "This trigger has no file. Save one with a Save file step before this one, and use that step's File here.";
+
+    /// <summary>Whether the trigger may give runs a file. A trigger that isn't installed has its own error.</summary>
+    private static bool HasFile(Dictionary<string, NodeRegistration> nodes) =>
+        !nodes.TryGetValue(WorkflowDefinition.TriggerId, out var node) || node.Descriptor is not IWorkflowTrigger { HasFile: false };
+
+    private static void CheckFileless(WorkflowDefinition definition, Dictionary<string, NodeRegistration> nodes, List<ValidationIssue> issues)
+    {
+        foreach (var step in definition.Steps)
+        {
+            if (!nodes.TryGetValue(step.Id, out var node))
+            {
+                continue;
+            }
+            if (UsesSubjectAsTarget(node, step))
+            {
+                issues.Add(ValidationIssue.Error("subject_missing", NoFile, step.Id, "/target"));
+            }
+            if (IsOn(step, "attachFile") && step.Settings["file"] is null)
+            {
+                issues.Add(ValidationIssue.Error("subject_missing", NoFile, step.Id, "/file"));
+            }
+            if (IsOn(step, "originalFolder"))
+            {
+                issues.Add(ValidationIssue.Error("subject_missing", "This trigger has no file, so there's no original folder. Choose a folder instead.", step.Id, "/originalFolder"));
+            }
+            if (ReplacesOriginal(step))
+            {
+                issues.Add(ValidationIssue.Error("subject_missing", "This trigger has no file to replace. Save a new file instead.", step.Id, "/replace"));
+            }
+        }
+    }
+
+    private static bool UsesSubjectAsTarget(NodeRegistration node, StepDefinition step) =>
+        HasTarget(node) && !ReadsContent(node, step) &&
+        (!step.Settings.TryGetPropertyValue("target", out var value) || value is null || (SettingsCheck.IsBinding(value, out var reference, out _) && reference == "subject"));
 
     private static bool HasTarget(NodeRegistration node) =>
         node.Descriptor.SettingsType.GetProperty("Target") is { } p && p.PropertyType == typeof(FileRef);

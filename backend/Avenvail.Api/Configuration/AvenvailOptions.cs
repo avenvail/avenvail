@@ -366,6 +366,9 @@ public sealed class WorkflowEngineOptions
     /// <summary>The largest webhook request body. Bodies are kept as trigger data, so this stays small.</summary>
     public int WebhookMaxBodyBytes { get; set; } = 32 * 1024;
 
+    /// <summary>The largest email the Email received trigger reads, attachments included.</summary>
+    public long EmailMaxMessageBytes { get; set; } = 50L * 1024 * 1024;
+
     public TimeSpan LibraryExecutionLifetime { get; set; } = TimeSpan.FromDays(30);
 
     /// <summary>How long a failed run keeps its execution data, so it can be retried.</summary>
