@@ -70,17 +70,19 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
                 return new LibraryProblem(StatusCodes.Status404NotFound, "attachment_not_found", "The file has no attachment with that id.");
             }
         }
-        else if (Sharing.TextPreview.Supports(file.MimeType) && file.Blob is not null
-            && !(file.MimeType == ContentTypes.Email && await attachments.AnyAsync(a => a.NormalizedName == AttachmentEndpoints.DocumentTextName, ct)))
-        {
-            return await ReadAsync(file.Blob.ObjectKey, TextEncodings.For(file.MimeType), offset, length, ct) is { } text
-                ? Page(TextSourceKinds.File, null, offset, length, text)
-                : LibraryProblems.NotFound;
-        }
         else
         {
-            attachment = await attachments.Where(a => a.NormalizedName == AttachmentEndpoints.DocumentTextName).FirstOrDefaultAsync(ct)
-                ?? await attachments.OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).FirstOrDefaultAsync(ct);
+            var readable = Sharing.TextPreview.Supports(file.MimeType) && file.Blob is not null;
+            attachment = readable && file.MimeType != ContentTypes.Email
+                ? null
+                : await attachments.Where(a => a.NormalizedName == AttachmentEndpoints.DocumentTextName).FirstOrDefaultAsync(ct);
+            if (attachment is null && readable)
+            {
+                return await ReadAsync(file.Blob!.ObjectKey, TextEncodings.For(file.MimeType), offset, length, ct) is { } text
+                    ? Page(TextSourceKinds.File, null, offset, length, text)
+                    : LibraryProblems.NotFound;
+            }
+            attachment ??= await attachments.OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).FirstOrDefaultAsync(ct);
             if (attachment is null)
             {
                 return new LibraryProblem(StatusCodes.Status409Conflict, "no_text", "The file has no text to read, such as document text or OCR output.");
