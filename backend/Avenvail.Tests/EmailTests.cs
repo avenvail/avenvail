@@ -43,7 +43,7 @@ public sealed class EmailTests
         Assert.Equal("Bearer re_key", request.Headers.Authorization!.ToString());
         Same("""
             { "from": "Avenvail <files@example.com>", "to": ["ana@example.com", "Bo <bo@example.com>"], "subject": "Uploaded cat.png",
-              "text": "**cat.png** was uploaded.", "html": "<p><strong>cat.png</strong> was uploaded.</p>",
+              "text": "**cat.png** was uploaded.", "html": "<p><strong>cat.png</strong> was uploaded.</p>", "headers": { "X-Avenvail-Server": "this-server" },
               "cc": ["cc@example.com"], "bcc": ["bcc@example.com"], "reply_to": ["reply@example.com"],
               "attachments": [ { "filename": "notes.txt", "content": "aGVsbG8=", "content_type": "text/plain" } ] }
             """, Body(service));
@@ -83,7 +83,7 @@ public sealed class EmailTests
             { "personalizations": [ { "to": [ { "email": "ana@example.com" }, { "email": "bo@example.com", "name": "Bo" } ], "cc": [ { "email": "cc@example.com" } ], "bcc": [ { "email": "bcc@example.com" } ] } ],
               "from": { "email": "files@example.com" }, "subject": "Uploaded cat.png",
               "content": [ { "type": "text/plain", "value": "**cat.png** was uploaded." }, { "type": "text/html", "value": "<p><strong>cat.png</strong> was uploaded.</p>" } ],
-              "reply_to_list": [ { "email": "reply@example.com" } ] }
+              "reply_to_list": [ { "email": "reply@example.com" } ], "headers": { "X-Avenvail-Server": "this-server" } }
             """, Body(service));
         Assert.Equal("sg-1", result.MessageId);
     }
@@ -111,6 +111,7 @@ public sealed class EmailTests
         Assert.Equal($"Basic {Convert.ToBase64String(Encoding.UTF8.GetBytes("api:key-1"))}", request.Headers.Authorization!.ToString());
         Assert.Equal(["ana@example.com", "Bo <bo@example.com>"], Fields(body!, "to"));
         Assert.Equal(["reply@example.com"], Fields(body!, "h:Reply-To"));
+        Assert.Equal(["this-server"], Fields(body!, "h:X-Avenvail-Server"));
         Assert.Contains("name=attachment; filename=notes.txt", body);
         Assert.Equal("<1@mg.example.com>", result.MessageId);
     }
@@ -130,13 +131,15 @@ public sealed class EmailTests
         Assert.Equal("pm-token", postmark.Requests.Single().Request.Headers.GetValues("X-Postmark-Server-Token").Single());
         Same("""
             { "From": "files@example.com", "To": "ana@example.com, Bo <bo@example.com>", "Subject": "Uploaded cat.png", "TextBody": "**cat.png** was uploaded.",
-              "MessageStream": "outbound", "HtmlBody": "<p><strong>cat.png</strong> was uploaded.</p>", "Cc": "cc@example.com", "Bcc": "bcc@example.com", "ReplyTo": "reply@example.com" }
+              "MessageStream": "outbound", "HtmlBody": "<p><strong>cat.png</strong> was uploaded.</p>", "Cc": "cc@example.com", "Bcc": "bcc@example.com", "ReplyTo": "reply@example.com",
+              "Headers": [ { "Name": "X-Avenvail-Server", "Value": "this-server" } ] }
             """, Body(postmark));
         Assert.Equal("pm-1", pm.MessageId);
         Assert.Equal("xkeysib", brevo.Requests.Single().Request.Headers.GetValues("api-key").Single());
         var sent = Body(brevo);
         Assert.Equal("Avenvail", (string?)sent["sender"]!["name"]);
         Assert.Equal("reply@example.com", (string?)sent["replyTo"]!["email"]);
+        Assert.Equal("this-server", (string?)sent["headers"]!["X-Avenvail-Server"]);
         Assert.Equal("aGVsbG8=", (string?)sent["attachment"]![0]!["content"]);
         Assert.Equal("<br-1@smtp-relay>", br.MessageId);
     }
@@ -166,7 +169,7 @@ public sealed class EmailTests
         Same("""
             { "from": { "address": "files@example.com", "name": null }, "to": [ { "address": "ana@example.com", "name": null }, { "address": "bo@example.com", "name": "Bo" } ],
               "cc": [ { "address": "cc@example.com", "name": null } ], "bcc": [ { "address": "bcc@example.com", "name": null } ], "replyTo": [ { "address": "reply@example.com", "name": null } ],
-              "subject": "Uploaded cat.png", "text": "**cat.png** was uploaded.", "html": "<p><strong>cat.png</strong> was uploaded.</p>",
+              "subject": "Uploaded cat.png", "text": "**cat.png** was uploaded.", "html": "<p><strong>cat.png</strong> was uploaded.</p>", "headers": { "X-Avenvail-Server": "this-server" },
               "attachments": [ { "name": "notes.txt", "mediaType": "text/plain", "size": 5, "content": "aGVsbG8=" } ] }
             """, Body(service));
         Assert.Equal("7", result.MessageId);
@@ -225,6 +228,7 @@ public sealed class EmailTests
         var data = server.Data.Single();
         Assert.Contains("From: Avenvail <files@example.com>", data);
         Assert.Contains("Reply-To: reply@example.com", data);
+        Assert.Contains("X-Avenvail-Server: this-server", data);
         Assert.DoesNotContain("bcc@example.com", data);
         Assert.Contains("multipart/alternative", data);
         Assert.Contains("text/html", data);

@@ -50,6 +50,12 @@ public static class WorkflowEndpoints
         Guid Id, string Kind, string Name, bool Enabled, int? PublishedRevision, bool DraftChanged, string? TriggerType,
         DateTime CreatedAt, DateTime UpdatedAt, LastRun? LastRun, int RecentFailures, DateTime? NextRunAt = null, bool AllowAssistants = false);
 
+    /// <summary>What an Email received workflow's mail is waiting for.</summary>
+    /// <param name="Waiting">Matching emails whose run hasn't started. They're held while the workflow is off.</param>
+    /// <param name="Failed">Emails that couldn't start a run.</param>
+    /// <param name="Problem">Why no new mail comes in: <c>mailbox_reset</c> until the owner continues from now, <c>sign_in_paused</c> until the connection is fixed, or the last check's error code.</param>
+    public sealed record MailStatus(int Waiting, int Failed, string? Problem, Guid? ConnectionId, DateTime? LastCheckedAt);
+
     /// <param name="Allowed">Whether AI assistants may run the workflow, directly or through changes they make.</param>
     public sealed record AllowAssistantsRequest(bool Allowed);
 
@@ -120,6 +126,10 @@ public static class WorkflowEndpoints
         workflows.MapPost("/{id:guid}/discard", DiscardAsync).DisableAntiforgery().WithName("DiscardWorkflowDraft").WithSummary("Discard a workflow draft").Produces<WorkflowItem>();
         workflows.MapPost("/{id:guid}/enable", EnableAsync).DisableAntiforgery().WithName("EnableWorkflow").WithSummary("Turn on a workflow").Produces<WorkflowItem>();
         workflows.MapPost("/{id:guid}/disable", DisableAsync).DisableAntiforgery().WithName("DisableWorkflow").WithSummary("Turn off a workflow").Produces<WorkflowItem>();
+        workflows.MapGet("/{id:guid}/mail", MailAsync).WithName("GetWorkflowMail").WithSummary("Get a workflow's waiting mail").Produces<MailStatus>();
+        workflows.MapDelete("/{id:guid}/mail", DiscardMailAsync).DisableAntiforgery().WithName("DiscardWorkflowMail").WithSummary("Discard a workflow's waiting mail").Produces<MailStatus>();
+        workflows.MapPost("/{id:guid}/mail/continue", ContinueMailAsync).DisableAntiforgery().WithName("ContinueWorkflowMail").WithSummary("Continue with mail that arrives from now on")
+            .WithDescription("For a workflow that stopped because the mail server renumbered its folder.").Produces<MailStatus>().ProducesProblem(StatusCodes.Status409Conflict);
         workflows.MapPut("/{id:guid}/assistants", AllowAssistantsAsync).DisableAntiforgery().WithName("AllowWorkflowAssistants").WithSummary("Let AI assistants run a workflow").Produces<WorkflowItem>();
         workflows.MapPost("/{id:guid}/runs", RunOnFilesAsync).DisableAntiforgery().WithName("RunWorkflow").WithSummary("Run a workflow on files").Produces<RunFilesResponse>();
         workflows.MapPost("/{id:guid}/test", TestAsync).DisableAntiforgery().WithName("TestWorkflow").WithSummary("Test a workflow").Produces<TestStarted>();
@@ -235,7 +245,7 @@ public static class WorkflowEndpoints
     }
 
     /// <summary>Deletes the workflow and cancels its unfinished runs. Run history stays until retention removes it.</summary>
-    private static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, WorkflowEngine engine, CancellationToken ct)
+    private static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, WorkflowEngine engine, MailboxScheduler mailboxes, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -245,6 +255,8 @@ public static class WorkflowEndpoints
         workflow.Enabled = false;
         await db.SaveChangesAsync(ct);
         await db.Set<WorkflowHook>().Where(h => h.WorkflowId == id).ExecuteDeleteAsync(ct);
+        await mailboxes.StopAsync(id, ct);
+        await mailboxes.DiscardAsync(id, null, ct);
         await CancelOpenRunsAsync(db, engine, id, ct);
         return Results.NoContent();
     }
@@ -299,7 +311,7 @@ public static class WorkflowEndpoints
     }
 
     /// <summary>Validates the draft and copies it into a new immutable revision. Running runs keep theirs.</summary>
-    private static async Task<IResult> PublishAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, NodeRegistry registry, TimeZoneResolver zones, CancellationToken ct)
+    private static async Task<IResult> PublishAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, NodeRegistry registry, TimeZoneResolver zones, MailboxSignal mailboxes, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -335,6 +347,7 @@ public static class WorkflowEndpoints
         workflow.PublishedRevisionId = revision.Id;
         workflow.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        mailboxes.Wake();
         return Results.Ok(await ItemAsync(db, workflow, zones, ct));
     }
 
@@ -465,7 +478,7 @@ public static class WorkflowEndpoints
         return Results.Ok(await ItemAsync(db, workflow, zones, ct));
     }
 
-    private static async Task<IResult> EnableAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, TimeZoneResolver zones, CancellationToken ct)
+    private static async Task<IResult> EnableAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, TimeZoneResolver zones, MailboxSignal mailboxes, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -478,10 +491,11 @@ public static class WorkflowEndpoints
         workflow.Enabled = true;
         workflow.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        mailboxes.Wake();
         return Results.Ok(await ItemAsync(db, workflow, zones, ct));
     }
 
-    private static async Task<IResult> DisableAsync(Guid id, DisableRequest? body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowEngine engine, TimeZoneResolver zones, CancellationToken ct)
+    private static async Task<IResult> DisableAsync(Guid id, DisableRequest? body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowEngine engine, TimeZoneResolver zones, MailboxScheduler mailboxes, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -490,11 +504,46 @@ public static class WorkflowEndpoints
         workflow.Enabled = false;
         workflow.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        await mailboxes.StopAsync(id, ct);
         if (body?.CancelRuns == true)
         {
             await CancelOpenRunsAsync(db, engine, id, ct);
         }
         return Results.Ok(await ItemAsync(db, workflow, zones, ct));
+    }
+
+    private static async Task<IResult> MailAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct) =>
+        await FindAsync(db, id, user, ct) is null ? NotFound() : Results.Ok(await MailStatusAsync(db, id, ct));
+
+    /// <param name="failed">Only the emails that couldn't start a run, or only the waiting ones. Both when left out.</param>
+    private static async Task<IResult> DiscardMailAsync(Guid id, bool? failed, ClaimsPrincipal user, AvenvailDbContext db, MailboxScheduler mailboxes, CancellationToken ct)
+    {
+        if (await FindAsync(db, id, user, ct) is null)
+        {
+            return NotFound();
+        }
+        await mailboxes.DiscardAsync(id, failed switch { true => PendingEmailState.Failed, false => PendingEmailState.Waiting, null => null }, ct);
+        return Results.Ok(await MailStatusAsync(db, id, ct));
+    }
+
+    private static async Task<IResult> ContinueMailAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, MailboxScheduler mailboxes, CancellationToken ct)
+    {
+        if (await FindAsync(db, id, user, ct) is null)
+        {
+            return NotFound();
+        }
+        return await mailboxes.ContinueFromNowAsync(id, ct)
+            ? Results.Ok(await MailStatusAsync(db, id, ct))
+            : ApiProblems.Result(StatusCodes.Status409Conflict, "mail_not_stopped", "This workflow is already reading new mail.");
+    }
+
+    private static async Task<MailStatus> MailStatusAsync(AvenvailDbContext db, Guid id, CancellationToken ct)
+    {
+        var counts = await db.Set<PendingEmail>().Where(p => p.WorkflowId == id).GroupBy(p => p.State).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var cursor = await db.Set<EmailCursor>().AsNoTracking().SingleOrDefaultAsync(c => c.WorkflowId == id, ct);
+        var mailbox = cursor is null ? null : await db.Set<Mailbox>().AsNoTracking().SingleOrDefaultAsync(m => m.ConnectionId == cursor.ConnectionId, ct);
+        var problem = cursor?.ErrorCode == EmailCursor.Reset ? EmailCursor.Reset : mailbox?.PausedAt is not null ? "sign_in_paused" : mailbox?.ErrorCode ?? cursor?.ErrorCode;
+        return new MailStatus(counts.GetValueOrDefault(PendingEmailState.Waiting), counts.GetValueOrDefault(PendingEmailState.Failed), problem, cursor?.ConnectionId, mailbox?.LastCheckedAt);
     }
 
     /// <summary>Allows or stops AI assistants running the workflow. Stopping takes effect for the next run they would start.</summary>

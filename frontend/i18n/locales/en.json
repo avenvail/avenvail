@@ -163,6 +163,9 @@
     "connection_unreachable": "Avenvail couldn't connect to the service.",
     "connection_timeout": "The service didn't answer in time.",
     "connection_lost": "The connection to the service failed. It may have received the request.",
+    "connection_unavailable": "The connection can't be used right now.",
+    "mailbox_folder_missing": "The folder isn't in the mailbox any more. Choose another one in the trigger.",
+    "mail_not_stopped": "This workflow is already reading new mail.",
     "connection_limit_reached": "The connection reached one of its usage limits.",
     "outbound_blocked": "Avenvail doesn't send requests to that address.",
     "provider_throttled": "The service asked Avenvail to slow down.",
@@ -1893,6 +1896,11 @@
       "import": {
         "name": "Import"
       },
+      "mailbox": {
+        "check": {
+          "name": "Mailbox check"
+        }
+      },
       "watched-folder": {
         "name": "Watched folder"
       },
@@ -3077,6 +3085,26 @@
       "deleteError": "Couldn't delete the webhook URL",
       "loadError": "Couldn't load the webhook URL",
       "inactive": "Calls are refused until the workflow is published and turned on."
+    },
+    "mail": {
+      "resetTitle": "Stopped reading email",
+      "resetHelp": "The mail server renumbered this folder, so Avenvail can't tell which emails are new. Continue with the ones that arrive from now on. Emails that came in while it was stopped won't start a run.",
+      "continue": "Continue from now",
+      "continued": "New emails start this workflow again",
+      "continueError": "Couldn't continue",
+      "pausedTitle": "Paused: the mailbox refused the sign-in",
+      "pausedHelp": "Update the connection's password, or test it once it works again. Emails that arrive in the meantime aren't lost.",
+      "openConnection": "Open connection",
+      "problemTitle": "Couldn't check the mailbox",
+      "problemHelp": "{reason} Avenvail tries again every few minutes.",
+      "heldTitle": "{n} email is waiting | {n} emails are waiting",
+      "heldHelp": "Mail that is waiting starts its runs when you turn the workflow on again.",
+      "failedTitle": "{n} email couldn't start a run | {n} emails couldn't start a run",
+      "failedHelp": "This happens when an email is too large, unreadable or no longer in the mailbox. Newer emails aren't affected.",
+      "discard": "Discard",
+      "discardTitle": "Discard these emails?",
+      "discardHelp": "They won't start a run. The emails stay in your mailbox, and saved files stay in your library.",
+      "discardError": "Couldn't discard the emails"
     },
     "newOptions": "More ways to create a workflow",
     "switch": {

@@ -23,6 +23,8 @@ public enum StartOutcome
     LimitReached,
     /// <summary>The file is one the workflow created; workflows never start on their own files by themselves.</summary>
     OwnFile,
+    /// <summary>What would have started the run was withdrawn meanwhile, such as waiting mail that was discarded.</summary>
+    Withdrawn,
 }
 
 /// <summary>Starts runs of a workflow's published revision.</summary>
@@ -128,8 +130,11 @@ public sealed class WorkflowStarter(
     /// <param name="copyTo">Writes the original message. It isn't held in memory.</param>
     /// <param name="receivedAt">When the mailbox received it, or null for the date the message gives.</param>
     /// <param name="eventId">The same for the same message, so a repeat starts nothing.</param>
+    /// <param name="claim">Takes the message off its waiting list, in the transaction that adds the run. False when it's no longer there.</param>
     /// <exception cref="NodeException">The message can't be read, or is past a limit. The error never quotes it.</exception>
-    public async Task<Started> StartEmailAsync(Workflow workflow, LoadedRevision revision, Func<Stream, CancellationToken, Task> copyTo, DateTime? receivedAt, Guid? eventId, TestSwitches? test, CancellationToken ct)
+    public async Task<Started> StartEmailAsync(
+        Workflow workflow, LoadedRevision revision, Func<Stream, CancellationToken, Task> copyTo, DateTime? receivedAt, Guid? eventId, TestSwitches? test, CancellationToken ct,
+        Func<CancellationToken, Task<bool>>? claim = null)
     {
         if (await RefusalAsync(workflow, null, eventId, ct) is { } refused)
         {
@@ -186,7 +191,7 @@ public sealed class WorkflowStarter(
             };
             var data = EmailReceivedTrigger.Data(email, received);
             data["message"] = JsonSerializer.SerializeToNode(WorkingItems.ToValue(item, received), WorkflowJson.Options);
-            return await AddContentRunAsync(workflow, revision, item, incoming, data, null, eventId, test, null, ct);
+            return await AddContentRunAsync(workflow, revision, item, incoming, data, null, eventId, test, null, ct, claim);
         }
         finally
         {
@@ -201,12 +206,17 @@ public sealed class WorkflowStarter(
     /// <param name="item">The content as the trigger data describes it.</param>
     /// <param name="incoming">Where its bytes are now.</param>
     private async Task<Started> AddContentRunAsync(
-        Workflow workflow, LoadedRevision revision, WorkingItem item, string incoming, JsonObject data, Guid? subject, Guid? eventId, TestSwitches? test, Func<WorkflowRun, Task>? prepare, CancellationToken ct)
+        Workflow workflow, LoadedRevision revision, WorkingItem item, string incoming, JsonObject data, Guid? subject, Guid? eventId, TestSwitches? test, Func<WorkflowRun, Task>? prepare, CancellationToken ct,
+        Func<CancellationToken, Task<bool>>? claim = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (await RefusalAsync(workflow, subject, eventId, ct) is { } refused)
         {
             return new Started(refused, null);
+        }
+        if (claim is not null && !await claim(ct))
+        {
+            return new Started(StartOutcome.Withdrawn, null);
         }
         var run = await engine.AddRunAsync(db, workflow, revision, data, subject, eventId, 0, [], ct, test is not null, test);
         var path = WorkingStorage.WorkingPath(run.Id, item.Id);
@@ -384,7 +394,7 @@ public sealed class WorkflowDispatchJob(AvenvailDbContext db, WorkflowStarter st
 }
 
 /// <summary>Enforces retention, and settles runs whose step job is gone or whose time ran out.</summary>
-public sealed class PruneWorkflowsJob(AvenvailDbContext db, WorkflowEngine engine, WorkingStorage working, QuarantineService quarantine, ILogger<PruneWorkflowsJob> logger) : IJobHandler
+public sealed class PruneWorkflowsJob(AvenvailDbContext db, WorkflowEngine engine, WorkingStorage working, QuarantineService quarantine, IOptions<AvenvailOptions> options, ILogger<PruneWorkflowsJob> logger) : IJobHandler
 {
     public async Task RunAsync(JobContext job, CancellationToken ct)
     {
@@ -412,6 +422,8 @@ public sealed class PruneWorkflowsJob(AvenvailDbContext db, WorkflowEngine engin
 
         await db.FileLocks.Where(l => l.ExpiresAt < now).ExecuteDeleteAsync(ct);
         await db.WorkflowTestFiles.Where(f => db.WorkflowRuns.Any(r => r.Id == f.RunId && r.CompletedAt != null)).ExecuteDeleteAsync(ct);
+        var forgotten = now - options.Value.Workflows.FailedEmailRetention;
+        await db.Set<PendingEmail>().Where(p => p.State == PendingEmailState.Failed && p.CreatedAt < forgotten).ExecuteDeleteAsync(ct);
         await db.WorkflowRevisions.Where(v => v.Test && !db.WorkflowRuns.Any(r => r.RevisionId == v.Id)).ExecuteDeleteAsync(ct);
 
         var open = await db.WorkflowRuns
@@ -487,6 +499,10 @@ public static class WorkflowServiceCollectionExtensions
         services.AddJob<WorkflowTriggerJob>(WorkflowTriggerJob.Type, maxAttempts: 5);
         services.AddScoped<WorkflowScheduler>();
         services.AddHostedService<WorkflowSchedulerService>();
+        services.AddJob<MailboxCheckJob>(MailboxCheckJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
+        services.AddSingleton<MailboxSignal>();
+        services.AddScoped<MailboxScheduler>();
+        services.AddHostedService<MailboxService>();
         services.AddScoped<StagingAccounting>();
         services.AddScoped<ContentInspection>();
         services.AddScoped<IntakeService>();

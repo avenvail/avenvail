@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.DataProtection;
@@ -19,7 +20,31 @@ public sealed record ResolvedConnection(
     Uri? Endpoint,
     OutboundOrigins Origins,
     bool OwnerIsAdmin,
+    string ServerMark,
     bool Metered = true);
+
+/// <summary>The random text this server's emails carry, made the first time it's needed.</summary>
+public static class ServerMark
+{
+    public const string SettingKey = "email.server-mark";
+
+    public static async Task<string> GetAsync(AvenvailDbContext db, CancellationToken ct)
+    {
+        if (await StoredAsync(db, ct) is { } stored)
+        {
+            return stored;
+        }
+        var made = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        var now = DateTime.UtcNow;
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "InstanceSettings" ("Key", "Value", "UpdatedAt") VALUES ({SettingKey}, {made}, {now}) ON CONFLICT ("Key") DO NOTHING
+            """, ct);
+        return (await StoredAsync(db, ct))!;
+    }
+
+    private static Task<string?> StoredAsync(AvenvailDbContext db, CancellationToken ct) =>
+        db.InstanceSettings.Where(s => s.Key == SettingKey).Select(s => s.Value).SingleOrDefaultAsync(ct);
+}
 
 /// <summary>Stores connections with their secrets encrypted, and creates their clients and tests.</summary>
 public sealed class ConnectionService(
@@ -179,7 +204,7 @@ public sealed class ConnectionService(
             return null;
         }
         var admin = await db.Users.AnyAsync(u => u.Id == connection.OwnerId && u.Role == UserRole.Admin, ct);
-        return new ResolvedConnection(connection, type, settings, FeaturesOf(connection), SecretsOf(type, values), Endpoint(type, settings), Origins(type, settings), admin, metered);
+        return new ResolvedConnection(connection, type, settings, FeaturesOf(connection), SecretsOf(type, values), Endpoint(type, settings), Origins(type, settings), admin, await ServerMark.GetAsync(db, ct), metered);
     }
 
     private async Task<JsonObject?> MigrateAsync(Connection connection, ConnectionTypeRegistration type, JsonObject values, CancellationToken ct)
@@ -485,6 +510,7 @@ public sealed class ConnectionService(
             Reach = reach,
             Connect = connect,
             Timeout = timeout,
+            ServerMark = connection.ServerMark,
         };
 
         public object Create(object implementation, object context, Capability capability) =>

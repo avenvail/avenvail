@@ -184,6 +184,51 @@ public sealed class EmailInboxTests
     }
 
     [Fact]
+    public async Task Headers_say_which_avenvail_server_sent_the_message()
+    {
+        await using var server = new ScriptedImapServer((tag, command) =>
+            command.Contains("SEARCH", StringComparison.Ordinal) ? $"* SEARCH 1 2\r\n{tag} OK done"
+            : command.Contains("FETCH", StringComparison.Ordinal)
+                ? $"* 1 FETCH (UID 1 BODY[HEADER.FIELDS (X-AVENVAIL-SERVER)] {{34}}\r\nX-Avenvail-Server: this-server\r\n\r\n)\r\n* 2 FETCH (UID 2 BODY[HEADER.FIELDS (X-AVENVAIL-SERVER)] {{2}}\r\n\r\n)\r\n{tag} OK done"
+                : null);
+        await using var client = server.Client();
+
+        var page = await client.ReadHeadersAsync("INBOX", new(7, 0), 10, CancellationToken.None);
+
+        Assert.Equal(["this-server", null], page.Messages.Select(m => m.ServerMark));
+        Assert.Contains(server.Commands, c => c.Contains("BODY.PEEK[HEADER.FIELDS (X-AVENVAIL-SERVER)]", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("{0} NO can't read private words")]
+    [InlineData("* 3 FETCH (UID 3 ENVELOPE (((( broken\r\n{0} OK done")]
+    public async Task Only_a_message_whose_headers_cannot_be_read_is_left_out(string broken)
+    {
+        await using var server = new ScriptedImapServer((tag, command) =>
+        {
+            if (command.Contains("SEARCH", StringComparison.Ordinal))
+            {
+                return $"* SEARCH 1 2 3 4 5\r\n{tag} OK done";
+            }
+            if (!command.StartsWith("UID FETCH ", StringComparison.Ordinal))
+            {
+                return null;
+            }
+            var uids = command.Split(' ')[2].Split(',').SelectMany(r => r.Split(':') is [var from, var to] ? Enumerable.Range(int.Parse(from), int.Parse(to) - int.Parse(from) + 1) : [int.Parse(r)]).ToList();
+            return uids.Contains(3) && command.Contains("ENVELOPE", StringComparison.Ordinal)
+                ? string.Format(CultureInfo.InvariantCulture, broken, tag)
+                : string.Concat(uids.Select(u => $"* {u} FETCH (UID {u})\r\n")) + $"{tag} OK done";
+        });
+        await using var client = server.Client();
+
+        var page = await client.ReadHeadersAsync("INBOX", new(7, 0), 10, CancellationToken.None);
+
+        Assert.Equal([1u, 2u, 4u, 5u], page.Messages.Select(m => m.Position.Uid));
+        Assert.Equal([new InboxPosition(7, 3)], page.Unreadable);
+        Assert.Equal(new InboxPosition(7, 5), page.Next);
+    }
+
+    [Fact]
     public async Task The_end_of_an_open_folder_is_read_without_asking_for_its_status()
     {
         var next = 2;

@@ -148,7 +148,7 @@ public sealed class SmtpConnectionType : IConnectionType<SmtpConnection.Settings
         public async Task<EmailResult> SendAsync(EmailMessage message, CancellationToken ct)
         {
             Mail.Fits("The server", message, MaxAttachmentBytes);
-            var mime = await MimeAsync(From, message, ct);
+            var mime = await MimeAsync(From, message, connection.ServerMark, ct);
             using var smtp = new SmtpClient();
             await ConnectAsync(smtp, ct);
             if (!string.IsNullOrEmpty(Settings.Username))
@@ -248,9 +248,10 @@ public sealed class SmtpConnectionType : IConnectionType<SmtpConnection.Settings
     }
 
     /// <summary>The email as MIME: plain text, with HTML as the alternative when there is one, and the attachments.</summary>
-    internal static async Task<MimeMessage> MimeAsync(EmailAddress from, EmailMessage message, CancellationToken ct)
+    internal static async Task<MimeMessage> MimeAsync(EmailAddress from, EmailMessage message, string serverMark, CancellationToken ct)
     {
         var mime = new MimeMessage { Subject = message.Subject };
+        mime.Headers.Add(Capabilities.Email.ServerMarkHeader, serverMark);
         mime.From.Add(Mailbox(from));
         mime.To.AddRange(message.To.Select(Mailbox));
         mime.Cc.AddRange(message.Cc.Select(Mailbox));

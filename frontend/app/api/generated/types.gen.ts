@@ -1246,6 +1246,26 @@ export type LogoutResult = {
     redirectUrl: null | string;
 };
 
+/**
+ * What an Email received workflow's mail is waiting for.
+ */
+export type MailStatus = {
+    /**
+     * Matching emails whose run hasn't started. They're held while the workflow is off.
+     */
+    waiting: number;
+    /**
+     * Emails that couldn't start a run.
+     */
+    failed: number;
+    /**
+     * Why no new mail comes in: `mailbox_reset` until the owner continues from now, `sign_in_paused` until the connection is fixed, or the last check's error code.
+     */
+    problem: null | string;
+    connectionId: null | string;
+    lastCheckedAt: null | string;
+};
+
 export type Me = {
     id: string;
     name: string;
@@ -8676,6 +8696,117 @@ export type DisableWorkflowResponses = {
 };
 
 export type DisableWorkflowResponse = DisableWorkflowResponses[keyof DisableWorkflowResponses];
+
+export type DiscardWorkflowMailData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        failed?: boolean;
+    };
+    url: '/api/v1/workflows/{id}/mail';
+};
+
+export type DiscardWorkflowMailErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type DiscardWorkflowMailError = DiscardWorkflowMailErrors[keyof DiscardWorkflowMailErrors];
+
+export type DiscardWorkflowMailResponses = {
+    /**
+     * OK
+     */
+    200: MailStatus;
+};
+
+export type DiscardWorkflowMailResponse = DiscardWorkflowMailResponses[keyof DiscardWorkflowMailResponses];
+
+export type GetWorkflowMailData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{id}/mail';
+};
+
+export type GetWorkflowMailErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetWorkflowMailError = GetWorkflowMailErrors[keyof GetWorkflowMailErrors];
+
+export type GetWorkflowMailResponses = {
+    /**
+     * OK
+     */
+    200: MailStatus;
+};
+
+export type GetWorkflowMailResponse = GetWorkflowMailResponses[keyof GetWorkflowMailResponses];
+
+export type ContinueWorkflowMailData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{id}/mail/continue';
+};
+
+export type ContinueWorkflowMailErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ContinueWorkflowMailError = ContinueWorkflowMailErrors[keyof ContinueWorkflowMailErrors];
+
+export type ContinueWorkflowMailResponses = {
+    /**
+     * OK
+     */
+    200: MailStatus;
+};
+
+export type ContinueWorkflowMailResponse = ContinueWorkflowMailResponses[keyof ContinueWorkflowMailResponses];
 
 export type AllowWorkflowAssistantsData = {
     body: AllowAssistantsRequest;

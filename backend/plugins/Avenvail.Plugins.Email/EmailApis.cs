@@ -94,6 +94,7 @@ public sealed class ResendConnectionType : IConnectionType<ResendConnection.Sett
                 ["to"] = Mail.Strings(message.To),
                 ["subject"] = message.Subject,
                 ["text"] = message.Text,
+                ["headers"] = new JsonObject { [Capabilities.Email.ServerMarkHeader] = connection.ServerMark },
             };
             if (message.Html is { } html)
             {
@@ -205,6 +206,7 @@ public sealed class SendGridConnectionType : IConnectionType<SendGridConnection.
                 ["from"] = Address(From),
                 ["subject"] = message.Subject,
                 ["content"] = content,
+                ["headers"] = new JsonObject { [Capabilities.Email.ServerMarkHeader] = connection.ServerMark },
             };
             if (message.ReplyTo.Count > 0)
             {
@@ -306,6 +308,7 @@ public sealed class MailgunConnectionType : IConnectionType<MailgunConnection.Se
             {
                 Add("h:Reply-To", string.Join(", ", message.ReplyTo.Select(Mail.Header)));
             }
+            Add($"h:{Capabilities.Email.ServerMarkHeader}", connection.ServerMark);
             Add("subject", message.Subject);
             Add("text", message.Text);
             if (message.Html is { } html)
@@ -375,6 +378,7 @@ public sealed class PostmarkConnectionType : IConnectionType<PostmarkConnection.
                 ["Subject"] = message.Subject,
                 ["TextBody"] = message.Text,
                 ["MessageStream"] = string.IsNullOrWhiteSpace(connection.Settings.Stream) ? "outbound" : connection.Settings.Stream.Trim(),
+                ["Headers"] = new JsonArray(new JsonObject { ["Name"] = Capabilities.Email.ServerMarkHeader, ["Value"] = connection.ServerMark }),
             };
             if (message.Html is { } html)
             {
@@ -467,6 +471,7 @@ public sealed class BrevoConnectionType : IConnectionType<BrevoConnection.Settin
                 ["to"] = Addresses(message.To),
                 ["subject"] = message.Subject,
                 ["textContent"] = message.Text,
+                ["headers"] = new JsonObject { [Capabilities.Email.ServerMarkHeader] = connection.ServerMark },
             };
             if (message.Html is { } html)
             {
@@ -567,6 +572,7 @@ public sealed class EmailApiConnectionType : IConnectionType<EmailApiConnection.
                 ["subject"] = message.Subject,
                 ["text"] = message.Text,
                 ["html"] = message.Html,
+                ["headers"] = new JsonObject { [Capabilities.Email.ServerMarkHeader] = connection.ServerMark },
                 ["attachments"] = files,
             };
             var request = Mail.Request(HttpMethod.Post, connection.Settings.Url,
