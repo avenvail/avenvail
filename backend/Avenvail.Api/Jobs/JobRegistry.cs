@@ -30,7 +30,17 @@ public interface IOutboxFilter
     Task<bool> WantsAsync(string eventType, string payload, CancellationToken ct);
 }
 
-public sealed record RecurringJob(string JobType, TimeSpan Interval);
+/// <summary>A job run on a schedule. A <paramref name="Condition"/> (an <see cref="IRecurringCondition"/>) can keep it from being scheduled or listed.</summary>
+public sealed record RecurringJob(string JobType, TimeSpan Interval, Type? Condition = null)
+{
+    public async Task<bool> IsActiveAsync(IServiceProvider services, CancellationToken ct) =>
+        Condition is null || await ((IRecurringCondition)services.GetRequiredService(Condition)).IsActiveAsync(ct);
+}
+
+public interface IRecurringCondition
+{
+    Task<bool> IsActiveAsync(CancellationToken ct);
+}
 
 /// <summary>Every job type, event subscription and schedule, including one job type per file processor.</summary>
 public sealed class JobRegistry(
@@ -81,6 +91,6 @@ public static class JobServiceCollectionExtensions
     public static IServiceCollection AddOutboxSubscription(this IServiceCollection services, string eventType, string jobType, bool envelope = false, Type? filter = null) =>
         services.AddSingleton(new OutboxSubscription(eventType, jobType, envelope, filter));
 
-    public static IServiceCollection AddRecurringJob(this IServiceCollection services, string jobType, TimeSpan interval) =>
-        services.AddSingleton(new RecurringJob(jobType, interval));
+    public static IServiceCollection AddRecurringJob(this IServiceCollection services, string jobType, TimeSpan interval, Type? condition = null) =>
+        services.AddSingleton(new RecurringJob(jobType, interval, condition));
 }

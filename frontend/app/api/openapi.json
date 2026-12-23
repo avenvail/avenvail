@@ -9702,6 +9702,208 @@
         ]
       }
     },
+    "/api/v1/instance/updates": {
+      "get": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Get whether a newer release is available",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "GetUpdateStatus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Turn the update check on or off",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "SetUpdateCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetUpdateCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/instance/updates/dismiss": {
+      "post": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Hide the update notice for a release",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "DismissUpdate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/processing/processors": {
       "get": {
         "tags": [
@@ -16768,6 +16970,28 @@
           }
         }
       },
+      "AvailableUpdate": {
+        "required": [
+          "version",
+          "releaseUrl",
+          "dismissed"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The latest stable release."
+          },
+          "releaseUrl": {
+            "type": "string",
+            "description": "Its release notes."
+          },
+          "dismissed": {
+            "type": "boolean",
+            "description": "An administrator hid the sidebar notice for this release."
+          }
+        }
+      },
       "BulkItem": {
         "required": [
           "id",
@@ -18178,6 +18402,17 @@
         "properties": {
           "cancelRuns": {
             "type": "boolean"
+          }
+        }
+      },
+      "DismissUpdateRequest": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -22565,6 +22800,17 @@
           }
         }
       },
+      "SetUpdateCheckRequest": {
+        "required": [
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "SetupLinkResult": {
         "required": [
           "setupUrl",
@@ -25230,6 +25476,49 @@
           }
         },
         "description": "Changes a link's name or protection; leave a field out to keep it as it is."
+      },
+      "UpdateStatus": {
+        "required": [
+          "enabled",
+          "canChange",
+          "noticePending",
+          "checkedAt",
+          "available"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether this instance checks for updates."
+          },
+          "canChange": {
+            "type": "boolean",
+            "description": "False when the configuration turned checks off, or this build isn't a release."
+          },
+          "noticePending": {
+            "type": "boolean",
+            "description": "No administrator has answered the notice about this check yet. Until one does, nothing is sent."
+          },
+          "checkedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The last check that got an answer.",
+            "format": "date-time"
+          },
+          "available": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Null when this is the latest release, checks are off or none has succeeded yet.",
+                "$ref": "#/components/schemas/AvailableUpdate"
+              }
+            ]
+          }
+        }
       },
       "UpdateTranscriptionSettings": {
         "required": [

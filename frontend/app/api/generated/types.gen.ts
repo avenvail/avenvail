@@ -177,6 +177,21 @@ export type AutomationItem = {
     status: FileAutomationStatus;
 };
 
+export type AvailableUpdate = {
+    /**
+     * The latest stable release.
+     */
+    version: string;
+    /**
+     * Its release notes.
+     */
+    releaseUrl: string;
+    /**
+     * An administrator hid the sidebar notice for this release.
+     */
+    dismissed: boolean;
+};
+
 export type BulkItem = {
     id: string;
     ok: boolean;
@@ -629,6 +644,10 @@ export type DestinationItem = {
 
 export type DisableRequest = {
     cancelRuns: boolean;
+};
+
+export type DismissUpdateRequest = {
+    version: string;
 };
 
 export type DuplicateCopy = {
@@ -1788,6 +1807,10 @@ export type SettingGroup = {
     addOptional: boolean;
 };
 
+export type SetUpdateCheckRequest = {
+    enabled: boolean;
+};
+
 export type SetupLinkResult = {
     setupUrl: string;
     expiresAt: string;
@@ -2532,6 +2555,26 @@ export type UpdateShareRequest = {
      * Offer or stop offering the file's transcript as captions; file links only.
      */
     includeCaptions?: null | boolean;
+};
+
+export type UpdateStatus = {
+    /**
+     * Whether this instance checks for updates.
+     */
+    enabled: boolean;
+    /**
+     * False when the configuration turned checks off, or this build isn't a release.
+     */
+    canChange: boolean;
+    /**
+     * No administrator has answered the notice about this check yet. Until one does, nothing is sent.
+     */
+    noticePending: boolean;
+    /**
+     * The last check that got an answer.
+     */
+    checkedAt: null | string;
+    available: null | AvailableUpdate;
 };
 
 export type UpdateTranscriptionSettings = {
@@ -7762,6 +7805,113 @@ export type TestStorageResponses = {
 };
 
 export type TestStorageResponse = TestStorageResponses[keyof TestStorageResponses];
+
+export type GetUpdateStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/instance/updates';
+};
+
+export type GetUpdateStatusErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetUpdateStatusError = GetUpdateStatusErrors[keyof GetUpdateStatusErrors];
+
+export type GetUpdateStatusResponses = {
+    /**
+     * OK
+     */
+    200: UpdateStatus;
+};
+
+export type GetUpdateStatusResponse = GetUpdateStatusResponses[keyof GetUpdateStatusResponses];
+
+export type SetUpdateCheckData = {
+    body: SetUpdateCheckRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/instance/updates';
+};
+
+export type SetUpdateCheckErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type SetUpdateCheckError = SetUpdateCheckErrors[keyof SetUpdateCheckErrors];
+
+export type SetUpdateCheckResponses = {
+    /**
+     * OK
+     */
+    200: UpdateStatus;
+};
+
+export type SetUpdateCheckResponse = SetUpdateCheckResponses[keyof SetUpdateCheckResponses];
+
+export type DismissUpdateData = {
+    body: DismissUpdateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/instance/updates/dismiss';
+};
+
+export type DismissUpdateErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type DismissUpdateError = DismissUpdateErrors[keyof DismissUpdateErrors];
+
+export type DismissUpdateResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DismissUpdateResponse = DismissUpdateResponses[keyof DismissUpdateResponses];
 
 export type ListProcessorSettingsData = {
     body?: never;

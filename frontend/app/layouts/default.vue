@@ -34,6 +34,7 @@
 			<template #footer="{ collapsed }">
 				<div class="flex w-full flex-col gap-2">
 					<AppDemoNotice v-if="demo" :collapsed="collapsed" />
+					<AppUpdateNotice :collapsed="collapsed" />
 					<UserMenu :collapsed="collapsed" />
 				</div>
 			</template>

@@ -499,7 +499,7 @@ public sealed class JobTests : IDisposable
         await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => runner.ScheduleRecurringAsync(CancellationToken.None))));
 
         var queued = await WithDb(db => db.Jobs.Where(j => j.State == JobState.Queued).Select(j => j.Type).ToListAsync());
-        Assert.Equal(registry.Recurring.Select(r => r.JobType).Order(), queued.Order());
+        Assert.Equal(registry.Recurring.Where(r => r.Condition is null).Select(r => r.JobType).Order(), queued.Order());
         Assert.Empty(_errors.Entries);
     }
 

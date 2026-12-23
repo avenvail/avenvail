@@ -55,6 +55,8 @@ public sealed class AvenvailOptions
 
     public AssistantOptions Assistants { get; set; } = new();
 
+    public UpdateOptions Updates { get; set; } = new();
+
     /// <summary>
     /// One-time secret required to create the administrator on first run. When neither this nor
     /// <see cref="BootstrapSecretFile"/> is set, one is generated into the data directory.
@@ -288,6 +290,12 @@ public sealed class AssistantOptions
 {
     /// <summary>Requests each assistant token may make to <c>/mcp</c> per minute.</summary>
     public int RequestsPerMinute { get; set; } = 120;
+}
+
+public sealed class UpdateOptions
+{
+    /// <summary>Whether this instance may ask GitHub once a day for the latest release. False turns it off for good, whatever the dashboard says.</summary>
+    public bool Check { get; set; } = true;
 }
 
 public sealed class LiveOptions
