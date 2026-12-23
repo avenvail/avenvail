@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
@@ -143,14 +142,28 @@ public sealed class WorkflowStarter(
             EmailContent email;
             string sha;
             long size;
+            var limit = options.Value.Workflows.EmailMaxMessageBytes;
             await using (var file = working.Create(incoming))
             {
-                await copyTo(file, ct);
-                await file.FlushAsync(ct);
-                size = file.Length;
-                email = EmailReader.Read(file, options.Value.Workflows.EmailMaxMessageBytes, EmailReceivedTrigger.MaxTextBytes, ct);
-                file.Position = 0;
-                sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ct));
+                await using (var limited = new LimitedWriteStream(file, limit, EmailReader.TooLarge(limit)))
+                {
+                    try
+                    {
+                        await copyTo(limited, ct);
+                    }
+                    catch (Exception) when (limited.Length > limit)
+                    {
+                        throw EmailReader.TooLarge(limit);
+                    }
+                    if (limited.Length > limit)
+                    {
+                        throw EmailReader.TooLarge(limit);
+                    }
+                    await limited.FlushAsync(ct);
+                    size = limited.Length;
+                    sha = limited.Sha256();
+                }
+                email = EmailReader.Read(file, limit, EmailReceivedTrigger.MaxTextBytes, ct);
             }
             if (!EmailReceivedTrigger.Matches(EmailReceivedTrigger.Read(revision.Definition.Trigger.Settings), email))
             {
@@ -181,13 +194,20 @@ public sealed class WorkflowStarter(
         }
     }
 
-    /// <summary>Adds a run that starts with content of its own, moves that content into the run, and starts it when the limits allow.</summary>
+    /// <summary>
+    /// Adds a run that starts with content of its own, moves that content into the run, and starts it when the limits
+    /// allow. The transaction holds the write lock from its start, so checking for a duplicate in it is final.
+    /// </summary>
     /// <param name="item">The content as the trigger data describes it.</param>
     /// <param name="incoming">Where its bytes are now.</param>
     private async Task<Started> AddContentRunAsync(
         Workflow workflow, LoadedRevision revision, WorkingItem item, string incoming, JsonObject data, Guid? subject, Guid? eventId, TestSwitches? test, Func<WorkflowRun, Task>? prepare, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (await RefusalAsync(workflow, subject, eventId, ct) is { } refused)
+        {
+            return new Started(refused, null);
+        }
         var run = await engine.AddRunAsync(db, workflow, revision, data, subject, eventId, 0, [], ct, test is not null, test);
         var path = WorkingStorage.WorkingPath(run.Id, item.Id);
         db.WorkingItems.Add(new WorkingItem
@@ -211,10 +231,20 @@ public sealed class WorkflowStarter(
             await prepare(run);
         }
         await db.SaveChangesAsync(ct);
-        services.GetRequiredService<WorkingStorage>().Move(incoming, path);
-        var held = await AdvanceAsync(workflow, revision, run, ct);
-        await tx.CommitAsync(ct);
-        return new Started(held ? StartOutcome.Held : StartOutcome.Started, run.Id);
+        var working = services.GetRequiredService<WorkingStorage>();
+        working.Move(incoming, path);
+        try
+        {
+            var held = await AdvanceAsync(workflow, revision, run, ct);
+            await tx.CommitAsync(CancellationToken.None);
+            return new Started(held ? StartOutcome.Held : StartOutcome.Started, run.Id);
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            working.Delete(path);
+            throw;
+        }
     }
 
     /// <summary>Queues the run's first step when the limits allow. Returns whether the run is held instead.</summary>
@@ -405,7 +435,8 @@ public sealed class PruneWorkflowsJob(AvenvailDbContext db, WorkflowEngine engin
                 }
                 else
                 {
-                    engine.Finish(db, run, revision, steps, RunState.Failed, "engine_error", lastError ?? "The run's step job stopped.");
+                    engine.Finish(db, run, revision, steps, RunState.Failed, "engine_error",
+                        lastError is null ? "The run's step job stopped." : WorkflowEngine.ShownError(revision.Definition, lastError));
                 }
                 await db.SaveChangesAsync(ct);
                 stranded++;

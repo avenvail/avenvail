@@ -113,6 +113,10 @@ public static class EmailReader
         }
     }
 
+    /// <summary>Whether a part of this type can be in <see cref="EmailContent.Attachments"/>.</summary>
+    public static bool CanBeAttachment(string mimeType) =>
+        !NotFiles.Contains(mimeType) && !mimeType.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsAttachment(MimeEntity entity, Multipart? parent)
     {
         if (NotFiles.Contains(entity.ContentType.MimeType))
@@ -234,18 +238,19 @@ public static class EmailReader
             }
             using var bytes = new MemoryStream();
             using var limited = new LimitedStream(bytes, _left);
+            var cut = false;
             try
             {
                 part.Content.DecodeTo(limited, ct);
             }
             catch (LimitedStream.FullException)
             {
-                _truncated = true;
+                _truncated = cut = true;
             }
             _left -= (int)bytes.Length;
             var raw = bytes.GetBuffer().AsSpan(0, (int)bytes.Length);
             var text = part.ContentType.CharsetEncoding is { } encoding && encoding is not ASCIIEncoding
-                ? encoding.GetString(raw).TrimStart('\uFEFF')
+                ? Decode(raw, encoding, cut).TrimStart('\uFEFF')
                 : PlainText.Decode(raw, cut: true);
             if (!part.IsHtml)
             {
@@ -261,6 +266,14 @@ public static class EmailReader
                 _truncated = true;
             }
             return output.ToString();
+        }
+
+        /// <summary>Leaves out a character the cut went through, which would otherwise show as a replacement character.</summary>
+        private static string Decode(ReadOnlySpan<byte> bytes, Encoding encoding, bool cut)
+        {
+            var decoder = encoding.GetDecoder();
+            var chars = new char[encoding.GetMaxCharCount(bytes.Length)];
+            return new string(chars, 0, decoder.GetChars(bytes, chars, flush: !cut));
         }
 
         private static string Clean(string text)

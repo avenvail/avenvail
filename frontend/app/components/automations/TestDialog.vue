@@ -116,11 +116,16 @@ watch(search, () => {
 	timer = setTimeout(find, 250)
 })
 
+// A file chosen for one kind of trigger doesn't fit the other.
+watch(() => props.sampleEmail, (value) => {
+	fileId.value = value ? sample : undefined
+	files.value = []
+})
+
 watch(open, (value) => {
 	if (!value) return
 	allowProcessing.value = false
 	allowMutations.value = false
-	fileId.value ??= props.sampleEmail ? sample : undefined
 	if (props.needsFile || props.sampleEmail) find()
 	if (props.needsTag && !tagsLoaded.value) refreshTags().catch(() => {})
 }, { immediate: true })

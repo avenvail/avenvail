@@ -116,6 +116,10 @@ public sealed class EmailReceivedTrigger : NodeDescriptor<EmailReceivedTrigger.S
             {
                 yield return ValidationIssue.Error("trigger_file_types_invalid", problem, WorkflowDefinition.TriggerId, "/attachmentTypes");
             }
+            else if (settings.AttachmentTypes.FirstOrDefault(t => !EmailReader.CanBeAttachment(t)) is { } never)
+            {
+                yield return ValidationIssue.Error("trigger_file_types_invalid", $"\"{never}\" is part of how an email is built or signed, so it never counts as an attachment.", WorkflowDefinition.TriggerId, "/attachmentTypes");
+            }
         }
         if (string.Equals(settings.Folder.Trim(), "INBOX", StringComparison.OrdinalIgnoreCase) && !HasFilters(settings))
         {
@@ -163,8 +167,10 @@ public sealed class EmailReceivedTrigger : NodeDescriptor<EmailReceivedTrigger.S
     {
         var text = entry.Trim().ToLowerInvariant();
         var at = text.LastIndexOf('@');
+        var local = text[..Math.Max(at, 0)];
         var domain = text[(at + 1)..];
-        if (text.Any(c => char.IsWhiteSpace(c) || c is '<' or '>' or ',' or '*') || (at < 0 && !domain.Contains('.')))
+        var quoted = local.Length > 2 && local[0] == '"' && local[^1] == '"';
+        if ((!quoted && local.Any(c => char.IsWhiteSpace(c) || c is '<' or '>' or ',' or '*')) || (at <= 0 && !domain.Contains('.')))
         {
             return null;
         }
@@ -176,7 +182,7 @@ public sealed class EmailReceivedTrigger : NodeDescriptor<EmailReceivedTrigger.S
         {
             return null;
         }
-        return at > 0 ? $"{text[..at]}@{domain}" : domain;
+        return Uri.CheckHostName(domain) != UriHostNameType.Dns ? null : at > 0 ? $"{local}@{domain}" : domain;
     }
 
     /// <summary>The type the sender gave, or the one the name suggests when they only said it's a file.</summary>
@@ -247,7 +253,18 @@ public sealed class EmailReceivedTrigger : NodeDescriptor<EmailReceivedTrigger.S
         if (settings.Attachments is EmailAttachments.With or EmailAttachments.Types)
         {
             var (name, mimeType) = UploadQuarantinedTrigger.TestUpload(settings.Attachments == EmailAttachments.Types ? settings.AttachmentTypes : ["application/pdf"]);
-            body.Attachments.Add(name, Encoding.UTF8.GetBytes("Sample attachment\n"), ContentType.Parse(mimeType));
+            if (mimeType.StartsWith("message/", StringComparison.OrdinalIgnoreCase))
+            {
+                body.Attachments.Add(new MessagePart
+                {
+                    ContentDisposition = new ContentDisposition(ContentDisposition.Attachment) { FileName = "forwarded.eml" },
+                    Message = new MimeMessage(message.From, message.To, "Forwarded email", new TextPart("plain") { Text = "Sample attachment\n" }),
+                });
+            }
+            else
+            {
+                body.Attachments.Add(name, Encoding.UTF8.GetBytes("Sample attachment\n"), ContentType.Parse(mimeType));
+            }
         }
         message.Body = body.ToMessageBody();
         return message;

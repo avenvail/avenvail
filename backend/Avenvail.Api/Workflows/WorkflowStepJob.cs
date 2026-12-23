@@ -145,6 +145,12 @@ public sealed class WorkflowStepJob(
             await FailStepAsync(run.Id, revision, step, e, null, null);
             return;
         }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            LogUnexpected(run.Id, revision, step.Id, e);
+            await FailStepAsync(run.Id, revision, step, Unexpected(e, retryable: false), null, null);
+            return;
+        }
 
         if (!gate.TryEnter(descriptor.ResourceClass))
         {
@@ -307,7 +313,7 @@ public sealed class WorkflowStepJob(
                 NodeException n => n,
                 OperationCanceledException when timeout.IsCancellationRequested => new NodeException("timeout", $"The step took longer than {descriptor.Timeout}.", retryable: true),
                 _ when Outbound.Failure(error, linked.Token) is { } mapped => mapped,
-                _ => new NodeException("unexpected_error", $"{error.GetType().Name}: {error.Message}", retryable: descriptor.RetrySafety != RetrySafety.Unsafe, error),
+                _ => Unexpected(error, retryable: descriptor.RetrySafety != RetrySafety.Unsafe),
             };
             failure = Redactor.Describe(failure, secrets);
             var workflows = options.Value.Workflows;
@@ -336,14 +342,7 @@ public sealed class WorkflowStepJob(
             }
             else
             {
-                if (revision.Definition.Options.History == WorkflowDefinition.MinimalHistory)
-                {
-                    logger.LogWarning("Step {StepId} of run {RunId} threw {Error}, whose message is left out because the workflow's history is minimal:\n{StackTrace}", step.Id, run.Id, error.GetType().Name, error.StackTrace);
-                }
-                else
-                {
-                    logger.LogWarning(error, "Step {StepId} of run {RunId} threw", step.Id, run.Id);
-                }
+                LogUnexpected(run.Id, revision, step.Id, error);
             }
             if (next == StepNext.Retry)
             {
@@ -391,6 +390,21 @@ public sealed class WorkflowStepJob(
                 }
                 await CompleteAsync(run.Id, revision, step.Id, result.Port!, outputs, resolved, logText, node);
                 break;
+        }
+    }
+
+    private static NodeException Unexpected(Exception error, bool retryable) =>
+        new("unexpected_error", $"{error.GetType().Name}: {error.Message}", retryable, error);
+
+    private void LogUnexpected(Guid runId, LoadedRevision revision, string stepId, Exception error)
+    {
+        if (revision.Definition.Options.History == WorkflowDefinition.MinimalHistory)
+        {
+            logger.LogWarning("Step {StepId} of run {RunId} threw {Error}, whose message is left out because the workflow's history is minimal:\n{StackTrace}", stepId, runId, error.GetType().Name, error.StackTrace);
+        }
+        else
+        {
+            logger.LogWarning(error, "Step {StepId} of run {RunId} threw", stepId, runId);
         }
     }
 

@@ -276,10 +276,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
                 output = segments.Length == 1 ? new NodeOutput("subject", WorkflowType.File) : null;
                 if (!HasFile(nodes))
                 {
-                    if (path != "/target" || segments.Length > 1)
-                    {
-                        issues.Add(ValidationIssue.Error("subject_missing", NoFile, step.Id, path));
-                    }
+                    issues.Add(ValidationIssue.Error("subject_missing", NoFile, step.Id, path));
                     return;
                 }
                 if (definition.Kind == WorkflowKinds.Intake && !graph.AlwaysAfter([.. PrimarySaves(definition)], step.Id))
@@ -458,7 +455,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
             {
                 continue;
             }
-            if (UsesSubjectAsTarget(node, step))
+            if (step.Settings["target"] is null && UsesSubjectAsTarget(node, step))
             {
                 issues.Add(ValidationIssue.Error("subject_missing", NoFile, step.Id, "/target"));
             }

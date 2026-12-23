@@ -25,7 +25,8 @@ public sealed class EmailTestNodesPlugin : IAvenvailPlugin
 {
     public string Id => "example.email-test";
 
-    public void Configure(IAvenvailPluginBuilder plugin) => plugin.AddNode<QuoteErrorNode, QuoteErrorExecutor>();
+    public void Configure(IAvenvailPluginBuilder plugin) =>
+        plugin.AddNode<QuoteErrorNode, QuoteErrorExecutor>().AddNode<BrokenSettingsNode, BrokenSettingsExecutor>();
 }
 
 /// <summary>Fails with an error that quotes its input, as a parser or a service might.</summary>
@@ -47,6 +48,28 @@ public sealed class QuoteErrorExecutor : INodeExecutor<QuoteErrorNode.Settings>
         step.Log($"Working on {step.Settings.Text}");
         throw step.Settings.Expected ? new NodeException("quoted", $"Can't use {step.Settings.Text}") : new InvalidOperationException($"Can't use {step.Settings.Text}");
     }
+}
+
+/// <summary>Has a setting whose own code throws an error that quotes its value.</summary>
+public sealed class BrokenSettingsNode : NodeDescriptor<BrokenSettingsNode.Settings>
+{
+    public sealed record Settings
+    {
+        [Bindable]
+        [Required]
+        public string Text { get => ""; init => throw new InvalidOperationException($"Can't bind {value}"); }
+    }
+
+    public override string Id => "example.email-test.broken-settings";
+    public override int Version => 1;
+    public override NodeKind Kind => NodeKind.Transform;
+    public override RetrySafety RetrySafety => RetrySafety.Safe;
+    public override string Name => "Broken settings";
+}
+
+public sealed class BrokenSettingsExecutor : INodeExecutor<BrokenSettingsNode.Settings>
+{
+    public Task<NodeResult> ExecuteAsync(NodeContext<BrokenSettingsNode.Settings> step, CancellationToken ct) => throw new NotSupportedException();
 }
 
 [Collection(RecordingNotifyConnectionType.Collection)]
@@ -238,7 +261,10 @@ public sealed class EmailReceivedTests : IAsyncLifetime
     }
 
     /// <summary>Publishes the workflow and delivers a message to it, as reading a mailbox will.</summary>
-    private async Task<WorkflowStarter.Started> DeliverAsync(Guid workflowId, string message, Guid? eventId = null)
+    private Task<WorkflowStarter.Started> DeliverAsync(Guid workflowId, string message, Guid? eventId = null) =>
+        DeliverAsync(workflowId, (stream, ct) => stream.WriteAsync(Encoding.UTF8.GetBytes(message), ct).AsTask(), eventId);
+
+    private async Task<WorkflowStarter.Started> DeliverAsync(Guid workflowId, Func<Stream, CancellationToken, Task> copyTo, Guid? eventId = null)
     {
         await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflowId}/publish");
         await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflowId}/enable");
@@ -249,7 +275,7 @@ public sealed class EmailReceivedTests : IAsyncLifetime
             var workflow = await db.Workflows.SingleAsync(w => w.Id == workflowId);
             var revision = await WorkflowEngine.LoadRevisionAsync(db, workflow.PublishedRevisionId!.Value, CancellationToken.None);
             started = await scope.ServiceProvider.GetRequiredService<WorkflowStarter>().StartEmailAsync(
-                workflow, revision, (stream, ct) => stream.WriteAsync(Encoding.UTF8.GetBytes(message), ct).AsTask(), new DateTime(2026, 10, 15, 10, 0, 0, DateTimeKind.Utc), eventId, null, CancellationToken.None);
+                workflow, revision, copyTo, new DateTime(2026, 10, 15, 10, 0, 0, DateTimeKind.Utc), eventId, null, CancellationToken.None);
         }
         await DrainAsync();
         return started;
@@ -279,6 +305,9 @@ public sealed class EmailReceivedTests : IAsyncLifetime
         Assert.Contains(("subject_missing", "tag", "/target"), await IssuesAsync(await CreateAsync([Step("tag", "avenvail.core.add-tags@1", tag)])));
         Assert.Contains(("subject_missing", "tag", "/target"), await IssuesAsync(await CreateAsync([Step("save", "avenvail.core.save-file@1", save), Step("tag", "avenvail.core.add-tags@1", tag)])));
         Assert.Empty(await IssuesAsync(await CreateAsync([Step("save", "avenvail.core.save-file@1", save), Step("tag", "avenvail.core.add-tags@1", tagSaved)])));
+        var explicitSubject = await IssuesAsync(await CreateAsync([Step("tag", "avenvail.core.add-tags@1", """{ "names": ["mail"], "target": { "ref": "subject" } }""")]));
+        Assert.Single(explicitSubject, ("subject_missing", "tag", "/target"));
+        Assert.Contains(("subject_missing", "check", "/target"), await IssuesAsync(await CreateAsync([Step("check", "avenvail.core.already-in-library@1", """{ "content": { "ref": "trigger.message" }, "target": { "ref": "subject" } }""")])));
         Assert.Contains(("subject_missing", "echo", "/text"), await IssuesAsync(await CreateAsync([Echo("{{subject.name}}")])));
         Assert.Contains(("subject_missing", "save", "/replace"), await IssuesAsync(await CreateAsync([Step("save", "avenvail.core.save-file@1", """{ "content": { "ref": "trigger.message" }, "replace": true }""")])));
     }
@@ -306,8 +335,88 @@ public sealed class EmailReceivedTests : IAsyncLifetime
         using var response = await SendAsync(HttpMethod.Get, $"/api/v1/files/{saved.Id}/content");
         Assert.Equal(Encoding.UTF8.GetBytes(Message), await response.Content.ReadAsByteArrayAsync());
         Assert.Equal(0, await WithDb(db => db.WorkingItems.CountAsync()));
-        Assert.Empty(Directory.Exists(Working) ? Directory.EnumerateFiles(Working, "*", SearchOption.AllDirectories) : []);
+        Assert.Empty(WorkingFiles());
     }
+
+    [Fact]
+    public async Task The_same_email_delivered_twice_at_once_starts_one_run()
+    {
+        var workflow = await CreateAsync([Echo("{{trigger.subject}}")]);
+        var eventId = Guid.NewGuid();
+        WorkflowStarter.Started? inner = null;
+
+        var outer = await DeliverAsync(workflow, async (stream, ct) =>
+        {
+            inner = await DeliverAsync(workflow, Message, eventId);
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(Message), ct);
+        }, eventId);
+
+        Assert.Equal((StartOutcome.Started, StartOutcome.Duplicate), (inner!.Outcome, outer.Outcome));
+        Assert.Equal(1, await WithDb(db => db.WorkflowRuns.CountAsync()));
+        Assert.Empty(WorkingFiles());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_email_past_the_limit_stops_being_written_even_when_the_source_hides_the_error(bool wrapped)
+    {
+        var workflow = await CreateAsync([Echo("{{trigger.subject}}")]);
+        long written = 0;
+
+        var error = await Assert.ThrowsAsync<NodeException>(() => DeliverAsync(workflow, async (stream, ct) =>
+        {
+            try
+            {
+                while (true)
+                {
+                    await stream.WriteAsync(new byte[10_000], ct);
+                    written += 10_000;
+                }
+            }
+            catch (NodeException e) when (wrapped)
+            {
+                throw new IOException("The connection was lost.", e);
+            }
+        }));
+
+        Assert.Equal("email_too_large", error.Code);
+        Assert.Equal(100_000, written);
+        Assert.Empty(WorkingFiles());
+    }
+
+    [Fact]
+    public async Task A_run_that_cannot_be_started_leaves_no_file_behind()
+    {
+        var workflow = await CreateAsync([Echo("{{trigger.subject}}")]);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => DeliverAsync(workflow, async (stream, ct) =>
+        {
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(Message), ct);
+            await WithDb(db => db.Database.ExecuteSqlRawAsync("CREATE TRIGGER fail_queue BEFORE INSERT ON Jobs BEGIN SELECT RAISE(ABORT, 'disk full'); END", ct));
+        }));
+
+        Assert.Equal(0, await WithDb(db => db.WorkflowRuns.CountAsync()));
+        Assert.Empty(WorkingFiles());
+    }
+
+    [Fact]
+    public async Task A_run_whose_job_is_gone_does_not_keep_the_jobs_error()
+    {
+        var workflow = await CreateAsync([Step("wait", "avenvail.core.wait@1", """{ "duration": "PT1H" }"""), Echo("{{trigger.subject}}")]);
+        var run = (await DeliverAsync(workflow, Message)).RunId!.Value;
+        var key = WorkflowEngine.RunKey(run);
+        Assert.NotEqual(0, await WithDb(db => db.Jobs.Where(j => j.DedupKey == key && j.State == JobState.Queued)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.State, JobState.Failed).SetProperty(j => j.LastError, $"Can't use {Marker}"))));
+
+        await _factory.Services.GetRequiredService<JobRunner>().RunRecurringNowAsync(WorkflowEngine.PruneJobType, CancellationToken.None);
+        await DrainAsync();
+
+        var settled = await WithDb(db => db.WorkflowRuns.AsNoTracking().SingleAsync(r => r.Id == run));
+        Assert.Equal((RunState.Failed, "engine_error", WorkflowEngine.HiddenError), (settled.State, settled.ErrorCode, settled.ErrorMessage));
+    }
+
+    private IEnumerable<string> WorkingFiles() => Directory.Exists(Working) ? Directory.EnumerateFiles(Working, "*", SearchOption.AllDirectories) : [];
 
     private string Working => _factory.Services.GetRequiredService<WorkingStorage>().Full(WorkingStorage.WorkingDir);
 
@@ -353,6 +462,7 @@ public sealed class EmailReceivedTests : IAsyncLifetime
         [
             """{ "id": "last", "type": "example.email-test.quote-error@1", "settings": { "text": { "ref": "trigger.text" } } }""",
             """{ "id": "last", "type": "example.email-test.quote-error@1", "settings": { "text": { "ref": "trigger.text" }, "expected": true } }""",
+            """{ "id": "last", "type": "example.email-test.broken-settings@1", "settings": { "text": { "ref": "trigger.subject" } } }""",
             """{ "id": "last", "type": "avenvail.core.stop@1", "settings": { "reason": { "template": "Done with {{trigger.subject}}" } } }""",
         ];
 

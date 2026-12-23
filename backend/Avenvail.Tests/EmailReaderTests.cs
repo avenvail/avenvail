@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avenvail.Api.Workflows;
 using Avenvail.Plugins.Capabilities;
@@ -155,6 +156,20 @@ public sealed class EmailReaderTests
         Assert.True(email.TextTruncated);
     }
 
+    [Theory]
+    [InlineData("utf-8", "é")]
+    [InlineData("shift_jis", "あ")]
+    public void A_body_cut_inside_a_character_leaves_that_character_out(string charset, string character)
+    {
+        var header = Encoding.ASCII.GetBytes($"From: ana@example.com\r\nContent-Type: text/html; charset={charset}\r\n\r\nHello<!--{new string('x', EmailReader.MaxBodyBytes - 13)}-->");
+        var message = new MemoryStream([.. header, .. Encoding.GetEncoding(charset).GetBytes(string.Concat(Enumerable.Repeat(character, 20)))]);
+
+        var email = EmailReader.Read(message, MaxBytes * 4, 1024, CancellationToken.None);
+
+        Assert.True(email.TextTruncated);
+        Assert.Equal("Hello", email.Text);
+    }
+
     [Fact]
     public void A_body_past_what_is_decoded_counts_as_cut()
     {
@@ -222,12 +237,17 @@ public sealed class EmailReaderTests
 
 public sealed class EmailReceivedFilterTests
 {
-    private static EmailReceivedTrigger.Settings Settings(string json)
+    private static EmailReceivedTrigger.Settings Settings(string json) => EmailReceivedTrigger.Read(Filled(json));
+
+    private static async Task<List<(string Code, string? Path)>> IssuesAsync(string json) =>
+        [.. (await new EmailReceivedTrigger().CheckAsync(null!, Guid.NewGuid(), Filled(json), CancellationToken.None)).Select(i => (i.Code, i.Path))];
+
+    private static JsonObject Filled(string json)
     {
         var settings = JsonNode.Parse(json)!.AsObject();
         settings["connection"] = new JsonObject { ["id"] = Guid.NewGuid() };
         settings["folder"] = "Bills";
-        return EmailReceivedTrigger.Read(settings);
+        return settings;
     }
 
     private static EmailContent Email(string from = "billing@example.com", string? name = null, string to = "me@home.example", string cc = "team@work.example", string subject = "Your Invoice", params EmailAttachment[] attachments) =>
@@ -243,14 +263,35 @@ public sealed class EmailReceivedFilterTests
     [InlineData("example.com", "\"x@example.com\"@evil.net", false)]
     [InlineData("a@example.com", "a@example.com", true)]
     [InlineData("a@example.com", "ba@example.com", false)]
+    [InlineData("example.com", "\"john doe\"@example.com", true)]
+    [InlineData("\"john doe\"@example.com", "\"John Doe\"@example.com", true)]
     [InlineData("münchen.example", "a@xn--mnchen-3ya.example", true)]
     public void Senders_match_a_whole_address_or_a_whole_domain(string filter, string from, bool matches)
     {
-        var settings = Settings($$"""{ "from": ["other.example", "{{filter}}"] }""");
+        var settings = Settings($$"""{ "from": ["other.example", "{{JsonEncodedText.Encode(filter)}}"] }""");
 
         Assert.Equal(matches, EmailReceivedTrigger.Matches(settings, Email(from)));
         Assert.False(EmailReceivedTrigger.Matches(settings, Email("evil@evil.net", name: "a@example.com")));
     }
+
+    [Theory]
+    [InlineData("@com")]
+    [InlineData("@localhost")]
+    [InlineData("https://example.com")]
+    [InlineData("example.com:993")]
+    [InlineData("example.com/mail")]
+    [InlineData("john doe@example.com")]
+    public async Task Entries_that_are_no_address_or_domain_are_errors(string entry) =>
+        Assert.Contains(("trigger_address_invalid", "/to"), await IssuesAsync($$"""{ "to": ["{{entry}}"] }"""));
+
+    [Theory]
+    [InlineData("multipart/mixed", true)]
+    [InlineData("multipart/*", true)]
+    [InlineData("application/pgp-signature", true)]
+    [InlineData("message/rfc822", false)]
+    [InlineData("application/*", false)]
+    public async Task Types_that_are_never_attachments_are_errors(string type, bool refused) =>
+        Assert.Equal(refused, (await IssuesAsync($$"""{ "attachments": "types", "attachmentTypes": ["{{type}}"] }""")).Contains(("trigger_file_types_invalid", "/attachmentTypes")));
 
     [Fact]
     public void Every_filled_in_setting_must_match_and_any_value_in_it_is_enough()
@@ -289,6 +330,9 @@ public sealed class EmailReceivedFilterTests
 
     [Theory]
     [InlineData("{}")]
+    [InlineData("""{ "attachments": "types", "attachmentTypes": ["message/rfc822"] }""")]
+    [InlineData("""{ "attachments": "types", "attachmentTypes": ["text/*"] }""")]
+    [InlineData("""{ "attachments": "types", "attachmentTypes": ["application/x-anything"] }""")]
     [InlineData("""{ "from": ["@shop.example"], "to": ["bills@home.example"], "subject": ["Order"], "attachments": "types", "attachmentTypes": ["image"] }""")]
     [InlineData("""{ "from": ["ana@shop.example"], "attachments": "with" }""")]
     public void The_sample_email_passes_the_filters(string json)
