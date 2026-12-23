@@ -29,7 +29,8 @@ public static class WorkflowTemplateEndpoints
     /// <param name="Resource">The key of the connection resource that offers the values.</param>
     /// <param name="List">The list to ask the chosen connection for.</param>
     /// <param name="Filter">What narrows the list, if anything.</param>
-    public sealed record InputSuggestionsItem(string Resource, string List, string? Filter);
+    /// <param name="IgnoreCase">Whether a typed value matches a listed one ignoring case.</param>
+    public sealed record InputSuggestionsItem(string Resource, string List, string? Filter, bool IgnoreCase);
 
     /// <param name="Suggestions">Where to list values from once a connection is chosen. Any other text is still accepted.</param>
     public sealed record InputItem(
@@ -279,7 +280,7 @@ public static class WorkflowTemplateEndpoints
             })],
             [.. template.Inputs.Select(i => new InputItem(i.Key, i.Type, i.Name, i.Description, i.Required, i.Default?.DeepClone(),
                 i.Options?.Select(o => new InputOptionItem(o.Value, o.Label)).ToList(), i.Min, i.Max, i.Integer, i.MaxLength,
-                suggestions.GetValueOrDefault(i.Key) is { } s ? new InputSuggestionsItem(s.Resource, s.List, s.Filter) : null))],
+                suggestions.GetValueOrDefault(i.Key) is { } s ? new InputSuggestionsItem(s.Resource, s.List, s.Filter, s.IgnoreCase) : null))],
             detail ? (JsonObject)template.Definition.DeepClone() : null,
             detail ? (JsonObject?)template.Layout?.DeepClone() : null);
     }

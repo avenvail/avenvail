@@ -42,6 +42,11 @@ test('an Immich template lists the albums and still takes a new name', async ({ 
 		await page.getByPlaceholder('Search…').fill('Pets')
 		await page.getByRole('option', { name: 'Use Pets' }).click()
 		await expect(album.getByTestId('connection-options-unlisted')).toContainText('Pets')
+		await page.getByTestId('template-create').click()
+		await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}/)
+		const id = new URL(page.url()).pathname.split('/').pop()
+		const { draft } = await (await page.request.get(`/api/v1/workflows/${id}`)).json() as { draft: { steps: { type: string, settings: Record<string, unknown> }[] } }
+		expect(draft.steps.find(s => s.type === 'avenvail.immich.upload@1')!.settings.album).toBe('Pets')
 	}
 	finally {
 		await fake.close()
@@ -56,7 +61,7 @@ test('Send to Paperless lists the correspondents, document types and tags', asyn
 		const connection = await page.request.post('/api/v1/connections', { headers, data: { typeId: 'avenvail.paperless.server', name: `Paperless ${run}`, settings: { url: fake.url, token: 'e2e-token' }, allowPrivateNetwork: true } })
 		expect(connection.status(), await connection.text()).toBe(201)
 		const steps = [{ id: 'send', type: 'avenvail.paperless.send@1', settings: { connection: { id: (await connection.json()).id } } }]
-		const created = await page.request.post('/api/v1/workflows', { headers, data: { name: `e2e-${run}-paperless`, definition: { schemaVersion: 1, kind: 'library', trigger: { type: 'avenvail.core.manual@1' }, steps, edges: [{ from: 'trigger', to: 'send' }] } } })
+		const created = await page.request.post('/api/v1/workflows', { headers, data: { name: `e2e-${run}-paperless`, definition: { schemaVersion: 2, kind: 'library', trigger: { type: 'avenvail.core.manual@1' }, steps, edges: [{ from: 'trigger', to: 'send' }] } } })
 		expect(created.status()).toBe(201)
 		const id = (await created.json()).id as string
 

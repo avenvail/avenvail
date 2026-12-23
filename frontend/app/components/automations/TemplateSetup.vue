@@ -83,7 +83,7 @@
 				<AutomationsFieldsConnectionOptions
 					v-else-if="input.suggestions"
 					:model-value="inputs[input.key]"
-					:options="{ list: input.suggestions.list, connection: 'connection', filterBy: 'filter' }"
+					:options="{ list: input.suggestions.list, connection: 'connection', filterBy: 'filter', ignoreCase: input.suggestions.ignoreCase }"
 					:siblings="suggestionSource(input.suggestions)"
 					:disabled="disabled"
 					:clearable="!input.required"

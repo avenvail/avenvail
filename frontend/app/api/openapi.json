@@ -20024,7 +20024,8 @@
         "required": [
           "resource",
           "list",
-          "filter"
+          "filter",
+          "ignoreCase"
         ],
         "type": "object",
         "properties": {
@@ -20042,6 +20043,10 @@
               "string"
             ],
             "description": "What narrows the list, if anything."
+          },
+          "ignoreCase": {
+            "type": "boolean",
+            "description": "Whether a typed value matches a listed one ignoring case."
           }
         }
       },

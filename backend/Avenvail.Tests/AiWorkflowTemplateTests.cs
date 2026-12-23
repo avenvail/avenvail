@@ -349,7 +349,7 @@ public sealed partial class AiWorkflowTests
             ["format"] = "avenvail.workflow-template",
             ["version"] = 1,
             ["name"] = "Notify",
-            ["inputs"] = new JsonArray(Input("phone"), Input("light"), Input("reused"), Input("message")),
+            ["inputs"] = new JsonArray(Input("phone"), Input("light"), Input("reused"), Input("any"), Input("message")),
             ["resources"] = new JsonArray(new JsonObject { ["key"] = "home", ["type"] = "connection", ["name"] = "Home Assistant" }),
             ["definition"] = new JsonObject
             {
@@ -360,10 +360,12 @@ public sealed partial class AiWorkflowTests
                     Step("send", "avenvail.homeassistant.notify@1", new() { ["connection"] = Setting("resource", "home"), ["phone"] = Setting("input", "phone"), ["message"] = Setting("input", "message") }),
                     Step("again", "avenvail.homeassistant.notify@1", new() { ["connection"] = Setting("resource", "home"), ["phone"] = Setting("input", "phone"), ["message"] = "Hi" }),
                     Step("light", "avenvail.homeassistant.call@1", new() { ["connection"] = Setting("resource", "home"), ["action"] = "light.turn_on", ["entities"] = new JsonArray(Setting("input", "light"), Setting("input", "reused")) }),
+                    Step("any", "avenvail.homeassistant.call@1", new() { ["connection"] = Setting("resource", "home"), ["action"] = " ", ["entities"] = new JsonArray(Setting("input", "any")) }),
                     Step("state", "avenvail.homeassistant.state@1", new() { ["connection"] = Setting("resource", "home"), ["entity"] = Setting("input", "reused") })),
                 ["edges"] = new JsonArray(
                     new JsonObject { ["from"] = "trigger", ["to"] = "send" }, new JsonObject { ["from"] = "send", ["to"] = "again" },
-                    new JsonObject { ["from"] = "again", ["to"] = "light" }, new JsonObject { ["from"] = "light", ["to"] = "state" }),
+                    new JsonObject { ["from"] = "again", ["to"] = "light" }, new JsonObject { ["from"] = "light", ["to"] = "any" },
+                    new JsonObject { ["from"] = "any", ["to"] = "state" }),
             },
         };
         var inspected = await ApiAsync(HttpMethod.Post, "/api/v1/workflow-templates/inspect", new { template });
@@ -371,6 +373,8 @@ public sealed partial class AiWorkflowTests
 
         Assert.Equal(("home", "phones", null), Of(suggestions["phone"]));
         Assert.Equal(("home", "entities", "light.turn_on"), Of(suggestions["light"]));
+        Assert.Equal(("home", "entities", null), Of(suggestions["any"]));
+        Assert.False(suggestions["phone"].GetProperty("ignoreCase").GetBoolean());
         Assert.Equal(JsonValueKind.Null, suggestions["reused"].ValueKind);
         Assert.Equal(JsonValueKind.Null, suggestions["message"].ValueKind);
 

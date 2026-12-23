@@ -186,17 +186,22 @@ public sealed partial class PaperlessConnectionType : IConnectionType<PaperlessC
             var names = new List<string>();
             for (var page = 1; page <= MaxListPages; page++)
             {
-                using var response = await Outbound.SendAsync(connection.Http,
-                    Request(HttpMethod.Get, string.Create(CultureInfo.InvariantCulture, $"{PathOf(kind.Value)}?ordering=name&page_size={ListPageSize}&page={page}")), ct, NotStored);
-                var body = await Outbound.ReadJsonAsync(response, 1024 * 1024, ct);
-                names.AddRange((body?["results"] as JsonArray ?? []).OfType<JsonObject>().Select(r => (string?)r["name"]).OfType<string>().Where(n => !string.IsNullOrWhiteSpace(n)));
-                if (body?["next"] is null)
+                using var request = Request(HttpMethod.Get, string.Create(CultureInfo.InvariantCulture, $"{PathOf(kind.Value)}?ordering=name&page_size={ListPageSize}&page={page}"));
+                using var response = await Outbound.SendAsync(connection.Http, request, ct, NotStored);
+                if (await Outbound.ReadJsonAsync(response, 1024 * 1024, ct) is not JsonObject body || body["results"] is not JsonArray results)
+                {
+                    throw Outbound.Classified("provider_invalid_response", $"Paperless didn't return a list of {Name(kind.Value)}s.", ExternalOutcome.Rejected, retryable: false);
+                }
+                names.AddRange(results.OfType<JsonObject>().Select(r => TextOf(r["name"])?.Trim()).OfType<string>().Where(n => n.Length is > 0 and <= SendToPaperlessNode.MaxName));
+                if (results.Count == 0 || string.IsNullOrWhiteSpace(TextOf(body["next"])))
                 {
                     break;
                 }
             }
             return [.. names.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).Select(n => new ConnectionOption(n, n))];
         }
+
+        private static string? TextOf(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
 
         private static string PathOf(PaperlessKind kind) => kind switch
         {

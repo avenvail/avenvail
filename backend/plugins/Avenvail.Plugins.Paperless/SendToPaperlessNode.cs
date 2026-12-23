@@ -8,14 +8,15 @@ namespace Avenvail.Plugins.Paperless;
 public sealed class SendToPaperlessNode : NodeDescriptor<SendToPaperlessNode.Settings>
 {
     public const int MaxTags = 20;
+    public const int MaxName = 128;
 
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose a Paperless connection"), Required, Connection(PaperlessDocuments.CapabilityId, PaperlessDocuments.CapabilityVersion), Group("paperless")] ConnectionRef Connection,
         [property: Setting("Title", Placeholder = "Paperless decides", Span = SettingSpan.Half), Bindable, Summary, MaxLength(128), Group("document")] string? Title = null,
         [property: Setting("Date", Help = "The document's own date, such as a receipt's. Paperless reads it from the document when empty.", Placeholder = "Paperless decides", Span = SettingSpan.Half), Bindable, Editor(EditorAttribute.Date), Group("document")] DateTime? Created = null,
-        [property: Setting("Correspondent", Help = "A name, such as a value an AI step extracted.", Placeholder = "Paperless decides", Span = SettingSpan.Half), ConnectionOptions(PaperlessLists.Correspondents), Bindable, MaxLength(128), Group("document")] string? Correspondent = null,
-        [property: Setting("Document type", Placeholder = "Paperless decides", Span = SettingSpan.Half), ConnectionOptions(PaperlessLists.DocumentTypes), Bindable, MaxLength(128), Group("document")] string? DocumentType = null,
-        [property: Setting("Tags", Help = "Tag names. Paperless adds its own matching tags too."), ConnectionOptions(PaperlessLists.Tags), Bindable, MaxLength(MaxTags), Group("document")] IReadOnlyList<string>? Tags = null,
+        [property: Setting("Correspondent", Help = "A name, such as a value an AI step extracted.", Placeholder = "Paperless decides", Span = SettingSpan.Half), ConnectionOptions(PaperlessLists.Correspondents, IgnoreCase = true), Bindable, MaxLength(MaxName), Group("document")] string? Correspondent = null,
+        [property: Setting("Document type", Placeholder = "Paperless decides", Span = SettingSpan.Half), ConnectionOptions(PaperlessLists.DocumentTypes, IgnoreCase = true), Bindable, MaxLength(MaxName), Group("document")] string? DocumentType = null,
+        [property: Setting("Tags", Help = "Tag names. Paperless adds its own matching tags too."), ConnectionOptions(PaperlessLists.Tags, IgnoreCase = true), Bindable, MaxLength(MaxTags), Group("document")] IReadOnlyList<string>? Tags = null,
         [property: Setting("Create missing names", Help = "Creates tags, correspondents and document types Paperless doesn't have yet. Off fails the step instead.")
             , Group("document")] bool CreateMissing = true,
         [property: Setting("Wait until it's filed", Help = "Waits up to two minutes for Paperless to finish, so the step can return the document's link.")

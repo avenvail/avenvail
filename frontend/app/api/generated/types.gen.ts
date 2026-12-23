@@ -1064,6 +1064,10 @@ export type InputSuggestionsItem = {
      * What narrows the list, if anything.
      */
     filter: null | string;
+    /**
+     * Whether a typed value matches a listed one ignoring case.
+     */
+    ignoreCase: boolean;
 };
 
 export type InspectRequest = {

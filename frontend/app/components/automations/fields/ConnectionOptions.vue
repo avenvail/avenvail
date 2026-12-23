@@ -39,7 +39,7 @@ import * as Api from '~/api/generated'
 
 const props = defineProps<{
 	id?: string
-	options: { list: string, connection: string, filterBy?: string | null }
+	options: { list: string, connection: string, filterBy?: string | null, ignoreCase?: boolean }
 	siblings: Record<string, unknown>
 	multiple?: boolean
 	placeholder?: string
@@ -92,8 +92,8 @@ const unlisted = computed(() => {
 	const known = new Set((data.value ?? []).map(o => o.value))
 	return values.value.filter(v => !known.has(v))
 })
-/** Names match ignoring case, as the steps that take them do. */
 const missing = computed(() => {
+	if (!props.options.ignoreCase) return unlisted.value
 	const known = new Set((data.value ?? []).map(o => o.value.toLowerCase()))
 	return unlisted.value.filter(v => !known.has(v.toLowerCase()))
 })

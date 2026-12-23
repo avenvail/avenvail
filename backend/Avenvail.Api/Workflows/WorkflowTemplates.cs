@@ -101,7 +101,7 @@ public static class TemplateCategories
 public sealed record TemplateConnectionNeed(string Capability, int Version, IReadOnlyList<string> Features);
 
 /// <summary>The list a connection resource offers for an input, from the settings that take the input.</summary>
-public sealed record TemplateInputSuggestions(string Resource, string List, string? Filter);
+public sealed record TemplateInputSuggestions(string Resource, string List, string? Filter, bool IgnoreCase);
 
 /// <summary>
 /// A portable workflow: a definition whose connections, folders, tags and fields are named by
@@ -862,7 +862,7 @@ public sealed partial class WorkflowTemplate
                 {
                     continue;
                 }
-                var filter = options.FilterBy is { } setting ? Str(settings[setting]) : null;
+                var filter = options.FilterBy is { } setting && Str(settings[setting])?.Trim() is { Length: > 0 } text ? text : null;
                 var value = settings[spec.Name];
                 IEnumerable<JsonNode?> values = value is JsonArray items ? items : new[] { value };
                 foreach (var key in values.Select(InputPlaceholder).OfType<string>().Where(texts.Contains))
@@ -871,7 +871,7 @@ public sealed partial class WorkflowTemplate
                     {
                         found[key] = lists = [];
                     }
-                    lists.Add(new TemplateInputSuggestions(resource, options.List, filter));
+                    lists.Add(new TemplateInputSuggestions(resource, options.List, filter, options.IgnoreCase));
                 }
             }
         }

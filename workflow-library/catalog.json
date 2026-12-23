@@ -1416,7 +1416,8 @@
         "suggestions": {
           "resource": "homeassistant",
           "list": "todo-lists",
-          "filter": null
+          "filter": null,
+          "ignoreCase": false
         }
       },
       {
@@ -1560,7 +1561,8 @@
         "suggestions": {
           "resource": "homeassistant",
           "list": "calendars",
-          "filter": null
+          "filter": null,
+          "ignoreCase": false
         }
       }
     ],
@@ -1667,7 +1669,8 @@
         "suggestions": {
           "resource": "homeassistant",
           "list": "calendars",
-          "filter": null
+          "filter": null,
+          "ignoreCase": false
         }
       }
     ],
@@ -1793,7 +1796,8 @@
         "suggestions": {
           "resource": "homeassistant",
           "list": "todo-lists",
-          "filter": null
+          "filter": null,
+          "ignoreCase": false
         }
       }
     ],
@@ -2010,7 +2014,8 @@
         "suggestions": {
           "resource": "homeassistant",
           "list": "phones",
-          "filter": null
+          "filter": null,
+          "ignoreCase": false
         }
       }
     ],
@@ -2119,7 +2124,8 @@
         "suggestions": {
           "resource": "homeassistant",
           "list": "helpers",
-          "filter": null
+          "filter": null,
+          "ignoreCase": false
         }
       },
       {
@@ -2137,7 +2143,8 @@
         "suggestions": {
           "resource": "homeassistant",
           "list": "helpers",
-          "filter": null
+          "filter": null,
+          "ignoreCase": false
         }
       }
     ],
@@ -2284,7 +2291,8 @@
         "suggestions": {
           "resource": "homeassistant",
           "list": "helpers",
-          "filter": null
+          "filter": null,
+          "ignoreCase": false
         }
       },
       {
@@ -2302,7 +2310,8 @@
         "suggestions": {
           "resource": "homeassistant",
           "list": "helpers",
-          "filter": null
+          "filter": null,
+          "ignoreCase": false
         }
       },
       {
@@ -2320,7 +2329,8 @@
         "suggestions": {
           "resource": "homeassistant",
           "list": "helpers",
-          "filter": null
+          "filter": null,
+          "ignoreCase": false
         }
       }
     ],
@@ -2467,7 +2477,8 @@
         "suggestions": {
           "resource": "immich",
           "list": "albums",
-          "filter": null
+          "filter": null,
+          "ignoreCase": true
         }
       }
     ],
@@ -2552,7 +2563,8 @@
         "suggestions": {
           "resource": "immich",
           "list": "albums",
-          "filter": null
+          "filter": null,
+          "ignoreCase": true
         }
       }
     ],

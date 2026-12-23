@@ -164,8 +164,9 @@ public sealed class ImmichConnectionType : IConnectionType<ImmichConnection.Sett
 
         public async Task<ImmichAlbum> AddToAlbumAsync(string assetId, string album, bool create, CancellationToken ct)
         {
-            var match = (await AlbumsAsync(ct)).FirstOrDefault(a => string.Equals(((string?)a["albumName"])?.Trim(), album, StringComparison.OrdinalIgnoreCase));
-            if (match is not null && (string?)match["id"] is { } existing)
+            var match = (await AlbumsAsync(ct))?.OfType<JsonObject>()
+                .FirstOrDefault(a => string.Equals(TextOf(a["albumName"])?.Trim(), album, StringComparison.OrdinalIgnoreCase));
+            if (match is not null && TextOf(match["id"]) is { } existing)
             {
                 using var add = Request(HttpMethod.Put, $"api/albums/{Uri.EscapeDataString(existing)}/assets");
                 add.Content = Json(new JsonObject { ["ids"] = new JsonArray(assetId) });
@@ -176,7 +177,7 @@ public sealed class ImmichConnectionType : IConnectionType<ImmichConnection.Sett
                 {
                     throw new NodeException("immich_album_failed", $"Immich didn't add the asset to “{album}”: {Outbound.Sanitize(error)}.");
                 }
-                return new ImmichAlbum(existing, (string?)match["albumName"] ?? album, false);
+                return new ImmichAlbum(existing, TextOf(match["albumName"]) ?? album, false);
             }
             if (!create)
             {
@@ -191,19 +192,29 @@ public sealed class ImmichConnectionType : IConnectionType<ImmichConnection.Sett
         }
 
         /// <summary>Album names, once each: steps take a name, not an id.</summary>
-        public async Task<IReadOnlyList<ConnectionOption>> ListOptionsAsync(string list, string? filter, CancellationToken ct) =>
-            list != ImmichLists.Albums ? [] : [.. (await AlbumsAsync(ct))
-                .Select(a => ((string?)a["albumName"])?.Trim()).OfType<string>()
+        public async Task<IReadOnlyList<ConnectionOption>> ListOptionsAsync(string list, string? filter, CancellationToken ct)
+        {
+            if (list != ImmichLists.Albums)
+            {
+                return [];
+            }
+            var albums = await AlbumsAsync(ct)
+                ?? throw Outbound.Classified("provider_invalid_response", "Immich didn't return a list of albums.", ExternalOutcome.Rejected, retryable: false);
+            return [.. albums.OfType<JsonObject>()
+                .Select(a => TextOf(a["albumName"])?.Trim()).OfType<string>()
                 .Where(n => n.Length is > 0 and <= UploadToImmichNode.MaxAlbum)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Order(StringComparer.OrdinalIgnoreCase)
                 .Select(n => new ConnectionOption(n, n))];
+        }
 
-        private async Task<IReadOnlyList<JsonObject>> AlbumsAsync(CancellationToken ct)
+        private static string? TextOf(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
+
+        private async Task<JsonArray?> AlbumsAsync(CancellationToken ct)
         {
             using var request = Request(HttpMethod.Get, "api/albums");
             using var response = await Outbound.SendAsync(connection.Http, request, ct, NotStored);
-            return [.. (await Outbound.ReadJsonAsync(response, 4 * 1024 * 1024, ct) as JsonArray ?? []).OfType<JsonObject>()];
+            return await Outbound.ReadJsonAsync(response, 4 * 1024 * 1024, ct) as JsonArray;
         }
 
         private static StringContent Json(JsonNode body) => new(body.ToJsonString(), Encoding.UTF8, "application/json");

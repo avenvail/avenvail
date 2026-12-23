@@ -93,16 +93,31 @@ public sealed partial class AiWorkflowTests
         _immichAlbums["a2"] = ("family ", []);
         _immichAlbums["a3"] = ("trips", []);
         _immichAlbums["a4"] = (" ", []);
+        _immichAlbums["a5"] = (new string('x', 201), []);
 
         var albums = await OptionValuesAsync(connection, "albums");
         Assert.Equal(["family", "trips"], albums.Select(a => a.ToLowerInvariant()));
         Assert.Empty(await OptionValuesAsync(connection, "unknown"));
+
+        var refused = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{await ImmichConnectionAsync("wrong-key-0123456789")}/options/albums", expected: HttpStatusCode.BadGateway);
+        Assert.Equal("connection_auth_failed", refused.GetProperty("code").GetString());
 
         var templates = (await ApiAsync(HttpMethod.Get, "/api/v1/workflow-templates")).GetProperty("items").EnumerateArray()
             .Where(t => t.GetProperty("capabilities").EnumerateArray().Any(c => c.GetString() == "avenvail.immich.photos")).ToList();
         Assert.Equal(2, templates.Count);
         Assert.All(templates, t => Assert.Equal("albums",
             t.GetProperty("inputs").EnumerateArray().Single(i => i.GetProperty("key").GetString() == "album").GetProperty("suggestions").GetProperty("list").GetString()));
+        Assert.All(templates, t => Assert.True(t.GetProperty("inputs").EnumerateArray().Single(i => i.GetProperty("key").GetString() == "album").GetProperty("suggestions").GetProperty("ignoreCase").GetBoolean()));
+    }
+
+    [Theory]
+    [InlineData("{}", null)]
+    [InlineData("""[{"albumName":5},"x",{"albumName":"Pets"}]""", "Pets")]
+    public async Task Immich_albums_survive_unexpected_answers(string answer, string? names)
+    {
+        var connection = await ImmichConnectionAsync();
+        _immich!.Handle = ctx => RawJsonAsync(ctx, answer);
+        await AssertOptionsAsync(connection, "albums", names);
     }
 
     [Fact]
