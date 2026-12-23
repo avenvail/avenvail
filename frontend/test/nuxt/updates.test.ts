@@ -1,12 +1,12 @@
 import type { Component } from 'vue'
 import { flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import type { vi } from 'vitest'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import AppUpdateCheckNotice from '~/components/app/AppUpdateCheckNotice.vue'
-import AppUpdateNotice from '~/components/app/AppUpdateNotice.vue'
+import AppUpdateCheckNotice from '~/components/app/UpdateCheckNotice.vue'
+import AppUpdateNotice from '~/components/app/UpdateNotice.vue'
 import UpdateCheck from '~/components/settings/UpdateCheck.vue'
 import * as Api from '~/api/generated'
+import { withSetup } from './helpers'
 
 type Fn = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
 const getStatus = Api.getUpdateStatus as unknown as Fn
@@ -62,6 +62,16 @@ describe('update notice', () => {
 		expect(wrapper.find('[data-testid="update-notice"]').exists()).toBe(false)
 	})
 
+	it('stays when dismissing fails', async () => {
+		getStatus.mockResolvedValue({ data: status() })
+		dismissUpdate.mockRejectedValue(new Error('offline'))
+		const wrapper = await mount(AppUpdateNotice)
+		await wrapper.find('[data-testid="update-dismiss"]').trigger('click')
+		await flushPromises()
+		expect(wrapper.find('[data-testid="update-notice"]').exists()).toBe(true)
+		expect(wrapper.find('[data-testid="update-dismiss"]').attributes('disabled')).toBeUndefined()
+	})
+
 	it('shows nothing when up to date, dismissed or unreachable', async () => {
 		for (const answer of [status({ available: null }), status({ available: { ...available, dismissed: true } }), null]) {
 			if (answer) getStatus.mockResolvedValue({ data: answer })
@@ -83,7 +93,78 @@ describe('update notice', () => {
 	})
 })
 
+describe('update status access', () => {
+	it('hides and forgets an admin\'s status when a member signs in to the same tab', async () => {
+		getStatus.mockResolvedValue({ data: status({ noticePending: true }) })
+		await mount(AppUpdateNotice)
+		useState<unknown>('me').value = { role: 'member' }
+		for (const component of [AppUpdateNotice, AppUpdateCheckNotice, UpdateCheck]) {
+			const wrapper = await mount(component)
+			expect(wrapper.find('[data-testid^="update-"]').exists()).toBe(false)
+		}
+		expect(useState('update-status').value).toBeNull()
+		expect(getStatus).toHaveBeenCalledTimes(1)
+
+		useState<unknown>('me').value = { role: 'admin' }
+		await mount(AppUpdateNotice)
+		expect(getStatus).toHaveBeenCalledTimes(2)
+	})
+
+	it('never asks in the demo', async () => {
+		const config = useRuntimeConfig().public
+		const before = config.demo
+		config.demo = true
+		try {
+			await mount(AppUpdateCheckNotice)
+			expect(getStatus).not.toHaveBeenCalled()
+		}
+		finally {
+			config.demo = before
+		}
+	})
+})
+
 describe('update check setting', () => {
+	it('answers the notice without a switch that looks on', async () => {
+		getStatus.mockResolvedValue({ data: status({ noticePending: true, checkedAt: null, available: null }) })
+		setCheck.mockResolvedValue({ data: status({ available: null }) })
+		const wrapper = await mount(UpdateCheck)
+		expect(wrapper.find('[data-testid="update-check-enabled"]').exists()).toBe(false)
+		expect(wrapper.text()).toContain('Nothing has run yet')
+		await wrapper.find('[data-testid="update-intro-keep"]').trigger('click')
+		await flushPromises()
+		expect(setCheck).toHaveBeenCalledWith({ body: { enabled: true } })
+		expect(wrapper.find('[data-testid="update-check-enabled"]').exists()).toBe(true)
+	})
+
+	it('shows the result of a queued check once it lands', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+		try {
+			getStatus.mockResolvedValueOnce({ data: status({ enabled: false, checkedAt: null, available: null }) }).mockResolvedValue({ data: status() })
+			setCheck.mockResolvedValue({ data: status({ checkedAt: null, available: null }) })
+			const { result, unmount } = await withSetup(() => useUpdateStatus())
+			mounted.push({ unmount })
+			await result.load()
+			await result.change(true)
+			expect(result.status.value?.available).toBeNull()
+			await vi.advanceTimersByTimeAsync(20_000)
+			expect(result.status.value?.available?.version).toBe('1.3.0')
+			expect(getStatus).toHaveBeenCalledTimes(2)
+		}
+		finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('shows the server\'s state again when a change fails', async () => {
+		getStatus.mockResolvedValueOnce({ data: status() }).mockResolvedValue({ data: status({ enabled: false, canChange: false, checkedAt: null, available: null }) })
+		setCheck.mockRejectedValue(new Error('409'))
+		const wrapper = await mount(UpdateCheck)
+		await wrapper.find('[data-testid="update-check-enabled"]').trigger('click')
+		await flushPromises()
+		expect(wrapper.find('[data-testid="update-check-state"]').text()).toContain('configuration')
+	})
+
 	it('keeps a dismissed release in About and can be turned off', async () => {
 		getStatus.mockResolvedValue({ data: status({ available: { ...available, dismissed: true } }) })
 		setCheck.mockResolvedValue({ data: status({ enabled: false, checkedAt: null, available: null }) })

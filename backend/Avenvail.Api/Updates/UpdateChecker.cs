@@ -1,9 +1,10 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Avenvail.Api.Auth;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
-using Avenvail.Api.Instance;
+using Avenvail.Api.Jobs;
 
 namespace Avenvail.Api.Updates;
 
@@ -14,8 +15,11 @@ public sealed record RunningVersion(string Value);
 /// Remembers the latest stable release and whether to tell administrators about it. Checks are on by default, but the first
 /// one waits until an administrator has answered the notice about them, so nothing is sent before someone could turn them off.
 /// </summary>
-public sealed class UpdateChecker(AvenvailDbContext db, ReleaseFeed feed, RunningVersion running, IOptions<AvenvailOptions> options, ILogger<UpdateChecker> logger)
+public sealed class UpdateChecker(AvenvailDbContext db, ReleaseFeed feed, RunningVersion running, IOptions<AvenvailOptions> options, ILogger<UpdateChecker> logger) : IRecurringCondition
 {
+    /// <summary>Turning checks off and on again within this time reuses the last answer.</summary>
+    private static readonly TimeSpan FreshFor = TimeSpan.FromHours(1);
+
     private const string EnabledKey = "updates.check";
     private const string LatestKey = "updates.latest";
     private const string DismissedKey = "updates.dismissed";
@@ -58,10 +62,13 @@ public sealed class UpdateChecker(AvenvailDbContext db, ReleaseFeed feed, Runnin
         return new UpdateStatus(true, true, choice is null, stored?.UpdatedAt, available);
     }
 
+    /// <summary>Whether this instance may contact GitHub: checks are on, and an administrator has answered the notice.</summary>
+    public async Task<bool> IsActiveAsync(CancellationToken ct) => await StatusAsync(ct) is { Enabled: true, NoticePending: false };
+
     /// <summary>Checks now, if checks are on and the notice was answered. An unreachable GitHub isn't an error: the last answer stays until the next check.</summary>
     public async Task CheckAsync(CancellationToken ct)
     {
-        if (await StatusAsync(ct) is not { Enabled: true, NoticePending: false })
+        if (!await IsActiveAsync(ct))
         {
             return;
         }
@@ -81,8 +88,17 @@ public sealed class UpdateChecker(AvenvailDbContext db, ReleaseFeed feed, Runnin
         }
     }
 
-    /// <summary>Turns checks on or off, which also answers the notice.</summary>
-    public Task SetEnabledAsync(bool enabled, CancellationToken ct) => db.SetInstanceSettingAsync(EnabledKey, enabled ? On : Off, ct);
+    /// <summary>Turns checks on or off, which also answers the notice. Returns whether a check should run now.</summary>
+    public async Task<bool> SetEnabledAsync(bool enabled, Guid actorId, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var wasActive = await IsActiveAsync(ct);
+        await db.SetInstanceSettingAsync(EnabledKey, enabled ? On : Off, ct);
+        Audit.Add(db, actorId, enabled ? "updates.check_enabled" : "updates.check_disabled", null);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return enabled && !wasActive && !((await StatusAsync(ct)).CheckedAt > DateTime.UtcNow - FreshFor);
+    }
 
     /// <summary>Hides the notice for one release. A later release shows it again.</summary>
     public Task DismissAsync(ReleaseVersion version, CancellationToken ct) => db.SetInstanceSettingAsync(DismissedKey, version.ToString(), ct);

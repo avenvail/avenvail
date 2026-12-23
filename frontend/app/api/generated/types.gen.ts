@@ -7856,6 +7856,10 @@ export type SetUpdateCheckErrors = {
      */
     403: Problem;
     /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
@@ -7880,6 +7884,10 @@ export type DismissUpdateData = {
 };
 
 export type DismissUpdateErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
     /**
      * Not signed in, or the token is missing or revoked.
      */

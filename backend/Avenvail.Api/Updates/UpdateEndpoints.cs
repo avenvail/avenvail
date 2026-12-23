@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using Avenvail.Api.Auth;
 using Avenvail.Api.Common;
-using Avenvail.Api.Data;
+using Avenvail.Api.Jobs;
 using Avenvail.Api.Security;
 
 namespace Avenvail.Api.Updates;
@@ -18,21 +18,21 @@ public static class UpdateEndpoints
         var updates = app.MapGroup("/api/v1/instance/updates").RequireAuthorization(AuthPolicies.Admin);
         updates.MapGet("", (UpdateChecker checker, CancellationToken ct) => checker.StatusAsync(ct)).WithName("GetUpdateStatus").WithSummary("Get whether a newer release is available");
         updates.MapPut("", SetAsync).DisableAntiforgery().WithName("SetUpdateCheck").WithSummary("Turn the update check on or off")
-            .Produces<UpdateChecker.UpdateStatus>();
+            .Produces<UpdateChecker.UpdateStatus>().ProducesProblem(StatusCodes.Status409Conflict);
         updates.MapPost("/dismiss", DismissAsync).DisableAntiforgery().WithName("DismissUpdate").WithSummary("Hide the update notice for a release")
-            .Produces(StatusCodes.Status204NoContent);
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest);
     }
 
-    private static async Task<IResult> SetAsync(SetUpdateCheckRequest body, ClaimsPrincipal user, UpdateChecker checker, AvenvailDbContext db, CancellationToken ct)
+    private static async Task<IResult> SetAsync(SetUpdateCheckRequest body, ClaimsPrincipal user, UpdateChecker checker, JobRunner runner, CancellationToken ct)
     {
         if (!(await checker.StatusAsync(ct)).CanChange)
         {
             return ApiProblems.Result(StatusCodes.Status409Conflict, "update_check_unavailable", "The update check is turned off in this server's configuration, or this build isn't a release.");
         }
-        await checker.SetEnabledAsync(body.Enabled, ct);
-        Audit.Add(db, Audit.ActorId(user), body.Enabled ? "updates.check_enabled" : "updates.check_disabled", null);
-        await db.SaveChangesAsync(ct);
-        await checker.CheckAsync(ct);
+        if (await checker.SetEnabledAsync(body.Enabled, Audit.ActorId(user), ct))
+        {
+            await runner.RunRecurringNowAsync(CheckForUpdatesJob.Type, ct);
+        }
         return Results.Ok(await checker.StatusAsync(ct));
     }
 

@@ -8,6 +8,9 @@ public sealed class ReleaseFeed(HttpClient http)
     public const string LatestUrl = "https://api.github.com/repos/avenvail/avenvail/releases/latest";
     private const int MaxResponseBytes = 1024 * 1024;
 
+    /// <summary>Follows a few redirects, which GitHub answers with after a repository is renamed.</summary>
+    public static SocketsHttpHandler CreateHandler() => new() { UseCookies = false, MaxAutomaticRedirections = 3 };
+
     public static void Configure(HttpClient client)
     {
         client.Timeout = TimeSpan.FromSeconds(10);

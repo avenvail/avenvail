@@ -17,11 +17,12 @@
 					<p class="font-medium text-highlighted">
 						{{ t('updates.check.title') }}
 					</p>
-					<p class="text-muted">
+					<p class="text-sm text-muted">
 						{{ t('updates.check.description') }}
 					</p>
 				</div>
 				<USwitch
+					v-if="!status.noticePending"
 					:model-value="status.enabled" :loading="switching" :disabled="switching || !status.canChange"
 					:aria-label="t('updates.check.title')" data-testid="update-check-enabled"
 					@update:model-value="change"
@@ -30,6 +31,7 @@
 			<p class="text-meta text-muted" data-testid="update-check-state">
 				{{ state }}
 			</p>
+			<AppUpdateCheckAnswer v-if="status.noticePending" />
 		</div>
 	</div>
 </template>

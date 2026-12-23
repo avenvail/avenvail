@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Security;
 using Avenvail.Api.Updates;
 
 namespace Avenvail.Tests;
@@ -45,7 +47,7 @@ public sealed class UpdateCheckTests
     private static async Task AnswerNoticeAsync(AvenvailFactory factory)
     {
         using var scope = factory.Services.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<UpdateChecker>().SetEnabledAsync(true, default);
+        await scope.ServiceProvider.GetRequiredService<UpdateChecker>().SetEnabledAsync(true, factory.AdminId(), default);
     }
 
     private static async Task<HttpResponseMessage> SendAsync(AvenvailFactory factory, HttpMethod method, string path = "", object? body = null, string user = AvenvailFactory.AdminUserName)
@@ -123,6 +125,7 @@ public sealed class UpdateCheckTests
         Assert.Equal("1.4.0", next.GetProperty("version").GetString());
         Assert.False(next.GetProperty("dismissed").GetBoolean());
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(factory, HttpMethod.Post, "/dismiss", new { version = "nope" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(factory, HttpMethod.Post, "/dismiss", new { version = "1.4.0-rc.1" })).StatusCode);
     }
 
     [Fact]
@@ -141,13 +144,13 @@ public sealed class UpdateCheckTests
         github.Status = HttpStatusCode.Forbidden;
         await CheckAsync(factory);
         github.Status = HttpStatusCode.OK;
-        foreach (var body in new[] { "<html>", "[]", "{}", "{\"tag_name\":7}", "{\"tag_name\":\"v2.0.0-rc.1\"}" })
+        foreach (var body in new[] { "<html>", "[]", "{}", "{\"tag_name\":7}", "{\"tag_name\":\"v2.0.0-rc.1\"}", $"{{\"tag_name\":\"v2.0.0\",\"body\":\"{new string('x', 1024 * 1024)}\"}}" })
         {
             github.Body = body;
             await CheckAsync(factory);
         }
 
-        Assert.Equal(9, github.Requests.Count);
+        Assert.Equal(10, github.Requests.Count);
         Assert.Equal("1.3.0", (await StatusAsync(factory)).GetProperty("available").GetProperty("version").GetString());
     }
 
@@ -165,28 +168,87 @@ public sealed class UpdateCheckTests
         Assert.Empty(github.Requests);
 
         await SendAsync(factory, HttpMethod.Put, body: new { enabled = keep });
-        await CheckAsync(factory);
+        await RunQueuedCheckAsync(factory);
         var after = await StatusAsync(factory);
         Assert.Equal(keep, after.GetProperty("enabled").GetBoolean());
         Assert.False(after.GetProperty("noticePending").GetBoolean());
-        Assert.Equal(keep ? 2 : 0, github.Requests.Count);
+        Assert.Equal(keep ? 1 : 0, github.Requests.Count);
+    }
+
+    private static async Task RunQueuedCheckAsync(AvenvailFactory factory)
+    {
+        var runner = factory.Services.GetRequiredService<JobRunner>();
+        while (await runner.ClaimAsync("test", default) is { } job)
+        {
+            await runner.RunAsync(job, default);
+        }
+    }
+
+    private static T WithDb<T>(AvenvailFactory factory, Func<AvenvailDbContext, T> read)
+    {
+        using var scope = factory.Services.CreateScope();
+        return read(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>());
     }
 
     [Fact]
-    public async Task Turning_it_off_stops_requests_and_turning_it_on_checks_at_once()
+    public async Task Turning_it_on_queues_a_check_without_waiting_for_GitHub_and_off_stops_it()
     {
         var github = new FakeGitHub();
         using var factory = Factory(github);
 
-        var off = await SendAsync(factory, HttpMethod.Put, body: new { enabled = false });
-        Assert.Equal(HttpStatusCode.OK, off.StatusCode);
-        await CheckAsync(factory);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(factory, HttpMethod.Put, body: new { enabled = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(factory, HttpMethod.Put, body: new { enabled = true })).StatusCode);
         Assert.Empty(github.Requests);
-        Assert.False((await StatusAsync(factory)).GetProperty("enabled").GetBoolean());
+        Assert.Equal(1, WithDb(factory, db => db.Jobs.Count(j => j.Type == CheckForUpdatesJob.Type)));
 
-        var on = await SendAsync(factory, HttpMethod.Put, body: new { enabled = true });
-        Assert.Equal("1.3.0", JsonDocument.Parse(await on.Content.ReadAsStringAsync()).RootElement.GetProperty("available").GetProperty("version").GetString());
+        await RunQueuedCheckAsync(factory);
         Assert.Single(github.Requests);
+        Assert.Equal("1.3.0", (await StatusAsync(factory)).GetProperty("available").GetProperty("version").GetString());
+
+        await SendAsync(factory, HttpMethod.Put, body: new { enabled = false });
+        await RunQueuedCheckAsync(factory);
+        await CheckAsync(factory);
+        Assert.False((await StatusAsync(factory)).GetProperty("enabled").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, (await StatusAsync(factory)).GetProperty("available").ValueKind);
+
+        await SendAsync(factory, HttpMethod.Put, body: new { enabled = true });
+        await RunQueuedCheckAsync(factory);
+        Assert.Single(github.Requests);
+        Assert.Equal(["updates.check_enabled", "updates.check_enabled", "updates.check_disabled", "updates.check_enabled"],
+            WithDb(factory, db => db.AuditEvents.Where(a => a.Action.StartsWith("updates.")).OrderBy(a => a.Id).Select(a => a.Action).ToList()));
+    }
+
+    [Theory]
+    [InlineData("1.2.0")]
+    [InlineData("0.0.0-main")]
+    public async Task Operations_neither_lists_nor_runs_a_check_that_is_not_allowed_to_run(string version)
+    {
+        using var factory = Factory(new FakeGitHub(), version);
+        var runner = factory.Services.GetRequiredService<JobRunner>();
+        using var client = factory.AnonymousClient();
+        var cookie = await factory.LoginAsync();
+        async Task<bool> ListedAsync()
+        {
+            var response = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Get, "/api/v1/jobs/overview", cookie: cookie));
+            return (await response.Content.ReadAsStringAsync()).Contains(CheckForUpdatesJob.Type, StringComparison.Ordinal);
+        }
+
+        await runner.ScheduleRecurringAsync(default);
+        Assert.False(WithDb(factory, db => db.Jobs.Any(j => j.Type == CheckForUpdatesJob.Type)));
+        Assert.False(await ListedAsync());
+        var run = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, $"/api/v1/jobs/recurring/{CheckForUpdatesJob.Type}/run", cookie: cookie));
+        Assert.Equal(HttpStatusCode.NotFound, run.StatusCode);
+
+        await SendAsync(factory, HttpMethod.Put, body: new { enabled = true });
+        Assert.Equal(version == "1.2.0", await ListedAsync());
+    }
+
+    [Fact]
+    public void The_request_keeps_no_cookies_and_follows_few_redirects()
+    {
+        using var handler = ReleaseFeed.CreateHandler();
+        Assert.False(handler.UseCookies);
+        Assert.Equal(3, handler.MaxAutomaticRedirections);
     }
 
     [Theory]
@@ -213,6 +275,8 @@ public sealed class UpdateCheckTests
     {
         using var factory = Factory(new FakeGitHub());
         factory.CreateUser("member");
+        using var token = factory.TokenClient(factory.IssueToken(AvenvailClaims.AllScopes.ToArray()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await token.GetAsync("/api/v1/instance/updates")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(factory, HttpMethod.Get, user: "member")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(factory, HttpMethod.Put, body: new { enabled = false }, user: "member")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(factory, HttpMethod.Post, "/dismiss", new { version = "1.3.0" }, user: "member")).StatusCode);

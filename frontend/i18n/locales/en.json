@@ -1838,7 +1838,7 @@
       },
       "check-for-updates": {
         "name": "Update check",
-        "description": "Asks GitHub whether a newer Avenvail release is out, unless the check is off in About."
+        "description": "Asks GitHub whether a newer Avenvail release is out. Turn it off in Settings › About."
       }
     },
     "processorJob": "File processing ({id})"
@@ -8006,7 +8006,7 @@
       "description": "Asks GitHub once a day for the latest release and tells administrators when there's a newer one. Nothing about this server or its files is sent, but GitHub sees the server's IP address.",
       "last": "Last checked {date}",
       "never": "Not checked yet",
-      "pending": "Waiting for an administrator to answer the notice in Files. Nothing has been sent yet.",
+      "pending": "Nothing has run yet, and nothing will until you choose.",
       "off": "Off. This server doesn't contact GitHub for updates.",
       "unavailable": "Off. The server's configuration turned this off, or this build isn't a release.",
       "error": "Couldn't change the update check"
