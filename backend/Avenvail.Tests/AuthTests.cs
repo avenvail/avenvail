@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Avenvail.Api.Auth;
@@ -146,6 +147,7 @@ public sealed class AuthTests : IDisposable
 
         var unknown = await client.SendAsync(Json(HttpMethod.Post, "/api/v1/auth/login", new { userName = "nobody", password = AvenvailFactory.AdminPassword }));
         Assert.Equal(HttpStatusCode.Unauthorized, unknown.StatusCode);
+        var unknownProblem = await unknown.Content.ReadFromJsonAsync<JsonElement>();
 
         for (var i = 0; i < 5; i++)
         {
@@ -155,7 +157,9 @@ public sealed class AuthTests : IDisposable
 
         var locked = await client.SendAsync(Json(HttpMethod.Post, "/api/v1/auth/login", new { userName = AvenvailFactory.AdminUserName, password = AvenvailFactory.AdminPassword }));
         Assert.Equal(HttpStatusCode.Unauthorized, locked.StatusCode);
-        Assert.Equal("locked_out", await Code(locked));
+        var lockedProblem = await locked.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("invalid_credentials", lockedProblem.GetProperty("code").GetString());
+        Assert.Equal(unknownProblem.GetProperty("detail").GetString(), lockedProblem.GetProperty("detail").GetString());
 
         // Failed logins must not take down uploads.
         var upload = await factory.TokenClient().PostAsync("/api/v1/uploads", Multipart(Png, "a.png"));
@@ -404,6 +408,18 @@ public sealed class AuthTests : IDisposable
         {
             await client.SendAsync(Json(HttpMethod.Post, "/api/v1/auth/login", new { userName = AvenvailFactory.AdminUserName, password = "wrong password!" }));
         }
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            db.UserLogins.Add(new IdentityUserLogin<Guid> { UserId = factory.AdminId(), LoginProvider = "https://id.test", ProviderKey = "s1" });
+            db.UserPasskeys.Add(new IdentityUserPasskey<Guid>
+            {
+                UserId = factory.AdminId(),
+                CredentialId = [1, 2, 3],
+                Data = new IdentityPasskeyData { PublicKey = [4], Name = "Phone", CreatedAt = DateTimeOffset.UtcNow, Transports = [], AttestationObject = [], ClientDataJson = [] },
+            });
+            await db.SaveChangesAsync();
+        }
 
         using var output = new StringWriter();
         Assert.Equal(0, await AdminCommands.RunAsync(factory.Services, factory.DataDir, ["admin", "reset-password", AvenvailFactory.AdminUserName], output));
@@ -411,6 +427,14 @@ public sealed class AuthTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Get("/api/v1/auth/me", session))).StatusCode);
         await factory.LoginAsync(password: password);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            Assert.False(await db.UserPasskeys.AnyAsync());
+            Assert.False(await db.UserLogins.AnyAsync());
+        }
+        Assert.Contains("Removed 1 passkey", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Single sign-on was unlinked", output.ToString(), StringComparison.Ordinal);
 
         using var missing = new StringWriter();
         Assert.Equal(1, await AdminCommands.RunAsync(factory.Services, factory.DataDir, ["admin", "reset-password", "nobody"], missing));

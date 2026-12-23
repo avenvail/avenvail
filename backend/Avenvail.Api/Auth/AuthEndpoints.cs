@@ -131,34 +131,49 @@ public static class AuthEndpoints
         return Results.NoContent();
     }
 
+    private static readonly Lazy<string> UnusedPasswordHash = new(() => new PasswordHasher<User>().HashPassword(new User(), SecretTokens.Generate()));
+
+    /// <summary>
+    /// Unknown, passwordless, locked and disabled accounts all get the answer and roughly the timing of a wrong password,
+    /// so sign-in doesn't tell whether a user name exists. An account without a password is never locked from here.
+    /// </summary>
     private static async Task<IResult> LoginAsync(LoginRequest request, SignInManager<User> signIn, AvenvailDbContext db, IOptions<AvenvailOptions> options)
     {
         if (options.Value.PasswordLoginDisabled)
         {
             return PasswordLoginDisabled();
         }
-        var userName = request.UserName ?? "";
-        var result = await signIn.PasswordSignInAsync(userName, request.Password ?? "", isPersistent: false, lockoutOnFailure: true);
-        if (result.IsLockedOut)
+        var users = signIn.UserManager;
+        var password = request.Password ?? "";
+        var user = await users.FindByNameAsync(request.UserName ?? "");
+        if (user?.PasswordHash is null || !await signIn.CanSignInAsync(user) || await users.IsLockedOutAsync(user))
         {
-            return ApiProblems.Result(StatusCodes.Status401Unauthorized, "locked_out", "Too many failed sign-in attempts. Try again in a few minutes.");
+            users.PasswordHasher.VerifyHashedPassword(user ?? new User(), UnusedPasswordHash.Value, password);
+            return InvalidCredentials();
         }
+        var result = await signIn.PasswordSignInAsync(user, password, isPersistent: false, lockoutOnFailure: true);
         if (result.RequiresTwoFactor)
         {
             return Results.Ok(new LoginResult(TwoFactorRequired: true));
         }
         if (!result.Succeeded)
         {
-            return ApiProblems.Result(StatusCodes.Status401Unauthorized, "invalid_credentials", "Incorrect user name or password.");
+            return InvalidCredentials();
         }
-        var normalized = signIn.UserManager.NormalizeName(userName);
         var now = DateTime.UtcNow;
-        await db.Users.Where(u => u.NormalizedUserName == normalized)
+        await db.Users.Where(u => u.Id == user.Id)
             .ExecuteUpdateAsync(u => u.SetProperty(x => x.LastSignInAt, now));
         return Results.NoContent();
     }
 
-    /// <summary>Changes the password, or sets a first one for an account that signs in with single sign-on only.</summary>
+    private static IResult InvalidCredentials() =>
+        ApiProblems.Result(StatusCodes.Status401Unauthorized, "invalid_credentials",
+            "Incorrect user name or password. After several failed attempts, wait a few minutes before trying again.");
+
+    /// <summary>
+    /// Changes the password, or sets a first one for an account that signs in with single sign-on only. Setting a first
+    /// one, or changing it with two-factor on, needs a recent confirmation.
+    /// </summary>
     private static async Task<IResult> ChangePasswordAsync(ChangePasswordRequest request, HttpContext ctx, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, AvenvailDbContext db, IOptions<AvenvailOptions> options, CancellationToken ct)
     {
         var user = await users.GetUserAsync(principal);
@@ -170,13 +185,21 @@ public static class AuthEndpoints
         {
             return PasswordLoginDisabled();
         }
-        if (user.PasswordHash is null && await IdentityConfirmation.RequireAsync(ctx, user) is { } confirm)
+        if ((user.PasswordHash is null || user.TwoFactorEnabled) && await IdentityConfirmation.RequireAsync(ctx, user) is { } confirm)
         {
             return confirm;
         }
-        if (user.PasswordHash is not null && !await users.CheckPasswordAsync(user, request.CurrentPassword ?? ""))
+        if (user.PasswordHash is not null)
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "current_password_incorrect", "The current password is incorrect.");
+            var check = await signIn.CheckPasswordSignInAsync(user, request.CurrentPassword ?? "", lockoutOnFailure: true);
+            if (check.IsLockedOut)
+            {
+                return IdentityConfirmation.LockedOut();
+            }
+            if (!check.Succeeded)
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "current_password_incorrect", "The current password is incorrect.");
+            }
         }
         await using var tx = request.RevokeTokens ? await db.Database.BeginTransactionAsync(ct) : null;
         var result = user.PasswordHash is null

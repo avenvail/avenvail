@@ -188,11 +188,14 @@ async function confirm() {
 	busy.value = true
 	try {
 		if (confirmOpen.value === 'disable') {
-			await Api.disableTwoFactor({ body: { code: code.value } })
+			const disabled = await identity.run(() => Api.disableTwoFactor({ body: { code: code.value } }))
+			if (!disabled) return
 			toast.add({ title: t('twoFactor.disabled'), color: 'success', icon: 'i-lucide-check' })
 		}
 		else {
-			codes.value = (await Api.replaceRecoveryCodes({ body: { code: code.value } })).data.codes
+			const replaced = await identity.run(() => Api.replaceRecoveryCodes({ body: { code: code.value } }))
+			if (!replaced) return
+			codes.value = replaced.data.codes
 		}
 		confirmOpen.value = null
 		emit('changed')

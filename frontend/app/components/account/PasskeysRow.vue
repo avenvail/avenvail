@@ -135,7 +135,8 @@ async function save() {
 async function remove() {
 	busy.value = true
 	try {
-		await Api.removePasskey({ path: { id: removing.value!.id } })
+		const removed = await identity.run(() => Api.removePasskey({ path: { id: removing.value!.id } }))
+		if (!removed) return
 		removing.value = null
 		await refresh()
 	}

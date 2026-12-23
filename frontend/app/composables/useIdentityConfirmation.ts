@@ -25,7 +25,7 @@ export function confirmationMethods(error: unknown): ConfirmationMethods | null 
 }
 
 /**
- * Runs actions that add a way to sign in. When the server asks to confirm identity first, it opens the
+ * Runs actions that change how the person signs in. When the server asks to confirm identity first, it opens the
  * confirmation dialog and runs the action again once confirmed. Resolves to undefined when the person cancels.
  */
 export function useIdentityConfirmation() {

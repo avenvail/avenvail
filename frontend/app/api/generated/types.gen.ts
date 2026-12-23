@@ -371,7 +371,7 @@ export type ConnectionOption = {
 
 export type ConsentApproval = {
     /**
-     * Send back to the authorization endpoint as consent_ticket. Valid for a few minutes, for this person and request only.
+     * Send back to the authorization endpoint as consent_ticket. Valid once, for a few minutes, for this person and request only.
      */
     ticket: string;
 };

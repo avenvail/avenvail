@@ -64,13 +64,13 @@ public static class TwoFactor
         account.MapGet("/two-factor", StatusAsync).WithName("GetTwoFactorStatus").WithSummary("Get two-factor status").Produces<TwoFactorStatus>();
         account.MapPost("/two-factor/setup", SetupAsync).WithName("SetupTwoFactor").WithSummary("Start authenticator app setup").Produces<AuthenticatorSetup>();
         account.MapPost("/two-factor/enable", EnableAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithName("EnableTwoFactor").WithSummary("Turn on two-factor authentication").Produces<RecoveryCodes>();
-        account.MapPost("/two-factor/disable", DisableAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithName("DisableTwoFactor").WithSummary("Turn off two-factor authentication").Produces(StatusCodes.Status204NoContent);
-        account.MapPost("/two-factor/recovery-codes", RegenerateAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithName("ReplaceRecoveryCodes").WithSummary("Replace recovery codes").Produces<RecoveryCodes>();
+        account.MapPost("/two-factor/disable", DisableAsync).RequireIdentityConfirmation().RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithName("DisableTwoFactor").WithSummary("Turn off two-factor authentication").Produces(StatusCodes.Status204NoContent);
+        account.MapPost("/two-factor/recovery-codes", RegenerateAsync).RequireIdentityConfirmation().RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithName("ReplaceRecoveryCodes").WithSummary("Replace recovery codes").Produces<RecoveryCodes>();
         account.MapGet("/passkeys", ListPasskeysAsync).WithName("ListPasskeys").WithSummary("List passkeys").Produces<ItemList<PasskeyItem>>();
         account.MapPost("/passkeys/options", PasskeyCreationOptionsAsync).WithName("GetPasskeyRegistrationOptions").WithSummary("Get passkey registration options").Produces<JsonObject>();
         account.MapPost("/passkeys", AddPasskeyAsync).WithName("AddPasskey").WithSummary("Add a passkey").Produces<PasskeyItem>();
         account.MapPatch("/passkeys/{id}", RenamePasskeyAsync).WithName("RenamePasskey").WithSummary("Rename a passkey").Produces<PasskeyItem>();
-        account.MapDelete("/passkeys/{id}", RemovePasskeyAsync).WithName("RemovePasskey").WithSummary("Remove a passkey").Produces(StatusCodes.Status204NoContent);
+        account.MapDelete("/passkeys/{id}", RemovePasskeyAsync).RequireIdentityConfirmation().WithName("RemovePasskey").WithSummary("Remove a passkey").Produces(StatusCodes.Status204NoContent);
     }
 
     /// <summary>Second step of a password sign-in: an authenticator code or one recovery code.</summary>
@@ -240,10 +240,6 @@ public static class TwoFactor
         if (!await signIn.CanSignInAsync(user))
         {
             return ApiProblems.Result(StatusCodes.Status401Unauthorized, "account_disabled", "This account is disabled. Ask your administrator.");
-        }
-        if (await signIn.UserManager.IsLockedOutAsync(user))
-        {
-            return ApiProblems.Result(StatusCodes.Status401Unauthorized, "locked_out", "Too many failed sign-in attempts. Try again in a few minutes.");
         }
         await signIn.UserManager.AddOrUpdatePasskeyAsync(user, assertion.Passkey);
         await signIn.SignInAsync(user, isPersistent: false, "passkey");

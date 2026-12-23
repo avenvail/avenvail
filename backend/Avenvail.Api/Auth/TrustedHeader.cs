@@ -221,11 +221,6 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
             await DenyAsync(ctx, "account_disabled");
             return true;
         }
-        if (await users.IsLockedOutAsync(user))
-        {
-            await DenyAsync(ctx, "locked_out");
-            return true;
-        }
         var switching = previous is { } old && old != user.Id;
         if (switching)
         {

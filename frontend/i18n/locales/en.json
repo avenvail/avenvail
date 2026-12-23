@@ -53,7 +53,7 @@
     "forbidden": "You do not have access to this.",
     "not_found": "This item no longer exists.",
     "validation_failed": "Some of the values are not valid. Check them and try again.",
-    "invalid_credentials": "Incorrect user name or password.",
+    "invalid_credentials": "Incorrect user name or password. After several failed attempts, wait a few minutes before trying again.",
     "locked_out": "Too many failed sign-in attempts. Try again in a few minutes.",
     "current_password_incorrect": "The current password is incorrect.",
     "password_too_short": "The password must be at least {minLength} characters.",

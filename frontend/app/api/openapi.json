@@ -2489,6 +2489,7 @@
           "Sign-in"
         ],
         "summary": "Sign in with a password",
+        "description": "Unknown, passwordless, locked and disabled accounts all get the answer and roughly the timing of a wrong password, so sign-in doesn't tell whether a user name exists. An account without a password is never locked from here.",
         "operationId": "Login",
         "requestBody": {
           "content": {
@@ -2627,7 +2628,7 @@
           "Sign-in"
         ],
         "summary": "Change your password",
-        "description": "Changes the password, or sets a first one for an account that signs in with single sign-on only.\n\nDashboard session only; API tokens are refused.",
+        "description": "Changes the password, or sets a first one for an account that signs in with single sign-on only. Setting a first one, or changing it with two-factor on, needs a recent confirmation.\n\nDashboard session only; API tokens are refused.",
         "operationId": "ChangePassword",
         "requestBody": {
           "content": {
@@ -17642,7 +17643,7 @@
         "properties": {
           "ticket": {
             "type": "string",
-            "description": "Send back to the authorization endpoint as consent_ticket. Valid for a few minutes, for this person and request only."
+            "description": "Send back to the authorization endpoint as consent_ticket. Valid once, for a few minutes, for this person and request only."
           }
         }
       },

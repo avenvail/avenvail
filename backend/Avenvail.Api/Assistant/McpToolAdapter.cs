@@ -58,7 +58,7 @@ public sealed class McpToolAdapter(AssistantToolRegistry registry, ILogger<McpTo
             object output;
             try
             {
-                using (AssistantOrigin.Begin(tokenId))
+                using (AssistantOrigin.Begin(new AssistantCause(tokenId, Scopes(user).Contains(AssistantScopes.WorkflowsRun))))
                 {
                     var library = new AssistantLibrary(request.Services!, new Library.LibraryActor(userId, tokenId, Assistant: true), Scopes(user), tool);
                     output = await instance.InvokeAsync(input, new AssistantContext(userId, tokenId, request.Server.ClientInfo?.Name, library), ct);

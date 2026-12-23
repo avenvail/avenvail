@@ -247,7 +247,7 @@ public sealed class WorkflowDispatchJob(AvenvailDbContext db, WorkflowStarter st
         var assistant = Assistant.AssistantOrigin.Read(payload["origin"]);
         foreach (var workflow in workflows)
         {
-            if (assistant is { } tokenId && !await Assistant.AssistantRuns.AllowedAsync(db, workflow, tokenId, ct))
+            if (assistant is not null && !await Assistant.AssistantRuns.AllowedAsync(db, workflow, assistant, ct))
             {
                 logger.LogInformation("Event {EventId} came from an AI assistant; workflow {WorkflowId} doesn't allow assistants, so it doesn't start", eventId, workflow.Id);
                 continue;
@@ -262,7 +262,7 @@ public sealed class WorkflowDispatchJob(AvenvailDbContext db, WorkflowStarter st
                 logger.LogInformation("Event {EventId} from run {RunId} is at the maximum chain depth; workflow {WorkflowId} doesn't start", eventId, causingRun, workflow.Id);
                 continue;
             }
-            await starter.StartAsync(workflow, payload, eventId, chain.Count > 0 ? depth + 1 : 0, chain, ct, assistant);
+            await starter.StartAsync(workflow, payload, eventId, chain.Count > 0 ? depth + 1 : 0, chain, ct, assistant?.TokenId);
         }
     }
 }

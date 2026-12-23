@@ -170,7 +170,7 @@ public static class OAuthServer
     /// <param name="Scopes">The scopes the person ticked.</param>
     public sealed record ApproveConsentRequest(string Request, string[] Scopes);
 
-    /// <param name="Ticket">Send back to the authorization endpoint as consent_ticket. Valid for a few minutes, for this person and request only.</param>
+    /// <param name="Ticket">Send back to the authorization endpoint as consent_ticket. Valid once, for a few minutes, for this person and request only.</param>
     public sealed record ConsentApproval(string Ticket);
 
     public static void MapAvenvailOAuth(this IEndpointRouteBuilder app)
@@ -213,8 +213,13 @@ public static class OAuthServer
         var parameters = Canonical(HttpMethods.IsPost(ctx.Request.Method) && ctx.Request.HasFormContentType ? await ctx.Request.ReadFormAsync(ct) : ctx.Request.Query);
         var ticket = (string?)request[ConsentTicketParameter];
         var user = AuthPolicies.IsSession(ctx.User) ? await users.GetUserAsync(ctx.User) : null;
-        var scopes = ticket is not null && user is not null ? tickets.Read(ticket, user, Hash(parameters)) : null;
-        if (scopes is null)
+        var approval = ticket is not null && user is not null ? tickets.Read(ticket, user, Hash(parameters)) : null;
+        if (approval is null || await ApprovalUsedAsync(db, user!.Id, request.ClientId!, approval.IssuedAt, ct))
+        {
+            return AskForConsent();
+        }
+
+        IResult AskForConsent()
         {
             if (request.HasPromptValue(PromptValues.None))
             {
@@ -223,6 +228,7 @@ public static class OAuthServer
             return Results.Redirect(ConsentPage + QueryString.Create(parameters.Select(p => new KeyValuePair<string, string?>(p.Key, p.Value))));
         }
 
+        var scopes = approval.Scopes;
         var clientId = request.ClientId!;
         var application = await applications.FindByClientIdAsync(clientId, ct) ?? throw new InvalidOperationException("The client disappeared.");
         var name = await applications.GetDisplayNameAsync(application, ct) ?? clientId;
@@ -241,7 +247,7 @@ public static class OAuthServer
         identity.SetScopes(await applications.HasPermissionAsync(application, Permissions.GrantTypes.RefreshToken, ct) ? [.. scopes, Scopes.OfflineAccess] : scopes);
         identity.SetResources(Resource(options.Value));
         var applicationId = (await applications.GetIdAsync(application, ct))!;
-        await ReplaceConnectionAsync(db, ctx.RequestServices, row, async () =>
+        var connected = await ReplaceConnectionAsync(db, ctx.RequestServices, row, approval.IssuedAt, async () =>
         {
             identity.SetClaim(TokenIdClaim, row.Id.ToString());
             var authorization = await authorizations.CreateAsync(identity, user.Id.ToString(), applicationId,
@@ -250,6 +256,10 @@ public static class OAuthServer
             identity.SetAuthorizationId(row.OAuthAuthorizationId);
             Audit.Add(db, user.Id, "assistants.app_connected", row.Id, new { client = clientId, scopes });
         }, ct);
+        if (!connected)
+        {
+            return AskForConsent();
+        }
         identity.SetDestinations(_ => [Destinations.AccessToken]);
         return Results.SignIn(new ClaimsPrincipal(identity), null, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
@@ -258,15 +268,19 @@ public static class OAuthServer
     /// Revokes the person's earlier connection of the same app and adds the new one, with its authorization, in one write
     /// transaction, so a failure part way leaves the earlier connection working. SQLite transactions here take the write
     /// lock first, so two approvals run one after the other, and a unique index allows only one active connection per
-    /// person and app.
+    /// person and app. False, changing nothing, when the approval was used in the meantime.
     /// </summary>
-    private static async Task ReplaceConnectionAsync(AvenvailDbContext db, IServiceProvider services, ApiToken row, Func<Task> authorize, CancellationToken ct)
+    private static async Task<bool> ReplaceConnectionAsync(AvenvailDbContext db, IServiceProvider services, ApiToken row, DateTime approvedAt, Func<Task> authorize, CancellationToken ct)
     {
         for (var attempt = 1; ; attempt++)
         {
             List<string?> replaced;
             await using (var transaction = await db.Database.BeginTransactionAsync(ct))
             {
+                if (await ApprovalUsedAsync(db, row.OwnerId, row.OAuthClientId!, approvedAt, ct))
+                {
+                    return false;
+                }
                 var previous = await db.ApiTokens
                     .Where(t => t.OwnerId == row.OwnerId && t.OAuthClientId == row.OAuthClientId && t.Kind == ApiTokenKinds.Assistant && t.RevokedAt == null)
                     .Select(t => new { t.Id, t.OAuthAuthorizationId })
@@ -293,9 +307,17 @@ public static class OAuthServer
             {
                 await RevokeAuthorizationAsync(services, authorizationId, ct);
             }
-            return;
+            return true;
         }
     }
+
+    /// <summary>
+    /// An approval connects the app once. It's spent when the app was connected or disconnected after it was given, so
+    /// sending it again can't bring back a connection the person removed.
+    /// </summary>
+    private static Task<bool> ApprovalUsedAsync(AvenvailDbContext db, Guid ownerId, string clientId, DateTime approvedAt, CancellationToken ct) =>
+        db.ApiTokens.AnyAsync(t => t.OwnerId == ownerId && t.OAuthClientId == clientId && t.Kind == ApiTokenKinds.Assistant
+            && (t.CreatedAt >= approvedAt || t.RevokedAt >= approvedAt), ct);
 
     /// <summary>Codes and refresh tokens are honoured only while the connected app they belong to is.</summary>
     private static async Task<IResult> TokenAsync(HttpContext ctx, AvenvailDbContext db, CancellationToken ct)
@@ -464,7 +486,7 @@ public static class OAuthServer
 
 /// <summary>
 /// The consent page's approval, carried back to the authorization endpoint. Bound to the person (and their security
-/// stamp, so a password change voids it), to the exact request, and valid for five minutes.
+/// stamp, so a password change voids it), to the exact request, and valid for five minutes or until it's used.
 /// </summary>
 public sealed class ConsentTickets(IDataProtectionProvider protection)
 {
@@ -472,18 +494,20 @@ public sealed class ConsentTickets(IDataProtectionProvider protection)
 
     private readonly ITimeLimitedDataProtector _protector = protection.CreateProtector("Avenvail.OAuthConsent").ToTimeLimitedDataProtector();
 
-    private sealed record Payload(Guid User, string? Stamp, string Request, string[] Scopes);
+    private sealed record Payload(Guid User, string? Stamp, string Request, string[] Scopes, DateTime IssuedAt);
+
+    public sealed record Approval(string[] Scopes, DateTime IssuedAt);
 
     public string Issue(User user, byte[] requestHash, string[] scopes) =>
-        _protector.Protect(JsonSerializer.Serialize(new Payload(user.Id, user.SecurityStamp, Convert.ToBase64String(requestHash), scopes)), Lifetime);
+        _protector.Protect(JsonSerializer.Serialize(new Payload(user.Id, user.SecurityStamp, Convert.ToBase64String(requestHash), scopes, DateTime.UtcNow)), Lifetime);
 
-    public string[]? Read(string ticket, User user, byte[] requestHash)
+    public Approval? Read(string ticket, User user, byte[] requestHash)
     {
         try
         {
             var payload = JsonSerializer.Deserialize<Payload>(_protector.Unprotect(ticket));
             return payload is not null && payload.User == user.Id && payload.Stamp == user.SecurityStamp
-                && CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(payload.Request), requestHash) ? payload.Scopes : null;
+                && CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(payload.Request), requestHash) ? new Approval(payload.Scopes, payload.IssuedAt) : null;
         }
         catch (Exception e) when (e is CryptographicException or JsonException or FormatException)
         {

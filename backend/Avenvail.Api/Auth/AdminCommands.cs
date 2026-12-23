@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
@@ -126,6 +127,8 @@ public static class AdminCommands
         user.SetupTokenExpiresAt = null;
         var hadTwoFactor = user.TwoFactorEnabled;
         await TwoFactor.ClearAsync(users, user);
+        var passkeys = await db.UserPasskeys.Where(p => p.UserId == user.Id).ExecuteDeleteAsync();
+        var unlinked = await db.UserLogins.Where(l => l.UserId == user.Id).ExecuteDeleteAsync() > 0;
         await users.SetLockoutEndDateAsync(user, null);
         await users.ResetAccessFailedCountAsync(user);
         var revoked = revokeTokens ? await UserAccounts.RevokeTokensAsync(db, user.Id, CancellationToken.None) : 0;
@@ -139,6 +142,14 @@ public static class AdminCommands
         if (hadTwoFactor)
         {
             await output.WriteLineAsync("Two-factor authentication was turned off. Turn it on again in Settings › Sign-in and security.");
+        }
+        if (passkeys > 0)
+        {
+            await output.WriteLineAsync($"Removed {passkeys} passkey(s). Add them again in Settings › Sign-in and security.");
+        }
+        if (unlinked)
+        {
+            await output.WriteLineAsync("Single sign-on was unlinked. Link it again in Settings › Sign-in and security.");
         }
         if (user.DisabledAt is not null)
         {
