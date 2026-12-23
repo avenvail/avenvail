@@ -150,6 +150,12 @@ public abstract class ConnectionTypeDescriptor
     /// </summary>
     public virtual bool AnyOrigin => false;
 
+    /// <summary>
+    /// Asks for the secrets again when <see cref="Endpoint"/> changes, instead of sending the stored ones to the new
+    /// address. For credentials that open more than Avenvail uses, such as a mailbox's password.
+    /// </summary>
+    public virtual bool SecretsBoundToEndpoint => false;
+
     /// <summary>The features a connection with these settings provides, by capability key. All the declared ones unless overridden.</summary>
     public abstract IReadOnlyDictionary<string, IReadOnlyList<string>> Features(object settings);
 
@@ -442,6 +448,9 @@ public static class ConnectionChecks
 
     /// <summary>The credentials were accepted.</summary>
     public const string Auth = "auth";
+
+    /// <summary>The mailbox's folders can be listed.</summary>
+    public const string Folders = "folders";
 
     /// <summary>The configured model or resource exists.</summary>
     public const string Model = "model";

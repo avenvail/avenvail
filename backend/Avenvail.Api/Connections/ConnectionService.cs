@@ -65,12 +65,14 @@ public sealed class ConnectionService(
 
     /// <summary>
     /// Applies settings from the browser. A secret left out or sent as an empty string keeps the stored one, and a
-    /// secret sent as null clears it. Returns the problems, or none once the settings are stored.
+    /// secret sent as null clears it. When the address changes, a type with
+    /// <see cref="ConnectionTypeDescriptor.SecretsBoundToEndpoint"/> needs its secrets again. Returns the problems, or none once the settings are stored.
     /// </summary>
     public List<ValidationIssue> Apply(Connection connection, ConnectionTypeRegistration type, JsonObject? input)
     {
         var specs = registry.Settings(type);
         var merged = Values(connection);
+        var kept = type.Descriptor.SecretsBoundToEndpoint ? specs.Where(s => s.Secret && merged[s.Name] is not null).Select(s => s.Name).ToHashSet() : [];
         var issues = new List<ValidationIssue>();
         foreach (var (key, value) in input ?? [])
         {
@@ -87,6 +89,7 @@ public sealed class ConnectionService(
             {
                 continue;
             }
+            kept.Remove(key);
             if (value is null)
             {
                 merged.Remove(key);
@@ -125,6 +128,11 @@ public sealed class ConnectionService(
         if (endpoint is not null && (!endpoint.IsAbsoluteUri || !type.Descriptor.EndpointSchemes.Contains(endpoint.Scheme)))
         {
             return [ValidationIssue.Error("connection_settings_invalid", $"The connection's address must start with {string.Join(" or ", type.Descriptor.EndpointSchemes.Select(s => s + "://"))}.")];
+        }
+        if (kept.Count > 0 && endpoint != EndpointOf(connection, type))
+        {
+            return [.. specs.Where(s => kept.Contains(s.Name)).Select(s => ValidationIssue.Error(
+                "secret_required_again", "Enter this again. The saved one is only sent to the server it was saved for.", null, $"/{s.Name}"))];
         }
         Store(connection, specs, merged);
         connection.Features = JsonSerializer.Serialize(Declared(type, type.Descriptor.Features(settings)));
