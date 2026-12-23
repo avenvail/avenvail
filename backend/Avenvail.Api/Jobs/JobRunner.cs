@@ -416,6 +416,10 @@ public sealed class JobRunner(
         var now = DateTime.UtcNow;
         foreach (var recurring in registry.Recurring)
         {
+            if (!await recurring.IsActiveAsync(scope.ServiceProvider, ct))
+            {
+                continue;
+            }
             var key = RecurringKey(recurring.JobType);
             if (await db.Jobs.AnyAsync(j => j.DedupKey == key && (j.State == JobState.Queued || j.State == JobState.Running), ct))
             {

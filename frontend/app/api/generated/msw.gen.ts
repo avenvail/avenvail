@@ -2,7 +2,7 @@
 
 import { type DefaultBodyType, http, type HttpHandler, HttpResponse, type HttpResponseResolver, type RequestHandlerOptions as RequestHandlerOptions2 } from 'msw';
 
-import type { AddPasskeyData, AddPasskeyResponses, AllowWorkflowAssistantsData, AllowWorkflowAssistantsResponses, ApproveOAuthConsentData, ApproveOAuthConsentResponses, BulkFilesData, BulkFilesResponses, BulkTrashData, BulkTrashResponses, CallWorkflowWebhookResponses, CancelImportResponses, CancelTranscriptionJobResponses, CancelTranscriptionModelDownloadResponses, CancelUploadSessionResponses, CancelWorkflowRunResponses, ChangePasswordData, ChangePasswordResponses, CheckAccountSetupData, CheckAccountSetupResponses, CheckFileContentResponses, CheckFileThumbnailResponses, CheckModelFeaturesData, CheckModelFeaturesResponses, CheckWatchedFolderResponses, ChooseProcessorConnectionData, ChooseProcessorConnectionResponses, CleanUpDuplicatesData, CleanUpDuplicatesResponses, ClearFileFieldResponses, ClientOptions, CompleteAccountSetupData, CompleteAccountSetupResponses, CompleteSetupData, CompleteSetupResponses, CompleteUploadSessionResponses, ConfirmConnectionHostingData, ConfirmConnectionHostingResponses, ConfirmIdentityData, ConfirmIdentityResponses, ConfirmIdentityWithPasskeyData, ConfirmIdentityWithPasskeyResponses, ConfirmIdentityWithProxyResponses, ConfirmWorkflowStepData, ConfirmWorkflowStepResponses, CreateArchiveData, CreateArchiveResponses, CreateAssistantTokenData, CreateAssistantTokenResponses, CreateAttachmentData, CreateAttachmentResponses, CreateConnectionData, CreateConnectionResponses, CreateFieldData, CreateFieldResponses, CreateFolderData, CreateFolderResponses, CreateImportData, CreateImportResponses, CreateSetupLinkResponses, CreateShareData, CreateShareResponses, CreateShortLinkData, CreateShortLinkResponses, CreateTagData, CreateTagResponses, CreateTokenData, CreateTokenResponses, CreateUploadLinkData, CreateUploadLinkResponses, CreateUploadSessionData, CreateUploadSessionResponses, CreateUserData, CreateUserResponses, CreateWatchedFolderData, CreateWatchedFolderResponses, CreateWorkflowData, CreateWorkflowResponses, CreateWorkflowWebhookResponses, DeleteAttachmentResponses, DeleteConnectionResponses, DeleteFieldResponses, DeleteJobResponses, DeleteQuarantinedFileResponses, DeleteTagResponses, DeleteTranscriptResponses, DeleteTrashItemResponses, DeleteUserResponses, DeleteWatchedFolderResponses, DeleteWorkflowResponses, DeleteWorkflowRunHistoryResponses, DeleteWorkflowWebhookResponses, DisableTwoFactorData, DisableTwoFactorResponses, DisableWorkflowData, DisableWorkflowResponses, DiscardWorkflowDraftResponses, DownloadArchiveResponses, DownloadTranscriptionModelResponses, EditTranscriptSegmentData, EditTranscriptSegmentResponses, EditTranscriptTextData, EditTranscriptTextResponses, EmptyTrashResponses, EnableTwoFactorData, EnableTwoFactorResponses, EnableWorkflowResponses, ExportWorkflowResponses, GetAssistantStatusResponses, GetAttachmentContentResponses, GetConnectionHostingResponses, GetConnectionResponses, GetConnectionUsageResponses, GetDuplicateGroupResponses, GetFileContentResponses, GetFileResponses, GetFilesAutomationResponses, GetFileThumbnailResponses, GetFileTranscriptionResponses, GetIdentityConfirmationPasskeyOptionsResponses, GetIdentityConfirmationResponses, GetImportCapabilitiesResponses, GetImportReportResponses, GetImportResponses, GetInstanceResponses, GetJobOverviewResponses, GetLinkPreviewSettingsResponses, GetMeResponses, GetOAuthConsentResponses, GetPasskeyRegistrationOptionsResponses, GetPasskeySignInOptionsResponses, GetProcessorStatusResponses, GetQuarantinedContentResponses, GetRetranscribeSummaryResponses, GetSetupStatusResponses, GetSignInMethodsResponses, GetSignInOptionsResponses, GetSourceCodeResponses, GetSsoConfigurationResponses, GetTranscribeOptionsResponses, GetTranscriptionSettingsResponses, GetTranscriptResponses, GetTranscriptSrtResponses, GetTranscriptTextResponses, GetTranscriptVttResponses, GetTrustedHeaderConfigurationResponses, GetTwoFactorStatusResponses, GetUploadSessionResponses, GetUploadStateResponses, GetWorkflowResponses, GetWorkflowRunResponses, GetWorkflowTemplateResponses, GetWorkflowWebhookResponses, ImportWorkflowData, ImportWorkflowResponses, InspectWorkflowTemplateData, InspectWorkflowTemplateResponses, InspectXBackBoneDatabaseData, InspectXBackBoneDatabaseResponses, ListAssistantTokensResponses, ListAttachmentsResponses, ListAuditLogResponses, ListConnectionModelsResponses, ListConnectionOptionsResponses, ListConnectionsResponses, ListConnectionTypesResponses, ListDraftConnectionModelsData, ListDraftConnectionModelsResponses, ListDraftTranscriptionModelsData, ListDraftTranscriptionModelsResponses, ListDuplicatesResponses, ListFieldsResponses, ListFileFieldsResponses, ListFileSharesResponses, ListFilesResponses, ListFoldersResponses, ListImportItemsResponses, ListImportsResponses, ListInheritingWorkflowsResponses, ListInstanceConnectionsResponses, ListJobsResponses, ListOcrLanguagesResponses, ListPasskeysResponses, ListProcessorSettingsResponses, ListQuarantineResponses, ListRecentWorkflowNodesResponses, ListSharesResponses, ListShortLinksResponses, ListTagsResponses, ListTimeZonesResponses, ListTokensResponses, ListTranscriptionModelsResponses, ListTrashResponses, ListUploadLinksResponses, ListUploadSessionsResponses, ListUsersResponses, ListWatchedFolderProblemsResponses, ListWatchedFoldersResponses, ListWorkflowNodesResponses, ListWorkflowRunsResponses, ListWorkflowsResponses, ListWorkflowTemplatesResponses, LoginData, LoginPasskeyData, LoginPasskeyResponses, LoginResponses, LoginTwoFactorData, LoginTwoFactorResponses, LogoutResponses, MergeTagData, MergeTagResponses, MoveFileData, MoveFileResponses, MoveFolderData, MoveFolderResponses, ParseSearchQueryResponses, PauseImportResponses, PrepareAccountSetupSsoData, PrepareAccountSetupSsoResponses, PublishWorkflowResponses, ReadZiplineExportData, ReadZiplineExportResponses, RecordRecentWorkflowNodeData, RecordRecentWorkflowNodeResponses, RefreshConnectionModelsResponses, RefreshTranscriptionModelsResponses, ReleaseQuarantinedFileResponses, RemoveImportLinksResponses, RemovePasskeyResponses, RemoveTranscriptionModelResponses, RenameFileData, RenameFileResponses, RenameFolderData, RenameFolderResponses, RenamePasskeyData, RenamePasskeyResponses, RenameTagData, RenameTagResponses, RenameWorkflowData, RenameWorkflowResponses, ReplaceRecoveryCodesData, ReplaceRecoveryCodesResponses, ReprocessFileResponses, ResetProcessorSettingsResponses, RestoreTrashItemResponses, ResumeImportResponses, RetranscribeData, RetranscribeResponses, RetryImportFailedResponses, RetryJobResponses, RetryWatchedFolderResponses, RetryWorkflowRunResponses, RevokeAssistantTokenResponses, RevokeImportSharesResponses, RevokeShareResponses, RevokeSharesData, RevokeSharesResponses, RevokeShortLinkResponses, RevokeTokenResponses, RevokeUploadLinkResponses, RunImportSourceData, RunImportSourceResponses, RunRecurringJobResponses, RunWorkflowData, RunWorkflowResponses, SaveWorkflowDraftData, SaveWorkflowDraftResponses, SendConnectionTestResponses, SetAssistantStatusData, SetAssistantStatusResponses, SetFileFieldData, SetFileFieldResponses, SetModelFeaturesData, SetModelFeaturesResponses, SetTimeZoneData, SetTimeZoneResponses, SetTokenIntakeData, SetTokenIntakeResponses, SetupTwoFactorResponses, ShareFileData, ShareFileResponses, StartImportResponses, StartProcessorActionResponses, StreamEventsResponses, TagFileData, TagFileResponses, TestConnectionResponses, TestDraftConnectionData, TestDraftConnectionResponses, TestStorageResponses, TestWorkflowData, TestWorkflowResponses, TranscribeFileData, TranscribeFileResponses, TrashFileResponses, TrashFolderResponses, UnlinkSsoResponses, UntagFileResponses, UpdateConnectionData, UpdateConnectionResponses, UpdateFieldData, UpdateFieldResponses, UpdateLinkPreviewSettingsData, UpdateLinkPreviewSettingsResponses, UpdateProcessorSettingsData, UpdateProcessorSettingsResponses, UpdateShareData, UpdateShareResponses, UpdateTranscriptionSettingsData, UpdateTranscriptionSettingsResponses, UpdateUserData, UpdateUserResponses, UpdateWatchedFolderData, UpdateWatchedFolderResponses, UploadChunkData, UploadChunkResponses, UploadFileData, UploadFileResponses, ValidateWorkflowResponses, WithdrawFileTranscriptionResponses } from './types.gen';
+import type { AddPasskeyData, AddPasskeyResponses, AllowWorkflowAssistantsData, AllowWorkflowAssistantsResponses, ApproveOAuthConsentData, ApproveOAuthConsentResponses, BulkFilesData, BulkFilesResponses, BulkTrashData, BulkTrashResponses, CallWorkflowWebhookResponses, CancelImportResponses, CancelTranscriptionJobResponses, CancelTranscriptionModelDownloadResponses, CancelUploadSessionResponses, CancelWorkflowRunResponses, ChangePasswordData, ChangePasswordResponses, CheckAccountSetupData, CheckAccountSetupResponses, CheckFileContentResponses, CheckFileThumbnailResponses, CheckModelFeaturesData, CheckModelFeaturesResponses, CheckWatchedFolderResponses, ChooseProcessorConnectionData, ChooseProcessorConnectionResponses, CleanUpDuplicatesData, CleanUpDuplicatesResponses, ClearFileFieldResponses, ClientOptions, CompleteAccountSetupData, CompleteAccountSetupResponses, CompleteSetupData, CompleteSetupResponses, CompleteUploadSessionResponses, ConfirmConnectionHostingData, ConfirmConnectionHostingResponses, ConfirmIdentityData, ConfirmIdentityResponses, ConfirmIdentityWithPasskeyData, ConfirmIdentityWithPasskeyResponses, ConfirmIdentityWithProxyResponses, ConfirmWorkflowStepData, ConfirmWorkflowStepResponses, CreateArchiveData, CreateArchiveResponses, CreateAssistantTokenData, CreateAssistantTokenResponses, CreateAttachmentData, CreateAttachmentResponses, CreateConnectionData, CreateConnectionResponses, CreateFieldData, CreateFieldResponses, CreateFolderData, CreateFolderResponses, CreateImportData, CreateImportResponses, CreateSetupLinkResponses, CreateShareData, CreateShareResponses, CreateShortLinkData, CreateShortLinkResponses, CreateTagData, CreateTagResponses, CreateTokenData, CreateTokenResponses, CreateUploadLinkData, CreateUploadLinkResponses, CreateUploadSessionData, CreateUploadSessionResponses, CreateUserData, CreateUserResponses, CreateWatchedFolderData, CreateWatchedFolderResponses, CreateWorkflowData, CreateWorkflowResponses, CreateWorkflowWebhookResponses, DeleteAttachmentResponses, DeleteConnectionResponses, DeleteFieldResponses, DeleteJobResponses, DeleteQuarantinedFileResponses, DeleteTagResponses, DeleteTranscriptResponses, DeleteTrashItemResponses, DeleteUserResponses, DeleteWatchedFolderResponses, DeleteWorkflowResponses, DeleteWorkflowRunHistoryResponses, DeleteWorkflowWebhookResponses, DisableTwoFactorData, DisableTwoFactorResponses, DisableWorkflowData, DisableWorkflowResponses, DiscardWorkflowDraftResponses, DismissUpdateData, DismissUpdateResponses, DownloadArchiveResponses, DownloadTranscriptionModelResponses, EditTranscriptSegmentData, EditTranscriptSegmentResponses, EditTranscriptTextData, EditTranscriptTextResponses, EmptyTrashResponses, EnableTwoFactorData, EnableTwoFactorResponses, EnableWorkflowResponses, ExportWorkflowResponses, GetAssistantStatusResponses, GetAttachmentContentResponses, GetConnectionHostingResponses, GetConnectionResponses, GetConnectionUsageResponses, GetDuplicateGroupResponses, GetFileContentResponses, GetFileResponses, GetFilesAutomationResponses, GetFileThumbnailResponses, GetFileTranscriptionResponses, GetIdentityConfirmationPasskeyOptionsResponses, GetIdentityConfirmationResponses, GetImportCapabilitiesResponses, GetImportReportResponses, GetImportResponses, GetInstanceResponses, GetJobOverviewResponses, GetLinkPreviewSettingsResponses, GetMeResponses, GetOAuthConsentResponses, GetPasskeyRegistrationOptionsResponses, GetPasskeySignInOptionsResponses, GetProcessorStatusResponses, GetQuarantinedContentResponses, GetRetranscribeSummaryResponses, GetSetupStatusResponses, GetSignInMethodsResponses, GetSignInOptionsResponses, GetSourceCodeResponses, GetSsoConfigurationResponses, GetTranscribeOptionsResponses, GetTranscriptionSettingsResponses, GetTranscriptResponses, GetTranscriptSrtResponses, GetTranscriptTextResponses, GetTranscriptVttResponses, GetTrustedHeaderConfigurationResponses, GetTwoFactorStatusResponses, GetUpdateStatusResponses, GetUploadSessionResponses, GetUploadStateResponses, GetWorkflowResponses, GetWorkflowRunResponses, GetWorkflowTemplateResponses, GetWorkflowWebhookResponses, ImportWorkflowData, ImportWorkflowResponses, InspectWorkflowTemplateData, InspectWorkflowTemplateResponses, InspectXBackBoneDatabaseData, InspectXBackBoneDatabaseResponses, ListAssistantTokensResponses, ListAttachmentsResponses, ListAuditLogResponses, ListConnectionModelsResponses, ListConnectionOptionsResponses, ListConnectionsResponses, ListConnectionTypesResponses, ListDraftConnectionModelsData, ListDraftConnectionModelsResponses, ListDraftTranscriptionModelsData, ListDraftTranscriptionModelsResponses, ListDuplicatesResponses, ListFieldsResponses, ListFileFieldsResponses, ListFileSharesResponses, ListFilesResponses, ListFoldersResponses, ListImportItemsResponses, ListImportsResponses, ListInheritingWorkflowsResponses, ListInstanceConnectionsResponses, ListJobsResponses, ListOcrLanguagesResponses, ListPasskeysResponses, ListProcessorSettingsResponses, ListQuarantineResponses, ListRecentWorkflowNodesResponses, ListSharesResponses, ListShortLinksResponses, ListTagsResponses, ListTimeZonesResponses, ListTokensResponses, ListTranscriptionModelsResponses, ListTrashResponses, ListUploadLinksResponses, ListUploadSessionsResponses, ListUsersResponses, ListWatchedFolderProblemsResponses, ListWatchedFoldersResponses, ListWorkflowNodesResponses, ListWorkflowRunsResponses, ListWorkflowsResponses, ListWorkflowTemplatesResponses, LoginData, LoginPasskeyData, LoginPasskeyResponses, LoginResponses, LoginTwoFactorData, LoginTwoFactorResponses, LogoutResponses, MergeTagData, MergeTagResponses, MoveFileData, MoveFileResponses, MoveFolderData, MoveFolderResponses, ParseSearchQueryResponses, PauseImportResponses, PrepareAccountSetupSsoData, PrepareAccountSetupSsoResponses, PublishWorkflowResponses, ReadZiplineExportData, ReadZiplineExportResponses, RecordRecentWorkflowNodeData, RecordRecentWorkflowNodeResponses, RefreshConnectionModelsResponses, RefreshTranscriptionModelsResponses, ReleaseQuarantinedFileResponses, RemoveImportLinksResponses, RemovePasskeyResponses, RemoveTranscriptionModelResponses, RenameFileData, RenameFileResponses, RenameFolderData, RenameFolderResponses, RenamePasskeyData, RenamePasskeyResponses, RenameTagData, RenameTagResponses, RenameWorkflowData, RenameWorkflowResponses, ReplaceRecoveryCodesData, ReplaceRecoveryCodesResponses, ReprocessFileResponses, ResetProcessorSettingsResponses, RestoreTrashItemResponses, ResumeImportResponses, RetranscribeData, RetranscribeResponses, RetryImportFailedResponses, RetryJobResponses, RetryWatchedFolderResponses, RetryWorkflowRunResponses, RevokeAssistantTokenResponses, RevokeImportSharesResponses, RevokeShareResponses, RevokeSharesData, RevokeSharesResponses, RevokeShortLinkResponses, RevokeTokenResponses, RevokeUploadLinkResponses, RunImportSourceData, RunImportSourceResponses, RunRecurringJobResponses, RunWorkflowData, RunWorkflowResponses, SaveWorkflowDraftData, SaveWorkflowDraftResponses, SendConnectionTestResponses, SetAssistantStatusData, SetAssistantStatusResponses, SetFileFieldData, SetFileFieldResponses, SetModelFeaturesData, SetModelFeaturesResponses, SetTimeZoneData, SetTimeZoneResponses, SetTokenIntakeData, SetTokenIntakeResponses, SetUpdateCheckData, SetUpdateCheckResponses, SetupTwoFactorResponses, ShareFileData, ShareFileResponses, StartImportResponses, StartProcessorActionResponses, StreamEventsResponses, TagFileData, TagFileResponses, TestConnectionResponses, TestDraftConnectionData, TestDraftConnectionResponses, TestStorageResponses, TestWorkflowData, TestWorkflowResponses, TranscribeFileData, TranscribeFileResponses, TrashFileResponses, TrashFolderResponses, UnlinkSsoResponses, UntagFileResponses, UpdateConnectionData, UpdateConnectionResponses, UpdateFieldData, UpdateFieldResponses, UpdateLinkPreviewSettingsData, UpdateLinkPreviewSettingsResponses, UpdateProcessorSettingsData, UpdateProcessorSettingsResponses, UpdateShareData, UpdateShareResponses, UpdateTranscriptionSettingsData, UpdateTranscriptionSettingsResponses, UpdateUserData, UpdateUserResponses, UpdateWatchedFolderData, UpdateWatchedFolderResponses, UploadChunkData, UploadChunkResponses, UploadFileData, UploadFileResponses, ValidateWorkflowResponses, WithdrawFileTranscriptionResponses } from './types.gen';
 
 export type RequestHandlerOptions = RequestHandlerOptions2 & {
     baseUrl?: ClientOptions['baseUrl'];
@@ -4170,6 +4170,87 @@ export function handleTestStorage(response?: HandleTestStorageResponse | HttpRes
     }, options);
 }
 
+export type HandleGetUpdateStatusResponse = {
+    body: GetUpdateStatusResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/v1/instance/updates` operation.
+ */
+export function handleGetUpdateStatus(response?: HandleGetUpdateStatusResponse | HttpResponseResolver<never, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<never, never>(`${options?.baseUrl ?? '*'}/api/v1/instance/updates`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleSetUpdateCheckResponse = {
+    body: SetUpdateCheckResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `PUT /api/v1/instance/updates` operation.
+ */
+export function handleSetUpdateCheck(response?: HandleSetUpdateCheckResponse | HttpResponseResolver<never, SetUpdateCheckData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.put<never, SetUpdateCheckData['body']>(`${options?.baseUrl ?? '*'}/api/v1/instance/updates`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleDismissUpdateResponse = {
+    body: DismissUpdateResponses[204];
+    status?: 204;
+};
+
+/**
+ * Handler for the `POST /api/v1/instance/updates/dismiss` operation.
+ */
+export function handleDismissUpdate(response?: HandleDismissUpdateResponse | HttpResponseResolver<never, DismissUpdateData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.post<never, DismissUpdateData['body']>(`${options?.baseUrl ?? '*'}/api/v1/instance/updates/dismiss`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return new HttpResponse(body, { status: response?.status ?? 204 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
 export type HandleListProcessorSettingsResponse = {
     body: ListProcessorSettingsResponses[200];
     status?: 200;
@@ -7601,6 +7682,18 @@ export type MswHandlerFactories = {
      */
     testStorage: typeof handleTestStorage;
     /**
+     * Handler for the `GET /api/v1/instance/updates` operation.
+     */
+    getUpdateStatus: typeof handleGetUpdateStatus;
+    /**
+     * Handler for the `PUT /api/v1/instance/updates` operation.
+     */
+    setUpdateCheck: typeof handleSetUpdateCheck;
+    /**
+     * Handler for the `POST /api/v1/instance/updates/dismiss` operation.
+     */
+    dismissUpdate: typeof handleDismissUpdate;
+    /**
      * Handler for the `GET /api/v1/processing/processors` operation.
      */
     listProcessorSettings: typeof handleListProcessorSettings;
@@ -8141,6 +8234,9 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
         updateLinkPreviewSettings: wrap(handleUpdateLinkPreviewSettings),
         getInstance: wrap(handleGetInstance),
         testStorage: wrap(handleTestStorage),
+        getUpdateStatus: wrap(handleGetUpdateStatus),
+        setUpdateCheck: wrap(handleSetUpdateCheck),
+        dismissUpdate: wrap(handleDismissUpdate),
         listProcessorSettings: wrap(handleListProcessorSettings),
         resetProcessorSettings: wrap(handleResetProcessorSettings),
         updateProcessorSettings: wrap(handleUpdateProcessorSettings),
@@ -8290,6 +8386,7 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.confirmIdentityWithPasskey, overrides.confirmIdentityWithPasskey),
             invoke(pick.getRetranscribeSummary, overrides.getRetranscribeSummary),
             invoke(pick.retranscribe, overrides.retranscribe),
+            invoke(pick.dismissUpdate, overrides.dismissUpdate),
             invoke(pick.getProcessorStatus, overrides.getProcessorStatus),
             invoke(pick.testDraftConnection, overrides.testDraftConnection),
             invoke(pick.readZiplineExport, overrides.readZiplineExport),
@@ -8399,6 +8496,8 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.getLinkPreviewSettings, overrides.getLinkPreviewSettings),
             invoke(pick.updateLinkPreviewSettings, overrides.updateLinkPreviewSettings),
             invoke(pick.testStorage, overrides.testStorage),
+            invoke(pick.getUpdateStatus, overrides.getUpdateStatus),
+            invoke(pick.setUpdateCheck, overrides.setUpdateCheck),
             invoke(pick.listProcessorSettings, overrides.listProcessorSettings),
             invoke(pick.getJobOverview, overrides.getJobOverview),
             invoke(pick.inspectWorkflowTemplate, overrides.inspectWorkflowTemplate),

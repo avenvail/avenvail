@@ -31,7 +31,7 @@ public static class JobEndpoints
 
     public static string StateName(JobState state) => state.ToString().ToLowerInvariant();
 
-    private static async Task<Overview> OverviewAsync(AvenvailDbContext db, JobRegistry registry, CancellationToken ct)
+    private static async Task<Overview> OverviewAsync(AvenvailDbContext db, JobRegistry registry, IServiceProvider services, CancellationToken ct)
     {
         var counts = await db.Jobs
             .Where(j => j.State != JobState.Succeeded)
@@ -42,6 +42,10 @@ public static class JobEndpoints
         var recurring = new List<RecurringItem>();
         foreach (var r in registry.Recurring)
         {
+            if (!await r.IsActiveAsync(services, ct))
+            {
+                continue;
+            }
             var key = JobRunner.RecurringKey(r.JobType);
             var last = await db.Jobs
                 .Where(j => j.Type == r.JobType && (j.State == JobState.Succeeded || j.State == JobState.Failed))
@@ -131,9 +135,9 @@ public static class JobEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> RunNowAsync(string type, JobRegistry registry, JobRunner runner, CancellationToken ct)
+    private static async Task<IResult> RunNowAsync(string type, JobRegistry registry, JobRunner runner, IServiceProvider services, CancellationToken ct)
     {
-        if (!registry.Recurring.Any(r => r.JobType == type))
+        if (registry.Recurring.FirstOrDefault(r => r.JobType == type) is not { } recurring || !await recurring.IsActiveAsync(services, ct))
         {
             return ApiProblems.NotFound();
         }
