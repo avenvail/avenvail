@@ -521,6 +521,9 @@ public sealed class ConnectionOptionsAttribute(string list) : Attribute
 
     /// <summary>Another setting, in camelCase, whose value narrows the list, such as the action whose targets are listed.</summary>
     public string? FilterBy { get; init; }
+
+    /// <summary>The step matches values ignoring case, such as album names. Ids that must match exactly leave it off.</summary>
+    public bool IgnoreCase { get; init; }
 }
 
 /// <summary>Lists values a setting with <see cref="ConnectionOptionsAttribute"/> can take. Must change nothing outside.</summary>

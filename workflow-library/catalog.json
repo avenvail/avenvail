@@ -79,7 +79,8 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       },
       {
         "key": "language",
@@ -92,7 +93,8 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 50
+        "maxLength": 50,
+        "suggestions": null
       },
       {
         "key": "max-tags",
@@ -105,7 +107,8 @@
         "min": 1,
         "max": 10,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -181,7 +184,8 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 50
+        "maxLength": 50,
+        "suggestions": null
       },
       {
         "key": "max-tags",
@@ -194,7 +198,8 @@
         "min": 1,
         "max": 10,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -779,7 +784,8 @@
         "min": 1,
         "max": 10,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -855,7 +861,8 @@
         "min": 1,
         "max": 10,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -1405,7 +1412,13 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 255
+        "maxLength": 255,
+        "suggestions": {
+          "resource": "homeassistant",
+          "list": "todo-lists",
+          "filter": null,
+          "ignoreCase": false
+        }
       },
       {
         "key": "max-characters",
@@ -1418,7 +1431,8 @@
         "min": 1000,
         "max": 1000000,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -1543,7 +1557,13 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 255
+        "maxLength": 255,
+        "suggestions": {
+          "resource": "homeassistant",
+          "list": "calendars",
+          "filter": null,
+          "ignoreCase": false
+        }
       }
     ],
     "definition": null,
@@ -1645,7 +1665,13 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 255
+        "maxLength": 255,
+        "suggestions": {
+          "resource": "homeassistant",
+          "list": "calendars",
+          "filter": null,
+          "ignoreCase": false
+        }
       }
     ],
     "definition": null,
@@ -1766,7 +1792,13 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 255
+        "maxLength": 255,
+        "suggestions": {
+          "resource": "homeassistant",
+          "list": "todo-lists",
+          "filter": null,
+          "ignoreCase": false
+        }
       }
     ],
     "definition": null,
@@ -1978,7 +2010,13 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 200
+        "maxLength": 200,
+        "suggestions": {
+          "resource": "homeassistant",
+          "list": "phones",
+          "filter": null,
+          "ignoreCase": false
+        }
       }
     ],
     "definition": null,
@@ -2082,7 +2120,13 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 255
+        "maxLength": 255,
+        "suggestions": {
+          "resource": "homeassistant",
+          "list": "helpers",
+          "filter": null,
+          "ignoreCase": false
+        }
       },
       {
         "key": "cost",
@@ -2095,7 +2139,13 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 255
+        "maxLength": 255,
+        "suggestions": {
+          "resource": "homeassistant",
+          "list": "helpers",
+          "filter": null,
+          "ignoreCase": false
+        }
       }
     ],
     "definition": null,
@@ -2237,7 +2287,13 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 255
+        "maxLength": 255,
+        "suggestions": {
+          "resource": "homeassistant",
+          "list": "helpers",
+          "filter": null,
+          "ignoreCase": false
+        }
       },
       {
         "key": "water",
@@ -2250,7 +2306,13 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 255
+        "maxLength": 255,
+        "suggestions": {
+          "resource": "homeassistant",
+          "list": "helpers",
+          "filter": null,
+          "ignoreCase": false
+        }
       },
       {
         "key": "gas",
@@ -2263,7 +2325,13 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 255
+        "maxLength": 255,
+        "suggestions": {
+          "resource": "homeassistant",
+          "list": "helpers",
+          "filter": null,
+          "ignoreCase": false
+        }
       }
     ],
     "definition": null,
@@ -2405,7 +2473,13 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": {
+          "resource": "immich",
+          "list": "albums",
+          "filter": null,
+          "ignoreCase": true
+        }
       }
     ],
     "definition": null,
@@ -2485,7 +2559,13 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": {
+          "resource": "immich",
+          "list": "albums",
+          "filter": null,
+          "ignoreCase": true
+        }
       }
     ],
     "definition": null,
@@ -2573,7 +2653,8 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -2651,7 +2732,8 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       },
       {
         "key": "max-side",
@@ -2664,7 +2746,8 @@
         "min": 16,
         "max": 1920,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       },
       {
         "key": "frame-rate",
@@ -2677,7 +2760,8 @@
         "min": 1,
         "max": 30,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -2821,7 +2905,8 @@
         "min": 320,
         "max": 7680,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       },
       {
         "key": "codec",
@@ -2847,7 +2932,8 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       },
       {
         "key": "quality",
@@ -2873,7 +2959,8 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -2971,7 +3058,8 @@
         "min": 1,
         "max": 3600,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -3377,7 +3465,8 @@
         "min": 1000,
         "max": 1000000,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -3473,7 +3562,8 @@
         "min": 1000,
         "max": 1000000,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -3563,7 +3653,8 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": 35
+        "maxLength": 35,
+        "suggestions": null
       },
       {
         "key": "translate",
@@ -3576,7 +3667,8 @@
         "min": null,
         "max": null,
         "integer": false,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -3683,7 +3775,8 @@
         "min": 1,
         "max": 10,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,
@@ -3811,7 +3904,8 @@
         "min": 1000,
         "max": 1000000,
         "integer": true,
-        "maxLength": null
+        "maxLength": null,
+        "suggestions": null
       }
     ],
     "definition": null,

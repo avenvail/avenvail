@@ -2,6 +2,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { describe, expect, it, vi } from 'vitest'
 import { computed, defineComponent, h, provide, ref } from 'vue'
 import { AutomationsFieldsConnectionOptions, AutomationsSettingField } from '#components'
+import * as Api from '~/api/generated'
 import type { SettingSchema } from '~/utils/workflow'
 
 async function mountOptions(schema: SettingSchema, opts: { required?: boolean, initial?: unknown } = {}) {
@@ -45,5 +46,25 @@ describe('SettingField connection options', () => {
 		select.vm.$emit('update:modelValue', ['a'])
 		expect(updates).toEqual([['a']])
 		expect(wrapper.find('[aria-describedby="help-1"]').exists()).toBe(true)
+	})
+
+	it('says when a value isn\'t listed, ignoring case only where the step does', async () => {
+		const item = (value: string) => ({ value, label: value, description: null, group: null })
+		vi.mocked(Api.listConnectionOptions).mockResolvedValue({ data: { items: [item('Family'), item('Work')] } } as never)
+		const mount = async (modelValue: string, extra: { ignoreCase?: boolean, warnUnlisted?: boolean } = {}) => {
+			const { warnUnlisted = true, ignoreCase } = extra
+			const wrapper = await mountSuspended(AutomationsFieldsConnectionOptions, { props: { options: { list: 'names', connection: 'connection', ignoreCase }, siblings: { connection: { id: 'c1' } }, warnUnlisted, modelValue } })
+			const items = () => (wrapper.findComponent({ name: 'USelectMenu' }).props('items') as { value: string }[][]).flat().map(i => i.value)
+			await vi.waitFor(() => expect(items()).toContain('Work'))
+			return { items: items(), note: wrapper.find('[data-testid="connection-options-unlisted"]') }
+		}
+
+		expect((await mount('Family')).note.exists()).toBe(false)
+		expect((await mount('Pets')).note.text()).toContain('Pets')
+		expect((await mount('Pets', { warnUnlisted: false })).note.exists()).toBe(false)
+		expect((await mount('family')).note.exists()).toBe(true)
+		const other = await mount('family', { ignoreCase: true })
+		expect(other.note.exists()).toBe(false)
+		expect(other.items).toEqual(['family', 'Family', 'Work'])
 	})
 })

@@ -20139,7 +20139,8 @@
           "min",
           "max",
           "integer",
-          "maxLength"
+          "maxLength",
+          "suggestions"
         ],
         "type": "object",
         "properties": {
@@ -20209,6 +20210,17 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "suggestions": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Where to list values from once a connection is chosen. Any other text is still accepted.",
+                "$ref": "#/components/schemas/InputSuggestionsItem"
+              }
+            ]
           }
         }
       },
@@ -20224,6 +20236,36 @@
           },
           "label": {
             "type": "string"
+          }
+        }
+      },
+      "InputSuggestionsItem": {
+        "required": [
+          "resource",
+          "list",
+          "filter",
+          "ignoreCase"
+        ],
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string",
+            "description": "The key of the connection resource that offers the values."
+          },
+          "list": {
+            "type": "string",
+            "description": "The list to ask the chosen connection for."
+          },
+          "filter": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What narrows the list, if anything."
+          },
+          "ignoreCase": {
+            "type": "boolean",
+            "description": "Whether a typed value matches a listed one ignoring case."
           }
         }
       },

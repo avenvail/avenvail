@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Avenvail-Transcription</Name>
+  <Repository>ghcr.io/avenvail/avenvail-transcribe:latest</Repository>
+  <Registry>https://github.com/avenvail/avenvail/pkgs/container/avenvail-transcribe</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Shell>bash</Shell>
+  <Support>https://github.com/avenvail/avenvail/discussions</Support>
+  <Project>https://avenvail.dev</Project>
+  <ReadMe>https://docs.avenvail.dev/self-hosting/unraid#transcription-worker</ReadMe>
+  <License>AGPL-3.0-or-later</License>
+  <Overview>Optional transcription worker for Avenvail. It turns speech in audio and video files into text with Whisper, on your own server, so Avenvail can search it, make captions and use it in workflows. Install Avenvail first.&#xD;
+&#xD;
+Set API key to a long random value, then in Avenvail add an Avenvail Transcription connection as an administrator, with the address http://YOUR-SERVER-IP:8459 and the same key. Then download a speech model on the connection's page: the worker starts without one.</Overview>
+  <Category>AI: Productivity: Tools:Utilities</Category>
+  <TemplateURL>https://raw.githubusercontent.com/avenvail/unraid-templates/main/templates/avenvail-transcribe.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/logo/avenvail-icon-on-dark-512.png</Icon>
+  <ExtraParams>--read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --mount type=volume,src=avenvail-transcribe-models,dst=/models --mount type=volume,src=avenvail-transcribe-scratch,dst=/scratch</ExtraParams>
+  <PostArgs/>
+  <Requires>Avenvail. The worker has no web interface: add it in Avenvail under Automation, Connections.</Requires>
+  <ExtraSearchTerms>avenvail whisper transcription transcribe speech to text captions subtitles</ExtraSearchTerms>
+  <Config Name="Worker port" Target="8080" Default="8459" Mode="tcp" Description="Port Avenvail reaches the worker on. Use http://YOUR-SERVER-IP:8459 as the connection's Worker address." Type="Port" Display="always" Required="true" Mask="false">8459</Config>
+  <Config Name="API key" Target="TRANSCRIBE_TOKEN" Default="" Mode="" Description="A long random value, at least 16 characters, such as the output of openssl rand -hex 32. Paste the same key into the connection in Avenvail." Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="Longest recording" Target="TRANSCRIBE_MAX_DURATION" Default="4h" Mode="" Description="The longest recording the worker transcribes, such as 90m or 4h, up to 24h. Longer limits need a larger scratch budget." Type="Variable" Display="advanced" Required="true" Mask="false">4h</Config>
+  <Config Name="Concurrency" Target="TRANSCRIBE_CONCURRENCY" Default="1" Mode="" Description="Recordings transcribed at once, up to 16. Others wait in line." Type="Variable" Display="advanced" Required="true" Mask="false">1</Config>
+  <Config Name="Threads" Target="TRANSCRIBE_THREADS" Default="" Mode="" Description="Processor threads each transcription uses. Empty means all of them, divided by Concurrency. Lower it to keep the rest of your server responsive." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Model idle timeout" Target="TRANSCRIBE_MODEL_IDLE_TIMEOUT" Default="10m" Mode="" Description="How long a speech model stays in memory after its last transcription. 0 unloads it right away." Type="Variable" Display="advanced" Required="true" Mask="false">10m</Config>
+  <Config Name="Scratch budget" Target="TRANSCRIBE_SCRATCH_BYTES" Default="6442450944" Mode="" Description="Bytes of recordings and decoded audio the worker may hold at once (6 GiB). Recordings that could never fit are refused. The scratch volume lives in your Docker image or directory, so keep this below its free space." Type="Variable" Display="advanced" Required="true" Mask="false">6442450944</Config>
+</Container>
