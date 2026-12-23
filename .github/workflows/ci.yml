@@ -229,6 +229,8 @@ jobs:
           AVENVAIL_TEST_MYSQL: Server=127.0.0.1;Port=3306;User ID=root;Password=avenvail-ci
       - if: failure()
         run: docker logs s3
+      - if: failure()
+        run: docker logs imap
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

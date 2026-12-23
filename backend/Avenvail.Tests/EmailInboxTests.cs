@@ -125,6 +125,89 @@ public sealed class EmailInboxTests
 
         Assert.Equal("response_too_large", (await FailsAsync(() => client.ListFoldersAsync(CancellationToken.None))).Code);
     }
+
+    [Fact]
+    public async Task An_endless_greeting_is_cut_off()
+    {
+        await using var server = new ScriptedImapServer(greeting: $"* OK {new string('x', ImapConnectionType.Client.MaxAnswerBytes)}");
+        await using var client = server.Client();
+
+        var error = await FailsAsync(() => client.ConnectAsync(CancellationToken.None));
+
+        Assert.Equal("response_too_large", error.Code);
+        Assert.False(error.Retryable);
+    }
+
+    [Fact]
+    public async Task A_stopped_call_is_not_continued_on_the_same_connection()
+    {
+        using var stop = new CancellationTokenSource();
+        await using var server = new ScriptedImapServer((_, command) =>
+        {
+            if (!command.Contains("SEARCH", StringComparison.Ordinal))
+            {
+                return null;
+            }
+            stop.Cancel();
+            return "* OK still searching";
+        });
+        await using var client = server.Client();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.ReadHeadersAsync("INBOX", new(7, 0), 10, stop.Token));
+        Assert.Equal("INBOX", Assert.Single(await client.ListFoldersAsync(CancellationToken.None)).Path);
+
+        Assert.Equal(2, server.Sessions);
+    }
+
+    [Fact]
+    public async Task A_position_before_the_first_message_has_no_message()
+    {
+        await using var server = new ScriptedImapServer();
+        await using var client = server.Client();
+
+        Assert.Equal("message_missing", (await FailsAsync(() => client.CopyMessageAsync("INBOX", new(7, 0), Stream.Null, 1000, CancellationToken.None))).Code);
+    }
+
+    [Fact]
+    public async Task Addresses_without_an_address_are_left_out()
+    {
+        await using var server = new ScriptedImapServer((tag, command) =>
+            command.Contains("SEARCH", StringComparison.Ordinal) ? $"* SEARCH 1\r\n{tag} OK done"
+            : command.Contains("FETCH", StringComparison.Ordinal)
+                ? $"* 1 FETCH (UID 1 ENVELOPE (NIL \"Hi\" ((\"Nobody\" NIL \"\" NIL)(NIL NIL \"bo\" \"example.com\")) NIL NIL NIL NIL NIL NIL NIL))\r\n{tag} OK done"
+                : null);
+        await using var client = server.Client();
+
+        var page = await client.ReadHeadersAsync("INBOX", new(7, 0), 10, CancellationToken.None);
+
+        Assert.Equal([new EmailAddress("bo@example.com")], Assert.Single(page.Messages).From);
+    }
+
+    [Fact]
+    public async Task The_end_of_an_open_folder_is_read_without_asking_for_its_status()
+    {
+        var next = 2;
+        await using var server = new ScriptedImapServer((tag, command) => command.StartsWith("EXAMINE", StringComparison.Ordinal)
+            ? $"* 1 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n* OK [UIDNEXT {next}] ok\r\n{tag} OK [READ-ONLY] done"
+            : null);
+        await using var client = server.Client();
+        await client.ReadHeadersAsync("INBOX", new(7, 0), 10, CancellationToken.None);
+        next = 5;
+
+        Assert.Equal(new InboxPosition(7, 4), await client.GetEndAsync("INBOX", CancellationToken.None));
+        Assert.DoesNotContain(server.Commands, c => c.StartsWith("STATUS", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_inbox_is_listed_once_however_the_server_writes_it()
+    {
+        await using var server = new ScriptedImapServer((tag, command) => command.EndsWith("\"*\"", StringComparison.Ordinal)
+            ? $"* LIST (\\HasNoChildren) \"/\" Inbox\r\n* LIST (\\HasNoChildren) \"/\" Bills\r\n{tag} OK done"
+            : null);
+        await using var client = server.Client();
+
+        Assert.Equal(["INBOX", "Bills"], (await client.ListFoldersAsync(CancellationToken.None)).Select(f => f.Path));
+    }
 }
 
 /// <summary>The inbox client against a real mail server, when AVENVAIL_TEST_IMAP_PASSWORD is set.</summary>
@@ -205,6 +288,9 @@ public sealed class EmailInboxServerTests
         await using var client = Client();
         var end = await client.GetEndAsync("INBOX", CancellationToken.None);
         Assert.Empty((await client.ReadHeadersAsync("INBOX", end, 10, CancellationToken.None)).Messages);
+        await DeliverAsync("Between");
+        end = await client.GetEndAsync("INBOX", CancellationToken.None);
+        Assert.Empty((await client.ReadHeadersAsync("INBOX", end, 10, CancellationToken.None)).Messages);
 
         await DeliverAsync("First ä");
         await DeliverAsync("Second");
@@ -239,10 +325,10 @@ public sealed class EmailInboxServerTests
         await using var client = Client();
         var validity = (await client.GetEndAsync("INBOX", CancellationToken.None)).Validity;
 
-        foreach (var uid in new[] { small, large, exact })
+        foreach (var (uid, limit) in new[] { (small, long.MaxValue), (large, 10L * part), (exact, 10L * part) })
         {
             using var copy = new MemoryStream();
-            var length = await client.CopyMessageAsync("INBOX", new(validity, uid), copy, 10 * part, CancellationToken.None);
+            var length = await client.CopyMessageAsync("INBOX", new(validity, uid), copy, limit, CancellationToken.None);
             var stored = await StoredAsync(uid);
             Assert.Equal(stored.Length, length);
             Assert.Equal(stored, copy.ToArray());

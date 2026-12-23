@@ -21586,7 +21586,7 @@
 					"description": "Read new mail from any IMAP server",
 					"icon": "i-lucide-inbox",
 					"pluginId": "avenvail.email",
-					"pluginRelease": "1.0.0+a513ec55c17448078600b2108b4a5ae5b2571876",
+					"pluginRelease": "1.0.0",
 					"timeoutSeconds": 30,
 					"settingsVersion": 1,
 					"canSendTest": false,

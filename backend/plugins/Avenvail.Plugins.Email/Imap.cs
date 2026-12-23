@@ -163,6 +163,10 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
             {
                 stream.Allow(MaxAnswerBytes);
                 await imap.ConnectAsync(stream, Settings.Host, Settings.Port, Options(Settings), limit.Token);
+                if (!imap.IsSecure)
+                {
+                    throw Failed("connection_unreachable", "The connection to the server isn't encrypted.", retryable: false);
+                }
             }
             catch (Exception e)
             {
@@ -170,6 +174,8 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
                 await stream.DisposeAsync();
                 throw e switch
                 {
+                    NodeException => e,
+                    _ when Causes(e).Any(c => c is OutboundLimitException) => TooMuch(),
                     SslHandshakeException => Failed("connection_unreachable", "A secure connection to the server couldn't be made. Check the port and encryption, or the server's certificate."),
                     NotSupportedException => Failed("connection_unreachable", "The server doesn't offer STARTTLS. Choose TLS and port 993, or check the server.", retryable: false),
                     ImapProtocolException or IOException => Failed("connection_unreachable", "The server didn't answer like an IMAP server. Check the port and encryption."),
@@ -234,7 +240,16 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
         public Task<InboxPosition> GetEndAsync(string folder, CancellationToken ct) => RunAsync(async (imap, token) =>
         {
             var found = await imap.GetFolderAsync(folder, token);
-            await found.StatusAsync(StatusItems.UidNext | StatusItems.UidValidity, token);
+            if (found.IsOpen)
+            {
+                // Servers may refuse STATUS on the open folder, or answer it with old numbers.
+                await found.CloseAsync(false, token);
+                await found.OpenAsync(FolderAccess.ReadOnly, token);
+            }
+            if (!found.IsOpen || found.UidNext is null)
+            {
+                await found.StatusAsync(StatusItems.UidNext | StatusItems.UidValidity, token);
+            }
             return found.UidNext is { Id: > 0 } next && found.UidValidity > 0
                 ? new InboxPosition(found.UidValidity, next.Id - 1)
                 : throw Failed("provider_error", "The server doesn't number the messages in this folder, so Avenvail can't tell which are new.", retryable: false);
@@ -243,7 +258,7 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
         public Task<InboxPage> ReadHeadersAsync(string folder, InboxPosition after, int limit, CancellationToken ct) => RunAsync(async (imap, token) =>
         {
             var opened = await ExamineAsync(imap, folder, after.Validity, token, refresh: true);
-            if (after.Uid == uint.MaxValue)
+            if (after.Uid == uint.MaxValue || opened.Count == 0)
             {
                 return new InboxPage([], after, false);
             }
@@ -266,6 +281,11 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
 
         public async Task<long> CopyMessageAsync(string folder, InboxPosition message, Stream destination, long maxBytes, CancellationToken ct)
         {
+            ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
+            if (message.Uid == 0)
+            {
+                throw Missing();
+            }
             var uid = new UniqueId(message.Uid);
             var stated = await RunAsync(async (imap, token) =>
             {
@@ -280,7 +300,7 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
             long total = 0;
             while (true)
             {
-                var asked = (int)Math.Min(PartBytes, maxBytes - total + 1);
+                var asked = (int)Math.Min(PartBytes - 1, maxBytes - total) + 1;
                 await using var part = await RunAsync(async (imap, token) =>
                     await (await ExamineAsync(imap, folder, message.Validity, token)).GetStreamAsync(uid, total, asked, token), ct);
                 total += part.Length;
@@ -314,7 +334,7 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
         }
 
         private static IReadOnlyList<EmailAddress> Addresses(InternetAddressList? list) =>
-            [.. list?.Mailboxes.Select(m => new EmailAddress(m.Address, string.IsNullOrWhiteSpace(m.Name) ? null : m.Name)) ?? []];
+            [.. list?.Mailboxes.Where(m => !string.IsNullOrWhiteSpace(m.Address)).Select(m => new EmailAddress(m.Address, string.IsNullOrWhiteSpace(m.Name) ? null : m.Name)) ?? []];
 
         private async Task<T> RunAsync<T>(Func<ImapClient, CancellationToken, Task<T>> call, CancellationToken ct)
         {
@@ -337,9 +357,17 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
             {
                 return await call(imap, limit.Token);
             }
-            catch (Exception e) when (e is not NodeException && Classify(e, ct) is { } failure)
+            catch (Exception e) when (e is not NodeException)
             {
-                throw failure;
+                if (e is not (ImapCommandException or FolderNotFoundException or MessageNotFoundException))
+                {
+                    await DropAsync();
+                }
+                if (Classify(e, ct) is { } failure)
+                {
+                    throw failure;
+                }
+                throw;
             }
         }
 
@@ -358,7 +386,7 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
         {
             OperationCanceledException when ct.IsCancellationRequested => null,
             OperationCanceledException or TimeoutException => Failed("connection_timeout", "The mail server didn't answer in time."),
-            _ when Causes(e).Any(c => c is OutboundLimitException) => Failed("response_too_large", "The mail server sent more than Avenvail reads at once.", retryable: false),
+            _ when Causes(e).Any(c => c is OutboundLimitException) => TooMuch(),
             FolderNotFoundException => Failed("mailbox_folder_missing", "This folder isn't in the mailbox any more.", retryable: false),
             MessageNotFoundException => Missing(),
             ImapCommandException => Failed("provider_error", "The mail server refused the request."),
@@ -380,6 +408,8 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
             Outbound.Classified(code, message, ExternalOutcome.NotSent, retryable: retryable);
 
         private static NodeException Missing() => Failed("message_missing", "This message isn't in the folder any more.", retryable: false);
+
+        private static NodeException TooMuch() => Failed("response_too_large", "The mail server sent more than Avenvail reads at once.", retryable: false);
 
         private static NodeException TooLarge() => Failed("message_too_large", "This message is larger than Avenvail may read.", retryable: false);
 

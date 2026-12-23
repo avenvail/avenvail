@@ -20,12 +20,13 @@ internal sealed class ScriptedImapServer : IAsyncDisposable
     private readonly X509Certificate2 _certificate = Certificate();
     private readonly Func<string, string, string?>? _answer;
     private readonly bool _tls;
+    private readonly string _greeting;
     private readonly Task _loop;
     private int _sessions;
 
-    public ScriptedImapServer(Func<string, string, string?>? answer = null, bool tls = true)
+    public ScriptedImapServer(Func<string, string, string?>? answer = null, bool tls = true, string greeting = "* OK [CAPABILITY IMAP4rev1] ready")
     {
-        (_answer, _tls) = (answer, tls);
+        (_answer, _tls, _greeting) = (answer, tls, greeting);
         _listener.Start();
         _loop = AcceptAsync();
     }
@@ -85,7 +86,7 @@ internal sealed class ScriptedImapServer : IAsyncDisposable
                 }
                 using var reader = new StreamReader(stream, Encoding.ASCII);
                 await using var writer = new StreamWriter(stream, Encoding.ASCII) { NewLine = "\r\n", AutoFlush = true };
-                await writer.WriteLineAsync("* OK [CAPABILITY IMAP4rev1] ready");
+                await writer.WriteLineAsync(_greeting);
                 while (await reader.ReadLineAsync(_stop.Token) is { } line)
                 {
                     var (tag, command) = (line[..line.IndexOf(' ')], line[(line.IndexOf(' ') + 1)..]);
@@ -94,6 +95,10 @@ internal sealed class ScriptedImapServer : IAsyncDisposable
                         Commands.Add(command);
                     }
                     await writer.WriteAsync((_answer?.Invoke(tag, command) ?? Answer(tag, command)) + "\r\n");
+                    if (command == "LOGOUT")
+                    {
+                        break;
+                    }
                 }
             }
             catch (Exception e) when (e is IOException or OperationCanceledException or System.Security.Authentication.AuthenticationException)
@@ -108,7 +113,7 @@ internal sealed class ScriptedImapServer : IAsyncDisposable
         "LOGIN" when !command.Contains("secret", StringComparison.Ordinal) => $"{tag} NO [AUTHENTICATIONFAILED] bad password for ana@example.com",
         "LIST" => $"* LIST (\\HasNoChildren) \"/\" INBOX\r\n{tag} OK done",
         "EXAMINE" => $"* 1 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n* OK [UIDNEXT 2] ok\r\n{tag} OK [READ-ONLY] done",
-        "LOGOUT" => $"* BYE\r\n{tag} OK done",
+        "LOGOUT" => $"* BYE bye\r\n{tag} OK done",
         _ => $"{tag} OK done",
     };
 
