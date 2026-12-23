@@ -221,5 +221,5 @@ public static class ArchiveStreaming
     /// <summary>Images, video, audio and archives are already compressed; only text-like files are worth the CPU.</summary>
     private static bool Compressible(string mimeType) =>
         mimeType.StartsWith("text/", StringComparison.Ordinal)
-        || mimeType is "application/json" or "application/xml" or "application/javascript" or "image/svg+xml" or "application/x-ndjson";
+        || mimeType is "application/json" or "application/xml" or "application/javascript" or "image/svg+xml" or "application/x-ndjson" or ContentTypes.Email;
 }

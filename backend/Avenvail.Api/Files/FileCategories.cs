@@ -16,6 +16,7 @@ public static class FileCategories
         f.MimeType == "application/pdf" ||
         f.MimeType == "application/rtf" ||
         f.MimeType == "application/epub+zip" ||
+        f.MimeType == ContentTypes.Email ||
         f.MimeType == "application/msword" ||
         f.MimeType == "application/vnd.ms-excel" ||
         f.MimeType == "application/vnd.ms-powerpoint" ||

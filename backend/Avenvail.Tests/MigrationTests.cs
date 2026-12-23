@@ -129,6 +129,33 @@ public sealed class MigrationTests : IDisposable
         Assert.Equal((jobs[0].Id, JobState.Succeeded), (Assert.Single(after).Id, after[0].State));
     }
 
+    [Theory]
+    [InlineData("bill.eml", "text/plain; charset=utf-8", "message/rfc822", "text/plain; charset=utf-8")]
+    [InlineData("BILL.EML", "text/plain; charset=iso-8859-1", "message/rfc822", "text/plain; charset=utf-8")]
+    [InlineData("bill.eml.txt", "text/plain; charset=utf-8", "text/plain; charset=utf-8", "text/plain; charset=utf-8")]
+    [InlineData("bill.eml", "application/pdf", "application/pdf", "application/pdf")]
+    public void Upgrading_recognizes_stored_emails_without_queueing_any_work(string name, string before, string upgraded, string rolledBack)
+    {
+        using var db = OpenDb();
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate("AddTimeZones");
+        db.Database.OpenConnection();
+        db.Database.ExecuteSql($"PRAGMA foreign_keys = OFF");
+        var now = DateTime.UtcNow;
+        db.Database.ExecuteSql($"INSERT INTO Files (Id, OwnerId, DisplayName, OriginalName, MimeType, Size, Revision, State, CreatedAt) VALUES ({Guid.CreateVersion7()}, {Guid.CreateVersion7()}, 'Renamed', {name}, {before}, 10, 1, 'Active', {now})");
+        var jobs = db.Jobs.Count();
+
+        migrator.Migrate();
+
+        Assert.Equal(upgraded, db.Files.Select(f => f.MimeType).Single());
+        Assert.Equal(1, db.Files.Select(f => f.Revision).Single());
+        Assert.Equal(jobs, db.Jobs.Count());
+        Assert.Equal(0, db.OutboxEvents.Count());
+
+        migrator.Migrate("AddTimeZones");
+        Assert.Equal(rolledBack, db.Files.Select(f => f.MimeType).Single());
+    }
+
     [Fact]
     public async Task Search_entries_move_into_passages_and_back()
     {

@@ -21,7 +21,7 @@ public static partial class FileTypes
         ["image"] = "image/*",
         ["video"] = "video/*",
         ["audio"] = "audio/*",
-        ["document"] = ".pdf,.rtf,.epub,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp",
+        ["document"] = ".pdf,.rtf,.epub,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.eml",
         ["text"] = "text/*,.txt,.md,.csv,.json,.xml,.log",
         ["archive"] = ".zip,.gz,.tgz,.tar,.7z,.rar,.bz2,.xz,.zst",
     };

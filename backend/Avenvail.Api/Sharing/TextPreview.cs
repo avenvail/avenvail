@@ -10,9 +10,9 @@ public sealed record TextPreview(string Text, bool Truncated)
 {
     public const int MaxBytes = 512 * 1024;
 
-    /// <summary>Markup is shown as source, encoded; it is still never served inline.</summary>
+    /// <summary>Markup and emails are shown as source, encoded; they are still never served inline.</summary>
     public static bool Supports(string mimeType) =>
-        mimeType is ContentTypes.PlainText or "text/html" or "application/xml" or "image/svg+xml";
+        mimeType is ContentTypes.PlainText or "text/html" or ContentTypes.Email or "application/xml" or "image/svg+xml";
 
     public static async Task<TextPreview?> ReadAsync(IStorageProvider storage, Blob blob, CancellationToken ct)
     {

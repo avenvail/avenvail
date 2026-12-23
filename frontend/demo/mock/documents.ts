@@ -1,5 +1,6 @@
 import type * as Api from '~/api/generated'
 import type { DemoFile } from './store'
+import { email } from './contentTypes'
 import { loadPdfjs, pdfAssets } from '~/utils/pdf'
 
 export const documentTextName = 'Document text'
@@ -9,7 +10,7 @@ export const maxTextBytes = 1024 * 1024
 
 /** The types the demo reads text from, like the server's Document text processor does for these. */
 export function readsText(mimeType: string) {
-	return mimeType === 'application/pdf' || mimeType === docx || mimeType.split(';')[0]!.trim() === 'text/plain'
+	return mimeType === 'application/pdf' || mimeType === docx || mimeType === email || mimeType.split(';')[0]!.trim() === 'text/plain'
 }
 
 export function processingItem(processor: string, name: string, at: string, failed = false): Api.ProcessingItem {

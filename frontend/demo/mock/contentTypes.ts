@@ -3,6 +3,7 @@
 
 export const octetStream = 'application/octet-stream'
 export const plainText = 'text/plain; charset=utf-8'
+export const email = 'message/rfc822'
 
 const activeExtensions = new Set(['html', 'htm', 'xhtml', 'xht', 'shtml', 'svg', 'svgz', 'xml', 'xsl', 'xslt', 'mht', 'mhtml'])
 
@@ -90,7 +91,8 @@ export function detectType(prefix: Uint8Array, name: string): string {
 		if (extension === 'xml' || extension === 'xsl' || extension === 'xslt') return 'application/xml'
 		return 'text/html'
 	}
-	return looksLikeText(prefix) ? plainText : octetStream
+	if (!looksLikeText(prefix)) return octetStream
+	return extension === 'eml' ? email : plainText
 }
 
 export function servingPolicy(type: string): { contentType: string, inline: boolean } {

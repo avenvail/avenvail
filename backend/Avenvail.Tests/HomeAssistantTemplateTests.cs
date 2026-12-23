@@ -28,7 +28,7 @@ public sealed partial class AiWorkflowTests
         var bills = await FolderIdAsync("Bills");
 
         _answers.Enqueue("""{"payee":"City \"Power\"","amount":"$84.20","dueDate":"2027-01-15"}""");
-        await UploadDocumentAsync(TestDocuments.Word("City Power", "Amount due 84.20"), "power.docx", bills);
+        await UploadDocumentAsync(TestDocuments.Email("City Power", "Amount due 84.20"), "power.eml", bills);
         _answers.Enqueue("""{"payee":"Gas","amount":"$52","dueDate":null}""");
         await UploadDocumentAsync(TestDocuments.Word("Gas company", "Amount due 52.00"), "gas.docx", bills);
         await DrainAsync();
@@ -37,7 +37,7 @@ public sealed partial class AiWorkflowTests
         Assert.Equal("/api/services/calendar/create_event", path);
         Assert.Equal("calendar.family", (string?)body["entity_id"]);
         Assert.Equal("Pay City \"Power\"", (string?)body["summary"]);
-        Assert.Equal("$84.20 due. The bill is power.docx in Avenvail.", (string?)body["description"]);
+        Assert.Equal("$84.20 due. The bill is power.eml in Avenvail.", (string?)body["description"]);
         Assert.Equal("2027-01-15T09:00:00", (string?)body["start_date_time"]);
         Assert.Equal("2027-01-15T09:30:00", (string?)body["end_date_time"]);
         Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
@@ -52,7 +52,7 @@ public sealed partial class AiWorkflowTests
         var bills = await FolderIdAsync("Utility bills");
 
         _answers.Enqueue("""{"kwh":612.4,"cost":98.15}""");
-        await UploadDocumentAsync(TestDocuments.Word("Northside Power", "612.4 kWh, 98.15 due"), "december.docx", bills);
+        await UploadDocumentAsync(TestDocuments.Email("Northside Power", "612.4 kWh, 98.15 due"), "december.eml", bills);
         await DrainAsync();
         _answers.Enqueue("""{"kwh":null,"cost":40}""");
         await UploadDocumentAsync(TestDocuments.Word("Water"), "water.docx", bills);

@@ -53,4 +53,7 @@ internal static class TestDocuments
     public static byte[] Word(params string[] paragraphs) => Zip(
         ("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"),
         ("word/document.xml", $"<w:document xmlns:w=\"{W}\"><w:body>{string.Concat(paragraphs.Select(p => $"<w:p><w:pPr><w:tabs><w:tab w:val=\"left\" w:pos=\"720\"/></w:tabs></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t xml:space=\"preserve\">{p}</w:t></w:r></w:p>"))}</w:body></w:document>"));
+
+    public static byte[] Email(string subject, string body, string type = "text/plain") => Encoding.UTF8.GetBytes(
+        $"From: Ada <ada@example.com>\r\nTo: Brendan <brendan@example.com>\r\nSubject: {subject}\r\nDate: Fri, 04 Dec 2026 10:00:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: {type}; charset=utf-8\r\n\r\n{body}\r\n");
 }

@@ -11,6 +11,7 @@ public static class ContentTypes
 {
     public const string OctetStream = "application/octet-stream";
     public const string PlainText = "text/plain; charset=utf-8";
+    public const string Email = "message/rfc822";
 
     /// <summary>Text in other encodings. They aren't on the inline allowlist, so they're always served as downloads.</summary>
     public const string Utf16LeText = "text/plain; charset=utf-16le";
@@ -89,11 +90,16 @@ public static class ContentTypes
         {
             return $"text/plain; charset={utf16}";
         }
+        var email = extension.Equals(".eml", StringComparison.OrdinalIgnoreCase);
         if (LooksLikeText(prefix))
         {
-            return PlainText;
+            return email ? Email : PlainText;
         }
-        return LooksLikeLatin1(prefix) ? Latin1Text : OctetStream;
+        if (LooksLikeLatin1(prefix))
+        {
+            return email ? Email : Latin1Text;
+        }
+        return OctetStream;
     }
 
     /// <summary>Returns the type and disposition to serve: allowlisted passive types inline, everything else as an opaque attachment.</summary>

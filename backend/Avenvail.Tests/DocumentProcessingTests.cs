@@ -210,6 +210,45 @@ public sealed class DocumentProcessingTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("bill.eml", "Subject: Your bill\r\n\r\nDue Friday", ContentTypes.Email)]
+    [InlineData("BILL.EML", "Subject: Your bill\r\n\r\nDue Friday", ContentTypes.Email)]
+    [InlineData("bill.eml", "Subject: Café\r\n\r\nDue Friday", ContentTypes.Email)]
+    [InlineData("bill.txt", "Subject: Your bill\r\n\r\nDue Friday", ContentTypes.PlainText)]
+    [InlineData("bill.eml", "\0\u0001\u0002", ContentTypes.OctetStream)]
+    [InlineData("bill.eml", "%PDF-1.7", "application/pdf")]
+    public void Emails_are_recognized_by_their_extension_and_never_served_inline(string name, string content, string expected)
+    {
+        Assert.Equal(expected, ContentTypes.Detect(System.Text.Encoding.Latin1.GetBytes(content), name));
+        Assert.Equal((ContentTypes.OctetStream, false), ContentTypes.ServingPolicy(ContentTypes.Email));
+    }
+
+    [Fact]
+    public async Task An_email_is_a_searchable_document_that_only_downloads()
+    {
+        var email = await UploadAsync(TestDocuments.Email("Water bill", "<p onclick=\"alert(1)\">Due Friday</p>", "text/html"), "water.eml");
+        var note = await UploadAsync(TestDocuments.Email("Water note", "Due Friday"), "water.txt");
+
+        Assert.Equal(ContentTypes.Email, (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/files/{email}")).GetProperty("mimeType").GetString());
+        Assert.Contains("Due Friday", await TextAsync(email, Assert.Single(await AttachmentsAsync(email))));
+        Assert.Equal([email], await SearchAsync("friday type:document"));
+        Assert.Equal([note], await SearchAsync("friday type:text"));
+
+        var content = await _client.GetAsync($"/api/v1/files/{email}/content");
+        Assert.Equal("application/octet-stream", content.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", content.Content.Headers.ContentDisposition?.DispositionType);
+
+        var share = await (await _client.PostAsJsonAsync($"/api/v1/files/{email}/shares", new { })).Content.ReadFromJsonAsync<JsonElement>();
+        var url = new Uri(share.GetProperty("url").GetString()!).AbsolutePath;
+        using var visitor = _factory.AnonymousClient();
+        var page = await visitor.GetStringAsync(url);
+        Assert.Contains("Subject: Water bill", page);
+        Assert.DoesNotContain("<p onclick", page);
+        var raw = await visitor.GetAsync($"{url}/raw");
+        Assert.Equal("application/octet-stream", raw.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", raw.Content.Headers.ContentDisposition?.DispositionType);
+    }
+
     [Fact]
     public void Utf16_markup_keeps_its_html_type_with_its_charset()
     {
