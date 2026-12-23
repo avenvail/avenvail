@@ -467,7 +467,7 @@ public static class SettingsSchema
         }
         if (s.Suggestions is { } suggest)
         {
-            p["x-connection-options"] = new JsonObject { ["list"] = suggest.List, ["connection"] = suggest.Connection, ["filterBy"] = suggest.FilterBy };
+            p["x-connection-options"] = new JsonObject { ["list"] = suggest.List, ["connection"] = suggest.Connection, ["filterBy"] = suggest.FilterBy, ["ignoreCase"] = suggest.IgnoreCase };
         }
         if (s.Connection is { } connection)
         {

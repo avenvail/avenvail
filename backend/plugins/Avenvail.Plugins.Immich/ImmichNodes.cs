@@ -13,9 +13,11 @@ public enum ImmichAfterUpload
 
 public sealed class UploadToImmichNode : NodeDescriptor<UploadToImmichNode.Settings>
 {
+    public const int MaxAlbum = 200;
+
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose an Immich connection"), Required, Connection(ImmichPhotos.CapabilityId, ImmichPhotos.CapabilityVersion), Group("immich")] ConnectionRef Connection,
-        [property: Setting("Album", Help = "An album name, matched ignoring case.", Placeholder = "No album"), Bindable, Summary, MaxLength(200), Group("immich")] string? Album = null,
+        [property: Setting("Album", Help = "An album name, matched ignoring case.", Placeholder = "No album"), ConnectionOptions(ImmichLists.Albums, IgnoreCase = true), Bindable, Summary, MaxLength(MaxAlbum), Group("immich")] string? Album = null,
         [property: Setting("Create the album if it's missing"), Group("immich")] bool CreateAlbum = true,
         [property: Setting("Mark as favorite"), Group("immich")] bool Favorite = false,
         [property: Setting("Then"), Group("after"),
@@ -92,7 +94,7 @@ public sealed class AddToImmichAlbumNode : NodeDescriptor<AddToImmichAlbumNode.S
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose an Immich connection"), Required, Connection(ImmichPhotos.CapabilityId, ImmichPhotos.CapabilityVersion)] ConnectionRef Connection,
         [property: Setting("Asset ID", Help = "Usually Upload to Immich › Asset ID. A UUID, like the end of a photo's address in Immich."), Required, Bindable, MaxLength(100)] string AssetId,
-        [property: Setting("Album", Help = "An album name, matched ignoring case, such as a category from AI classify."), Required, Bindable, Summary, MaxLength(200)] string Album,
+        [property: Setting("Album", Help = "An album name, matched ignoring case, such as a category from AI classify."), Required, ConnectionOptions(ImmichLists.Albums, IgnoreCase = true), Bindable, Summary, MaxLength(UploadToImmichNode.MaxAlbum)] string Album,
         [property: Setting("Create the album if it's missing")] bool CreateAlbum = true);
 
     public override string Id => "avenvail.immich.add-to-album";

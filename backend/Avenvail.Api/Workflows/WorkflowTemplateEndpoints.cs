@@ -26,9 +26,17 @@ public static class WorkflowTemplateEndpoints
 
     public sealed record InputOptionItem(string Value, string Label);
 
+    /// <param name="Resource">The key of the connection resource that offers the values.</param>
+    /// <param name="List">The list to ask the chosen connection for.</param>
+    /// <param name="Filter">What narrows the list, if anything.</param>
+    /// <param name="IgnoreCase">Whether a typed value matches a listed one ignoring case.</param>
+    public sealed record InputSuggestionsItem(string Resource, string List, string? Filter, bool IgnoreCase);
+
+    /// <param name="Suggestions">Where to list values from once a connection is chosen. Any other text is still accepted.</param>
     public sealed record InputItem(
         string Key, [property: ApiValues("text", "number", "boolean", "choice")] string Type, string Name, string? Description, bool Required,
-        JsonNode? Default, IReadOnlyList<InputOptionItem>? Options, double? Min, double? Max, bool Integer, int? MaxLength);
+        JsonNode? Default, IReadOnlyList<InputOptionItem>? Options, double? Min, double? Max, bool Integer, int? MaxLength,
+        InputSuggestionsItem? Suggestions);
 
     /// <summary>
     /// A template as the gallery shows it. <c>Unavailable</c> says why it can't be added: <c>plugin-off</c> when the plugin it
@@ -255,6 +263,7 @@ public static class WorkflowTemplateEndpoints
         var template = source.Localized(locale);
         var needs = template.ConnectionNeeds(nodes);
         var limits = template.TriggerResources(nodes);
+        var suggestions = template.InputSuggestions(nodes);
         var steps = template.Definition["steps"] as JsonArray ?? [];
         var unavailable = WorkflowTemplateRegistry.Unavailable(pluginEnabled, missing);
         return new TemplateItem(
@@ -270,7 +279,8 @@ public static class WorkflowTemplateEndpoints
                 return new ResourceItem(r.Key, r.Type, r.Name, r.Description, r.Required, r.FieldKey, r.FieldType, r.FieldOptions, need?.Capability, need?.Version, need?.Features, limits.Contains(r.Key));
             })],
             [.. template.Inputs.Select(i => new InputItem(i.Key, i.Type, i.Name, i.Description, i.Required, i.Default?.DeepClone(),
-                i.Options?.Select(o => new InputOptionItem(o.Value, o.Label)).ToList(), i.Min, i.Max, i.Integer, i.MaxLength))],
+                i.Options?.Select(o => new InputOptionItem(o.Value, o.Label)).ToList(), i.Min, i.Max, i.Integer, i.MaxLength,
+                suggestions.GetValueOrDefault(i.Key) is { } s ? new InputSuggestionsItem(s.Resource, s.List, s.Filter, s.IgnoreCase) : null))],
             detail ? (JsonObject)template.Definition.DeepClone() : null,
             detail ? (JsonObject?)template.Layout?.DeepClone() : null);
     }

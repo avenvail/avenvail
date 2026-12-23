@@ -15,7 +15,7 @@ function template(name: string, extra: Partial<TemplateItem> = {}): TemplateItem
 }
 
 function input(extra: Partial<TemplateInput> = {}): TemplateInput {
-	return { key: 'x', type: 'text', name: 'X', description: null, required: true, default: null, options: null, min: null, max: null, integer: false, maxLength: null, ...extra }
+	return { key: 'x', type: 'text', name: 'X', description: null, required: true, default: null, options: null, min: null, max: null, integer: false, maxLength: null, suggestions: null, ...extra }
 }
 
 const receipts = template('Extract receipt details', { category: 'document-processing', keywords: ['invoices', 'expenses'], capabilities: ['ai'], resources: [resource()] })

@@ -27,6 +27,9 @@
 		<p v-else-if="error" class="text-meta text-warning">
 			{{ t('automations.connectionOptions.unavailable') }}
 		</p>
+		<p v-else-if="warnUnlisted && status === 'success' && missing.length" class="text-meta text-warning" data-testid="connection-options-unlisted">
+			{{ t('automations.connectionOptions.unlisted', { value: missing.join(', ') }) }}
+		</p>
 	</div>
 </template>
 
@@ -36,7 +39,7 @@ import * as Api from '~/api/generated'
 
 const props = defineProps<{
 	id?: string
-	options: { list: string, connection: string, filterBy?: string | null }
+	options: { list: string, connection: string, filterBy?: string | null, ignoreCase?: boolean }
 	siblings: Record<string, unknown>
 	multiple?: boolean
 	placeholder?: string
@@ -45,6 +48,8 @@ const props = defineProps<{
 	max?: number
 	clearable?: boolean
 	describedby?: string
+	/** Says when the connection doesn't list the value, such as a template's default. */
+	warnUnlisted?: boolean
 }>()
 const model = defineModel<unknown>()
 const { t } = useI18n()
@@ -83,12 +88,19 @@ function add(value: string) {
 	selected.value = props.multiple ? [...values.value.filter(v => v !== text), text] : text
 }
 
+const unlisted = computed(() => {
+	const known = new Set((data.value ?? []).map(o => o.value))
+	return values.value.filter(v => !known.has(v))
+})
+const missing = computed(() => {
+	if (!props.options.ignoreCase) return unlisted.value
+	const known = new Set((data.value ?? []).map(o => o.value.toLowerCase()))
+	return unlisted.value.filter(v => !known.has(v.toLowerCase()))
+})
 const items = computed<SelectMenuItem[][]>(() => {
 	const listed = data.value ?? []
-	const known = new Set(listed.map(o => o.value))
 	const groups = new Map<string, SelectMenuItem[]>()
-	const typed = values.value.filter(v => !known.has(v))
-	if (typed.length) groups.set('', typed.map(v => ({ label: v, value: v })))
+	if (unlisted.value.length) groups.set('', unlisted.value.map(v => ({ label: v, value: v })))
 	for (const option of listed) {
 		const key = option.group ?? ''
 		let group = groups.get(key)

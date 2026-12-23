@@ -24,6 +24,9 @@ public sealed partial class AiWorkflowTests
     /// <summary>Answer tasks the way Paperless-ngx 3 does: lower-case status, result_data and related_document_ids.</summary>
     private bool _paperless3;
 
+    /// <summary>Answer the first page of tags with one tag and a next page.</summary>
+    private bool _paperlessTagPages;
+
     private async Task<Receiver> PaperlessAsync()
     {
         if (_paperless is not null)
@@ -74,9 +77,14 @@ public sealed partial class AiWorkflowTests
                         await ctx.Response.WriteAsJsonAsync(new { id = created });
                         return;
                     }
+                    if (path == "/api/tags/" && ctx.Request.Query["page"] == "1" && _paperlessTagPages)
+                    {
+                        await ctx.Response.WriteAsJsonAsync(new { count = 2, next = $"{_paperless!.Url}/api/tags/?page=2", results = new[] { new { id = 1, name = "zebra" } } });
+                        return;
+                    }
                     var wanted = (string?)ctx.Request.Query["name__iexact"];
                     var results = names.Where(n => wanted is null || string.Equals(n.Key, wanted, StringComparison.OrdinalIgnoreCase)).Select(n => new { id = n.Value, name = n.Key }).ToArray();
-                    await ctx.Response.WriteAsJsonAsync(new { count = results.Length, results });
+                    await ctx.Response.WriteAsJsonAsync(new { count = results.Length, next = (string?)null, results });
                     return;
                 default:
                     ctx.Response.StatusCode = 404;
@@ -100,6 +108,61 @@ public sealed partial class AiWorkflowTests
 
     private async Task<JsonElement> PaperlessRunAsync(object settings) =>
         await StartAsync(await WorkflowAsync($"PL {Guid.NewGuid():N}"[..12], settings, "avenvail.paperless.send@1"), await UploadAsync());
+
+    [Fact]
+    public async Task Paperless_lists_its_tags_correspondents_and_document_types()
+    {
+        var connection = await PaperlessConnectionAsync();
+        _paperlessNames["/api/tags/"] = new() { ["Taxes"] = 1, ["house"] = 2, [" taxes "] = 3, [" "] = 4, [new string('x', 129)] = 5 };
+        _paperlessNames["/api/correspondents/"] = new() { ["City Power"] = 3 };
+        _paperlessNames["/api/document_types/"] = new() { ["Invoice"] = 4 };
+
+        Assert.Equal(["house", "taxes"], (await OptionValuesAsync(connection, "tags")).Select(t => t.ToLowerInvariant()));
+        Assert.Equal(["City Power"], await OptionValuesAsync(connection, "correspondents"));
+        Assert.Equal(["Invoice"], await OptionValuesAsync(connection, "document-types"));
+        Assert.Empty(await OptionValuesAsync(connection, "unknown"));
+        _paperlessTagPages = true;
+        Assert.Equal(["house", "taxes", "zebra"], (await OptionValuesAsync(connection, "tags")).Select(t => t.ToLowerInvariant()));
+
+        var refused = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{await PaperlessConnectionAsync("wrong-token-0123456789")}/options/tags", expected: HttpStatusCode.BadGateway);
+        Assert.Equal("connection_auth_failed", refused.GetProperty("code").GetString());
+    }
+
+    [Theory]
+    [InlineData("[]", null)]
+    [InlineData("\"hello\"", null)]
+    [InlineData("""{"results":"none"}""", null)]
+    [InlineData("""{"next":"","results":[{"name":"Bank"}]}""", "Bank")]
+    [InlineData("""{"next":7,"results":[{"name":3},"x",{"name":"Bank"}]}""", "Bank")]
+    [InlineData("""{"next":"http://paperless.invalid/?page=2","results":[]}""", "")]
+    public async Task Paperless_lists_survive_unexpected_answers(string answer, string? names)
+    {
+        var connection = await PaperlessConnectionAsync();
+        _paperless!.Handle = ctx => RawJsonAsync(ctx, ctx.Request.Query["page"] == "1" ? answer : null);
+        await AssertOptionsAsync(connection, "correspondents", names);
+    }
+
+    private static Task RawJsonAsync(HttpContext ctx, string? json)
+    {
+        ctx.Response.StatusCode = json is null ? 404 : 200;
+        ctx.Response.ContentType = "application/json";
+        return ctx.Response.WriteAsync(json ?? "{}");
+    }
+
+    /// <summary>The list has these names, comma-separated, or null when the answer can't be read.</summary>
+    private async Task AssertOptionsAsync(Guid connection, string list, string? names)
+    {
+        if (names is not null)
+        {
+            Assert.Equal(names, string.Join(',', await OptionValuesAsync(connection, list)));
+            return;
+        }
+        var refused = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{connection}/options/{list}", expected: HttpStatusCode.BadGateway);
+        Assert.Equal("provider_invalid_response", refused.GetProperty("code").GetString());
+    }
+
+    private async Task<List<string>> OptionValuesAsync(Guid connection, string list) =>
+        [.. (await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{connection}/options/{list}")).GetProperty("items").EnumerateArray().Select(o => o.GetProperty("value").GetString()!)];
 
     [Fact]
     public async Task Testing_a_Paperless_connection_checks_the_token()
