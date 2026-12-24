@@ -241,24 +241,59 @@ public static class EmailReader
     public static bool CanBeAttachment(string mimeType) =>
         !NotFiles.Contains(mimeType) && !mimeType.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsAttachment(MimeEntity entity, Multipart? parent)
+    private static bool IsAttachment(MimeEntity entity, Multipart? parent) =>
+        IsAttachment(entity.ContentType.MimeType, parent?.ContentType.MimeType, entity.IsAttachment || entity is MessagePart, GivenName(entity) is not null, entity.ContentId is not null);
+
+    private static bool IsAttachment(string mimeType, string? parent, bool marked, bool named, bool hasContentId)
     {
-        if (NotFiles.Contains(entity.ContentType.MimeType))
+        if (NotFiles.Contains(mimeType))
         {
             return false;
         }
-        if (entity.IsAttachment || entity is MessagePart)
+        if (marked)
         {
             return true;
         }
-        var named = GivenName(entity) is not null;
-        return entity switch
+        return mimeType.ToLowerInvariant() is "text/plain" or "text/html" ? named : parent?.ToLowerInvariant() switch
         {
-            TextPart text when text.IsPlain || text.IsHtml => named,
-            _ when parent is MultipartRelated => entity.ContentId is null,
-            _ when parent is MultipartAlternative => named,
+            "multipart/related" => !hasContentId,
+            "multipart/alternative" => named,
             _ => true,
         };
+    }
+
+    /// <summary>
+    /// The attachments of a message still in its mailbox, going by how the server describes it. They're the ones
+    /// <see cref="Read"/> finds in the message itself, except that sizes are encoded ones.
+    /// </summary>
+    public static IReadOnlyList<EmailAttachment> Attachments(InboxPart body)
+    {
+        var found = new List<EmailAttachment>();
+        var files = 0;
+        Add(body, null);
+        return found;
+
+        void Add(InboxPart part, string? parent)
+        {
+            if (part.MimeType.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var child in part.Parts)
+                {
+                    Add(child, part.MimeType);
+                }
+                return;
+            }
+            var type = part.MimeType.ToLowerInvariant();
+            var named = part.Name is { } name && !string.IsNullOrWhiteSpace(Visible(name));
+            if (IsAttachment(type, parent, part.Attachment || type is "message/rfc822" or "message/global", named, part.ContentId is not null))
+            {
+                found.Add(new EmailAttachment(named ? part.Name : null, type, part.Size, files++));
+            }
+            else if (type.StartsWith("image/", StringComparison.Ordinal))
+            {
+                files++;
+            }
+        }
     }
 
     /// <summary>Counts the message's parts and nesting as it's read, keeping none of it, and stops at the first limit it passes.</summary>

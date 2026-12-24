@@ -90,7 +90,7 @@
 					</template>
 				</template>
 			</UDashboardToolbar>
-			<AutomationsWorkflowMail v-if="workflow" :workflow="workflow" />
+			<AutomationsWorkflowMail v-if="workflow" :workflow="workflow" :state="mail" />
 		</template>
 
 		<template #body>
@@ -204,6 +204,8 @@
 								:override="scheduleZone.value"
 								:workflow-zone="workflowZone"
 								:published-zone="draft.publishedScheduleZone.value ?? inheritedZone.id"
+								:mail="mail"
+								@preview="openPreview"
 							/>
 						</template>
 					</AutomationsStepSettings>
@@ -247,7 +249,10 @@
 				@test="stepEvents.test"
 			/>
 
-			<AutomationsTestDialog v-model:open="testOpen" :needs-tag="needsTag" :needs-file="needsFile" :sample-body="sampleBody" :sample-email="sampleEmail" :minimal-history="minimalHistory" :busy="testing" :external="testExternal" @start="startTest" />
+			<AutomationsTestDialog v-model:open="testOpen" :needs-tag="needsTag" :needs-file="needsFile" :sample-body="sampleBody" :sample-email="sampleEmail" :mailbox-email="testEmail" :minimal-history="minimalHistory" :busy="testing" :external="testExternal" @start="startTest" @browse="browseMailbox" />
+
+			<AutomationsMailPreview v-model:open="previewOpen" :workflow-id="id" @test="testWithEmail" />
+			<AutomationsMailEmails :state="mail" :held="!workflow?.enabled" />
 
 			<AutomationsNodePicker
 				v-if="definition"
@@ -295,6 +300,7 @@
 
 <script setup lang="ts">
 import type { DropdownMenuItem, TabsItem } from '@nuxt/ui'
+import type { PreviewedEmailItem } from '~/api/generated'
 
 const route = useRoute()
 const docs = useDocs()
@@ -397,6 +403,34 @@ defineShortcuts({
 
 function removeSelection() {
 	if (tab.value === 'editor') editing.removeSelection()
+}
+
+const mail = useWorkflowMail(() => workflow.value)
+const previewOpen = ref(false)
+const testEmail = ref<PreviewedEmailItem | null>(null)
+watch(id, () => {
+	previewOpen.value = false
+	testEmail.value = null
+})
+watch(() => {
+	const { connection, folder } = (definition.value?.trigger.settings ?? {}) as { connection?: { id?: string }, folder?: string }
+	return `${connection?.id}:${folder}`
+}, () => { testEmail.value = null })
+
+async function openPreview() {
+	await flush()
+	if (saveState.value === 'saved') previewOpen.value = true
+}
+
+function browseMailbox() {
+	testOpen.value = false
+	openPreview()
+}
+
+function testWithEmail(email: PreviewedEmailItem) {
+	testEmail.value = email
+	previewOpen.value = false
+	openTest()
 }
 
 const testOpen = ref(false)

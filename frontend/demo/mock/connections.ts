@@ -2,7 +2,9 @@ import type { HttpHandler } from 'msw'
 import type * as Api from '~/api/generated'
 import type { DemoStore } from './store'
 import * as H from '~/api/generated/msw.gen'
+import { triggeredByEmail } from '~/utils/workflow'
 import { notFound, on, unavailable } from './http'
+import { checkTimes, noChecks } from './mailbox'
 
 // Only the sample connections exist, with placeholder hosts and no secrets. Visitors can use, test (answered "not
 // verified") and delete them, but never add or edit one, so nobody is asked for a real address or key.
@@ -40,6 +42,20 @@ const mailboxFolders = [folder('INBOX', 'Inbox'), folder('Receipts'), folder('Tr
 function optionsOf(connection: Api.ConnectionItem, list: string) {
 	if (connection.typeId === 'avenvail.homeassistant.server') return homeAssistantOptions[list] ?? []
 	return connection.typeId === 'avenvail.email.imap' && list === 'folders' ? mailboxFolders : []
+}
+
+/** The status of the sample mailbox. Nothing ever arrives in it. */
+function mailbox(store: DemoStore, id: string): Api.MailboxStatus {
+	findConnection(store, id)
+	const workflows = store.state.workflows.flatMap(({ workflow, published }) => {
+		const settings = workflow.enabled && published && triggeredByEmail(workflow.triggerType)
+			? (published as { trigger?: { settings?: { connection?: { id?: string }, folder?: string } } }).trigger?.settings
+			: undefined
+		return settings?.connection?.id === id
+			? [{ workflowId: workflow.id, name: workflow.name, enabled: true, folder: settings.folder ?? '', waiting: 0, failed: 0, problem: null, lastMatchAt: null }]
+			: []
+	})
+	return { problem: null, checking: false, workflows, ...(workflows.length ? checkTimes(store.now()) : noChecks) }
 }
 
 function findConnection(store: DemoStore, id: string) {
@@ -103,6 +119,8 @@ export function connectionHandlers(store: DemoStore): HttpHandler[] {
 		}),
 		on(H.handleGetConnectionUsage, () => ({ items: [] })),
 		on(H.handleListInheritingWorkflows, () => ({ items: [] })),
+		on(H.handleGetConnectionMailbox, ({ params }) => mailbox(store, params.id)),
+		on(H.handleCheckConnectionMailbox, ({ params }) => mailbox(store, params.id)),
 		on(H.handleListConnectionOptions, ({ params }) => ({
 			items: optionsOf(findConnection(store, params.id), params.list),
 		})),

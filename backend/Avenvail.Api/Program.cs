@@ -337,6 +337,7 @@ app.MapUpdateEndpoints();
 app.MapProcessingEndpoints();
 app.MapJobEndpoints();
 app.MapWorkflowEndpoints();
+app.MapMailEndpoints();
 app.MapWebhookEndpoints();
 app.MapWorkflowTemplateEndpoints();
 app.MapConnectionEndpoints();

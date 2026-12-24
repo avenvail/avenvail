@@ -2,7 +2,7 @@
 
 import { type DefaultBodyType, http, type HttpHandler, HttpResponse, type HttpResponseResolver, type RequestHandlerOptions as RequestHandlerOptions2 } from 'msw';
 
-import type { AddPasskeyData, AddPasskeyResponses, AllowWorkflowAssistantsData, AllowWorkflowAssistantsResponses, ApproveOAuthConsentData, ApproveOAuthConsentResponses, BulkFilesData, BulkFilesResponses, BulkTrashData, BulkTrashResponses, CallWorkflowWebhookResponses, CancelImportResponses, CancelTranscriptionJobResponses, CancelTranscriptionModelDownloadResponses, CancelUploadSessionResponses, CancelWorkflowRunResponses, ChangePasswordData, ChangePasswordResponses, CheckAccountSetupData, CheckAccountSetupResponses, CheckFileContentResponses, CheckFileThumbnailResponses, CheckModelFeaturesData, CheckModelFeaturesResponses, CheckWatchedFolderResponses, ChooseProcessorConnectionData, ChooseProcessorConnectionResponses, CleanUpDuplicatesData, CleanUpDuplicatesResponses, ClearFileFieldResponses, ClientOptions, CompleteAccountSetupData, CompleteAccountSetupResponses, CompleteSetupData, CompleteSetupResponses, CompleteUploadSessionResponses, ConfirmConnectionHostingData, ConfirmConnectionHostingResponses, ConfirmIdentityData, ConfirmIdentityResponses, ConfirmIdentityWithPasskeyData, ConfirmIdentityWithPasskeyResponses, ConfirmIdentityWithProxyResponses, ConfirmWorkflowStepData, ConfirmWorkflowStepResponses, ContinueWorkflowMailResponses, CreateArchiveData, CreateArchiveResponses, CreateAssistantTokenData, CreateAssistantTokenResponses, CreateAttachmentData, CreateAttachmentResponses, CreateConnectionData, CreateConnectionResponses, CreateFieldData, CreateFieldResponses, CreateFolderData, CreateFolderResponses, CreateImportData, CreateImportResponses, CreateSetupLinkResponses, CreateShareData, CreateShareResponses, CreateShortLinkData, CreateShortLinkResponses, CreateTagData, CreateTagResponses, CreateTokenData, CreateTokenResponses, CreateUploadLinkData, CreateUploadLinkResponses, CreateUploadSessionData, CreateUploadSessionResponses, CreateUserData, CreateUserResponses, CreateWatchedFolderData, CreateWatchedFolderResponses, CreateWorkflowData, CreateWorkflowResponses, CreateWorkflowWebhookResponses, DeleteAttachmentResponses, DeleteConnectionResponses, DeleteFieldResponses, DeleteJobResponses, DeleteQuarantinedFileResponses, DeleteTagResponses, DeleteTranscriptResponses, DeleteTrashItemResponses, DeleteUserResponses, DeleteWatchedFolderResponses, DeleteWorkflowResponses, DeleteWorkflowRunHistoryResponses, DeleteWorkflowWebhookResponses, DisableTwoFactorResponses, DisableWorkflowData, DisableWorkflowResponses, DiscardWorkflowDraftResponses, DiscardWorkflowMailResponses, DismissUpdateData, DismissUpdateResponses, DownloadArchiveResponses, DownloadTranscriptionModelResponses, EditTranscriptSegmentData, EditTranscriptSegmentResponses, EditTranscriptTextData, EditTranscriptTextResponses, EmptyTrashResponses, EnableTwoFactorData, EnableTwoFactorResponses, EnableWorkflowResponses, ExportWorkflowResponses, GetAssistantStatusResponses, GetAttachmentContentResponses, GetConnectionHostingResponses, GetConnectionResponses, GetConnectionUsageResponses, GetDuplicateGroupResponses, GetFileContentResponses, GetFileResponses, GetFilesAutomationResponses, GetFileThumbnailResponses, GetFileTranscriptionResponses, GetIdentityConfirmationPasskeyOptionsResponses, GetIdentityConfirmationResponses, GetImportCapabilitiesResponses, GetImportReportResponses, GetImportResponses, GetInstanceResponses, GetJobOverviewResponses, GetLinkPreviewSettingsResponses, GetMeResponses, GetOAuthConsentResponses, GetPasskeyRegistrationOptionsResponses, GetPasskeySignInOptionsResponses, GetProcessorStatusResponses, GetQuarantinedContentResponses, GetRetranscribeSummaryResponses, GetSetupStatusResponses, GetSignInMethodsResponses, GetSignInOptionsResponses, GetSourceCodeResponses, GetSsoConfigurationResponses, GetTranscribeOptionsResponses, GetTranscriptionSettingsResponses, GetTranscriptResponses, GetTranscriptSrtResponses, GetTranscriptTextResponses, GetTranscriptVttResponses, GetTrustedHeaderConfigurationResponses, GetTwoFactorStatusResponses, GetUpdateStatusResponses, GetUploadSessionResponses, GetUploadStateResponses, GetWorkflowMailResponses, GetWorkflowResponses, GetWorkflowRunResponses, GetWorkflowTemplateResponses, GetWorkflowWebhookResponses, ImportWorkflowData, ImportWorkflowResponses, InspectWorkflowTemplateData, InspectWorkflowTemplateResponses, InspectXBackBoneDatabaseData, InspectXBackBoneDatabaseResponses, ListAssistantTokensResponses, ListAttachmentsResponses, ListAuditLogResponses, ListConnectionModelsResponses, ListConnectionOptionsResponses, ListConnectionsResponses, ListConnectionTypesResponses, ListDraftConnectionModelsData, ListDraftConnectionModelsResponses, ListDraftTranscriptionModelsData, ListDraftTranscriptionModelsResponses, ListDuplicatesResponses, ListFieldsResponses, ListFileFieldsResponses, ListFileSharesResponses, ListFilesResponses, ListFoldersResponses, ListImportItemsResponses, ListImportsResponses, ListInheritingWorkflowsResponses, ListInstanceConnectionsResponses, ListJobsResponses, ListOcrLanguagesResponses, ListPasskeysResponses, ListProcessorSettingsResponses, ListQuarantineResponses, ListRecentWorkflowNodesResponses, ListSharesResponses, ListShortLinksResponses, ListTagsResponses, ListTimeZonesResponses, ListTokensResponses, ListTranscriptionModelsResponses, ListTrashResponses, ListUploadLinksResponses, ListUploadSessionsResponses, ListUsersResponses, ListWatchedFolderProblemsResponses, ListWatchedFoldersResponses, ListWorkflowNodesResponses, ListWorkflowRunsResponses, ListWorkflowsResponses, ListWorkflowTemplatesResponses, LoginData, LoginPasskeyData, LoginPasskeyResponses, LoginResponses, LoginTwoFactorData, LoginTwoFactorResponses, LogoutResponses, MergeTagData, MergeTagResponses, MoveFileData, MoveFileResponses, MoveFolderData, MoveFolderResponses, ParseSearchQueryResponses, PauseImportResponses, PrepareAccountSetupSsoData, PrepareAccountSetupSsoResponses, PublishWorkflowResponses, ReadZiplineExportData, ReadZiplineExportResponses, RecordRecentWorkflowNodeData, RecordRecentWorkflowNodeResponses, RefreshConnectionModelsResponses, RefreshTranscriptionModelsResponses, ReleaseQuarantinedFileResponses, RemoveImportLinksResponses, RemovePasskeyResponses, RemoveTranscriptionModelResponses, RenameFileData, RenameFileResponses, RenameFolderData, RenameFolderResponses, RenamePasskeyData, RenamePasskeyResponses, RenameTagData, RenameTagResponses, RenameWorkflowData, RenameWorkflowResponses, ReplaceRecoveryCodesResponses, ReprocessFileResponses, ResetProcessorSettingsResponses, RestoreTrashItemResponses, ResumeImportResponses, RetranscribeData, RetranscribeResponses, RetryImportFailedResponses, RetryJobResponses, RetryWatchedFolderResponses, RetryWorkflowRunResponses, RevokeAssistantTokenResponses, RevokeImportSharesResponses, RevokeShareResponses, RevokeSharesData, RevokeSharesResponses, RevokeShortLinkResponses, RevokeTokenResponses, RevokeUploadLinkResponses, RunImportSourceData, RunImportSourceResponses, RunRecurringJobResponses, RunWorkflowData, RunWorkflowResponses, SaveWorkflowDraftData, SaveWorkflowDraftResponses, SendConnectionTestResponses, SetAssistantStatusData, SetAssistantStatusResponses, SetFileFieldData, SetFileFieldResponses, SetModelFeaturesData, SetModelFeaturesResponses, SetTimeZoneData, SetTimeZoneResponses, SetTokenIntakeData, SetTokenIntakeResponses, SetUpdateCheckData, SetUpdateCheckResponses, SetupTwoFactorResponses, ShareFileData, ShareFileResponses, StartImportResponses, StartProcessorActionResponses, StreamEventsResponses, TagFileData, TagFileResponses, TestConnectionResponses, TestDraftConnectionData, TestDraftConnectionResponses, TestStorageResponses, TestWorkflowData, TestWorkflowResponses, TranscribeFileData, TranscribeFileResponses, TrashFileResponses, TrashFolderResponses, UnlinkSsoResponses, UntagFileResponses, UpdateConnectionData, UpdateConnectionResponses, UpdateFieldData, UpdateFieldResponses, UpdateLinkPreviewSettingsData, UpdateLinkPreviewSettingsResponses, UpdateProcessorSettingsData, UpdateProcessorSettingsResponses, UpdateShareData, UpdateShareResponses, UpdateTranscriptionSettingsData, UpdateTranscriptionSettingsResponses, UpdateUserData, UpdateUserResponses, UpdateWatchedFolderData, UpdateWatchedFolderResponses, UploadChunkData, UploadChunkResponses, UploadFileData, UploadFileResponses, ValidateWorkflowResponses, WithdrawFileTranscriptionResponses } from './types.gen';
+import type { AddPasskeyData, AddPasskeyResponses, AllowWorkflowAssistantsData, AllowWorkflowAssistantsResponses, ApproveOAuthConsentData, ApproveOAuthConsentResponses, BulkFilesData, BulkFilesResponses, BulkTrashData, BulkTrashResponses, CallWorkflowWebhookResponses, CancelImportResponses, CancelTranscriptionJobResponses, CancelTranscriptionModelDownloadResponses, CancelUploadSessionResponses, CancelWorkflowRunResponses, ChangePasswordData, ChangePasswordResponses, CheckAccountSetupData, CheckAccountSetupResponses, CheckConnectionMailboxResponses, CheckFileContentResponses, CheckFileThumbnailResponses, CheckModelFeaturesData, CheckModelFeaturesResponses, CheckWatchedFolderResponses, CheckWorkflowMailResponses, ChooseProcessorConnectionData, ChooseProcessorConnectionResponses, CleanUpDuplicatesData, CleanUpDuplicatesResponses, ClearFileFieldResponses, ClientOptions, CompleteAccountSetupData, CompleteAccountSetupResponses, CompleteSetupData, CompleteSetupResponses, CompleteUploadSessionResponses, ConfirmConnectionHostingData, ConfirmConnectionHostingResponses, ConfirmIdentityData, ConfirmIdentityResponses, ConfirmIdentityWithPasskeyData, ConfirmIdentityWithPasskeyResponses, ConfirmIdentityWithProxyResponses, ConfirmWorkflowStepData, ConfirmWorkflowStepResponses, ContinueWorkflowMailResponses, CreateArchiveData, CreateArchiveResponses, CreateAssistantTokenData, CreateAssistantTokenResponses, CreateAttachmentData, CreateAttachmentResponses, CreateConnectionData, CreateConnectionResponses, CreateFieldData, CreateFieldResponses, CreateFolderData, CreateFolderResponses, CreateImportData, CreateImportResponses, CreateSetupLinkResponses, CreateShareData, CreateShareResponses, CreateShortLinkData, CreateShortLinkResponses, CreateTagData, CreateTagResponses, CreateTokenData, CreateTokenResponses, CreateUploadLinkData, CreateUploadLinkResponses, CreateUploadSessionData, CreateUploadSessionResponses, CreateUserData, CreateUserResponses, CreateWatchedFolderData, CreateWatchedFolderResponses, CreateWorkflowData, CreateWorkflowResponses, CreateWorkflowWebhookResponses, DeleteAttachmentResponses, DeleteConnectionResponses, DeleteFieldResponses, DeleteJobResponses, DeleteQuarantinedFileResponses, DeleteTagResponses, DeleteTranscriptResponses, DeleteTrashItemResponses, DeleteUserResponses, DeleteWatchedFolderResponses, DeleteWorkflowResponses, DeleteWorkflowRunHistoryResponses, DeleteWorkflowWebhookResponses, DisableTwoFactorResponses, DisableWorkflowData, DisableWorkflowResponses, DiscardWorkflowDraftResponses, DiscardWorkflowMailResponses, DismissUpdateData, DismissUpdateResponses, DownloadArchiveResponses, DownloadTranscriptionModelResponses, EditTranscriptSegmentData, EditTranscriptSegmentResponses, EditTranscriptTextData, EditTranscriptTextResponses, EmptyTrashResponses, EnableTwoFactorData, EnableTwoFactorResponses, EnableWorkflowResponses, ExportWorkflowResponses, GetAssistantStatusResponses, GetAttachmentContentResponses, GetConnectionHostingResponses, GetConnectionMailboxResponses, GetConnectionResponses, GetConnectionUsageResponses, GetDuplicateGroupResponses, GetFileContentResponses, GetFileResponses, GetFilesAutomationResponses, GetFileThumbnailResponses, GetFileTranscriptionResponses, GetIdentityConfirmationPasskeyOptionsResponses, GetIdentityConfirmationResponses, GetImportCapabilitiesResponses, GetImportReportResponses, GetImportResponses, GetInstanceResponses, GetJobOverviewResponses, GetLinkPreviewSettingsResponses, GetMeResponses, GetOAuthConsentResponses, GetPasskeyRegistrationOptionsResponses, GetPasskeySignInOptionsResponses, GetProcessorStatusResponses, GetQuarantinedContentResponses, GetRetranscribeSummaryResponses, GetSetupStatusResponses, GetSignInMethodsResponses, GetSignInOptionsResponses, GetSourceCodeResponses, GetSsoConfigurationResponses, GetTranscribeOptionsResponses, GetTranscriptionSettingsResponses, GetTranscriptResponses, GetTranscriptSrtResponses, GetTranscriptTextResponses, GetTranscriptVttResponses, GetTrustedHeaderConfigurationResponses, GetTwoFactorStatusResponses, GetUpdateStatusResponses, GetUploadSessionResponses, GetUploadStateResponses, GetWorkflowMailResponses, GetWorkflowResponses, GetWorkflowRunResponses, GetWorkflowTemplateResponses, GetWorkflowWebhookResponses, ImportWorkflowData, ImportWorkflowResponses, InspectWorkflowTemplateData, InspectWorkflowTemplateResponses, InspectXBackBoneDatabaseData, InspectXBackBoneDatabaseResponses, ListAssistantTokensResponses, ListAttachmentsResponses, ListAuditLogResponses, ListConnectionModelsResponses, ListConnectionOptionsResponses, ListConnectionsResponses, ListConnectionTypesResponses, ListDraftConnectionModelsData, ListDraftConnectionModelsResponses, ListDraftTranscriptionModelsData, ListDraftTranscriptionModelsResponses, ListDuplicatesResponses, ListFieldsResponses, ListFileFieldsResponses, ListFileSharesResponses, ListFilesResponses, ListFoldersResponses, ListImportItemsResponses, ListImportsResponses, ListInheritingWorkflowsResponses, ListInstanceConnectionsResponses, ListJobsResponses, ListOcrLanguagesResponses, ListPasskeysResponses, ListProcessorSettingsResponses, ListQuarantineResponses, ListRecentWorkflowNodesResponses, ListSharesResponses, ListShortLinksResponses, ListTagsResponses, ListTimeZonesResponses, ListTokensResponses, ListTranscriptionModelsResponses, ListTrashResponses, ListUploadLinksResponses, ListUploadSessionsResponses, ListUsersResponses, ListWatchedFolderProblemsResponses, ListWatchedFoldersResponses, ListWorkflowMailResponses, ListWorkflowNodesResponses, ListWorkflowRunsResponses, ListWorkflowsResponses, ListWorkflowTemplatesResponses, LoginData, LoginPasskeyData, LoginPasskeyResponses, LoginResponses, LoginTwoFactorData, LoginTwoFactorResponses, LogoutResponses, MergeTagData, MergeTagResponses, MoveFileData, MoveFileResponses, MoveFolderData, MoveFolderResponses, ParseSearchQueryResponses, PauseImportResponses, PrepareAccountSetupSsoData, PrepareAccountSetupSsoResponses, PreviewWorkflowMailResponses, PublishWorkflowResponses, ReadZiplineExportData, ReadZiplineExportResponses, RecordRecentWorkflowNodeData, RecordRecentWorkflowNodeResponses, RefreshConnectionModelsResponses, RefreshTranscriptionModelsResponses, ReleaseQuarantinedFileResponses, RemoveImportLinksResponses, RemovePasskeyResponses, RemoveTranscriptionModelResponses, RenameFileData, RenameFileResponses, RenameFolderData, RenameFolderResponses, RenamePasskeyData, RenamePasskeyResponses, RenameTagData, RenameTagResponses, RenameWorkflowData, RenameWorkflowResponses, ReplaceRecoveryCodesResponses, ReprocessFileResponses, ResetProcessorSettingsResponses, RestoreTrashItemResponses, ResumeImportResponses, RetranscribeData, RetranscribeResponses, RetryImportFailedResponses, RetryJobResponses, RetryWatchedFolderResponses, RetryWorkflowMailResponses, RetryWorkflowRunResponses, RevokeAssistantTokenResponses, RevokeImportSharesResponses, RevokeShareResponses, RevokeSharesData, RevokeSharesResponses, RevokeShortLinkResponses, RevokeTokenResponses, RevokeUploadLinkResponses, RunImportSourceData, RunImportSourceResponses, RunRecurringJobResponses, RunWorkflowData, RunWorkflowResponses, SaveWorkflowDraftData, SaveWorkflowDraftResponses, SendConnectionTestResponses, SetAssistantStatusData, SetAssistantStatusResponses, SetFileFieldData, SetFileFieldResponses, SetModelFeaturesData, SetModelFeaturesResponses, SetTimeZoneData, SetTimeZoneResponses, SetTokenIntakeData, SetTokenIntakeResponses, SetUpdateCheckData, SetUpdateCheckResponses, SetupTwoFactorResponses, ShareFileData, ShareFileResponses, StartImportResponses, StartProcessorActionResponses, StreamEventsResponses, TagFileData, TagFileResponses, TestConnectionResponses, TestDraftConnectionData, TestDraftConnectionResponses, TestStorageResponses, TestWorkflowData, TestWorkflowResponses, TranscribeFileData, TranscribeFileResponses, TrashFileResponses, TrashFolderResponses, UnlinkSsoResponses, UntagFileResponses, UpdateConnectionData, UpdateConnectionResponses, UpdateFieldData, UpdateFieldResponses, UpdateLinkPreviewSettingsData, UpdateLinkPreviewSettingsResponses, UpdateProcessorSettingsData, UpdateProcessorSettingsResponses, UpdateShareData, UpdateShareResponses, UpdateTranscriptionSettingsData, UpdateTranscriptionSettingsResponses, UpdateUserData, UpdateUserResponses, UpdateWatchedFolderData, UpdateWatchedFolderResponses, UploadChunkData, UploadChunkResponses, UploadFileData, UploadFileResponses, ValidateWorkflowResponses, WithdrawFileTranscriptionResponses } from './types.gen';
 
 export type RequestHandlerOptions = RequestHandlerOptions2 & {
     baseUrl?: ClientOptions['baseUrl'];
@@ -4911,99 +4911,6 @@ export function handleDisableWorkflow(response?: HandleDisableWorkflowResponse |
     }, options);
 }
 
-export type HandleDiscardWorkflowMailResponse = {
-    body: DiscardWorkflowMailResponses[200];
-    status?: 200;
-};
-
-/**
- * Handler for the `DELETE /api/v1/workflows/{id}/mail` operation.
- */
-export function handleDiscardWorkflowMail(response?: HandleDiscardWorkflowMailResponse | HttpResponseResolver<{
-    id: string;
-}, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.delete<{
-        id: string;
-    }, never>(`${options?.baseUrl ?? '*'}/api/v1/workflows/:id/mail`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 200 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleGetWorkflowMailResponse = {
-    body: GetWorkflowMailResponses[200];
-    status?: 200;
-};
-
-/**
- * Handler for the `GET /api/v1/workflows/{id}/mail` operation.
- */
-export function handleGetWorkflowMail(response?: HandleGetWorkflowMailResponse | HttpResponseResolver<{
-    id: string;
-}, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.get<{
-        id: string;
-    }, never>(`${options?.baseUrl ?? '*'}/api/v1/workflows/:id/mail`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 200 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
-export type HandleContinueWorkflowMailResponse = {
-    body: ContinueWorkflowMailResponses[200];
-    status?: 200;
-};
-
-/**
- * Handler for the `POST /api/v1/workflows/{id}/mail/continue` operation.
- */
-export function handleContinueWorkflowMail(response?: HandleContinueWorkflowMailResponse | HttpResponseResolver<{
-    id: string;
-}, never>, options?: RequestHandlerOptions): HttpHandler {
-    return http.post<{
-        id: string;
-    }, never>(`${options?.baseUrl ?? '*'}/api/v1/workflows/:id/mail/continue`, info => {
-        if (typeof response === 'function') {
-            return response(info);
-        }
-        const body = response?.body;
-        if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 200 });
-        }
-        if (options?.responseFallback === 'passthrough') {
-            return;
-        }
-        return new Response('Not Implemented', {
-            status: 501,
-            statusText: 'Not Implemented'
-        });
-    }, options);
-}
-
 export type HandleAllowWorkflowAssistantsResponse = {
     body: AllowWorkflowAssistantsResponses[200];
     status?: 200;
@@ -5274,6 +5181,285 @@ export function handleDeleteWorkflowRunHistory(response?: HandleDeleteWorkflowRu
         const body = response?.body;
         if (body !== undefined) {
             return new HttpResponse(body, { status: response?.status ?? 204 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleDiscardWorkflowMailResponse = {
+    body: DiscardWorkflowMailResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `DELETE /api/v1/workflows/{id}/mail` operation.
+ */
+export function handleDiscardWorkflowMail(response?: HandleDiscardWorkflowMailResponse | HttpResponseResolver<{
+    id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.delete<{
+        id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/workflows/:id/mail`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleGetWorkflowMailResponse = {
+    body: GetWorkflowMailResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/v1/workflows/{id}/mail` operation.
+ */
+export function handleGetWorkflowMail(response?: HandleGetWorkflowMailResponse | HttpResponseResolver<{
+    id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<{
+        id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/workflows/:id/mail`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleContinueWorkflowMailResponse = {
+    body: ContinueWorkflowMailResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `POST /api/v1/workflows/{id}/mail/continue` operation.
+ */
+export function handleContinueWorkflowMail(response?: HandleContinueWorkflowMailResponse | HttpResponseResolver<{
+    id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.post<{
+        id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/workflows/:id/mail/continue`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleCheckWorkflowMailResponse = {
+    body: CheckWorkflowMailResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `POST /api/v1/workflows/{id}/mail/check` operation.
+ */
+export function handleCheckWorkflowMail(response?: HandleCheckWorkflowMailResponse | HttpResponseResolver<{
+    id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.post<{
+        id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/workflows/:id/mail/check`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleRetryWorkflowMailResponse = {
+    body: RetryWorkflowMailResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `POST /api/v1/workflows/{id}/mail/retry` operation.
+ */
+export function handleRetryWorkflowMail(response?: HandleRetryWorkflowMailResponse | HttpResponseResolver<{
+    id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.post<{
+        id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/workflows/:id/mail/retry`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleListWorkflowMailResponse = {
+    body: ListWorkflowMailResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/v1/workflows/{id}/mail/emails` operation.
+ */
+export function handleListWorkflowMail(response?: HandleListWorkflowMailResponse | HttpResponseResolver<{
+    id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<{
+        id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/workflows/:id/mail/emails`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandlePreviewWorkflowMailResponse = {
+    body: PreviewWorkflowMailResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/v1/workflows/{id}/mail/preview` operation.
+ */
+export function handlePreviewWorkflowMail(response?: HandlePreviewWorkflowMailResponse | HttpResponseResolver<{
+    id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<{
+        id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/workflows/:id/mail/preview`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleGetConnectionMailboxResponse = {
+    body: GetConnectionMailboxResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/v1/connections/{id}/mailbox` operation.
+ */
+export function handleGetConnectionMailbox(response?: HandleGetConnectionMailboxResponse | HttpResponseResolver<{
+    id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<{
+        id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/connections/:id/mailbox`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleCheckConnectionMailboxResponse = {
+    body: CheckConnectionMailboxResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `POST /api/v1/connections/{id}/mailbox/check` operation.
+ */
+export function handleCheckConnectionMailbox(response?: HandleCheckConnectionMailboxResponse | HttpResponseResolver<{
+    id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.post<{
+        id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/v1/connections/:id/mailbox/check`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
         }
         if (options?.responseFallback === 'passthrough') {
             return;
@@ -7875,18 +8061,6 @@ export type MswHandlerFactories = {
      */
     disableWorkflow: typeof handleDisableWorkflow;
     /**
-     * Handler for the `DELETE /api/v1/workflows/{id}/mail` operation.
-     */
-    discardWorkflowMail: typeof handleDiscardWorkflowMail;
-    /**
-     * Handler for the `GET /api/v1/workflows/{id}/mail` operation.
-     */
-    getWorkflowMail: typeof handleGetWorkflowMail;
-    /**
-     * Handler for the `POST /api/v1/workflows/{id}/mail/continue` operation.
-     */
-    continueWorkflowMail: typeof handleContinueWorkflowMail;
-    /**
      * Handler for the `PUT /api/v1/workflows/{id}/assistants` operation.
      */
     allowWorkflowAssistants: typeof handleAllowWorkflowAssistants;
@@ -7922,6 +8096,42 @@ export type MswHandlerFactories = {
      * Handler for the `DELETE /api/v1/workflow-runs/{id}/history` operation.
      */
     deleteWorkflowRunHistory: typeof handleDeleteWorkflowRunHistory;
+    /**
+     * Handler for the `DELETE /api/v1/workflows/{id}/mail` operation.
+     */
+    discardWorkflowMail: typeof handleDiscardWorkflowMail;
+    /**
+     * Handler for the `GET /api/v1/workflows/{id}/mail` operation.
+     */
+    getWorkflowMail: typeof handleGetWorkflowMail;
+    /**
+     * Handler for the `POST /api/v1/workflows/{id}/mail/continue` operation.
+     */
+    continueWorkflowMail: typeof handleContinueWorkflowMail;
+    /**
+     * Handler for the `POST /api/v1/workflows/{id}/mail/check` operation.
+     */
+    checkWorkflowMail: typeof handleCheckWorkflowMail;
+    /**
+     * Handler for the `POST /api/v1/workflows/{id}/mail/retry` operation.
+     */
+    retryWorkflowMail: typeof handleRetryWorkflowMail;
+    /**
+     * Handler for the `GET /api/v1/workflows/{id}/mail/emails` operation.
+     */
+    listWorkflowMail: typeof handleListWorkflowMail;
+    /**
+     * Handler for the `GET /api/v1/workflows/{id}/mail/preview` operation.
+     */
+    previewWorkflowMail: typeof handlePreviewWorkflowMail;
+    /**
+     * Handler for the `GET /api/v1/connections/{id}/mailbox` operation.
+     */
+    getConnectionMailbox: typeof handleGetConnectionMailbox;
+    /**
+     * Handler for the `POST /api/v1/connections/{id}/mailbox/check` operation.
+     */
+    checkConnectionMailbox: typeof handleCheckConnectionMailbox;
     /**
      * Handler for the `DELETE /api/v1/workflows/{id}/webhook` operation.
      */
@@ -8364,9 +8574,6 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
         discardWorkflowDraft: wrap(handleDiscardWorkflowDraft),
         enableWorkflow: wrap(handleEnableWorkflow),
         disableWorkflow: wrap(handleDisableWorkflow),
-        discardWorkflowMail: wrap(handleDiscardWorkflowMail),
-        getWorkflowMail: wrap(handleGetWorkflowMail),
-        continueWorkflowMail: wrap(handleContinueWorkflowMail),
         allowWorkflowAssistants: wrap(handleAllowWorkflowAssistants),
         listWorkflowRuns: wrap(handleListWorkflowRuns),
         runWorkflow: wrap(handleRunWorkflow),
@@ -8376,6 +8583,15 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
         retryWorkflowRun: wrap(handleRetryWorkflowRun),
         confirmWorkflowStep: wrap(handleConfirmWorkflowStep),
         deleteWorkflowRunHistory: wrap(handleDeleteWorkflowRunHistory),
+        discardWorkflowMail: wrap(handleDiscardWorkflowMail),
+        getWorkflowMail: wrap(handleGetWorkflowMail),
+        continueWorkflowMail: wrap(handleContinueWorkflowMail),
+        checkWorkflowMail: wrap(handleCheckWorkflowMail),
+        retryWorkflowMail: wrap(handleRetryWorkflowMail),
+        listWorkflowMail: wrap(handleListWorkflowMail),
+        previewWorkflowMail: wrap(handlePreviewWorkflowMail),
+        getConnectionMailbox: wrap(handleGetConnectionMailbox),
+        checkConnectionMailbox: wrap(handleCheckConnectionMailbox),
         deleteWorkflowWebhook: wrap(handleDeleteWorkflowWebhook),
         getWorkflowWebhook: wrap(handleGetWorkflowWebhook),
         createWorkflowWebhook: wrap(handleCreateWorkflowWebhook),
@@ -8469,6 +8685,11 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.editTranscriptText, overrides.editTranscriptText),
             invoke(pick.getTranscribeOptions, overrides.getTranscribeOptions),
             invoke(pick.continueWorkflowMail, overrides.continueWorkflowMail),
+            invoke(pick.checkWorkflowMail, overrides.checkWorkflowMail),
+            invoke(pick.retryWorkflowMail, overrides.retryWorkflowMail),
+            invoke(pick.listWorkflowMail, overrides.listWorkflowMail),
+            invoke(pick.previewWorkflowMail, overrides.previewWorkflowMail),
+            invoke(pick.checkConnectionMailbox, overrides.checkConnectionMailbox),
             invoke(pick.refreshConnectionModels, overrides.refreshConnectionModels),
             invoke(pick.setModelFeatures, overrides.setModelFeatures),
             invoke(pick.checkModelFeatures, overrides.checkModelFeatures),
@@ -8540,8 +8761,6 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.discardWorkflowDraft, overrides.discardWorkflowDraft),
             invoke(pick.enableWorkflow, overrides.enableWorkflow),
             invoke(pick.disableWorkflow, overrides.disableWorkflow),
-            invoke(pick.discardWorkflowMail, overrides.discardWorkflowMail),
-            invoke(pick.getWorkflowMail, overrides.getWorkflowMail),
             invoke(pick.allowWorkflowAssistants, overrides.allowWorkflowAssistants),
             invoke(pick.listWorkflowRuns, overrides.listWorkflowRuns),
             invoke(pick.runWorkflow, overrides.runWorkflow),
@@ -8549,6 +8768,9 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.cancelWorkflowRun, overrides.cancelWorkflowRun),
             invoke(pick.retryWorkflowRun, overrides.retryWorkflowRun),
             invoke(pick.deleteWorkflowRunHistory, overrides.deleteWorkflowRunHistory),
+            invoke(pick.discardWorkflowMail, overrides.discardWorkflowMail),
+            invoke(pick.getWorkflowMail, overrides.getWorkflowMail),
+            invoke(pick.getConnectionMailbox, overrides.getConnectionMailbox),
             invoke(pick.deleteWorkflowWebhook, overrides.deleteWorkflowWebhook),
             invoke(pick.getWorkflowWebhook, overrides.getWorkflowWebhook),
             invoke(pick.createWorkflowWebhook, overrides.createWorkflowWebhook),

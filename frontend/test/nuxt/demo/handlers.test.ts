@@ -99,6 +99,20 @@ describe('demo API', () => {
 		expect((await api('POST', '/api/v1/connections/draft/test', mailbox)).status).toBe(403)
 	})
 
+	it('previews made-up emails against the draft\'s filters', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const connection = store.state.connections.find(c => c.typeId === 'avenvail.email.imap')!
+		const definition = {
+			schemaVersion: 2, kind: 'library', steps: [], edges: [],
+			trigger: { type: 'avenvail.core.email-received@1', settings: { connection: { id: connection.id }, folder: 'Receipts', from: ['garden.example'], attachments: 'types', attachmentTypes: ['application/pdf'] } },
+		}
+		const { body: workflow } = await api('POST', '/api/v1/workflows', { name: 'Receipts', definition })
+		const { body } = await api('GET', `/api/v1/workflows/${workflow.id}/mail/preview`)
+		expect(body.items.map((e: { matches: boolean, missed: string[] }) => [e.matches, e.missed])).toEqual([[true, []], [false, ['attachments']], [false, ['from']], [false, ['from', 'attachments']]])
+		expect((await api('GET', `/api/v1/connections/${connection.id}/mailbox`)).body).toMatchObject({ problem: null, workflows: [] })
+	})
+
 	it('resets to the seed', async () => {
 		const store = demoStore()
 		const api = demoApi(store)

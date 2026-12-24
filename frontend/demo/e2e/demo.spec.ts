@@ -96,6 +96,12 @@ test('builds and tests a workflow that starts from an email', async ({ page }) =
 	await expect(page.getByTestId('test-file')).toContainText('Sample email')
 	await page.getByTestId('test-start').click()
 	await expect(page.getByTestId('test-status')).toContainText('Test: Succeeded')
+	await page.getByRole('button', { name: 'Test', exact: true }).click()
+	await page.getByTestId('test-browse-mailbox').click()
+	await page.getByTestId('preview-email').filter({ hasText: 'Photos from Sunday' }).getByTestId('preview-test').click()
+	await expect(page.getByTestId('test-file')).toContainText('Photos from Sunday')
+	await page.getByTestId('test-start').click()
+	await expect(page.getByTestId('test-status')).toContainText('Test: Succeeded')
 })
 
 test('shows connections as read-only', async ({ page }) => {

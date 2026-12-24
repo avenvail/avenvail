@@ -17,9 +17,14 @@
 				<UButton v-else-if="notice.id === 'paused'" size="xs" color="neutral" variant="outline" :to="`/automations/connections/${mail.connectionId}`" data-testid="mail-connection">
 					{{ t('automations.mail.openConnection') }}
 				</UButton>
-				<UButton v-else size="xs" color="neutral" variant="outline" :data-testid="`mail-discard-${notice.id}`" @click="discarding = notice.id">
-					{{ t('automations.mail.discard') }}
-				</UButton>
+				<template v-else>
+					<UButton size="xs" color="neutral" variant="outline" :data-testid="`mail-show-${notice.id}`" @click="listOpen = true">
+						{{ t('automations.mail.show') }}
+					</UButton>
+					<UButton size="xs" color="neutral" variant="outline" :data-testid="`mail-discard-${notice.id}`" @click="discarding = notice.id">
+						{{ t('automations.mail.discard') }}
+					</UButton>
+				</template>
 			</template>
 		</UAlert>
 
@@ -39,9 +44,9 @@
 <script setup lang="ts">
 import type { AlertProps } from '@nuxt/ui'
 
-const props = defineProps<{ workflow: WorkflowItem }>()
+const props = defineProps<{ workflow: WorkflowItem, state: WorkflowMailState }>()
 const { t } = useI18n()
-const { mail, busy, discarding, continueFromNow, discard } = useWorkflowMail(() => props.workflow)
+const { mail, busy, discarding, listOpen, continueFromNow, discard } = props.state
 
 interface Notice {
 	id: 'reset' | 'paused' | 'problem' | 'held' | 'failed'

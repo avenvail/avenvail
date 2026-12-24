@@ -4,8 +4,9 @@
 </template>
 
 <script setup lang="ts">
-withDefaults(defineProps<{ value: string | null, format?: 'full' | 'date' | 'day' | 'relative' }>(), { format: 'full' })
+const props = withDefaults(defineProps<{ value: string | null, format?: 'full' | 'date' | 'day' | 'relative' }>(), { format: 'full' })
 
 const { t } = useI18n()
-const formats = { full: formatDate, date: formatDateOnly, day: formatDay, relative: formatRelative }
+const now = props.format === 'relative' ? useNow() : undefined
+const formats = { full: formatDate, date: formatDateOnly, day: formatDay, relative: (value: string) => formatRelative(value, now?.value) }
 </script>

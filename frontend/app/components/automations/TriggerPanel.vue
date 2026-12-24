@@ -22,6 +22,9 @@
 			</p>
 		</div>
 	</AutomationsInspectorSection>
+	<AutomationsInspectorSection v-else-if="nodeId === 'avenvail.core.email-received'" pref-key="trigger:email" :title="t('automations.mail.title')">
+		<AutomationsMailStatus :active="active && triggeredByEmail(workflow.triggerType)" :enabled="active" :unpublished="workflow.draftChanged" :state="mail" @preview="emit('preview')" />
+	</AutomationsInspectorSection>
 </template>
 
 <script setup lang="ts">
@@ -31,8 +34,10 @@ const props = defineProps<{
 	override: string | null
 	workflowZone: string
 	publishedZone: string
+	mail: WorkflowMailState
 	readonly?: boolean
 }>()
+const emit = defineEmits<{ preview: [] }>()
 const { t, locale } = useI18n()
 const { label } = useTimeZones()
 const active = computed(() => props.workflow.enabled && props.workflow.publishedRevision !== null)

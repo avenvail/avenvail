@@ -24,7 +24,9 @@ public sealed class FakeMailbox
 {
     public static ConcurrentDictionary<string, FakeMailbox> All { get; } = new();
 
-    public sealed record Message(uint Uid, string From, string Subject, string Raw, string? Mark, long? Size = null);
+    public sealed record Message(uint Uid, string From, string Subject, string Raw, string? Mark, long? Size = null, InboxPart? Body = null);
+
+    public static readonly DateTimeOffset Received = new(2026, 11, 3, 9, 30, 0, TimeSpan.Zero);
 
     public uint Validity = 7;
     public ConcurrentDictionary<string, List<Message>> Folders { get; } = new() { ["Bills"] = [], ["Other"] = [] };
@@ -40,11 +42,11 @@ public sealed class FakeMailbox
     public Func<uint, Task>? OnCopy;
     public Action? OnRead;
 
-    public uint Add(string subject, string from = "billing@example.com", string folder = "Bills", string? mark = null, string? raw = null, long? size = null)
+    public uint Add(string subject, string from = "billing@example.com", string folder = "Bills", string? mark = null, string? raw = null, long? size = null, InboxPart? body = null)
     {
         var messages = Folders[folder];
         var uid = (messages.LastOrDefault()?.Uid ?? 0) + 1;
-        messages.Add(new(uid, from, subject, raw ?? $"From: {from}\r\nTo: me@example.com\r\nSubject: {subject}\r\n\r\nHello", mark, size));
+        messages.Add(new(uid, from, subject, raw ?? $"From: {from}\r\nTo: me@example.com\r\nSubject: {subject}\r\n\r\nHello", mark, size, body));
         return uid;
     }
 }
@@ -114,13 +116,23 @@ public sealed class FakeInboxConnectionType : IConnectionType<FakeInboxConnectio
             { Unreadable = [.. chosen.Where(m => _box.Unreadable.Contains(m.Uid)).Select(m => new InboxPosition(_box.Validity, m.Uid))] });
         }
 
+        public Task<InboxPage> ReadRecentAsync(string folder, int limit, CancellationToken ct)
+        {
+            var recent = Open(folder).AsEnumerable().Reverse().Take(limit).ToList();
+            return Task.FromResult(new InboxPage(
+                [.. recent.Where(m => !_box.Unreadable.Contains(m.Uid)).Select(m => new InboxHeaders(
+                    new(_box.Validity, m.Uid), [new(m.From)], [new("me@example.com")], [], m.Subject, FakeMailbox.Received, null, m.Size ?? m.Raw.Length, m.Mark) { Body = m.Body })],
+                new(_box.Validity, recent.FirstOrDefault()?.Uid ?? 0), false)
+            { Unreadable = [.. recent.Where(m => _box.Unreadable.Contains(m.Uid)).Select(m => new InboxPosition(_box.Validity, m.Uid))] });
+        }
+
         public async Task<long> CopyMessageAsync(string folder, InboxPosition message, Stream destination, long maxBytes, CancellationToken ct)
         {
             var found = Open(folder, message.Validity).SingleOrDefault(m => m.Uid == message.Uid) ?? throw Error("message_missing");
             Interlocked.Increment(ref _box.Copies);
             if (_box.OnCopy is { } act)
             {
-                await act(message.Uid);
+                await act(message.Uid).WaitAsync(ct);
             }
             if ((found.Size ?? 0) > maxBytes)
             {
@@ -140,7 +152,7 @@ public sealed class FakeInboxPlugin : IAvenvailPlugin
     public void Configure(IAvenvailPluginBuilder plugin) => plugin.AddConnectionType<FakeInboxConnection, FakeInboxConnectionType>();
 }
 
-public sealed class MailboxTests : IDisposable
+public sealed partial class MailboxTests : IDisposable
 {
     private readonly AvenvailFactory _factory;
     private readonly string _name = Guid.NewGuid().ToString("N");

@@ -21,6 +21,9 @@
 							<span class="text-error">{{ invalid }}</span>
 						</template>
 					</USelectMenu>
+					<UButton v-if="sampleEmail" color="neutral" variant="link" size="sm" icon="i-lucide-inbox" class="px-0 mt-1" data-testid="test-browse-mailbox" @click="emit('browse')">
+						{{ t('automations.test.browseMailbox') }}
+					</UButton>
 				</UFormField>
 				<UFormField v-if="sampleBody" :label="t('automations.test.body')" :help="t('automations.test.bodyHelp')">
 					<UTextarea v-model="body" :rows="5" autoresize :maxrows="14" class="w-full" :ui="{ base: 'font-mono text-code' }" placeholder="{ &quot;name&quot;: &quot;value&quot; }" data-testid="test-body" />
@@ -73,12 +76,14 @@ const props = withDefaults(defineProps<{
 	needsFile?: boolean
 	sampleBody?: boolean
 	sampleEmail?: boolean
+	/** An email picked from the mailbox. */
+	mailboxEmail?: Api.PreviewedEmailItem | null
 	minimalHistory?: boolean
 	busy: boolean
 	external?: { processing: boolean, mutations: boolean }
-}>(), { needsFile: true, sampleBody: false, sampleEmail: false, minimalHistory: false })
+}>(), { needsFile: true, sampleBody: false, sampleEmail: false, mailboxEmail: null, minimalHistory: false })
 const open = defineModel<boolean>('open', { default: false })
-const emit = defineEmits<{ start: [fileId: string | null, tagId: string | null, switches: { externalProcessing: boolean, externalMutations: boolean }, body?: unknown] }>()
+const emit = defineEmits<{ start: [fileId: string | null, tagId: string | null, switches: { externalProcessing: boolean, externalMutations: boolean }, body?: unknown, email?: string], browse: [] }>()
 
 const { t, te } = useI18n()
 const { tags, refresh: refreshTags, loaded: tagsLoaded } = useTags()
@@ -86,7 +91,9 @@ const { tags, refresh: refreshTags, loaded: tagsLoaded } = useTags()
 const allowProcessing = ref(false)
 const allowMutations = ref(false)
 const sample = 'sample'
-const fileId = ref<string | undefined>(props.sampleEmail ? sample : undefined)
+const mailbox = 'mailbox'
+const firstChoice = () => props.mailboxEmail ? mailbox : props.sampleEmail ? sample : undefined
+const fileId = ref<string | undefined>(firstChoice())
 const tagId = ref<string | undefined>()
 const search = ref('')
 const files = ref<FileItem[]>([])
@@ -117,9 +124,12 @@ watch(search, () => {
 })
 
 // A file chosen for one kind of trigger doesn't fit the other.
-watch(() => props.sampleEmail, (value) => {
-	fileId.value = value ? sample : undefined
+watch(() => props.sampleEmail, () => {
+	fileId.value = firstChoice()
 	files.value = []
+})
+watch(() => props.mailboxEmail, (email) => {
+	if (email || fileId.value === mailbox) fileId.value = firstChoice()
 })
 
 watch(open, (value) => {
@@ -131,6 +141,7 @@ watch(open, (value) => {
 }, { immediate: true })
 
 const fileItems = computed(() => [
+	...(props.sampleEmail && props.mailboxEmail ? [{ label: props.mailboxEmail.subject || t('automations.mail.noSubject'), value: mailbox, icon: 'i-lucide-inbox' }] : []),
 	...(props.sampleEmail ? [{ label: t('automations.test.sampleEmail'), value: sample, icon: 'i-lucide-flask-conical' }] : []),
 	...files.value.filter(f => !props.sampleEmail || f.mimeType === 'message/rfc822').map(f => ({ label: f.name, value: f.id, icon: fileIcon(f.mimeType) })),
 ])
@@ -140,7 +151,7 @@ const ready = computed(() => (!props.needsFile || !!fileId.value) && (!props.nee
 function submit() {
 	if (!ready.value) return
 	const switches = { externalProcessing: allowProcessing.value, externalMutations: allowMutations.value }
-	const chosen = (props.needsFile || props.sampleEmail) && fileId.value !== sample ? fileId.value : undefined
-	emit('start', chosen ?? null, tagId.value ?? null, switches, props.sampleBody ? sampleValue(body.value) : undefined)
+	const chosen = (props.needsFile || props.sampleEmail) && fileId.value !== sample && fileId.value !== mailbox ? fileId.value : undefined
+	emit('start', chosen ?? null, tagId.value ?? null, switches, props.sampleBody ? sampleValue(body.value) : undefined, fileId.value === mailbox ? props.mailboxEmail?.id : undefined)
 }
 </script>
