@@ -19,6 +19,9 @@ public sealed class MailboxReader(ConnectionService connections, IOptions<Avenva
 
     private static readonly TimeSpan PreviewTimeout = TimeSpan.FromSeconds(60);
 
+    /// <summary>Someone waits for the answer, so a slow server can't take as long over a large email as it can in a check.</summary>
+    public TimeSpan CopyTimeout { get; init; } = TimeSpan.FromMinutes(2);
+
     /// <summary>A previewed email. <paramref name="Key"/> ties it to the workflow, mailbox and folder it was listed for.</summary>
     public sealed record EmailId(InboxPosition Position, DateTime? ReceivedAt, Guid Key)
     {
@@ -54,43 +57,46 @@ public sealed class MailboxReader(ConnectionService connections, IOptions<Avenva
     /// <summary>The folder's most recent emails, newest first, and how each fares with the filters.</summary>
     /// <exception cref="NodeException">The mailbox or the folder can't be read.</exception>
     /// <exception cref="RetryLaterException">The connection reached one of its limits.</exception>
-    public async Task<IReadOnlyList<Previewed>> PreviewAsync(Workflow workflow, EmailReceivedTrigger.Settings settings, CancellationToken ct)
+    public Task<IReadOnlyList<Previewed>> PreviewAsync(Workflow workflow, EmailReceivedTrigger.Settings settings, CancellationToken ct) =>
+        WithinAsync(PreviewTimeout, token => OpenAsync(workflow, settings, async (client, serverMark) =>
+        {
+            var folder = settings.Folder.Trim();
+            var page = await client.ReadRecentAsync(folder, PreviewSize, token);
+            EmailId Id(InboxPosition position, DateTime? receivedAt) => new(position, receivedAt, MailboxCheckJob.EventId(workflow.Id, settings.Connection.Id, client.Account, folder, position));
+            return (IReadOnlyList<Previewed>)[.. page.Messages
+                .Select(m =>
+                {
+                    var attachments = m.Body is { } body ? EmailReader.Attachments(body) : null;
+                    return new Previewed(Id(m.Position, m.ReceivedAt?.UtcDateTime), m, attachments, EmailReceivedTrigger.Explain(settings, m, attachments),
+                        m.ServerMark == serverMark, m.Size > options.Value.Workflows.EmailMaxMessageBytes);
+                })
+                .Concat(page.Unreadable.Select(p => new Previewed(Id(p, null), null, null, [], false, false)))
+                .OrderByDescending(p => p.Id.Position.Uid)];
+        }, token), ct);
+
+    /// <summary>Copies a previewed email. Fails when the trigger reads another mailbox or folder by now, where its number means something else.</summary>
+    public Task CopyAsync(Workflow workflow, EmailReceivedTrigger.Settings settings, EmailId id, Stream destination, CancellationToken ct) =>
+        WithinAsync(CopyTimeout, token => OpenAsync(workflow, settings, (client, _) =>
+        {
+            var folder = settings.Folder.Trim();
+            return MailboxCheckJob.EventId(workflow.Id, settings.Connection.Id, client.Account, folder, id.Position) == id.Key
+                ? client.CopyMessageAsync(folder, id.Position, destination, options.Value.Workflows.EmailMaxMessageBytes, token)
+                : throw new NodeException("test_email_changed", "The trigger reads another mailbox or folder now. Choose the email from the list again.");
+        }, token), ct);
+
+    private static async Task<T> WithinAsync<T>(TimeSpan time, Func<CancellationToken, Task<T>> read, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(PreviewTimeout);
+        limit.CancelAfter(time);
         try
         {
-            return await OpenAsync(workflow, settings, async (client, serverMark) =>
-            {
-                var folder = settings.Folder.Trim();
-                var page = await client.ReadRecentAsync(folder, PreviewSize, limit.Token);
-                EmailId Id(InboxPosition position, DateTime? receivedAt) => new(position, receivedAt, MailboxCheckJob.EventId(workflow.Id, settings.Connection.Id, client.Account, folder, position));
-                return (IReadOnlyList<Previewed>)[.. page.Messages
-                    .Select(m =>
-                    {
-                        var attachments = m.Body is { } body ? EmailReader.Attachments(body) : null;
-                        return new Previewed(Id(m.Position, m.ReceivedAt?.UtcDateTime), m, attachments, EmailReceivedTrigger.Explain(settings, m, attachments),
-                            m.ServerMark == serverMark, m.Size > options.Value.Workflows.EmailMaxMessageBytes);
-                    })
-                    .Concat(page.Unreadable.Select(p => new Previewed(Id(p, null), null, null, [], false, false)))
-                    .OrderByDescending(p => p.Id.Position.Uid)];
-            }, ct);
+            return await read(limit.Token);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             throw new NodeException("connection_timeout", "The mail server didn't answer in time.");
         }
     }
-
-    /// <summary>Copies a previewed email. Fails when the trigger reads another mailbox or folder by now, where its number means something else.</summary>
-    public Task CopyAsync(Workflow workflow, EmailReceivedTrigger.Settings settings, EmailId id, Stream destination, CancellationToken ct) =>
-        OpenAsync(workflow, settings, (client, _) =>
-        {
-            var folder = settings.Folder.Trim();
-            return MailboxCheckJob.EventId(workflow.Id, settings.Connection.Id, client.Account, folder, id.Position) == id.Key
-                ? client.CopyMessageAsync(folder, id.Position, destination, options.Value.Workflows.EmailMaxMessageBytes, ct)
-                : throw new NodeException("test_email_changed", "The trigger reads another mailbox or folder now. Choose the email from the list again.");
-        }, ct);
 
     private async Task<T> OpenAsync<T>(Workflow workflow, EmailReceivedTrigger.Settings settings, Func<IEmailInboxClient, string, Task<T>> read, CancellationToken ct)
     {

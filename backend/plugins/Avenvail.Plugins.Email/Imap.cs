@@ -350,11 +350,13 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
                         parts.Push(part[..(part.Count / 2)]);
                         continue;
                     }
-                    if (e.Code != "response_too_large" && !await ReadsAnotherAsync(part[0]))
+                    var retried = structure ? await RetryAsync(part) : null;
+                    if (retried is null && e.Code != "response_too_large" && !await ReadsAnotherAsync(part[0]))
                     {
                         throw;
                     }
-                    if (await RetryAsync(part) is { } retried)
+                    retried ??= await RetryAsync(part);
+                    if (retried is not null)
                     {
                         messages.AddRange(retried);
                     }

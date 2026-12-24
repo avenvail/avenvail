@@ -1,7 +1,7 @@
 <template>
 	<div class="space-y-3 text-sm" data-testid="mail-status">
 		<p v-if="!active" class="text-muted" data-testid="mail-off">
-			{{ t('automations.mail.off') }}
+			{{ unpublished && enabled ? t('automations.mail.publishFirst') : t('automations.mail.off') }}
 		</p>
 		<template v-else-if="mail">
 			<div class="flex items-start gap-2" role="status">
@@ -58,9 +58,10 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ active: boolean, unpublished?: boolean, state: WorkflowMailState }>()
+const props = defineProps<{ active: boolean, enabled?: boolean, unpublished?: boolean, state: WorkflowMailState }>()
 const emit = defineEmits<{ preview: [] }>()
 const { t } = useI18n()
+const now = useNow()
 const { mail, busy, listOpen, check } = props.state
 
 const checkable = computed(() => !!mail.value && mail.value.problem !== 'mailbox_reset' && mail.value.problem !== 'sign_in_paused')
@@ -76,7 +77,7 @@ const summary = computed(() => {
 		icon: 'i-lucide-circle-check',
 		class: 'text-success',
 		title: t('automations.mail.connected'),
-		help: mail.value.lastMatchAt ? t('automations.mail.lastMatch', { time: formatRelative(mail.value.lastMatchAt) }) : t('automations.mail.nothingMatched'),
+		help: mail.value.lastMatchAt ? t('automations.mail.lastMatch', { time: formatRelative(mail.value.lastMatchAt, now.value) }) : t('automations.mail.nothingMatched'),
 	}
 })
 </script>

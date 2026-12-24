@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avenvail.Api.Auth;
+using Avenvail.Api.Configuration;
+using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Workflows;
@@ -9,6 +11,7 @@ using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Workflows;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Avenvail.Tests;
 
@@ -67,6 +70,60 @@ public sealed partial class MailboxTests
         await TurnAsync(workflow, true);
         await CheckAsync();
         Assert.Equal(JsonValueKind.Null, (await StatusAsync(workflow)).GetProperty("lastMatchAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task An_email_that_the_attachment_filter_skips_is_not_a_match()
+    {
+        var workflow = await CreateAsync(filters: new { attachments = "with" });
+        await CheckAsync();
+        _box.Add("Newsletter");
+        await CheckAsync();
+        Assert.Equal(1, _box.Copies);
+        Assert.Empty(await PendingAsync());
+        Assert.Equal(JsonValueKind.Null, (await StatusAsync(workflow)).GetProperty("lastMatchAt").ValueKind);
+
+        _box.Add("Invoice", raw: "From: billing@example.com\r\nSubject: Invoice\r\nMIME-Version: 1.0\r\nContent-Type: application/pdf; name=invoice.pdf\r\n\r\n%PDF-1.4");
+        await CheckAsync();
+        Assert.Equal(["Invoice"], await EchoedAsync(workflow));
+        Assert.NotEqual(JsonValueKind.Null, (await StatusAsync(workflow)).GetProperty("lastMatchAt").ValueKind);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_fixed_connection_is_not_paused_even_before_the_scheduler_notices(bool changed)
+    {
+        var workflow = await CreateAsync();
+        await CheckAsync();
+        _box.Password = "new";
+        for (var i = 0; i < MailboxCheckJob.MaxSignInFailures; i++)
+        {
+            await CheckAsync();
+        }
+        _box.Add("Meanwhile");
+        Assert.Equal("sign_in_paused", Problem(await ConnectionStatusAsync()));
+
+        if (changed)
+        {
+            await ApiAsync(HttpMethod.Patch, $"/api/v1/connections/{_connection}", new { settings = new { password = "new" } });
+        }
+        else
+        {
+            await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{_connection}/test");
+            Assert.Equal("sign_in_paused", Problem(await ConnectionStatusAsync()));
+            _box.Password = "secret";
+            await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{_connection}/test");
+        }
+
+        Assert.Equal("connection_auth_failed", Problem(await ConnectionStatusAsync()));
+        Assert.Equal("connection_auth_failed", Problem(await StatusAsync(workflow)));
+        await TurnAsync(workflow, false);
+        Assert.NotEqual("sign_in_paused", Problem(await ConnectionStatusAsync()));
+        await TurnAsync(workflow, true);
+        Assert.True((await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{_connection}/mailbox/check")).GetProperty("checking").GetBoolean());
+        await DrainAsync();
+        Assert.Null(Problem(await ConnectionStatusAsync()));
     }
 
     [Theory]
@@ -283,6 +340,21 @@ public sealed partial class MailboxTests
         await CheckAsync();
         Assert.Equal("live After", (await EchoedAsync(workflow))[^1]);
         Assert.Equal(4, (await EchoedAsync(workflow)).Count);
+    }
+
+    [Fact]
+    public async Task Copying_an_email_for_a_test_ends_when_the_server_takes_too_long()
+    {
+        _box.Add("Slow");
+        var workflow = await CreateAsync();
+        var id = MailboxReader.EmailId.Parse(Assert.Single(await PreviewAsync(workflow)).GetProperty("id").GetString()!)!;
+        _box.OnCopy = _ => Task.Delay(Timeout.Infinite);
+        using var scope = _factory.Services.CreateScope();
+        var reader = new MailboxReader(scope.ServiceProvider.GetRequiredService<ConnectionService>(), scope.ServiceProvider.GetRequiredService<IOptions<AvenvailOptions>>()) { CopyTimeout = TimeSpan.FromMilliseconds(50) };
+        var owned = await WithDb(db => db.Workflows.AsNoTracking().SingleAsync(w => w.Id == workflow));
+
+        var error = await Assert.ThrowsAsync<NodeException>(() => reader.CopyAsync(owned, new(new(_connection), "Bills"), id, Stream.Null, CancellationToken.None));
+        Assert.Equal("connection_timeout", error.Code);
     }
 
     [Fact]

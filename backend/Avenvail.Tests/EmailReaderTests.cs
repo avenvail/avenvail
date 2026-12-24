@@ -424,4 +424,13 @@ public sealed class EmailReceivedFilterTests
         Assert.True(EmailReceivedTrigger.Matches(settings, email));
         Assert.Contains("sample email", email.Text);
     }
+
+    [Fact]
+    public void A_structure_is_read_whatever_the_case_of_its_types()
+    {
+        var found = EmailReader.Attachments(new("Multipart/Mixed", null, false, null, 0,
+            [new("Text/Plain", null, false, null, 1, []), new("Message/RFC822", null, false, null, 1, []), new("Application/PDF", "a.pdf", true, null, 1, [])]));
+
+        Assert.Equal(["message/rfc822", "application/pdf"], found.Select(a => a.MimeType));
+    }
 }

@@ -13,7 +13,7 @@
 			<template v-if="!next">
 				{{ t('automations.mail.notPlanned') }}
 			</template>
-			<template v-else-if="Date.parse(next) <= Date.now()">
+			<template v-else-if="Date.parse(next) <= now">
 				{{ t('automations.mail.soon') }}
 			</template>
 			<AppTime v-else :value="next" format="relative" />
@@ -25,4 +25,5 @@
 <script setup lang="ts">
 defineProps<{ last: string | null, next: string | null, problem?: boolean }>()
 const { t } = useI18n()
+const now = useNow()
 </script>

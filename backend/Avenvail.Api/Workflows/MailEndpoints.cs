@@ -199,6 +199,7 @@ public static class MailEndpoints
         {
             return MailboxNotFound();
         }
+        await mailboxes.SyncAsync(DateTime.UtcNow, ct);
         return await mailboxes.CheckNowAsync(id, ct) is { } reason ? NotChecked(reason) : Results.Ok(await MailboxStatusAsync(db, id, ct));
     }
 
@@ -211,25 +212,27 @@ public static class MailEndpoints
         var counts = await db.Set<PendingEmail>().Where(p => p.WorkflowId == id).GroupBy(p => p.State).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         var cursor = await db.Set<EmailCursor>().AsNoTracking().SingleOrDefaultAsync(c => c.WorkflowId == id, ct);
         var mailbox = cursor is null ? null : await db.Set<Mailbox>().AsNoTracking().SingleOrDefaultAsync(m => m.ConnectionId == cursor.ConnectionId, ct);
+        var paused = await PausedAsync(db, mailbox, ct);
         var reset = cursor?.ErrorCode == EmailCursor.Reset;
         return new MailStatus(
             counts.GetValueOrDefault(PendingEmailState.Waiting), counts.GetValueOrDefault(PendingEmailState.Failed),
-            reset ? EmailCursor.Reset : ProblemOf(mailbox) ?? cursor?.ErrorCode, cursor?.ConnectionId,
-            cursor?.Validity is null ? null : mailbox?.LastCheckedAt, reset ? null : NextCheck(mailbox), cursor?.MatchedAt,
+            reset ? EmailCursor.Reset : ProblemOf(mailbox, paused) ?? cursor?.ErrorCode, cursor?.ConnectionId,
+            cursor?.Validity is null ? null : mailbox?.LastCheckedAt, reset || paused ? null : mailbox?.NextCheckAt, cursor?.MatchedAt,
             cursor is not null && await CheckingAsync(db, cursor.ConnectionId, ct));
     }
 
     private static async Task<MailboxStatus> MailboxStatusAsync(AvenvailDbContext db, Guid id, CancellationToken ct)
     {
         var mailbox = await db.Set<Mailbox>().AsNoTracking().SingleOrDefaultAsync(m => m.ConnectionId == id, ct);
+        var paused = await PausedAsync(db, mailbox, ct);
         var cursors = await db.Set<EmailCursor>().AsNoTracking().Where(c => c.ConnectionId == id).ToDictionaryAsync(c => c.WorkflowId, ct);
         var counts = await db.Set<PendingEmail>().Where(p => p.ConnectionId == id).GroupBy(p => new { p.WorkflowId, p.State })
             .Select(g => new { g.Key.WorkflowId, g.Key.State, Count = g.Count() }).ToListAsync(ct);
         var ids = cursors.Keys.Concat(counts.Select(c => c.WorkflowId)).ToHashSet();
         var workflows = await db.Workflows.AsNoTracking().Where(w => ids.Contains(w.Id) && w.DeletedAt == null).OrderBy(w => w.Name).ThenBy(w => w.Id).ToListAsync(ct);
         int Count(Guid workflow, PendingEmailState state) => counts.SingleOrDefault(c => c.WorkflowId == workflow && c.State == state)?.Count ?? 0;
-        return new MailboxStatus(ProblemOf(mailbox), mailbox?.LastCheckedAt,
-            cursors.Values.Any(c => c.ErrorCode != EmailCursor.Reset) ? NextCheck(mailbox) : null, await CheckingAsync(db, id, ct),
+        return new MailboxStatus(ProblemOf(mailbox, paused), mailbox?.LastCheckedAt,
+            !paused && cursors.Values.Any(c => c.ErrorCode != EmailCursor.Reset) ? mailbox?.NextCheckAt : null, await CheckingAsync(db, id, ct),
             [.. workflows.Select(w =>
             {
                 var cursor = cursors.GetValueOrDefault(w.Id);
@@ -237,9 +240,11 @@ public static class MailEndpoints
             })]);
     }
 
-    private static string? ProblemOf(Mailbox? mailbox) => mailbox?.PausedAt is not null ? "sign_in_paused" : mailbox?.ErrorCode;
+    /// <summary>A pause ends when the connection is fixed, which the scheduler may not have noticed yet.</summary>
+    private static async Task<bool> PausedAsync(AvenvailDbContext db, Mailbox? mailbox, CancellationToken ct) =>
+        mailbox?.PausedAt is not null && MailboxScheduler.IsPaused(mailbox, await db.Set<Connection>().AsNoTracking().SingleAsync(c => c.Id == mailbox.ConnectionId, ct));
 
-    private static DateTime? NextCheck(Mailbox? mailbox) => mailbox?.PausedAt is null ? mailbox?.NextCheckAt : null;
+    private static string? ProblemOf(Mailbox? mailbox, bool paused) => paused ? "sign_in_paused" : mailbox?.ErrorCode;
 
     private static Task<bool> CheckingAsync(AvenvailDbContext db, Guid connectionId, CancellationToken ct)
     {

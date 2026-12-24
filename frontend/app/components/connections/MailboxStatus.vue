@@ -53,14 +53,17 @@ const notifyError = useErrorToast()
 const mailbox = ref<Api.MailboxStatus | null>(null)
 const error = ref<unknown>(null)
 const busy = ref(false)
-const reading = computed(() => !!mailbox.value?.workflows.some(w => w.folder !== null))
+const reading = computed(() => !!mailbox.value?.workflows.some(w => w.folder !== null && w.problem !== 'mailbox_reset'))
+const stopped = computed(() => !!mailbox.value?.workflows.some(w => w.problem === 'mailbox_reset'))
 let latest = 0
 
 async function load() {
 	const request = ++latest
 	try {
 		const { data } = await Api.getConnectionMailbox({ path: { id: props.connectionId } })
-		if (request === latest) mailbox.value = data
+		if (request !== latest) return
+		mailbox.value = data
+		error.value = null
 	}
 	catch (e) {
 		if (request === latest) error.value = e
@@ -73,6 +76,7 @@ async function check() {
 		const { data } = await Api.checkConnectionMailbox({ path: { id: props.connectionId } })
 		latest++
 		mailbox.value = data
+		error.value = null
 	}
 	catch (e) {
 		notifyError(t('automations.mail.checkError'), e)
@@ -85,6 +89,7 @@ async function check() {
 
 const summary = computed(() => {
 	const { problem, checking, lastCheckedAt } = mailbox.value!
+	if (!reading.value && stopped.value) return { icon: 'i-lucide-circle-pause', class: 'text-warning', title: t('automations.mail.resetTitle'), help: t('automations.mail.allStopped') }
 	if (!reading.value) return { icon: 'i-lucide-moon', class: 'text-muted', title: t('automations.mail.noReaders') }
 	if (problem === 'sign_in_paused') return { icon: 'i-lucide-circle-pause', class: 'text-error', title: t('automations.mail.signInPaused') }
 	if (problem) return { icon: 'i-lucide-triangle-alert', class: 'text-warning', title: t('automations.mail.problemTitle'), help: translateProblem({ code: problem }) }

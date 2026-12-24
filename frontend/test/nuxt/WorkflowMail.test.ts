@@ -153,11 +153,32 @@ describe('mail waiting for a workflow', () => {
 		document.body.querySelector<HTMLElement>('[data-testid="mail-retry"]')!.click()
 		await flushPromises()
 		expect(retryMail).toHaveBeenCalledWith({ path: { id: 'w1' }, query: { email: 'e1' } })
+		expect(listMail).toHaveBeenCalledTimes(2)
 		await vi.waitFor(() => expect(document.body.querySelectorAll('[data-testid="mail-item"]')).toHaveLength(1))
 
 		discardMail.mockResolvedValue({ data: status() })
 		document.body.querySelector<HTMLElement>('[data-testid="mail-skip"]')!.click()
 		await flushPromises()
 		expect(discardMail).toHaveBeenCalledWith({ path: { id: 'w1' }, query: { email: 'e2' } })
+	})
+
+	it('looks often until the first check after turning on, then every 30 seconds', async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+		try {
+			await mountMail(status({ connectionId: null }))
+			vi.advanceTimersByTime(2000)
+			await flushPromises()
+			expect(getMail).toHaveBeenCalledTimes(2)
+
+			getMail.mockResolvedValue({ data: status({ lastCheckedAt: new Date().toISOString() }) })
+			vi.advanceTimersByTime(2000)
+			await flushPromises()
+			vi.advanceTimersByTime(20_000)
+			await flushPromises()
+			expect(getMail).toHaveBeenCalledTimes(3)
+		}
+		finally {
+			vi.useRealTimers()
+		}
 	})
 })

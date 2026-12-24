@@ -44,7 +44,7 @@ public sealed class EmailCursor
     /// <summary>The folder's UIDVALIDITY, or null until the first check finds the end of the folder.</summary>
     public uint? Validity { get; set; }
     public uint Uid { get; set; }
-    /// <summary>When a check last found an email the workflow runs on.</summary>
+    /// <summary>When a check last found an email that passes every filter.</summary>
     public DateTime? MatchedAt { get; set; }
     /// <summary>Why the folder can't be read. <see cref="Reset"/> stops the workflow until its owner continues from now; anything else is tried again.</summary>
     public string? ErrorCode { get; set; }
@@ -159,30 +159,39 @@ public sealed class MailboxScheduler(AvenvailDbContext db, JobQueue queue, Mailb
             from connection in db.Set<Connection>().AsNoTracking().Where(c => reading.Contains(c.Id) || delivering.Contains(c.Id))
             join m in db.Set<Mailbox>().AsNoTracking() on connection.Id equals m.ConnectionId into mailboxes
             from mailbox in mailboxes.DefaultIfEmpty()
-            select new { connection.Id, connection.Revision, connection.LastTestedAt, connection.LastTestStatus, Mailbox = mailbox }).ToListAsync(ct);
+            select new { Connection = connection, Mailbox = mailbox }).ToListAsync(ct);
         var queued = 0;
         foreach (var item in due)
         {
-            if (item.Mailbox is { PausedAt: { } paused })
+            if (item.Mailbox?.PausedAt is not null)
             {
-                if (item.Revision == item.Mailbox.ConnectionRevision && !(item.LastTestedAt > paused && item.LastTestStatus is "passed" or "warning"))
+                if (IsPaused(item.Mailbox, item.Connection))
                 {
                     continue;
                 }
-                await db.Set<Mailbox>().Where(m => m.ConnectionId == item.Id).ExecuteUpdateAsync(s => s
-                    .SetProperty(m => m.PausedAt, (DateTime?)null)
-                    .SetProperty(m => m.SignInFailures, MailboxCheckJob.MaxSignInFailures - 1), ct);
+                await ResumeAsync(item.Connection.Id, ct);
             }
             else if (item.Mailbox?.NextCheckAt > now)
             {
                 continue;
             }
-            var job = await queue.EnqueueAsync(MailboxCheckJob.Type, new MailboxCheckJob.Payload(item.Id), MailboxCheckJob.Key(item.Id), ct: ct);
+            var job = await queue.EnqueueAsync(MailboxCheckJob.Type, new MailboxCheckJob.Payload(item.Connection.Id), MailboxCheckJob.Key(item.Connection.Id), ct: ct);
             Busy |= job.State == JobState.Running;
             queued++;
         }
         return queued;
     }
+
+    /// <summary>Whether sign-ins are paused, and the connection hasn't been changed or passed a test since.</summary>
+    public static bool IsPaused(Mailbox? mailbox, Connection connection) =>
+        mailbox?.PausedAt is { } paused && connection.Revision == mailbox.ConnectionRevision
+        && !(connection.LastTestedAt > paused && connection.LastTestStatus is "passed" or "warning");
+
+    /// <summary>Ends the pause. One more refused sign-in starts it again.</summary>
+    private Task ResumeAsync(Guid connectionId, CancellationToken ct) =>
+        db.Set<Mailbox>().Where(m => m.ConnectionId == connectionId).ExecuteUpdateAsync(s => s
+            .SetProperty(m => m.PausedAt, (DateTime?)null)
+            .SetProperty(m => m.SignInFailures, MailboxCheckJob.MaxSignInFailures - 1), ct);
 
     /// <summary>
     /// Adds a cursor for each workflow that was turned on, starts over the ones whose connection or folder changed, and
@@ -284,18 +293,22 @@ public sealed class MailboxScheduler(AvenvailDbContext db, JobQueue queue, Mailb
         return count;
     }
 
-    /// <summary>Queues a check now, unless one is queued or running already.</summary>
+    /// <summary>Queues a check now, unless one is queued or running already. Call <see cref="SyncAsync"/> first.</summary>
     /// <returns>Why there is nothing to check, or null.</returns>
     public async Task<string?> CheckNowAsync(Guid connectionId, CancellationToken ct)
     {
-        await SyncAsync(DateTime.UtcNow, ct);
-        if (await db.Set<Mailbox>().AnyAsync(m => m.ConnectionId == connectionId && m.PausedAt != null, ct))
+        var mailbox = await db.Set<Mailbox>().AsNoTracking().SingleOrDefaultAsync(m => m.ConnectionId == connectionId && m.PausedAt != null, ct);
+        if (mailbox is not null && IsPaused(mailbox, await db.Set<Connection>().AsNoTracking().SingleAsync(c => c.Id == connectionId, ct)))
         {
             return "mail_sign_in_paused";
         }
         if (!await db.Set<EmailCursor>().AnyAsync(c => c.ConnectionId == connectionId && c.ErrorCode != EmailCursor.Reset, ct))
         {
             return "mail_not_read";
+        }
+        if (mailbox is not null)
+        {
+            await ResumeAsync(connectionId, ct);
         }
         await queue.EnqueueAsync(MailboxCheckJob.Type, new MailboxCheckJob.Payload(connectionId), MailboxCheckJob.Key(connectionId), ct: ct);
         return null;
@@ -651,7 +664,7 @@ public sealed class MailboxCheckJob(
             if (EmailReceivedTrigger.MatchesHeaders(settings, message.From, message.To.Concat(message.Cc), message.Subject))
             {
                 db.Add(Pending(message.Position, message));
-                matched = true;
+                matched |= settings.Attachments == EmailAttachments.Any;
             }
         }
         foreach (var position in page.Unreadable.Where(p => p.Uid > cursor.Uid && known.Add(p.Uid)))
@@ -759,12 +772,23 @@ public sealed class MailboxCheckJob(
                 }
                 return;
             }
+            if (outcome is StartOutcome.Started or StartOutcome.Held)
+            {
+                await MatchedAsync(pending, ct);
+            }
             if (outcome is StartOutcome.Duplicate or StartOutcome.Filtered)
             {
                 await db.Set<PendingEmail>().Where(p => p.Id == pending.Id).ExecuteDeleteAsync(ct);
             }
         }
     }
+
+    /// <summary>Records a match for workflows that filter on attachments, which only the downloaded email can tell.</summary>
+    private Task MatchedAsync(PendingEmail pending, CancellationToken ct) =>
+        db.Set<EmailCursor>()
+            .Where(c => c.WorkflowId == pending.WorkflowId && c.ConnectionId == pending.ConnectionId && c.Account == pending.Account && c.Folder == pending.Folder
+                && c.Validity == pending.Validity && (c.MatchedAt == null || c.MatchedAt < pending.CreatedAt))
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.MatchedAt, pending.CreatedAt), ct);
 
     private async Task<(StartOutcome Outcome, long Size)> StartAsync(Workflow workflow, PendingEmail pending, IEmailInboxClient client, CancellationToken ct)
     {

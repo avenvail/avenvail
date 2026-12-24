@@ -283,12 +283,13 @@ public static class EmailReader
                 }
                 return;
             }
+            var type = part.MimeType.ToLowerInvariant();
             var named = part.Name is { } name && !string.IsNullOrWhiteSpace(Visible(name));
-            if (IsAttachment(part.MimeType, parent, part.Attachment || part.MimeType is "message/rfc822" or "message/global", named, part.ContentId is not null))
+            if (IsAttachment(type, parent, part.Attachment || type is "message/rfc822" or "message/global", named, part.ContentId is not null))
             {
-                found.Add(new EmailAttachment(named ? part.Name : null, part.MimeType, part.Size, files++));
+                found.Add(new EmailAttachment(named ? part.Name : null, type, part.Size, files++));
             }
-            else if (part.MimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            else if (type.StartsWith("image/", StringComparison.Ordinal))
             {
                 files++;
             }

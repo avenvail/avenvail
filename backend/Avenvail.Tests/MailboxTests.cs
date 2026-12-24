@@ -132,7 +132,7 @@ public sealed class FakeInboxConnectionType : IConnectionType<FakeInboxConnectio
             Interlocked.Increment(ref _box.Copies);
             if (_box.OnCopy is { } act)
             {
-                await act(message.Uid);
+                await act(message.Uid).WaitAsync(ct);
             }
             if ((found.Size ?? 0) > maxBytes)
             {

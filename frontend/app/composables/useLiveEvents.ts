@@ -78,6 +78,13 @@ export function useVisiblePoll(refresh: () => unknown, interval: number, active:
 	return { polling }
 }
 
+/** The current time, kept fresh while the tab is visible, for times shown relative to now. */
+export function useNow(interval = 15_000) {
+	const now = ref(Date.now())
+	useVisiblePoll(() => { now.value = Date.now() }, interval)
+	return readonly(now)
+}
+
 /** Polls while the live connection is down, for data its events already cover. */
 export function useFallbackPoll(refresh: () => unknown, interval: number, active: () => boolean = () => true) {
 	const { connected } = useLiveEvents()

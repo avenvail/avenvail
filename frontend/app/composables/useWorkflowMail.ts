@@ -18,11 +18,20 @@ export function useWorkflowMail(workflow: () => WorkflowItem | null) {
 	const reads = computed(() => triggeredByEmail(workflow()?.triggerType ?? null))
 	let latest = 0
 	let latestEmails = 0
+	const loads = ref(0)
+	/** The first check starts moments after the workflow is turned on. Gives up after a minute, when no check seems to come. */
+	const starting = computed(() => !!workflow()?.enabled && !!mail.value && !mail.value.lastCheckedAt && !mail.value.problem && loads.value < 30)
+	const soon = computed(() => !!mail.value?.checking || starting.value)
 
 	async function load() {
 		const request = ++latest
 		const data = await Api.getWorkflowMail({ path: { id: id.value } }).then(r => r.data, () => null)
-		if (request === latest && data) mail.value = data
+		if (request !== latest) return
+		loads.value++
+		if (!data) return
+		const changed = mail.value?.waiting !== data.waiting || mail.value.failed !== data.failed
+		mail.value = data
+		if (changed && listOpen.value) loadEmails()
 	}
 
 	async function loadEmails() {
@@ -82,6 +91,7 @@ export function useWorkflowMail(workflow: () => WorkflowItem | null) {
 			discarding.value = null
 			listOpen.value = false
 		}
+		loads.value = 0
 		if (reads.value) load()
 	}, { immediate: true })
 	watch(listOpen, (open) => {
@@ -90,9 +100,8 @@ export function useWorkflowMail(workflow: () => WorkflowItem | null) {
 		emailsError.value = null
 		loadEmails()
 	})
-	watch(() => [mail.value?.waiting, mail.value?.failed], () => { if (listOpen.value) loadEmails() })
-	useVisiblePoll(load, 30_000, () => reads.value && !mail.value?.checking)
-	useVisiblePoll(load, 2000, () => reads.value && !!mail.value?.checking)
+	useVisiblePoll(load, 30_000, () => reads.value && !soon.value)
+	useVisiblePoll(load, 2000, () => reads.value && soon.value)
 
 	return { mail: readonly(mail), busy: readonly(busy), discarding, listOpen, emails: readonly(emails), emailsError: readonly(emailsError), continueFromNow, discard, check, retry, skip }
 }

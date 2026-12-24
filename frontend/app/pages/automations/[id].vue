@@ -412,6 +412,10 @@ watch(id, () => {
 	previewOpen.value = false
 	testEmail.value = null
 })
+watch(() => {
+	const { connection, folder } = (definition.value?.trigger.settings ?? {}) as { connection?: { id?: string }, folder?: string }
+	return `${connection?.id}:${folder}`
+}, () => { testEmail.value = null })
 
 async function openPreview() {
 	await flush()

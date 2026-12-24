@@ -335,6 +335,22 @@ public sealed class EmailInboxTests
     }
 
     [Fact]
+    public async Task The_only_message_is_listed_without_a_structure_the_server_cannot_give()
+    {
+        await using var server = new ScriptedImapServer((tag, command) =>
+            command.StartsWith("EXAMINE", StringComparison.Ordinal) ? $"* 1 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n{tag} OK [READ-ONLY] done"
+            : command.Contains("BODYSTRUCTURE", StringComparison.Ordinal) ? $"{tag} NO can't parse it"
+            : command.Contains("FETCH ", StringComparison.Ordinal) ? $"* 1 FETCH (UID 4)\r\n{tag} OK done"
+            : null);
+        await using var client = server.Client();
+
+        var page = await client.ReadRecentAsync("INBOX", 50, CancellationToken.None);
+
+        Assert.Equal((4u, null), (Assert.Single(page.Messages).Position.Uid, page.Messages[0].Body));
+        Assert.Empty(page.Unreadable);
+    }
+
+    [Fact]
     public async Task An_empty_folder_has_no_recent_messages()
     {
         await using var server = new ScriptedImapServer((tag, command) => command.StartsWith("EXAMINE", StringComparison.Ordinal)

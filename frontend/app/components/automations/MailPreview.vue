@@ -28,7 +28,7 @@
 								{{ email.subject || t('automations.mail.noSubject') }}
 							</p>
 							<p class="flex min-w-0 items-center gap-x-1.5 text-muted max-sm:flex-wrap">
-								<span v-if="email.from" class="truncate" :title="email.from">{{ email.fromName ? `${email.fromName} <${email.from}>` : email.from }}</span>
+								<span v-if="email.from" class="truncate max-sm:basis-full" :title="email.from">{{ email.fromName ? `${email.fromName} <${email.from}>` : email.from }}</span>
 								<template v-if="email.receivedAt">
 									<span v-if="email.from" class="max-sm:hidden" aria-hidden="true">·</span>
 									<AppTime :value="email.receivedAt" class="shrink-0 tabular-nums" />

@@ -23,7 +23,7 @@
 		</div>
 	</AutomationsInspectorSection>
 	<AutomationsInspectorSection v-else-if="nodeId === 'avenvail.core.email-received'" pref-key="trigger:email" :title="t('automations.mail.title')">
-		<AutomationsMailStatus :active="active" :unpublished="workflow.draftChanged" :state="mail" @preview="emit('preview')" />
+		<AutomationsMailStatus :active="active && triggeredByEmail(workflow.triggerType)" :enabled="active" :unpublished="workflow.draftChanged" :state="mail" @preview="emit('preview')" />
 	</AutomationsInspectorSection>
 </template>
 

@@ -91,7 +91,7 @@
 					<h2 class="text-highlighted font-semibold">
 						{{ t('automations.mail.title') }}
 					</h2>
-					<ConnectionsMailboxStatus :key="item.revision" :connection-id="item.id" :tested-at="item.lastTest?.at" />
+					<ConnectionsMailboxStatus :key="`${item.id}:${item.revision}`" :connection-id="item.id" :tested-at="item.lastTest?.at" />
 				</section>
 
 				<section id="usage" class="space-y-3 scroll-mt-4" data-testid="connection-usage">
