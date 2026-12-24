@@ -60,6 +60,6 @@ const value = computed({
 		if (originalKey.value && (v === original) !== usesOriginal.value) ctx.value.update(originalKey.value, v === original ? true : undefined)
 	},
 })
-const { creating, createFolder } = useCreateFolder((id) => { value.value = id })
+const { creating, createFolder } = useCreateFolder((id) => { value.value = id }, inject(stepEditorOpenKey, null))
 const selected = computed(() => items.value.find(i => i.value === value.value))
 </script>

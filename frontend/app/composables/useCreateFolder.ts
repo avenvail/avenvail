@@ -1,5 +1,8 @@
-/** Creates a folder typed into a folder picker, such as `Bills` or `Bills / 2026`, and passes on its id, unless the picker closed or `cancel` ran first. */
-export function useCreateFolder(select: (id: string) => void) {
+/**
+ * Creates a folder typed into a folder picker, such as `Bills` or `Bills / 2026`, and passes on its id. Drops the id
+ * once `open` turns false, because a dialog's fields stay mounted during its closing animation.
+ */
+export function useCreateFolder(select: (id: string) => void, open?: Readonly<Ref<boolean>> | null) {
 	const { t } = useI18n()
 	const notifyError = useErrorToast()
 	const { createPath } = useFolders()
@@ -10,6 +13,7 @@ export function useCreateFolder(select: (id: string) => void) {
 		current++
 		creating.value = false
 	}
+	if (open) watch(open, cancel)
 	onScopeDispose(cancel)
 
 	async function createFolder(text: string) {
@@ -28,5 +32,5 @@ export function useCreateFolder(select: (id: string) => void) {
 		}
 	}
 
-	return { creating, createFolder, cancel }
+	return { creating, createFolder }
 }

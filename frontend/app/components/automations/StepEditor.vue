@@ -218,6 +218,7 @@ import type { TabsItem } from '@nuxt/ui'
 const open = defineModel<boolean>('open', { default: false })
 const incomplete = new Map<symbol, () => void>()
 provide(incompleteInputsKey, incomplete)
+provide(stepEditorOpenKey, open)
 
 const dialogOpen = computed({
 	get: () => open.value,

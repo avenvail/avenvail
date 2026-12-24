@@ -126,7 +126,7 @@ watch(formError, (e) => {
 	if (e === 'filesInvalid' || e === 'sizeInvalid' || e === 'totalInvalid') restrictionsOpen.value = true
 })
 
-const { creating: creatingFolder, createFolder, cancel: cancelFolder } = useCreateFolder((id) => { form.value.folderId = id })
+const { creating: creatingFolder, createFolder } = useCreateFolder((id) => { form.value.folderId = id }, open)
 
 const folderItems = computed(() => [
 	{ label: t('uploadRequests.libraryTop'), value: null as string | null },
@@ -137,7 +137,6 @@ const folderItems = computed(() => [
 
 watch(open, (v) => {
 	if (!v) return
-	cancelFolder()
 	form.value = uploadLinkForm()
 	submitted.value = false
 	error.value = null
