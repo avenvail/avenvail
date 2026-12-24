@@ -1147,6 +1147,14 @@ export type ItemListOfPasskeyItem = {
     items: Array<PasskeyItem>;
 };
 
+export type ItemListOfPendingEmailItem = {
+    items: Array<PendingEmailItem>;
+};
+
+export type ItemListOfPreviewedEmailItem = {
+    items: Array<PreviewedEmailItem>;
+};
+
 export type ItemListOfRunItem = {
     items: Array<WorkflowRunItem>;
 };
@@ -1266,6 +1274,20 @@ export type LogoutResult = {
     redirectUrl: null | string;
 };
 
+export type MailboxStatus = {
+    /**
+     * `sign_in_paused`, or the last check's error code. A problem with one folder is on its workflow.
+     */
+    problem: null | string;
+    lastCheckedAt: null | string;
+    nextCheckAt: null | string;
+    checking: boolean;
+    /**
+     * The workflows that read the mailbox or have mail waiting from it.
+     */
+    workflows: Array<MailWorkflowItem>;
+};
+
 /**
  * What an Email received workflow's mail is waiting for.
  */
@@ -1282,8 +1304,40 @@ export type MailStatus = {
      * Why no new mail comes in: `mailbox_reset` until the owner continues from now, `sign_in_paused` until the connection is fixed, or the last check's error code.
      */
     problem: null | string;
+    /**
+     * The mailbox the workflow reads, or null while it's off.
+     */
     connectionId: null | string;
+    /**
+     * The last check that read the mailbox, or null before the first one for this workflow.
+     */
     lastCheckedAt: null | string;
+    /**
+     * Null while no check is planned.
+     */
+    nextCheckAt: null | string;
+    /**
+     * When a check last found a matching email, or null when none has since the workflow was turned on.
+     */
+    lastMatchAt: null | string;
+    /**
+     * Whether a check is queued or running.
+     */
+    checking: boolean;
+};
+
+export type MailWorkflowItem = {
+    workflowId: string;
+    name: string;
+    enabled: boolean;
+    /**
+     * The folder it reads, or null while it's off.
+     */
+    folder: null | string;
+    waiting: number;
+    failed: number;
+    problem: null | string;
+    lastMatchAt: null | string;
 };
 
 export type Me = {
@@ -1412,6 +1466,20 @@ export type PasskeySignInRequest = {
     credential: JsonElement;
 };
 
+export type PendingEmailItem = {
+    id: string;
+    state: 'waiting' | 'failed';
+    receivedAt: null | string;
+    size: number;
+    attempts: number;
+    /**
+     * When it's tried again after an error. Null when it isn't, or when it hasn't been tried.
+     */
+    nextAttemptAt: null | string;
+    errorCode: null | string;
+    errorMessage: null | string;
+};
+
 export type PresetItem = {
     id: string;
     name: string;
@@ -1433,6 +1501,38 @@ export type PresetItem = {
     setup: null | string;
     capabilities: null | Array<string>;
     group: null | string;
+};
+
+export type PreviewedEmailItem = {
+    /**
+     * What to test the workflow with.
+     */
+    id: string;
+    receivedAt: null | string;
+    from: null | string;
+    fromName: null | string;
+    subject: string;
+    /**
+     * How many attachments, or null when the mail server can't tell.
+     */
+    attachments: null | number;
+    size: number;
+    /**
+     * Whether it would start a run if it arrived now. Null when only downloading it could tell.
+     */
+    matches: null | boolean;
+    /**
+     * The filters it passes.
+     */
+    passed: Array<'from' | 'to' | 'subject' | 'attachments'>;
+    /**
+     * The filters it doesn't pass.
+     */
+    missed: Array<'from' | 'to' | 'subject' | 'attachments'>;
+    /**
+     * Why it can't start a run whatever the filters say.
+     */
+    problem: 'sent_by_avenvail' | 'too_large' | 'unreadable' | null;
 };
 
 /**
@@ -2204,6 +2304,10 @@ export type TestRequest = {
      * For a webhook trigger: the request body the test pretends to receive.
      */
     body?: unknown;
+    /**
+     * For an Email received trigger: the id of a previewed email, to fetch it from the mailbox and test with it.
+     */
+    email?: null | string;
 };
 
 export type TestStarted = {
@@ -8717,117 +8821,6 @@ export type DisableWorkflowResponses = {
 
 export type DisableWorkflowResponse = DisableWorkflowResponses[keyof DisableWorkflowResponses];
 
-export type DiscardWorkflowMailData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: {
-        failed?: boolean;
-    };
-    url: '/api/v1/workflows/{id}/mail';
-};
-
-export type DiscardWorkflowMailErrors = {
-    /**
-     * Not signed in, or the token is missing or revoked.
-     */
-    401: Problem;
-    /**
-     * The session or token may not do this.
-     */
-    403: Problem;
-    /**
-     * Problem Details with a stable `code`.
-     */
-    default: Problem;
-};
-
-export type DiscardWorkflowMailError = DiscardWorkflowMailErrors[keyof DiscardWorkflowMailErrors];
-
-export type DiscardWorkflowMailResponses = {
-    /**
-     * OK
-     */
-    200: MailStatus;
-};
-
-export type DiscardWorkflowMailResponse = DiscardWorkflowMailResponses[keyof DiscardWorkflowMailResponses];
-
-export type GetWorkflowMailData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/workflows/{id}/mail';
-};
-
-export type GetWorkflowMailErrors = {
-    /**
-     * Not signed in, or the token is missing or revoked.
-     */
-    401: Problem;
-    /**
-     * The session or token may not do this.
-     */
-    403: Problem;
-    /**
-     * Problem Details with a stable `code`.
-     */
-    default: Problem;
-};
-
-export type GetWorkflowMailError = GetWorkflowMailErrors[keyof GetWorkflowMailErrors];
-
-export type GetWorkflowMailResponses = {
-    /**
-     * OK
-     */
-    200: MailStatus;
-};
-
-export type GetWorkflowMailResponse = GetWorkflowMailResponses[keyof GetWorkflowMailResponses];
-
-export type ContinueWorkflowMailData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/workflows/{id}/mail/continue';
-};
-
-export type ContinueWorkflowMailErrors = {
-    /**
-     * Not signed in, or the token is missing or revoked.
-     */
-    401: Problem;
-    /**
-     * The session or token may not do this.
-     */
-    403: Problem;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Problem Details with a stable `code`.
-     */
-    default: Problem;
-};
-
-export type ContinueWorkflowMailError = ContinueWorkflowMailErrors[keyof ContinueWorkflowMailErrors];
-
-export type ContinueWorkflowMailResponses = {
-    /**
-     * OK
-     */
-    200: MailStatus;
-};
-
-export type ContinueWorkflowMailResponse = ContinueWorkflowMailResponses[keyof ContinueWorkflowMailResponses];
-
 export type AllowWorkflowAssistantsData = {
     body: AllowAssistantsRequest;
     path: {
@@ -9146,6 +9139,342 @@ export type DeleteWorkflowRunHistoryResponses = {
 };
 
 export type DeleteWorkflowRunHistoryResponse = DeleteWorkflowRunHistoryResponses[keyof DeleteWorkflowRunHistoryResponses];
+
+export type DiscardWorkflowMailData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        failed?: boolean;
+        email?: string;
+    };
+    url: '/api/v1/workflows/{id}/mail';
+};
+
+export type DiscardWorkflowMailErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type DiscardWorkflowMailError = DiscardWorkflowMailErrors[keyof DiscardWorkflowMailErrors];
+
+export type DiscardWorkflowMailResponses = {
+    /**
+     * OK
+     */
+    200: MailStatus;
+};
+
+export type DiscardWorkflowMailResponse = DiscardWorkflowMailResponses[keyof DiscardWorkflowMailResponses];
+
+export type GetWorkflowMailData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{id}/mail';
+};
+
+export type GetWorkflowMailErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetWorkflowMailError = GetWorkflowMailErrors[keyof GetWorkflowMailErrors];
+
+export type GetWorkflowMailResponses = {
+    /**
+     * OK
+     */
+    200: MailStatus;
+};
+
+export type GetWorkflowMailResponse = GetWorkflowMailResponses[keyof GetWorkflowMailResponses];
+
+export type ContinueWorkflowMailData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{id}/mail/continue';
+};
+
+export type ContinueWorkflowMailErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ContinueWorkflowMailError = ContinueWorkflowMailErrors[keyof ContinueWorkflowMailErrors];
+
+export type ContinueWorkflowMailResponses = {
+    /**
+     * OK
+     */
+    200: MailStatus;
+};
+
+export type ContinueWorkflowMailResponse = ContinueWorkflowMailResponses[keyof ContinueWorkflowMailResponses];
+
+export type CheckWorkflowMailData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{id}/mail/check';
+};
+
+export type CheckWorkflowMailErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CheckWorkflowMailError = CheckWorkflowMailErrors[keyof CheckWorkflowMailErrors];
+
+export type CheckWorkflowMailResponses = {
+    /**
+     * OK
+     */
+    200: MailStatus;
+};
+
+export type CheckWorkflowMailResponse = CheckWorkflowMailResponses[keyof CheckWorkflowMailResponses];
+
+export type RetryWorkflowMailData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        email?: string;
+    };
+    url: '/api/v1/workflows/{id}/mail/retry';
+};
+
+export type RetryWorkflowMailErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type RetryWorkflowMailError = RetryWorkflowMailErrors[keyof RetryWorkflowMailErrors];
+
+export type RetryWorkflowMailResponses = {
+    /**
+     * OK
+     */
+    200: MailStatus;
+};
+
+export type RetryWorkflowMailResponse = RetryWorkflowMailResponses[keyof RetryWorkflowMailResponses];
+
+export type ListWorkflowMailData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{id}/mail/emails';
+};
+
+export type ListWorkflowMailErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListWorkflowMailError = ListWorkflowMailErrors[keyof ListWorkflowMailErrors];
+
+export type ListWorkflowMailResponses = {
+    /**
+     * OK
+     */
+    200: ItemListOfPendingEmailItem;
+};
+
+export type ListWorkflowMailResponse = ListWorkflowMailResponses[keyof ListWorkflowMailResponses];
+
+export type PreviewWorkflowMailData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{id}/mail/preview';
+};
+
+export type PreviewWorkflowMailErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Unprocessable Entity
+     */
+    422: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type PreviewWorkflowMailError = PreviewWorkflowMailErrors[keyof PreviewWorkflowMailErrors];
+
+export type PreviewWorkflowMailResponses = {
+    /**
+     * OK
+     */
+    200: ItemListOfPreviewedEmailItem;
+};
+
+export type PreviewWorkflowMailResponse = PreviewWorkflowMailResponses[keyof PreviewWorkflowMailResponses];
+
+export type GetConnectionMailboxData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/connections/{id}/mailbox';
+};
+
+export type GetConnectionMailboxErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetConnectionMailboxError = GetConnectionMailboxErrors[keyof GetConnectionMailboxErrors];
+
+export type GetConnectionMailboxResponses = {
+    /**
+     * OK
+     */
+    200: MailboxStatus;
+};
+
+export type GetConnectionMailboxResponse = GetConnectionMailboxResponses[keyof GetConnectionMailboxResponses];
+
+export type CheckConnectionMailboxData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/connections/{id}/mailbox/check';
+};
+
+export type CheckConnectionMailboxErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CheckConnectionMailboxError = CheckConnectionMailboxErrors[keyof CheckConnectionMailboxErrors];
+
+export type CheckConnectionMailboxResponses = {
+    /**
+     * OK
+     */
+    200: MailboxStatus;
+};
+
+export type CheckConnectionMailboxResponse = CheckConnectionMailboxResponses[keyof CheckConnectionMailboxResponses];
 
 export type DeleteWorkflowWebhookData = {
     body?: never;

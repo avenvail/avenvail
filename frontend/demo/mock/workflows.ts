@@ -7,6 +7,7 @@ import { waitInputTime } from '~/utils/dates'
 import { upgradeWorkflowDefinition } from '~/utils/workflowUpgrade'
 import { definitionZones, isTerminal, mayStart, nodeOf, startRun, startRunAsync, triggerAccepts } from './engine'
 import { notFound, on, Problem, query, unavailable } from './http'
+import { checkTimes, emailValues, noChecks, previewEmails } from './mailbox'
 import { chosenResources, libraryTemplates, templateCatalog } from './templates'
 import type { LibraryTemplate } from './templates'
 import { requireFile } from './views'
@@ -232,8 +233,12 @@ export async function backfill(store: DemoStore) {
 	store.state.runs.sort((a, b) => b.run.createdAt.localeCompare(a.run.createdAt))
 }
 
-/** The demo has no mailbox to read, so no mail ever waits. */
-const noMail: Api.MailStatus = { waiting: 0, failed: 0, problem: null, connectionId: null, lastCheckedAt: null }
+/** The demo has no mailbox to read, so no mail ever arrives or waits. */
+function mailStatus(store: DemoStore, id: unknown): Api.MailStatus {
+	const { workflow, published } = findWorkflow(store, id as string)
+	const connection = workflow.enabled && published ? parseDefinition(published).trigger.settings?.connection as { id?: string } | undefined : undefined
+	return { waiting: 0, failed: 0, problem: null, connectionId: connection?.id ?? null, ...(connection ? checkTimes(store.now()) : noChecks), lastMatchAt: null, checking: false }
+}
 
 export function workflowHandlers(store: DemoStore): HttpHandler[] {
 	return [
@@ -356,8 +361,17 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 			changed(store, workflow)
 			return item(store, workflow)
 		}),
-		on(H.handleGetWorkflowMail, () => noMail),
-		on(H.handleDiscardWorkflowMail, () => noMail),
+		on(H.handleGetWorkflowMail, ({ params }) => mailStatus(store, params.id)),
+		on(H.handleDiscardWorkflowMail, ({ params }) => mailStatus(store, params.id)),
+		on(H.handleRetryWorkflowMail, ({ params }) => mailStatus(store, params.id)),
+		on(H.handleCheckWorkflowMail, ({ params }) => mailStatus(store, params.id)),
+		on(H.handleListWorkflowMail, () => ({ items: [] })),
+		on(H.handlePreviewWorkflowMail, ({ params }) => {
+			const workflow = findWorkflow(store, params.id)
+			const settings = parseDefinition(workflow.draft ?? workflow.published).trigger.settings ?? {}
+			if (!settings.connection || !settings.folder) throw new Problem(422, 'mail_preview_trigger_invalid', 'Fill in the trigger\'s settings before previewing emails.')
+			return { items: previewEmails(settings, store.now()) }
+		}),
 		on(H.handleContinueWorkflowMail, () => {
 			throw new Problem(409, 'mail_not_stopped', 'This workflow is already reading new mail.')
 		}),
@@ -379,7 +393,9 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 			if (issues.some(i => i.severity === 'error')) throw new Problem(400, 'workflow_invalid', 'Fix the problems first.', { issues })
 			const body = await request.json()
 			const file = body.fileId ? requireFile(store, body.fileId) : null
-			const run = startRun(store, workflow, definition, file, { test: true, externalProcessing: !!body.externalProcessing, externalMutations: !!body.externalMutations, tagId: body.tagId, trigger: body.body === undefined ? undefined : { body: body.body } })
+			const email = body.email ? emailValues(store.now(), body.email) : null
+			if (body.email && !email) throw new Problem(400, 'test_email_unknown', 'Choose the email from the list again.')
+			const run = startRun(store, workflow, definition, file, { test: true, externalProcessing: !!body.externalProcessing, externalMutations: !!body.externalMutations, tagId: body.tagId, trigger: email ?? (body.body === undefined ? undefined : { body: body.body }) })
 			return { runId: run.run.id }
 		}),
 		on(H.handleListWorkflowRuns, ({ params }) => ({ items: store.state.runs.filter(r => r.run.workflowId === params.id).map(runItem) })),

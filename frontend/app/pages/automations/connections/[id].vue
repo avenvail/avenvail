@@ -87,6 +87,13 @@
 					<TranscriptionModelManager :key="`${item.id}:${item.revision}`" :connection-id="item.id" />
 				</section>
 
+				<section v-if="isMailbox" id="mailbox" class="space-y-3 scroll-mt-4" data-testid="connection-mailbox">
+					<h2 class="text-highlighted font-semibold">
+						{{ t('automations.mail.title') }}
+					</h2>
+					<ConnectionsMailboxStatus :key="item.revision" :connection-id="item.id" :tested-at="item.lastTest?.at" />
+				</section>
+
 				<section id="usage" class="space-y-3 scroll-mt-4" data-testid="connection-usage">
 					<h2 class="text-highlighted font-semibold">
 						{{ t('connections.detail.usage') }}
@@ -217,6 +224,7 @@ const type = computed(() => item.value ? store.type(item.value.typeId) : undefin
 const isAi = computed(() => !!item.value?.provides.some(p => p.id === 'ai.chat'))
 const transcribes = computed(() => !!item.value?.provides.some(p => p.id === 'transcription'))
 const managesModels = computed(() => item.value?.typeId === 'avenvail.transcription.worker')
+const isMailbox = computed(() => !!item.value?.provides.some(p => p.id === 'inbox'))
 const hosting = computed(() => item.value ? hostingFor(item.value.endpoint, item.value.hosting) : null)
 const breadcrumb = computed(() => [
 	{ label: t('nav.connections'), to: '/automations/connections' },
@@ -353,6 +361,7 @@ const more = computed<DropdownMenuItem[][]>(() => demo
 const sections = computed(() => [
 	{ id: 'configuration', label: t('connections.detail.configuration') },
 	...(isAi.value || managesModels.value ? [{ id: 'models', label: t('connections.detail.models') }] : []),
+	...(isMailbox.value ? [{ id: 'mailbox', label: t('automations.mail.title') }] : []),
 	{ id: 'usage', label: t('connections.detail.usage') },
 	{ id: 'workflows', label: t('connections.detail.workflows') },
 ])

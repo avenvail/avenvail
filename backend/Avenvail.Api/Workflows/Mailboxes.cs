@@ -44,6 +44,8 @@ public sealed class EmailCursor
     /// <summary>The folder's UIDVALIDITY, or null until the first check finds the end of the folder.</summary>
     public uint? Validity { get; set; }
     public uint Uid { get; set; }
+    /// <summary>When a check last found an email the workflow runs on.</summary>
+    public DateTime? MatchedAt { get; set; }
     /// <summary>Why the folder can't be read. <see cref="Reset"/> stops the workflow until its owner continues from now; anything else is tried again.</summary>
     public string? ErrorCode { get; set; }
 
@@ -175,7 +177,7 @@ public sealed class MailboxScheduler(AvenvailDbContext db, JobQueue queue, Mailb
             {
                 continue;
             }
-            var job = await queue.EnqueueAsync(MailboxCheckJob.Type, new MailboxCheckJob.Payload(item.Id), $"mailbox:{item.Id}", ct: ct);
+            var job = await queue.EnqueueAsync(MailboxCheckJob.Type, new MailboxCheckJob.Payload(item.Id), MailboxCheckJob.Key(item.Id), ct: ct);
             Busy |= job.State == JobState.Running;
             queued++;
         }
@@ -245,6 +247,7 @@ public sealed class MailboxScheduler(AvenvailDbContext db, JobQueue queue, Mailb
         cursor.Account = null;
         cursor.Validity = null;
         cursor.Uid = 0;
+        cursor.MatchedAt = null;
         cursor.ErrorCode = null;
     }
 
@@ -254,9 +257,49 @@ public sealed class MailboxScheduler(AvenvailDbContext db, JobQueue queue, Mailb
     /// <summary>Forgets the workflow's place, so that turning it on again starts from then. Mail already waiting is kept.</summary>
     public Task StopAsync(Guid workflowId, CancellationToken ct) => db.Set<EmailCursor>().Where(c => c.WorkflowId == workflowId).ExecuteDeleteAsync(ct);
 
-    /// <summary>Removes the workflow's waiting and failed mail, or only one of them. Runs that already started go on.</summary>
-    public Task DiscardAsync(Guid workflowId, PendingEmailState? state, CancellationToken ct) =>
-        db.Set<PendingEmail>().Where(p => p.WorkflowId == workflowId && (state == null || p.State == state)).ExecuteDeleteAsync(ct);
+    /// <summary>Removes the workflow's waiting and failed mail, only one of them, or one email. Runs that already started go on.</summary>
+    public Task DiscardAsync(Guid workflowId, PendingEmailState? state, Guid? emailId, CancellationToken ct) =>
+        db.Set<PendingEmail>().Where(p => p.WorkflowId == workflowId && (state == null || p.State == state) && (emailId == null || p.Id == emailId)).ExecuteDeleteAsync(ct);
+
+    /// <summary>
+    /// Puts failed mail back on the waiting list, or tries one email again whatever its state. It keeps the version it was
+    /// found with, and waits when the workflow is off. Returns how many emails that was.
+    /// </summary>
+    public async Task<int> RetryAsync(Guid workflowId, Guid? emailId, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var emails = db.Set<PendingEmail>().Where(p => p.WorkflowId == workflowId && (emailId == null ? p.State == PendingEmailState.Failed : p.Id == emailId));
+        var connections = await emails.Select(p => p.ConnectionId).Distinct().ToListAsync(ct);
+        var count = await emails.ExecuteUpdateAsync(s => s
+            .SetProperty(p => p.State, PendingEmailState.Waiting)
+            .SetProperty(p => p.Attempts, 0)
+            .SetProperty(p => p.NextAttemptAt, now)
+            .SetProperty(p => p.ErrorCode, (string?)null)
+            .SetProperty(p => p.ErrorMessage, (string?)null), ct);
+        foreach (var connection in connections)
+        {
+            await CheckSoonAsync(connection, now, ct);
+        }
+        signal.Wake();
+        return count;
+    }
+
+    /// <summary>Queues a check now, unless one is queued or running already.</summary>
+    /// <returns>Why there is nothing to check, or null.</returns>
+    public async Task<string?> CheckNowAsync(Guid connectionId, CancellationToken ct)
+    {
+        await SyncAsync(DateTime.UtcNow, ct);
+        if (await db.Set<Mailbox>().AnyAsync(m => m.ConnectionId == connectionId && m.PausedAt != null, ct))
+        {
+            return "mail_sign_in_paused";
+        }
+        if (!await db.Set<EmailCursor>().AnyAsync(c => c.ConnectionId == connectionId && c.ErrorCode != EmailCursor.Reset, ct))
+        {
+            return "mail_not_read";
+        }
+        await queue.EnqueueAsync(MailboxCheckJob.Type, new MailboxCheckJob.Payload(connectionId), MailboxCheckJob.Key(connectionId), ct: ct);
+        return null;
+    }
 
     /// <summary>Takes up a workflow stopped by <see cref="EmailCursor.Reset"/> with mail that arrives from now on. Returns whether it was stopped.</summary>
     public async Task<bool> ContinueFromNowAsync(Guid workflowId, CancellationToken ct)
@@ -301,6 +344,9 @@ public sealed class MailboxCheckJob(
     private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromHours(6);
 
     public sealed record Payload(Guid ConnectionId);
+
+    /// <summary>One check of a connection is queued or running at a time.</summary>
+    public static string Key(Guid connectionId) => $"mailbox:{connectionId}";
 
     private WorkflowEngineOptions Options => options.Value.Workflows;
 
@@ -516,6 +562,7 @@ public sealed class MailboxCheckJob(
                 .SetProperty(c => c.Account, (string?)null)
                 .SetProperty(c => c.Validity, (uint?)null)
                 .SetProperty(c => c.Uid, 0u)
+                .SetProperty(c => c.MatchedAt, (DateTime?)null)
                 .SetProperty(c => c.ErrorCode, (string?)null), ct);
         }
         await left.ExecuteUpdateAsync(s => s
@@ -598,11 +645,13 @@ public sealed class MailboxCheckJob(
             .Where(p => p.WorkflowId == cursor.WorkflowId && p.ConnectionId == cursor.ConnectionId && p.Account == account && p.Folder == cursor.Folder
                 && p.Validity == page.Next.Validity && p.Uid > cursor.Uid)
             .Select(p => p.Uid).ToHashSetAsync(ct);
+        var matched = false;
         foreach (var message in page.Messages.Where(m => m.Position.Uid > cursor.Uid && m.ServerMark != serverMark && known.Add(m.Position.Uid)))
         {
             if (EmailReceivedTrigger.MatchesHeaders(settings, message.From, message.To.Concat(message.Cc), message.Subject))
             {
                 db.Add(Pending(message.Position, message));
+                matched = true;
             }
         }
         foreach (var position in page.Unreadable.Where(p => p.Uid > cursor.Uid && known.Add(p.Uid)))
@@ -612,6 +661,11 @@ public sealed class MailboxCheckJob(
             pending.ErrorCode = "message_unreadable";
             pending.ErrorMessage = "The mail server can't give this message in a readable form.";
             db.Add(pending);
+        }
+        if (matched)
+        {
+            var now = DateTime.UtcNow;
+            await db.Set<EmailCursor>().Where(c => c.Id == cursor.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.MatchedAt, now), ct);
         }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -725,7 +779,10 @@ public sealed class MailboxCheckJob(
 
     /// <summary>The same for the same message of the same mailbox, so it starts the workflow once.</summary>
     private static Guid EventId(PendingEmail pending) =>
-        TriggerFiles.EventId(pending.WorkflowId, string.Create(CultureInfo.InvariantCulture, $"mail:{pending.ConnectionId:N}:{pending.Account}:{pending.Folder}:{pending.Validity}:{pending.Uid}"));
+        EventId(pending.WorkflowId, pending.ConnectionId, pending.Account, pending.Folder, new InboxPosition(pending.Validity, pending.Uid));
+
+    internal static Guid EventId(Guid workflowId, Guid connectionId, string account, string folder, InboxPosition message) =>
+        TriggerFiles.EventId(workflowId, string.Create(CultureInfo.InvariantCulture, $"mail:{connectionId:N}:{account}:{folder}:{message.Validity}:{message.Uid}"));
 
     private Task TriedAsync(PendingEmail pending, string code, string message, bool again, CancellationToken ct)
     {

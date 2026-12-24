@@ -42,4 +42,16 @@ describe('TestDialog', () => {
 		await wrapper.setProps({ needsFile: false, sampleEmail: true })
 		expect(chosen()).toBe('sample')
 	})
+
+	it('starts with an email picked from the mailbox, with nothing allowed outside', async () => {
+		wrapper = await mount({ needsFile: false, sampleEmail: true, external: { processing: true, mutations: true } })
+		await wrapper.setProps({ mailboxEmail: { id: '7.1..k', subject: 'Your bill', receivedAt: '2026-11-03T09:30:00Z', from: null, fromName: null, attachments: 0, size: 1000, matches: true, passed: [], missed: [], problem: null } })
+		expect(chosen()).toBe('mailbox')
+		document.body.querySelector<HTMLFormElement>('#workflow-test')!.requestSubmit()
+		await nextTick()
+		expect(wrapper.emitted('start')).toEqual([[null, null, { externalProcessing: false, externalMutations: false }, undefined, '7.1..k']])
+
+		await wrapper.setProps({ mailboxEmail: null })
+		expect(chosen()).toBe('sample')
+	})
 })

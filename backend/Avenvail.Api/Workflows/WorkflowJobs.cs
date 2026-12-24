@@ -131,10 +131,11 @@ public sealed class WorkflowStarter(
     /// <param name="receivedAt">When the mailbox received it, or null for the date the message gives.</param>
     /// <param name="eventId">The same for the same message, so a repeat starts nothing.</param>
     /// <param name="claim">Takes the message off its waiting list, in the transaction that adds the run. False when it's no longer there.</param>
+    /// <param name="anyEmail">Run on the message even when the trigger's filters don't let it through.</param>
     /// <exception cref="NodeException">The message can't be read, or is past a limit. The error never quotes it.</exception>
     public async Task<Started> StartEmailAsync(
         Workflow workflow, LoadedRevision revision, Func<Stream, CancellationToken, Task> copyTo, DateTime? receivedAt, Guid? eventId, TestSwitches? test, CancellationToken ct,
-        Func<CancellationToken, Task<bool>>? claim = null)
+        Func<CancellationToken, Task<bool>>? claim = null, bool anyEmail = false)
     {
         if (await RefusalAsync(workflow, null, eventId, ct) is { } refused)
         {
@@ -170,7 +171,7 @@ public sealed class WorkflowStarter(
                 }
                 email = EmailReader.Read(file, limit, EmailReceivedTrigger.MaxTextBytes, ct);
             }
-            if (!EmailReceivedTrigger.Matches(EmailReceivedTrigger.Read(revision.Definition.Trigger.Settings), email))
+            if (!anyEmail && !EmailReceivedTrigger.Matches(EmailReceivedTrigger.Read(revision.Definition.Trigger.Settings), email))
             {
                 return new Started(StartOutcome.Filtered, null);
             }
@@ -507,6 +508,7 @@ public static class WorkflowServiceCollectionExtensions
         services.AddJob<MailboxCheckJob>(MailboxCheckJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
         services.AddSingleton<MailboxSignal>();
         services.AddScoped<MailboxScheduler>();
+        services.AddScoped<MailboxReader>();
         services.AddHostedService<MailboxService>();
         services.AddScoped<StagingAccounting>();
         services.AddScoped<ContentInspection>();

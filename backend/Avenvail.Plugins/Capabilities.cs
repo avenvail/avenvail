@@ -194,6 +194,12 @@ public interface IEmailInboxClient
     Task<InboxPage> ReadHeadersAsync(string folder, InboxPosition after, int limit, CancellationToken ct);
 
     /// <summary>
+    /// The headers of the folder's last <paramref name="limit"/> messages, newest first, with their
+    /// <see cref="InboxHeaders.Body"/>. At most <see cref="InboxPage.MaxMessages"/>.
+    /// </summary>
+    Task<InboxPage> ReadRecentAsync(string folder, int limit, CancellationToken ct);
+
+    /// <summary>
     /// Copies one whole message, exactly as the server stores it, in parts so that it's never held in memory. Fails with
     /// <c>message_too_large</c> past <paramref name="maxBytes"/>, <c>message_missing</c> or <c>mailbox_reset</c>.
     /// </summary>
@@ -232,7 +238,18 @@ public sealed record InboxHeaders(
     DateTimeOffset? ReceivedAt,
     string? MessageId,
     long Size,
-    string? ServerMark = null);
+    string? ServerMark = null)
+{
+    /// <summary>What the message is made of. Null when it wasn't asked for, or when the server can't tell.</summary>
+    public InboxPart? Body { get; init; }
+}
+
+/// <summary>A part of a message as the server describes it, without its content.</summary>
+/// <param name="Name">The name the sender gave it. It's untrusted: it may hold paths or control characters.</param>
+/// <param name="Attachment">The sender marked it as an attachment.</param>
+/// <param name="Size">The encoded size the server states, in bytes.</param>
+/// <param name="Parts">The parts inside a multipart. An attached email is one part.</param>
+public sealed record InboxPart(string MimeType, string? Name, bool Attachment, string? ContentId, long Size, IReadOnlyList<InboxPart> Parts);
 
 /// <summary>
 /// File content to send. The receiver of this value opens the stream, reads it and disposes it; it may open it more

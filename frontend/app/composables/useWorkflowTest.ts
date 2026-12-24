@@ -41,11 +41,11 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 		return { processing: nodes.some(n => n?.externalProcessing), mutations: nodes.some(n => n?.externalMutation) }
 	})
 
-	async function start(fileId: string | null, tagId: string | null, switches: TestSwitches, body?: unknown) {
+	async function start(fileId: string | null, tagId: string | null, switches: TestSwitches, body?: unknown, email?: string) {
 		testing.value = true
 		try {
 			await o.flush()
-			const { runId } = (await Api.testWorkflow({ path: { id: o.id() }, body: { fileId, tagId, ...switches, body } })).data
+			const { runId } = (await Api.testWorkflow({ path: { id: o.id() }, body: { fileId, tagId, ...switches, body, email } })).data
 			o.onStarted()
 			live.cancel()
 			await poll(runId)

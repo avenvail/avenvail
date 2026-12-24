@@ -298,7 +298,25 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
             {
                 return new InboxPage([], after, false);
             }
-            return await ReadPageAsync(folder, after, chosen, waiting.Count > chosen.Count, ct);
+            return await ReadPageAsync(folder, after, chosen, waiting.Count > chosen.Count, structure: false, ct);
+        }
+
+        public async Task<InboxPage> ReadRecentAsync(string folder, int limit, CancellationToken ct)
+        {
+            limit = Math.Clamp(limit, 1, InboxPage.MaxMessages);
+            var (validity, count, chosen) = await RunAsync(async (imap, token) =>
+            {
+                var opened = await ExamineAsync(imap, folder, null, token, refresh: true);
+                var last = opened.Count == 0 ? [] : await opened.FetchAsync(Math.Max(0, opened.Count - limit), -1, MessageSummaryItems.UniqueId, token);
+                return (opened.UidValidity, opened.Count, last.Select(s => s.UniqueId).Where(u => u.IsValid).OrderByDescending(u => u.Id).Take(limit).ToList());
+            }, ct);
+            var start = new InboxPosition(validity, 0);
+            if (chosen.Count == 0)
+            {
+                return new InboxPage([], start, false);
+            }
+            var page = await ReadPageAsync(folder, start, chosen, count > chosen.Count, structure: true, ct);
+            return page with { Messages = [.. page.Messages.Reverse()], Next = new InboxPosition(validity, chosen[0].Id) };
         }
 
         /// <summary>
@@ -306,7 +324,8 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
         /// One is unreadable only when it fails twice while the server gives another message's headers; otherwise the
         /// server is at fault, and the call fails. After many failures the page ends early.
         /// </summary>
-        private async Task<InboxPage> ReadPageAsync(string folder, InboxPosition after, List<UniqueId> chosen, bool more, CancellationToken ct)
+        /// <param name="structure">Also ask what the messages are made of. A message whose structure can't be read is listed without it.</param>
+        private async Task<InboxPage> ReadPageAsync(string folder, InboxPosition after, List<UniqueId> chosen, bool more, bool structure, CancellationToken ct)
         {
             var messages = new List<InboxHeaders>();
             var unreadable = new List<InboxPosition>();
@@ -316,7 +335,7 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
             {
                 try
                 {
-                    messages.AddRange(await FetchHeadersAsync(folder, after.Validity, part, ct));
+                    messages.AddRange(await FetchHeadersAsync(folder, after.Validity, part, structure, ct));
                 }
                 catch (NodeException e) when (e.Code is "response_too_large" or "provider_error" or "connection_lost")
                 {
@@ -356,7 +375,7 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
             {
                 try
                 {
-                    return await FetchHeadersAsync(folder, after.Validity, uids, ct);
+                    return await FetchHeadersAsync(folder, after.Validity, uids, structure: false, ct);
                 }
                 catch (NodeException e) when (e.Code is "response_too_large" or "provider_error" or "connection_lost")
                 {
@@ -381,15 +400,31 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
                 (await (await ExamineAsync(imap, folder, after.Validity, token)).FetchAsync([uid], MessageSummaryItems.UniqueId, token)).Any(s => s.UniqueId == uid), ct);
         }
 
-        private Task<List<InboxHeaders>> FetchHeadersAsync(string folder, uint validity, List<UniqueId> uids, CancellationToken ct) => RunAsync(async (imap, token) =>
+        private Task<List<InboxHeaders>> FetchHeadersAsync(string folder, uint validity, List<UniqueId> uids, bool structure, CancellationToken ct) => RunAsync(async (imap, token) =>
         {
             var opened = await ExamineAsync(imap, folder, validity, token);
             var summaries = await opened.FetchAsync(uids, new FetchRequest(
-                MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.InternalDate | MessageSummaryItems.Size, [Capabilities.Email.ServerMarkHeader]), token);
+                MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.InternalDate | MessageSummaryItems.Size
+                    | (structure ? MessageSummaryItems.BodyStructure : MessageSummaryItems.None), [Capabilities.Email.ServerMarkHeader]), token);
             return summaries.Where(s => s.UniqueId.IsValid).Select(s => new InboxHeaders(
                 new InboxPosition(validity, s.UniqueId.Id), Addresses(s.Envelope?.From), Addresses(s.Envelope?.To), Addresses(s.Envelope?.Cc),
-                s.Envelope?.Subject ?? "", s.InternalDate, s.Envelope?.MessageId, s.Size ?? 0, s.Headers?[Capabilities.Email.ServerMarkHeader]?.Trim())).ToList();
+                s.Envelope?.Subject ?? "", s.InternalDate, s.Envelope?.MessageId, s.Size ?? 0, s.Headers?[Capabilities.Email.ServerMarkHeader]?.Trim())
+            {
+                Body = s.Body is { } body ? Part(body, 0) : null,
+            }).ToList();
         }, ct);
+
+        private const int MaxPartDepth = 32;
+
+        private static InboxPart Part(BodyPart part, int depth) => part switch
+        {
+            BodyPartMultipart multipart => new(MimeType(part), null, false, null, 0, depth == MaxPartDepth ? [] : [.. multipart.BodyParts.Select(p => Part(p, depth + 1))]),
+            BodyPartBasic basic => new(MimeType(part),
+                new[] { basic.ContentDisposition?.FileName, basic.ContentType?.Name }.FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)), basic.IsAttachment, basic.ContentId, basic.Octets, []),
+            _ => new(MimeType(part), null, false, null, 0, []),
+        };
+
+        private static string MimeType(BodyPart part) => part.ContentType?.MimeType.ToLowerInvariant() ?? "application/octet-stream";
 
         public async Task<long> CopyMessageAsync(string folder, InboxPosition message, Stream destination, long maxBytes, CancellationToken ct)
         {
@@ -429,7 +464,8 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
         }
 
         /// <summary>The folder, opened read-only (EXAMINE). <paramref name="refresh"/> picks up new mail when it was already open.</summary>
-        private static async Task<IMailFolder> ExamineAsync(ImapClient imap, string path, uint validity, CancellationToken ct, bool refresh = false)
+        /// <param name="validity">The numbering the caller knows, or null for whatever the folder has.</param>
+        private static async Task<IMailFolder> ExamineAsync(ImapClient imap, string path, uint? validity, CancellationToken ct, bool refresh = false)
         {
             var folder = await imap.GetFolderAsync(path, ct);
             if (!folder.IsOpen)
@@ -440,7 +476,7 @@ public sealed class ImapConnectionType : IConnectionType<ImapConnection.Settings
             {
                 await imap.NoOpAsync(ct);
             }
-            return folder.UidValidity == validity
+            return validity is null || folder.UidValidity == validity
                 ? folder
                 : throw Failed("mailbox_reset", "The mail server renumbered the messages in this folder.", retryable: false);
         }

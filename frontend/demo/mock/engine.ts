@@ -2,6 +2,7 @@ import type * as Api from '~/api/generated'
 import { fromDate, parseDate, parseDateTime, parseDuration, toCalendarDate } from '@internationalized/date'
 import type { DemoFile, DemoStore, EventOrigin } from './store'
 import { addTag, setField } from './library'
+import { attachmentsOf, emailValues, mimeMatches } from './mailbox'
 import { fold, typeOf, words } from './search'
 import { simulatedInDemo } from '~/utils/demo'
 import { defaultHistory, startsFromEmail } from '~/utils/workflow'
@@ -405,13 +406,14 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 			return { port: 'next', outputs: { text: found, preview: found.slice(0, 500), hasText: true, document: { simulated: true } } }
 		}
 		case 'avenvail.documents.save-email-attachments': {
-			const reasonFor = (a: typeof sampleAttachments[number]) => a.size < Number(settings.minSizeKb ?? 0) * 1024
+			const attachments = attachmentsOf(settings.content)
+			const reasonFor = (a: typeof attachments[number]) => a.size < Number(settings.minSizeKb ?? 0) * 1024
 				? 'too-small'
 				: a.size > (Number(settings.maxSizeMb) || Infinity) * 1024 * 1024
 					? 'too-large'
 					: mimeMatches((settings.fileTypes as string[] | null) ?? [], a.mimeType) ? null : 'file-type'
-			const files = sampleAttachments.filter(a => !reasonFor(a)).map((a, i) => ({ id: `sample-attachment-${i + 1}`, ...a }))
-			const skipped = sampleAttachments.filter(reasonFor).map(a => ({ name: a.name, reason: reasonFor(a) }))
+			const files = attachments.filter(a => !reasonFor(a)).map((a, i) => ({ id: `sample-attachment-${i + 1}`, ...a }))
+			const skipped = attachments.filter(reasonFor).map(a => ({ name: a.name, reason: reasonFor(a) }))
 			return { port: files.length ? 'next' : 'none-found', outputs: { files, count: files.length, skipped } }
 		}
 		case 'avenvail.core.already-in-library':
@@ -593,13 +595,6 @@ const testUploads: [string, string][] = [
 	['photos.zip', 'application/zip'],
 ]
 
-function mimeMatches(types: string[], mimeType: string) {
-	return !types.length || types.some((t) => {
-		if (!t.includes('/')) return typeOf(mimeType) === t
-		return t.endsWith('/*') ? mimeType.startsWith(t.slice(0, -1)) : mimeType.split(';')[0] === t
-	})
-}
-
 function fieldIds(settings: Record<string, unknown>) {
 	const fields = (settings.fields as { id?: string }[] | undefined) ?? [settings.field as { id?: string } | undefined]
 	return fields.map(f => f?.id).filter((id): id is string => !!id)
@@ -610,19 +605,6 @@ export function testUpload(types: string[]): [string, string] {
 	const match = testUploads.find(([, mime]) => mimeMatches(types, mime))
 	if (match) return match
 	return ['test-upload', types.find(t => t.includes('/'))!.replace('/*', '/test')]
-}
-
-const sampleAttachments = [{ name: 'receipt.pdf', mimeType: 'application/pdf', size: 48_213 }]
-
-/** The email a test runs on. The demo has no mailbox, so nothing else starts these workflows. */
-function sampleEmail(now: string) {
-	const text = 'Hi Maya,\n\nThank you for your order. Your receipt is attached.\n\nTotal: $42.00\n\nExample Garden Supply'
-	return {
-		from: 'orders@garden.example', fromName: 'Example Garden Supply', to: ['maya@example.com'], cc: [], subject: 'Your receipt',
-		receivedAt: now, messageId: 'sample@garden.example', text, textTruncated: false,
-		attachmentCount: 1, attachments: sampleAttachments,
-		message: { type: 'content', name: 'Your receipt.eml', mimeType: 'message/rfc822', size: 66_840 },
-	}
 }
 
 /** The trigger's outputs other than the file and tag: from the event, or made up for a test like the server does. */
@@ -641,7 +623,7 @@ function triggerValues(store: DemoStore, definition: Definition, file: DemoFile 
 	if (type.startsWith('avenvail.core.file-processed@')) return { failed: false, waiting: false, hasTranscript: file ? hasTranscript(file) : false, ...options.trigger }
 	if (type.startsWith('avenvail.core.schedule@')) return { scheduledAt: now }
 	if (type.startsWith('avenvail.core.webhook@')) return { body: null, query: {}, headers: {}, method: 'POST', receivedAt: now, ...options.trigger }
-	if (startsFromEmail(definition)) return sampleEmail(now)
+	if (startsFromEmail(definition)) return { ...emailValues(now), ...options.trigger }
 	if (type.startsWith('avenvail.core.upload-quarantined@')) {
 		const [name, mimeType] = testUpload((settings.mimeTypes as string[] | undefined) ?? [])
 		const expires = new Date(Date.parse(now) + 7 * 86_400_000).toISOString()

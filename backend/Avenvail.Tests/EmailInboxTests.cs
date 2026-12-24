@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Connections;
+using Avenvail.Plugins.Documents;
 using Avenvail.Plugins.Email;
 using Avenvail.Plugins.Workflows;
 using MailKit;
@@ -300,6 +301,51 @@ public sealed class EmailInboxTests
     }
 
     [Fact]
+    public async Task Recent_messages_come_newest_first_and_without_a_structure_the_server_cannot_give()
+    {
+        await using var server = new ScriptedImapServer((tag, command) =>
+        {
+            if (command.StartsWith("EXAMINE", StringComparison.Ordinal))
+            {
+                return $"* 5 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n* OK [UIDNEXT 16] ok\r\n{tag} OK [READ-ONLY] done";
+            }
+            if (command.StartsWith("FETCH ", StringComparison.Ordinal))
+            {
+                return string.Concat(Enumerable.Range(3, 3).Select(n => $"* {n} FETCH (UID {n + 10})\r\n")) + $"{tag} OK done";
+            }
+            if (!command.StartsWith("UID FETCH ", StringComparison.Ordinal))
+            {
+                return null;
+            }
+            var uids = Enumerable.Range(13, 3).Where(u => command.Split(' ')[2].Split(',').Any(r => r.Split(':') is [var a, var b]
+                ? u >= Math.Min(int.Parse(a), int.Parse(b)) && u <= Math.Max(int.Parse(a), int.Parse(b)) : int.Parse(r) == u)).ToList();
+            var structure = command.Contains("BODYSTRUCTURE", StringComparison.Ordinal);
+            return structure && uids.Contains(14)
+                ? $"{tag} NO can't parse it"
+                : string.Concat(uids.Select(u => $"* {u - 10} FETCH (UID {u}{(structure ? " BODYSTRUCTURE (\"TEXT\" \"PLAIN\" NIL NIL NIL \"7BIT\" 5 1 NIL NIL NIL NIL)" : "")})\r\n")) + $"{tag} OK done";
+        });
+        await using var client = server.Client();
+
+        var page = await client.ReadRecentAsync("INBOX", 3, CancellationToken.None);
+
+        Assert.Equal([(15u, "text/plain"), (14u, null), (13u, "text/plain")], page.Messages.Select(m => (m.Position.Uid, m.Body?.MimeType)));
+        Assert.Equal((new InboxPosition(7, 15), true), (page.Next, page.More));
+        Assert.Empty(page.Unreadable);
+        Assert.Contains(server.Commands, c => c.StartsWith("FETCH 3:*", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_empty_folder_has_no_recent_messages()
+    {
+        await using var server = new ScriptedImapServer((tag, command) => command.StartsWith("EXAMINE", StringComparison.Ordinal)
+            ? $"* 0 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n{tag} OK [READ-ONLY] done" : null);
+        await using var client = server.Client();
+
+        Assert.Empty((await client.ReadRecentAsync("INBOX", 50, CancellationToken.None)).Messages);
+        Assert.DoesNotContain(server.Commands, c => c.Contains("FETCH", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task The_end_of_an_open_folder_is_read_without_asking_for_its_status()
     {
         var next = 2;
@@ -463,6 +509,45 @@ public sealed class EmailInboxServerTests
         });
         Assert.Equal([small, large, exact], flags.Keys.Order());
         Assert.All(flags.Values, f => Assert.Equal(MessageFlags.None, f & ~MessageFlags.Recent));
+    }
+
+    [ImapFact]
+    public async Task The_structure_of_recent_messages_gives_the_attachments_the_message_itself_has()
+    {
+        var part = (string type, string headers, string text) => $"--b\r\nContent-Type: {type}\r\n{headers}\r\n{text}\r\n";
+        var inner = "From: a@example.com\r\nSubject: Inner\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=c\r\n\r\n--c\r\nContent-Type: application/pdf; name=in.pdf\r\n\r\nx\r\n--c--\r\n";
+        (string Type, string[] Parts)[] messages =
+        [
+            ("text/plain", []),
+            ("application/pdf; name=only.pdf", []),
+            ("multipart/mixed; boundary=b", [part("text/plain", "", "Hi"), part("application/pdf", "Content-Disposition: attachment; filename*=utf-8''r%C3%A4kning.pdf\r\n", "x"),
+                part("text/plain; name=notes.txt", "", "x"), part("image/png", "Content-Disposition: inline; filename=logo.png\r\nContent-ID: <logo>\r\n", "x"), part("application/pgp-signature", "", "x")]),
+            ("multipart/related; boundary=b", [part("text/html", "", "<p>Hi</p>"), part("image/png", "Content-ID: <logo>\r\n", "x"), part("application/pdf", "", "x")]),
+            ("multipart/alternative; boundary=b", [part("text/plain", "", "Hi"), part("text/html", "", "<p>Hi</p>"), part("text/calendar", "", "x")]),
+            ("multipart/mixed; boundary=b", [part("text/plain", "", "Hi"), part("message/rfc822", "", inner)]),
+        ];
+        var raw = new Dictionary<uint, byte[]>();
+        foreach (var (type, parts) in messages)
+        {
+            var text = $"From: a@example.com\r\nSubject: {type}\r\nMIME-Version: 1.0\r\nContent-Type: {type}\r\n\r\n{(parts.Length == 0 ? "x\r\n" : string.Concat(parts) + "--b--\r\n")}";
+            var uid = await AsOwnerAsync(async imap => (await imap.Inbox!.AppendAsync(new AppendRequest(MimeMessage.Load(new MemoryStream(Encoding.ASCII.GetBytes(text))), MessageFlags.None)))!.Value.Id);
+            raw[uid] = await StoredAsync(uid);
+        }
+        await using var client = Client();
+
+        var recent = await client.ReadRecentAsync("INBOX", 50, CancellationToken.None);
+
+        Assert.Equal(raw.Keys.OrderDescending(), recent.Messages.Select(m => m.Position.Uid));
+        Assert.Equal([0, 1, 3, 1, 0, 1], recent.Messages.Reverse().Select(m => EmailReader.Attachments(m.Body!).Count));
+        foreach (var message in recent.Messages)
+        {
+            var read = EmailReader.Read(new MemoryStream(raw[message.Position.Uid]), 1_000_000, 1000, CancellationToken.None).Attachments;
+            Assert.Equal(read.Select(a => a.MimeType), EmailReader.Attachments(message.Body!).Select(a => a.MimeType));
+            // An attached email without a name is named after its subject, which the structure doesn't show here.
+            Assert.Equal(read.Where(a => a.MimeType != "message/rfc822").Select(a => (a.Name, a.Position)),
+                EmailReader.Attachments(message.Body!).Where(a => a.MimeType != "message/rfc822").Select(a => (a.Name, a.Position)));
+        }
+        Assert.Single((await client.ReadRecentAsync("INBOX", 1, CancellationToken.None)).Messages);
     }
 
     private sealed class ImapFactAttribute : FactAttribute

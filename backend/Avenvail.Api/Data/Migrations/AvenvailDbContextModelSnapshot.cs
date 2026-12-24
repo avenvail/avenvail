@@ -2276,6 +2276,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("MatchedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("RevisionId")
                         .HasColumnType("TEXT");
 

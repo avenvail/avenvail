@@ -11380,232 +11380,13 @@
         ]
       }
     },
-    "/api/v1/workflows/{id}/mail": {
-      "get": {
-        "tags": [
-          "Workflows"
-        ],
-        "summary": "Get a workflow's waiting mail",
-        "description": "Dashboard session only; API tokens are refused.",
-        "operationId": "GetWorkflowMail",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MailStatus"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in, or the token is missing or revoked.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The session or token may not do this.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Problem Details with a stable `code`.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": [ ]
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "Workflows"
-        ],
-        "summary": "Discard a workflow's waiting mail",
-        "description": "Dashboard session only; API tokens are refused.",
-        "operationId": "DiscardWorkflowMail",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "failed",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MailStatus"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in, or the token is missing or revoked.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The session or token may not do this.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Problem Details with a stable `code`.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": [ ]
-          }
-        ]
-      }
-    },
-    "/api/v1/workflows/{id}/mail/continue": {
-      "post": {
-        "tags": [
-          "Workflows"
-        ],
-        "summary": "Continue with mail that arrives from now on",
-        "description": "For a workflow that stopped because the mail server renumbered its folder.\n\nDashboard session only; API tokens are refused.",
-        "operationId": "ContinueWorkflowMail",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MailStatus"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in, or the token is missing or revoked.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The session or token may not do this.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Problem Details with a stable `code`.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": [ ]
-          }
-        ]
-      }
-    },
     "/api/v1/workflows/{id}/assistants": {
       "put": {
         "tags": [
           "Workflows"
         ],
         "summary": "Let AI assistants run a workflow",
-        "description": "Allows or stops AI assistants running the workflow. Stopping takes effect for the next run they would start.\n\nDashboard session only; API tokens are refused.",
+        "description": "Dashboard session only; API tokens are refused.",
         "operationId": "AllowWorkflowAssistants",
         "parameters": [
           {
@@ -12226,6 +12007,679 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/mail": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Get a workflow's mail status",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetWorkflowMail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Discard a workflow's waiting mail",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "DiscardWorkflowMail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "failed",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/mail/continue": {
+      "post": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Continue with mail that arrives from now on",
+        "description": "For a workflow that stopped because the mail server renumbered its folder.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "ContinueWorkflowMail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailStatus"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/mail/check": {
+      "post": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Check a workflow's mailbox now",
+        "description": "Does nothing when a check is already queued or running.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "CheckWorkflowMail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailStatus"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/mail/retry": {
+      "post": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Try a workflow's failed mail again",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "RetryWorkflowMail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/mail/emails": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "List a workflow's waiting and failed mail",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ListWorkflowMail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemListOfPendingEmailItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/mail/preview": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Preview which recent emails a workflow draft matches",
+        "description": "Only the draft's trigger has to be filled in: the steps may still be missing.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "PreviewWorkflowMail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemListOfPreviewedEmailItem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/connections/{id}/mailbox": {
+      "get": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Get a mailbox connection's status",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetConnectionMailbox",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailboxStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/connections/{id}/mailbox/check": {
+      "post": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Check a mailbox now",
+        "description": "Does nothing when a check is already queued or running.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "CheckConnectionMailbox",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailboxStatus"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
             "description": "Not signed in, or the token is missing or revoked.",
@@ -20510,6 +20964,34 @@
           }
         }
       },
+      "ItemListOfPendingEmailItem": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingEmailItem"
+            }
+          }
+        }
+      },
+      "ItemListOfPreviewedEmailItem": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewedEmailItem"
+            }
+          }
+        }
+      },
       "ItemListOfRunItem": {
         "required": [
           "items"
@@ -20986,13 +21468,59 @@
           }
         }
       },
+      "MailboxStatus": {
+        "required": [
+          "problem",
+          "lastCheckedAt",
+          "nextCheckAt",
+          "checking",
+          "workflows"
+        ],
+        "type": "object",
+        "properties": {
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "`sign_in_paused`, or the last check's error code. A problem with one folder is on its workflow."
+          },
+          "lastCheckedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "nextCheckAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "checking": {
+            "type": "boolean"
+          },
+          "workflows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MailWorkflowItem"
+            },
+            "description": "The workflows that read the mailbox or have mail waiting from it."
+          }
+        }
+      },
       "MailStatus": {
         "required": [
           "waiting",
           "failed",
           "problem",
           "connectionId",
-          "lastCheckedAt"
+          "lastCheckedAt",
+          "nextCheckAt",
+          "lastMatchAt",
+          "checking"
         ],
         "type": "object",
         "properties": {
@@ -21018,6 +21546,7 @@
               "null",
               "string"
             ],
+            "description": "The mailbox the workflow reads, or null while it's off.",
             "format": "uuid"
           },
           "lastCheckedAt": {
@@ -21025,10 +21554,84 @@
               "null",
               "string"
             ],
+            "description": "The last check that read the mailbox, or null before the first one for this workflow.",
             "format": "date-time"
+          },
+          "nextCheckAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Null while no check is planned.",
+            "format": "date-time"
+          },
+          "lastMatchAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When a check last found a matching email, or null when none has since the workflow was turned on.",
+            "format": "date-time"
+          },
+          "checking": {
+            "type": "boolean",
+            "description": "Whether a check is queued or running."
           }
         },
         "description": "What an Email received workflow's mail is waiting for."
+      },
+      "MailWorkflowItem": {
+        "required": [
+          "workflowId",
+          "name",
+          "enabled",
+          "folder",
+          "waiting",
+          "failed",
+          "problem",
+          "lastMatchAt"
+        ],
+        "type": "object",
+        "properties": {
+          "workflowId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "folder": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The folder it reads, or null while it's off."
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastMatchAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
       },
       "Me": {
         "required": [
@@ -21602,6 +22205,67 @@
           }
         }
       },
+      "PendingEmailItem": {
+        "required": [
+          "id",
+          "state",
+          "receivedAt",
+          "size",
+          "attempts",
+          "nextAttemptAt",
+          "errorCode",
+          "errorMessage"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextAttemptAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When it's tried again after an error. Null when it isn't, or when it hasn't been tried.",
+            "format": "date-time"
+          },
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errorMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PresetItem": {
         "required": [
           "id",
@@ -21708,6 +22372,108 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "PreviewedEmailItem": {
+        "required": [
+          "id",
+          "receivedAt",
+          "from",
+          "fromName",
+          "subject",
+          "attachments",
+          "size",
+          "matches",
+          "passed",
+          "missed",
+          "problem"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "What to test the workflow with."
+          },
+          "receivedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "from": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "How many attachments, or null when the mail server can't tell.",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "matches": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Whether it would start a run if it arrived now. Null when only downloading it could tell."
+          },
+          "passed": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "from",
+                "to",
+                "subject",
+                "attachments"
+              ],
+              "type": "string"
+            },
+            "description": "The filters it passes."
+          },
+          "missed": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "from",
+                "to",
+                "subject",
+                "attachments"
+              ],
+              "type": "string"
+            },
+            "description": "The filters it doesn't pass."
+          },
+          "problem": {
+            "enum": [
+              "sent_by_avenvail",
+              "too_large",
+              "unreadable",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why it can't start a run whatever the filters say."
           }
         }
       },
@@ -24363,6 +25129,13 @@
           },
           "body": {
             "description": "For a webhook trigger: the request body the test pretends to receive."
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For an Email received trigger: the id of a previewed email, to fetch it from the mailbox and test with it."
           }
         }
       },

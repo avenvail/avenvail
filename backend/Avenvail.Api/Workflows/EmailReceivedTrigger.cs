@@ -21,6 +21,14 @@ public enum EmailAttachments
     Types,
 }
 
+public enum EmailFilter
+{
+    From,
+    To,
+    Subject,
+    Attachments,
+}
+
 /// <summary>
 /// Starts a run for an email in a mailbox folder. Runs have no file: the original message is the trigger's
 /// <c>message</c> content. <see cref="WorkflowStarter.StartEmailAsync"/> starts them, not events.
@@ -140,17 +148,45 @@ public sealed class EmailReceivedTrigger : NodeDescriptor<EmailReceivedTrigger.S
     /// never downloaded. The sender is the first address in From; its display name never counts.
     /// </summary>
     public static bool MatchesHeaders(Settings settings, IReadOnlyList<EmailAddress> from, IEnumerable<EmailAddress> recipients, string subject) =>
-        AnyMatches(settings.From, from.Take(1)) && AnyMatches(settings.To, recipients) &&
-        (Phrases(settings) is not { Count: > 0 } phrases || phrases.Any(p => subject.Contains(p, StringComparison.OrdinalIgnoreCase)));
+        AnyMatches(settings.From, from.Take(1)) && AnyMatches(settings.To, recipients) && SubjectMatches(settings, subject);
 
     public static bool Matches(Settings settings, EmailContent email) =>
-        MatchesHeaders(settings, email.From, email.To.Concat(email.Cc), email.Subject) && settings.Attachments switch
+        MatchesHeaders(settings, email.From, email.To.Concat(email.Cc), email.Subject) && AttachmentsMatch(settings, email.Attachments);
+
+    private static bool SubjectMatches(Settings settings, string subject) =>
+        Phrases(settings) is not { Count: > 0 } phrases || phrases.Any(p => subject.Contains(p, StringComparison.OrdinalIgnoreCase));
+
+    private static bool AttachmentsMatch(Settings settings, IReadOnlyList<EmailAttachment> attachments) => settings.Attachments switch
+    {
+        EmailAttachments.With => attachments.Count > 0,
+        EmailAttachments.Without => attachments.Count == 0,
+        EmailAttachments.Types => attachments.Any(a => FileTypes.Matches(settings.AttachmentTypes, TypeOf(a))),
+        _ => true,
+    };
+
+    /// <summary>Each filter that is set, and whether a message in the mailbox passes it. Null when what the mailbox lists can't tell.</summary>
+    /// <param name="attachments">Null when they aren't known.</param>
+    public static IReadOnlyList<(EmailFilter Filter, bool? Passes)> Explain(Settings settings, InboxHeaders message, IReadOnlyList<EmailAttachment>? attachments)
+    {
+        var result = new List<(EmailFilter, bool?)>();
+        if (settings.From is { Count: > 0 })
         {
-            EmailAttachments.With => email.Attachments.Count > 0,
-            EmailAttachments.Without => email.Attachments.Count == 0,
-            EmailAttachments.Types => email.Attachments.Any(a => FileTypes.Matches(settings.AttachmentTypes, TypeOf(a))),
-            _ => true,
-        };
+            result.Add((EmailFilter.From, AnyMatches(settings.From, message.From.Take(1))));
+        }
+        if (settings.To is { Count: > 0 })
+        {
+            result.Add((EmailFilter.To, AnyMatches(settings.To, message.To.Concat(message.Cc))));
+        }
+        if (Phrases(settings).Count > 0)
+        {
+            result.Add((EmailFilter.Subject, SubjectMatches(settings, message.Subject)));
+        }
+        if (settings.Attachments != EmailAttachments.Any)
+        {
+            result.Add((EmailFilter.Attachments, attachments is null ? null : AttachmentsMatch(settings, attachments)));
+        }
+        return result;
+    }
 
     private static bool AnyMatches(IReadOnlyList<string>? entries, IEnumerable<EmailAddress> addresses)
     {
