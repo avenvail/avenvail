@@ -1405,6 +1405,45 @@ namespace Avenvail.Api.Data.Migrations
                     b.ToTable("FileFields", (string)null);
                 });
 
+            modelBuilder.Entity("Avenvail.Api.Files.FileEmail", b =>
+                {
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("From")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FromName")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MessageId")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("FileId");
+
+                    b.HasIndex("OwnerId", "Sha256");
+
+                    b.ToTable("FileEmails", (string)null);
+                });
+
             modelBuilder.Entity("Avenvail.Api.Imports.ImportItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3565,6 +3604,15 @@ namespace Avenvail.Api.Data.Migrations
                     b.HasOne("Avenvail.Api.Data.StoredFile", null)
                         .WithMany()
                         .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Files.FileEmail", b =>
+                {
+                    b.HasOne("Avenvail.Api.Data.StoredFile", null)
+                        .WithOne()
+                        .HasForeignKey("Avenvail.Api.Files.FileEmail", "FileId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -1131,6 +1131,37 @@
       }
     ]
   },
+  "avenvail.documents.save-email-attachments@1": {
+    "name": "Save email attachments",
+    "kind": "action",
+    "category": "files",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": true,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "files",
+        "type": "list",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "count",
+        "type": "number",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "list",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.email.send@1": {
     "name": "Send email",
     "kind": "action",

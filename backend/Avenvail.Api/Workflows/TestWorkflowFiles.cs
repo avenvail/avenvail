@@ -180,7 +180,7 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
 
     public async Task<SavedFile> SaveAsync(SaveFileRequest request, CancellationToken ct)
     {
-        var key = $"{run.RunId}:{run.StepId}:{++_sequence}:save";
+        var key = WorkflowFiles.SaveKey(run, request, ref _sequence);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
         await using var tx = await WorkflowFence.BeginAsync(db, lease, run.RunId, mutation: true, ct);

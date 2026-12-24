@@ -131,6 +131,7 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
             a.Blob.State = BlobState.PendingDelete;
         }
         db.RemoveRange(attachments);
+        db.RemoveRange(await db.FileEmails.Where(e => ids.Contains(e.FileId)).ToListAsync(ct));
         db.RemoveRange(await db.Set<Transcription.Transcript>().Where(t => ids.Contains(t.FileId)).ToListAsync(ct));
         var transcriptions = await db.Set<Transcription.TranscriptionJob>().Where(j => j.FileId != null && ids.Contains(j.FileId.Value)
             && j.State != Transcription.TranscriptionJobState.Queued && j.State != Transcription.TranscriptionJobState.Submitted).ToListAsync(ct);

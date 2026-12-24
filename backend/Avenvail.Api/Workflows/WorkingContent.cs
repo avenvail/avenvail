@@ -261,7 +261,7 @@ public sealed class ContentInspection(IEnumerable<IContentInspector> inspectors,
             }
             catch (Exception e)
             {
-                logger.LogInformation(e, "Inspecting {Name} as {Mime} failed", name, mime);
+                logger.LogInformation(e, "Inspecting content as {Mime} failed", mime);
             }
         }
         content.Position = 0;
@@ -364,12 +364,47 @@ public sealed class WorkflowContentStore(
     /// Makes new working content from a library file the step read in place, counting <paramref name="libraryInput"/>
     /// toward the run's baseline as if it had been loaded, now and for later steps.
     /// </summary>
-    public async Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, LibraryInput? libraryInput, CancellationToken ct)
+    public Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, LibraryInput? libraryInput, CancellationToken ct) =>
+        CreateAsync(name, write, libraryInput, WorkingItemKinds.Content, ct);
+
+    public Task<WorkflowContent> StageAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct) =>
+        CreateAsync(name, write, null, WorkingItemKinds.Staged, ct);
+
+    /// <summary>
+    /// A test keeps what it saved, since the working file stands in for the saved file's content until the test ends. Best
+    /// effort: the run's cleanup and the reconciler remove anything left.
+    /// </summary>
+    public async Task DiscardAsync(ContentRef content)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        try
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            var item = await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == content.Id && i.RunId == run.RunId && i.Kind == WorkingItemKinds.Staged);
+            if (item is null || await db.WorkflowTestFiles.AnyAsync(f => f.RunId == run.RunId && f.ContentId == item.Id))
+            {
+                return;
+            }
+            storage.Delete(item.Path);
+            await db.WorkingItems.Where(i => i.Id == item.Id).ExecuteDeleteAsync();
+            if (item.BlobId is { } blob && await db.Blobs.Where(b => b.Id == blob && b.State == BlobState.Pending)
+                .ExecuteUpdateAsync(u => u.SetProperty(b => b.State, BlobState.PendingDelete)) == 1)
+            {
+                await scope.ServiceProvider.GetRequiredService<StorageReconciler>().TryPurgeAsync(blob, CancellationToken.None);
+            }
+        }
+        catch (Exception e)
+        {
+            scope.ServiceProvider.GetRequiredService<ILogger<WorkflowContentStore>>().LogWarning(e, "Could not discard staged content {ContentId} of run {RunId}; left for cleanup", content.Id, run.RunId);
+        }
+    }
+
+    private async Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, LibraryInput? libraryInput, string kind, CancellationToken ct)
     {
         var clean = UploadService.SanitizeFileName(name);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
-        var allowance = await AllowanceAsync(db, libraryInput, ct);
+        var allowance = kind == WorkingItemKinds.Staged ? await StagingLeftAsync(db, ct, keepDiskFree: true) : await AllowanceAsync(db, libraryInput, ct);
         var id = Guid.CreateVersion7();
         var path = WorkingStorage.WorkingPath(run.RunId, id);
         try
@@ -377,14 +412,14 @@ public sealed class WorkflowContentStore(
             string sha;
             await using (var file = storage.Create(path))
             {
-                await using (var limited = new LimitedWriteStream(file, allowance))
+                await using (var limited = new LimitedWriteStream(file, allowance, kind == WorkingItemKinds.Staged ? StagingFull() : null))
                 {
                     await write(limited, ct);
                     sha = limited.Sha256();
                 }
                 await file.FlushAsync(ct);
             }
-            return await AddAsync(scope.ServiceProvider, db, id, path, clean, baseline: false, sha, ct, libraryInput);
+            return await AddAsync(scope.ServiceProvider, db, id, path, clean, baseline: false, sha, ct, libraryInput, kind);
         }
         catch
         {
@@ -554,7 +589,7 @@ public sealed class WorkflowContentStore(
     }
 
     private async Task<WorkflowContent> AddAsync(IServiceProvider services, AvenvailDbContext db, Guid id, string path, string name, bool baseline, string? sha256,
-        CancellationToken ct, LibraryInput? libraryInput = null)
+        CancellationToken ct, LibraryInput? libraryInput = null, string kind = WorkingItemKinds.Content)
     {
         string mime;
         string sha;
@@ -570,6 +605,7 @@ public sealed class WorkflowContentStore(
             RunId = run.RunId,
             OwnerId = run.OwnerId,
             StepId = run.StepId,
+            Kind = kind,
             Path = path,
             Name = name,
             MimeType = mime,
@@ -671,7 +707,7 @@ public sealed class WorkflowContentStore(
 
     private async Task CheckCountAsync(AvenvailDbContext db, CancellationToken ct)
     {
-        if (await db.WorkingItems.CountAsync(i => i.RunId == run.RunId, ct) >= Options.MaxWorkingFiles)
+        if (await db.WorkingItems.CountAsync(i => i.RunId == run.RunId && i.Kind != WorkingItemKinds.Staged, ct) >= Options.MaxWorkingFiles)
         {
             throw new NodeException("working_limit", $"A run can have at most {Options.MaxWorkingFiles} working files.");
         }
@@ -695,7 +731,7 @@ public sealed class WorkflowContentStore(
         {
             await CheckCountAsync(db, ct);
         }
-        var items = await db.WorkingItems.Where(i => i.RunId == run.RunId).Select(i => new { i.Size, i.Baseline, i.InputFileId, i.InputBytes }).ToListAsync(ct);
+        var items = await db.WorkingItems.Where(i => i.RunId == run.RunId && i.Kind != WorkingItemKinds.Staged).Select(i => new { i.Size, i.Baseline, i.InputFileId, i.InputBytes }).ToListAsync(ct);
         var read = items.Where(i => i.InputFileId is not null).GroupBy(i => i.InputFileId!.Value).ToDictionary(g => g.Key, g => g.Max(i => i.InputBytes));
         if (libraryInput is { } input)
         {
@@ -707,13 +743,20 @@ public sealed class WorkflowContentStore(
         {
             throw new NodeException("working_limit", $"A run's working files can total at most {Options.MaxWorkingBytesFactor} times what it received or loaded.");
         }
+        return Math.Min(left, await StagingLeftAsync(db, ct));
+    }
+
+    private static NodeException StagingFull() => new("staging_full", "There's no room to stage more working files right now.", retryable: true);
+
+    private async Task<long> StagingLeftAsync(AvenvailDbContext db, CancellationToken ct, bool keepDiskFree = false)
+    {
         var accounting = new StagingAccounting(db, storage, options);
         var global = Math.Min(Options.MaxStagingBytes - await accounting.UsedAsync(null, ct), Options.MaxStagingBytesPerUser - await accounting.UsedAsync(run.OwnerId, ct));
-        if (global <= 0)
+        if (keepDiskFree && storage.AvailableBytes() is { } free)
         {
-            throw new NodeException("staging_full", "There's no room to stage more working files right now.", retryable: true);
+            global = Math.Min(global, (long)(free - (storage.TotalBytes() * (double)Options.MinFreeDiskPercent / 100)));
         }
-        return Math.Min(left, global);
+        return global > 0 ? global : throw StagingFull();
     }
 
     /// <summary>One of the run's items as stored.</summary>

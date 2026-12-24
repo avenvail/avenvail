@@ -23,7 +23,82 @@ public sealed record EmailContent(
 
 /// <param name="Name">The name the sender gave it, or null. It's untrusted: it may hold paths or control characters.</param>
 /// <param name="Size">Decoded size in bytes.</param>
-public sealed record EmailAttachment(string? Name, string MimeType, long Size);
+/// <param name="Position">Its <see cref="EmailFile.Position"/>.</param>
+public sealed record EmailAttachment(string? Name, string MimeType, long Size, int Position);
+
+/// <summary>A parsed email whose files are read from its content when asked for.</summary>
+public sealed class OpenEmail(MimeMessage message, IReadOnlyList<EmailAddress> from, IReadOnlyList<EmailFile> files) : IDisposable
+{
+    internal MimeMessage Message { get; } = message;
+
+    public IReadOnlyList<EmailAddress> From { get; } = from;
+
+    public string Subject => Message.Subject ?? "";
+
+    /// <summary>The date the sender wrote, if any.</summary>
+    public DateTimeOffset? Date => Message.Date == default ? null : Message.Date;
+
+    public string? MessageId => Message.MessageId;
+
+    /// <summary>Attachments and images shown inside the text, in the order the message has them.</summary>
+    public IReadOnlyList<EmailFile> Files { get; } = files;
+
+    public void Dispose() => Message.Dispose();
+}
+
+/// <summary>A file inside an email.</summary>
+public sealed class EmailFile
+{
+    private readonly MimeEntity _entity;
+
+    internal EmailFile(MimeEntity entity, int position, bool embedded)
+    {
+        _entity = entity;
+        Position = position;
+        Embedded = embedded;
+        Name = EmailReader.GivenName(entity);
+        if (entity is MessagePart attached)
+        {
+            var name = EmailReader.Clean(Name) ?? EmailReader.Clean(attached.Message?.Subject?.Replace('/', '-').Replace('\\', '-'));
+            Name = name is null || name.EndsWith(".eml", StringComparison.OrdinalIgnoreCase) ? name : $"{name}.eml";
+        }
+    }
+
+    /// <summary>The file's place among all files in the message. The same message always gives the same places.</summary>
+    public int Position { get; }
+
+    /// <summary>An image shown inside the text rather than an attachment.</summary>
+    public bool Embedded { get; }
+
+    /// <summary>The name the sender gave it, or null. It's untrusted: it may hold paths or control characters.</summary>
+    public string? Name { get; }
+
+    /// <summary>The type the sender gave it.</summary>
+    public string MimeType => _entity.ContentType.MimeType.ToLowerInvariant();
+
+    /// <summary>Decoded size in bytes, counted without keeping the content.</summary>
+    public long Size(CancellationToken ct)
+    {
+        using var size = new EmailReader.LimitedStream(null);
+        switch (_entity)
+        {
+            case MessagePart { Message: { } attached }:
+                attached.WriteTo(size, ct);
+                break;
+            case MimePart part:
+                part.Content?.DecodeTo(size, ct);
+                break;
+        }
+        return size.Length;
+    }
+
+    public Task CopyToAsync(Stream output, CancellationToken ct) => _entity switch
+    {
+        MessagePart { Message: { } attached } => attached.WriteToAsync(output, ct),
+        MimePart { Content: { } content } => content.DecodeToAsync(output, ct),
+        _ => Task.CompletedTask,
+    };
+}
 
 /// <summary>
 /// Reads one email from a file with bounded memory: its structure is checked before anything is kept, and parts are
@@ -54,9 +129,29 @@ public static class EmailReader
     /// <exception cref="NodeException"><c>email_too_large</c>, <c>email_too_complex</c> or <c>email_unreadable</c>.</exception>
     public static EmailContent Read(Stream content, long maxBytes, int maxTextBytes, CancellationToken ct)
     {
+        using var email = Open(content, maxBytes, ct);
+        try
+        {
+            var (text, truncated) = new Body(maxTextBytes, ct).Read(email.Message.Body);
+            return new EmailContent(
+                email.From, Addresses(email.Message.To), Addresses(email.Message.Cc), email.Subject, email.Date, email.MessageId, text, truncated,
+                [.. email.Files.Where(f => !f.Embedded).Select(f => new EmailAttachment(f.Name, f.MimeType, f.Size(ct), f.Position))]);
+        }
+        catch (FormatException)
+        {
+            throw Unreadable();
+        }
+    }
+
+    /// <summary>Checks and parses an email, so its files can be read one at a time.</summary>
+    /// <param name="content">Seekable, and open until the result is disposed.</param>
+    /// <param name="maxBytes">The largest email to read, or null for any size. Memory is bounded either way.</param>
+    /// <exception cref="NodeException"><c>email_too_large</c>, <c>email_too_complex</c> or <c>email_unreadable</c>.</exception>
+    public static OpenEmail Open(Stream content, long? maxBytes, CancellationToken ct)
+    {
         if (content.Length > maxBytes)
         {
-            throw TooLarge(maxBytes);
+            throw TooLarge(maxBytes.Value);
         }
         var options = new ParserOptions { MaxMimeDepth = MaxDepth + 1, MaxHeaderLength = MaxHeaderLength };
         try
@@ -64,19 +159,55 @@ public static class EmailReader
             content.Position = 0;
             new Structure(options, content).ReadMessage(ct);
             content.Position = 0;
-            using var message = MimeMessage.Load(options, content, MimeContentStorage.Source, ct);
-            var (text, truncated) = new Body(maxTextBytes, ct).Read(message.Body);
-            var attachments = new List<EmailAttachment>();
-            AddAttachments(message.Body, null, attachments, ct);
-            return new EmailContent(
-                Addresses(message.From), Addresses(message.To), Addresses(message.Cc), message.Subject ?? "",
-                message.Date == default ? null : message.Date, message.MessageId, text, truncated, attachments);
+            var message = MimeMessage.Load(options, content, MimeContentStorage.Source, ct);
+            var files = new List<EmailFile>();
+            AddFiles(message.Body, null, files);
+            return new OpenEmail(message, Addresses(message.From), files);
         }
         catch (FormatException)
         {
-            throw new NodeException("email_unreadable", "This isn't an email Avenvail can read. It may be damaged or cut off.");
+            throw Unreadable();
         }
     }
+
+    /// <summary>Reads who sent an email, when and about what, from its first <see cref="MaxHeaderBytes"/> at most. It lists no files.</summary>
+    public static async Task<OpenEmail> OpenHeadersAsync(Stream content, CancellationToken ct)
+    {
+        content.Position = 0;
+        var bytes = new byte[Math.Min(content.Length, MaxHeaderBytes)];
+        await content.ReadExactlyAsync(bytes, ct);
+        try
+        {
+            var message = new MimeMessage();
+            message.Headers.Clear();
+            foreach (var header in HeaderList.Load(new ParserOptions { MaxHeaderLength = MaxHeaderLength }, new MemoryStream(bytes), ct))
+            {
+                message.Headers.Add(header);
+            }
+            return new OpenEmail(message, Addresses(message.From), []);
+        }
+        catch (FormatException)
+        {
+            throw Unreadable();
+        }
+    }
+
+    private static NodeException Unreadable() => new("email_unreadable", "This isn't an email Avenvail can read. It may be damaged or cut off.");
+
+    /// <summary>A name to save an attachment under: the sender's made safe, or a numbered one when there's none.</summary>
+    /// <param name="position">The attachment's <see cref="EmailFile.Position"/>.</param>
+    public static string FileName(string? name, string mimeType, int position) =>
+        Clean(name) ?? $"attachment-{position + 1}{(MimeTypes.TryGetExtension(mimeType, out var extension) ? extension : "")}";
+
+    internal static string? Clean(string? name) => name is null ? null : FileNames.Clean(Visible(name));
+
+    /// <summary>The first name the part's headers give that isn't blank.</summary>
+    internal static string? GivenName(MimeEntity entity) =>
+        new[] { entity.ContentDisposition?.FileName, entity.ContentType.Name }.FirstOrDefault(n => n is not null && !string.IsNullOrWhiteSpace(Visible(n)));
+
+    /// <summary>Text without control characters or the ones that reverse its direction, which can make exe.pdf out of fdp.exe.</summary>
+    public static string Visible(string text) =>
+        string.Concat(text.Select(c => c is '\r' or '\n' or '\t' ? ' ' : c).Where(c => !char.IsControl(c) && c is not (>= '\u202A' and <= '\u202E') and not (>= '\u2066' and <= '\u2069') and not ('\u200E' or '\u200F')));
 
     public static NodeException TooLarge(long maxBytes) =>
         new("email_too_large", $"The email is larger than {maxBytes / (1024 * 1024)} MiB.");
@@ -86,30 +217,23 @@ public static class EmailReader
     private static List<EmailAddress> Addresses(InternetAddressList list) =>
         [.. list.Mailboxes.Where(m => !string.IsNullOrWhiteSpace(m.Address)).Select(m => new EmailAddress(m.Address, string.IsNullOrWhiteSpace(m.Name) ? null : m.Name))];
 
-    private static void AddAttachments(MimeEntity? entity, Multipart? parent, List<EmailAttachment> attachments, CancellationToken ct)
+    /// <summary>Adds the parts that are files, depth first in the order the message has them. An attached email is one file; its own attachments aren't listed.</summary>
+    private static void AddFiles(MimeEntity? entity, Multipart? parent, List<EmailFile> files)
     {
-        ct.ThrowIfCancellationRequested();
         if (entity is Multipart multipart)
         {
             foreach (var child in multipart)
             {
-                AddAttachments(child, multipart, attachments, ct);
+                AddFiles(child, multipart, files);
             }
         }
-        else if (entity is not null && IsAttachment(entity, parent))
+        else if (entity is not null)
         {
-            using var size = new LimitedStream(null);
-            switch (entity)
+            var attachment = IsAttachment(entity, parent);
+            if (attachment || (entity.ContentType.IsMimeType("image", "*") && !NotFiles.Contains(entity.ContentType.MimeType)))
             {
-                case MessagePart { Message: { } attached }:
-                    attached.WriteTo(size, ct);
-                    break;
-                case MimePart part:
-                    part.Content?.DecodeTo(size, ct);
-                    break;
+                files.Add(new EmailFile(entity, files.Count, !attachment));
             }
-            var name = entity.ContentDisposition?.FileName ?? entity.ContentType.Name ?? (entity is MessagePart { Message.Subject: { Length: > 0 } subject } ? $"{subject}.eml" : null);
-            attachments.Add(new EmailAttachment(name, entity.ContentType.MimeType.ToLowerInvariant(), size.Length));
         }
     }
 
@@ -127,7 +251,7 @@ public static class EmailReader
         {
             return true;
         }
-        var named = !string.IsNullOrWhiteSpace(entity.ContentDisposition?.FileName ?? entity.ContentType.Name);
+        var named = GivenName(entity) is not null;
         return entity switch
         {
             TextPart text when text.IsPlain || text.IsHtml => named,
@@ -311,7 +435,7 @@ public static class EmailReader
     }
 
     /// <summary>Counts what's written, passing it on when there's a target and stopping once the limit is reached.</summary>
-    private sealed class LimitedStream(Stream? target, long limit = long.MaxValue) : Stream
+    internal sealed class LimitedStream(Stream? target, long limit = long.MaxValue) : Stream
     {
         public sealed class FullException : Exception;
 

@@ -11,6 +11,7 @@ using Avenvail.Api.Live;
 using Avenvail.Api.Processing;
 using Avenvail.Api.Sharing;
 using Avenvail.Plugins;
+using Avenvail.Plugins.Documents;
 using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Workflows;
@@ -73,6 +74,7 @@ public sealed class WorkflowFiles(
 {
     public const int MaxFolderDepth = 8;
     private int _sequence;
+    private FileEmail? _email;
 
     public async Task<WorkflowFile> GetAsync(FileRef file, CancellationToken ct)
     {
@@ -293,13 +295,13 @@ public sealed class WorkflowFiles(
 
     public async Task<SavedFile> SaveAsync(SaveFileRequest request, CancellationToken ct)
     {
-        var key = $"{run.RunId}:{run.StepId}:{++_sequence}:save";
+        var key = SaveKey(run, request, ref _sequence);
         await using var scope = scopes.CreateAsyncScope();
         var sp = scope.ServiceProvider;
         var db = sp.GetRequiredService<AvenvailDbContext>();
         if (await RecordedAsync<SaveRecord>(db, key, ct) is { } done)
         {
-            return await SavedAsync(sp, db, done, ct);
+            return await SavedAgainAsync(sp, db, done, ct);
         }
         var item = await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == request.Content.Id && i.RunId == run.RunId && i.OwnerId == run.OwnerId, ct)
             ?? throw new NodeException("resource_unavailable", "That working file belongs to another run or is gone.");
@@ -314,9 +316,10 @@ public sealed class WorkflowFiles(
             }
         }
 
+        var email = await EmailAsync(sp, db, request, item, ct);
         var writer = sp.GetRequiredService<BlobWriter>();
         WrittenBlob blob;
-        var adopted = writer.CanAdopt && item is { Baseline: false, BlobId: null, Kind: WorkingItemKinds.Content, Pending: false };
+        var adopted = writer.CanAdopt && item is { Baseline: false, BlobId: null, Kind: WorkingItemKinds.Content or WorkingItemKinds.Staged, Pending: false };
         if (adopted)
         {
             var itemId = item.Id;
@@ -338,7 +341,7 @@ public sealed class WorkflowFiles(
                 {
                     await writer.ReleaseAsync(blob);
                 }
-                return await SavedAsync(sp, db, raced, ct);
+                return await SavedAgainAsync(sp, db, raced, ct);
             }
             if (!await BlobWriter.ActivateAsync(db, blob, ct))
             {
@@ -382,6 +385,10 @@ public sealed class WorkflowFiles(
                     SourceFileId = run.SubjectFileId,
                 };
                 db.Files.Add(file);
+                if (email is not null)
+                {
+                    db.FileEmails.Add(email.For(file.Id));
+                }
             }
             var inPlace = request.Replaces is not null;
             var takenAt = file.TakenAt;
@@ -438,6 +445,59 @@ public sealed class WorkflowFiles(
         }
     }
 
+    internal static string SaveKey(RunIdentity run, SaveFileRequest request, ref int sequence) =>
+        $"{run.RunId}:{run.StepId}:{(request.Key is { } key ? $"item-{key}" : ++sequence)}:save";
+
+    /// <summary>What an earlier attempt saved.</summary>
+    private async Task<SavedFile> SavedAgainAsync(IServiceProvider sp, AvenvailDbContext db, SaveRecord record, CancellationToken ct) =>
+        await db.Files.AnyAsync(f => f.Id == record.FileId && f.State == FileState.Active, ct)
+            ? await SavedAsync(sp, db, record, ct)
+            : throw new NodeException(SavedFile.GoneCode, "The file this step saved earlier was trashed or deleted since.");
+
+    /// <summary>
+    /// The email the saved content came from: the one the request names, or the content itself when it's the email that
+    /// started the run. Files from the same email get the same details, whichever run saves them.
+    /// </summary>
+    private async Task<FileEmail?> EmailAsync(IServiceProvider sp, AvenvailDbContext db, SaveFileRequest request, WorkingItem item, CancellationToken ct)
+    {
+        static bool StartedRun(WorkingItem i) => i is { Baseline: true, StepId: null, MimeType: ContentTypes.Email };
+        var message = request.Email is { } named
+            ? await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == named.Id && i.RunId == run.RunId && i.OwnerId == run.OwnerId, ct)
+            : run.SubjectFileId is null && StartedRun(item) ? item : null;
+        if (message is null)
+        {
+            return null;
+        }
+        var sha = Convert.FromHexString(message.Sha256);
+        if (_email is { } cached && cached.Sha256.AsSpan().SequenceEqual(sha))
+        {
+            return cached;
+        }
+        _email = await db.FileEmails.AsNoTracking().Where(e => e.OwnerId == run.OwnerId && e.Sha256 == sha).OrderBy(e => e.FileId).FirstOrDefaultAsync(ct);
+        if (_email is null)
+        {
+            await using var content = await WorkingItems.OpenAsync(sp, message, ct);
+            using var email = await EmailReader.OpenHeadersAsync(content, ct);
+            var received = run.SubjectFileId is null && StartedRun(message)
+                ? (DateTime?)JsonNode.Parse(await db.WorkflowRuns.Where(r => r.Id == run.RunId).Select(r => r.TriggerData).SingleAsync(ct))?["receivedAt"]
+                : null;
+            var sender = email.From.FirstOrDefault();
+            _email = new FileEmail
+            {
+                OwnerId = run.OwnerId,
+                Sha256 = sha,
+                From = Cut(sender?.Address),
+                FromName = Cut(sender?.Name),
+                Subject = Cut(email.Subject) ?? "",
+                Date = received?.ToUniversalTime() ?? email.Date?.UtcDateTime,
+                MessageId = Cut(email.MessageId),
+            };
+        }
+        return _email;
+    }
+
+    private static string? Cut(string? text) => text is null ? null : TextLimits.Preview(EmailReader.Visible(text), FileEmail.MaxTextLength);
+
     private async Task<StoredFile> ReplaceableAsync(AvenvailDbContext db, Guid fileId, CancellationToken ct)
     {
         await LockAsync(db, fileId, ct);
@@ -477,6 +537,10 @@ public sealed class WorkflowFiles(
             SourceFileId = file.Id,
         };
         db.Files.Add(previous);
+        if (await db.FileEmails.AsNoTracking().SingleOrDefaultAsync(e => e.FileId == file.Id, ct) is { } email)
+        {
+            db.FileEmails.Add(email.For(previous.Id));
+        }
         await sp.GetRequiredService<FileLifecycleService>().MoveToTrashAsync(previous, ct);
         await sp.GetRequiredService<FileProcessing>().QueueAsync(previous, ct: ct, announce: false, origin: Origin());
         await db.SaveChangesAsync(ct);

@@ -2034,7 +2034,8 @@
       "no": "No",
       "unsure": "Unsure",
       "no-text": "No text found",
-      "no-speech": "No speech"
+      "no-speech": "No speech",
+      "none-found": "None found"
     },
     "categories": {
       "triggers": "Triggers",
@@ -4986,6 +4987,76 @@
             "document": {
               "label": "Document details",
               "description": "The format, the number of pages, slides, sheets or chapters where known, whether the text was cut short, and how many PDF pages could not be read."
+            }
+          }
+        },
+        "save-email-attachments": {
+          "name": "Save email attachments",
+          "description": "Saves the attachments of an email to your library, each as its own file.",
+          "settings": {
+            "content": {
+              "title": "Email",
+              "description": "The email that started the run, or an .eml file from Load content."
+            },
+            "fileTypes": {
+              "title": "File types",
+              "description": "Checked against what each attachment really contains. Empty means every type."
+            },
+            "minSizeKb": {
+              "title": "Smallest size (KB)",
+              "description": "Skips small files such as logos.",
+              "placeholder": "Any size"
+            },
+            "maxSizeMb": {
+              "title": "Largest size (MB)",
+              "placeholder": "Any size"
+            },
+            "embeddedImages": {
+              "title": "Include images shown in the text",
+              "description": "Such as pasted screenshots. Logos in signatures are often shown this way too."
+            },
+            "folder": {
+              "title": "Folder",
+              "placeholder": "All files"
+            },
+            "createPath": {
+              "title": "Subfolders",
+              "description": "Folders to create inside the folder, such as {'{{'} trigger.receivedAt {'|'} date: 'yyyy-MM' {'}}'}.",
+              "placeholder": "None"
+            },
+            "tags": {
+              "title": "Tags"
+            },
+            "tagNames": {
+              "title": "Tag names",
+              "description": "Tags with these names are created when they don't exist."
+            }
+          },
+          "keywords": "email mail eml attachment invoice extract pdf inbox",
+          "groups": {
+            "filter": {
+              "label": "Which attachments"
+            },
+            "destination": {
+              "label": "Destination"
+            },
+            "tags": {
+              "label": "Tags",
+              "empty": "None"
+            }
+          },
+          "outputs": {
+            "files": {
+              "label": "Saved files",
+              "description": "The id, name, mimeType and size of each saved file. In a message, it lists their names."
+            },
+            "count": {
+              "label": "Files saved",
+              "description": "How many attachments were saved."
+            },
+            "skipped": {
+              "label": "Skipped",
+              "description": "The name of each file that wasn't saved and the reason: file-type, too-small, too-large, embedded-image, or deleted when it was saved earlier and you deleted it since."
             }
           }
         }

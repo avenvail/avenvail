@@ -54,6 +54,10 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
                 {
                     issues.Add(ValidationIssue.Error(problem.Code, problem.Message, step.Id, problem.Path));
                 }
+                if (step.Id != WorkflowDefinition.TriggerId)
+                {
+                    CheckFileTypes(step, node, issues);
+                }
                 var declared = node.Descriptor.PortsFor(step.Settings);
                 ports[step.Id] = step.OnError == "route" ? [.. declared, NodeDescriptor.ErrorPort] : declared;
                 shapes.Add(new StepShape(step.Id, ports[step.Id], node.Descriptor.OutputsFor(step.Settings)));
@@ -148,6 +152,18 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
             WorkflowWarnings.Check(definition, graph, nodes, registry, issues);
         }
         return new ValidationResult(definition, issues, shapes) { Connections = [.. connectionUses.Select(c => c.Id).Distinct()] };
+    }
+
+    private void CheckFileTypes(StepDefinition step, NodeRegistration node, List<ValidationIssue> issues)
+    {
+        foreach (var spec in registry.Settings(node).Where(s => s.Presentation?.Editor == EditorAttribute.FileTypes))
+        {
+            if (step.Settings[spec.Name] is JsonArray types && types.All(t => t is JsonValue v && v.TryGetValue<string>(out _))
+                && Files.FileTypes.Problem([.. types.Select(t => (string)t!)]) is { } problem)
+            {
+                issues.Add(ValidationIssue.Error("file_types_invalid", problem, step.Id, $"/{spec.Name}"));
+            }
+        }
     }
 
     private async Task CheckWaitTimesAsync(WorkflowDefinition definition, Guid ownerId, List<ValidationIssue> issues, CancellationToken ct)

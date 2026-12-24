@@ -236,6 +236,8 @@ public static class WorkingItemKinds
 {
     public const string Content = "content";
     public const string WorkingAttachment = "working-attachment";
+    /// <summary>Content a step saves itself before it finishes. It doesn't count toward the run's working files.</summary>
+    public const string Staged = "staged";
 }
 
 /// <summary>Bytes staged for one run under the data directory. Never in the library and never served.</summary>

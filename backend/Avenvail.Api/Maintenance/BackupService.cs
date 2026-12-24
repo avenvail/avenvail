@@ -299,6 +299,7 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
                 }
             }
             await snapshot.SaveChangesAsync(ct);
+            await snapshot.FileEmails.Where(e => snapshot.Files.Any(f => f.Id == e.FileId && f.State == FileState.Deleted)).ExecuteDeleteAsync(ct);
             await snapshot.Blobs.Where(b => deletedMeanwhile.Contains(b.Id))
                 .ExecuteUpdateAsync(s => s.SetProperty(b => b.State, BlobState.PendingDelete), ct);
         }
