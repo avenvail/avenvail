@@ -1,4 +1,5 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, defineComponent, h, provide, reactive } from 'vue'
 import { AutomationsSettingField } from '#components'
@@ -26,7 +27,14 @@ async function mountFolder(settings: Record<string, unknown>, schema = folder) {
 		await wrapper.vm.$nextTick()
 	}
 	const create = (text: string) => { menu.vm.$emit('create', text) }
-	return { wrapper, values, items, choose, create, original: () => items().find(i => i.label === label) }
+	return { wrapper, menu, values, items, choose, create, original: () => items().find(i => i.label === label) }
+}
+
+function pendingFolder() {
+	const { promise, resolve } = Promise.withResolvers<unknown>()
+	vi.mocked(Api.listFolders).mockResolvedValue({ data: { items: [] } } as never)
+	vi.mocked(Api.createFolder).mockReturnValue(promise as never)
+	return { resolve: () => resolve({ data: { id: 'f-slow', name: 'Slow', parentId: null } }) }
 }
 
 describe('SettingField folder', () => {
@@ -49,6 +57,39 @@ describe('SettingField folder', () => {
 		await vi.waitFor(() => expect(values).toEqual({ folder: { id: 'f-12' }, originalFolder: undefined }))
 		expect(vi.mocked(Api.createFolder).mock.calls.map(c => c[0].body)).toEqual([{ name: '2026', parentId: 'f-bills' }, { name: '12', parentId: 'f-2026' }])
 		expect(items().map(i => i.label)).toContain('Bills / 2026 / 12')
+	})
+
+	it('finds an existing folder whose accents are written another way', async () => {
+		vi.mocked(Api.listFolders).mockResolvedValue({ data: { items: [{ id: 'f-cafe', name: 'Caf\u00E9', parentId: null }] } } as never)
+		await useFolders().refresh()
+		const { values, create } = await mountFolder({})
+		create('Cafe\u0301')
+		await vi.waitFor(() => expect(values.folder).toEqual({ id: 'f-cafe' }))
+		expect(Api.createFolder).not.toHaveBeenCalled()
+	})
+
+	it('locks the picker while a folder is created', async () => {
+		const created = pendingFolder()
+		const { menu, values, create } = await mountFolder({})
+		create('Slow')
+		await vi.waitFor(() => expect(Api.createFolder).toHaveBeenCalled())
+		expect(menu.props('disabled')).toBe(true)
+		created.resolve()
+		await vi.waitFor(() => expect(values.folder).toEqual({ id: 'f-slow' }))
+		await vi.waitFor(() => expect(menu.props('disabled')).toBe(false))
+	})
+
+	it('leaves the settings alone when it closes before the folder is created', async () => {
+		const created = pendingFolder()
+		const { wrapper, values, create } = await mountFolder({ originalFolder: true })
+		create('Slow')
+		await vi.waitFor(() => expect(Api.createFolder).toHaveBeenCalled())
+		wrapper.unmount()
+		vi.mocked(Api.listFolders).mockClear()
+		created.resolve()
+		await vi.waitFor(() => expect(Api.listFolders).toHaveBeenCalled())
+		await flushPromises()
+		expect(values).toEqual({ originalFolder: true })
 	})
 
 	it('offers the original\'s folder and clears a chosen folder', async () => {

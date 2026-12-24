@@ -1,4 +1,5 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SharingUploadLinkDialog } from '#components'
 import * as Api from '~/api/generated'
@@ -48,6 +49,31 @@ describe('SharingUploadLinkDialog', () => {
 		expect((createUploadLink.mock.calls[0]![0] as { body: { folderId: string } }).body.folderId).toBe('f-new')
 		wrapper.unmount()
 	})
+
+	it('locks the picker while a folder is created and forgets it when the dialog is opened again', async () => {
+		const { promise, resolve } = Promise.withResolvers<unknown>()
+		listFolders.mockResolvedValue({ data: { items: [{ id: 'f-slow', name: 'Slow', parentId: null }] } })
+		createFolder.mockReturnValue(promise)
+		const wrapper = await mountSuspended(SharingUploadLinkDialog, { props: { open: true }, attachTo: document.body })
+		const submit = () => document.body.querySelector<HTMLButtonElement>('button[form="upload-link-form"]')!
+		const picker = () => wrapper.getComponent({ name: 'USelectMenu' })
+
+		picker().vm.$emit('create', 'New')
+		await vi.waitFor(() => expect(createFolder).toHaveBeenCalled())
+		expect(picker().props('disabled')).toBe(true)
+		expect(submit().disabled).toBe(true)
+
+		await wrapper.setProps({ open: false })
+		await wrapper.setProps({ open: true })
+		expect(submit().disabled).toBe(false)
+		listFolders.mockClear()
+		resolve({ data: { id: 'f-slow', name: 'Slow', parentId: null } })
+		await vi.waitFor(() => expect(listFolders).toHaveBeenCalled())
+		await flushPromises()
+		expect(picker().props('modelValue')).toBeNull()
+		wrapper.unmount()
+	})
+
 	it('keeps upload restrictions folded away until opened and summarizes them', async () => {
 		listFolders.mockResolvedValue({ data: { items: [] } })
 		createUploadLink.mockResolvedValue({ data: { id: 'l1', url: 'https://example.test/u/x', title: 'Photos' } })

@@ -15,7 +15,7 @@ export function useFolders() {
 		let folder = null as Folder | null
 		for (const name of text.split('/').map(part => part.trim()).filter(Boolean)) {
 			const parentId: string | null = folder?.id ?? null
-			folder = children(parentId).find(f => f.name.toLowerCase() === name.toLowerCase()) ?? await create(name, parentId)
+			folder = children(parentId).find(f => sameFolderName(f.name, name)) ?? await create(name, parentId)
 		}
 		return folder
 	}

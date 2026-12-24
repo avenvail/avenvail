@@ -5,7 +5,7 @@
 		:items="items"
 		value-key="value"
 		:icon="selected?.icon"
-		:disabled="ctx.readonly"
+		:disabled="ctx.readonly || creating"
 		:size="size"
 		:search-input="{ placeholder: t('folders.searchOrCreate') }"
 		:create-item="{ position: 'bottom', when: 'always' }"

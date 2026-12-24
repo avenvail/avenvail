@@ -28,7 +28,7 @@
 				<UFormField :label="t('uploadRequests.folderLabel')" name="folder">
 					<USelectMenu
 						v-model="form.folderId" :items="folderItems" value-key="value" class="w-full" :search-input="{ placeholder: t('folders.searchOrCreate') }"
-						:create-item="{ position: 'bottom', when: 'always' }" :loading="creatingFolder" data-testid="upload-link-folder" @create="createFolder"
+						:create-item="{ position: 'bottom', when: 'always' }" :loading="creatingFolder" :disabled="creatingFolder" data-testid="upload-link-folder" @create="createFolder"
 					>
 						<template #create-item-label="{ item }">
 							{{ t('folders.createNamed', { name: item }) }}
@@ -84,7 +84,7 @@
 					<UButton color="neutral" variant="ghost" @click="open = false">
 						{{ t('common.cancel') }}
 					</UButton>
-					<UButton type="submit" form="upload-link-form" :loading="creating">
+					<UButton type="submit" form="upload-link-form" :loading="creating" :disabled="creatingFolder">
 						{{ t('uploadRequests.create') }}
 					</UButton>
 				</template>
@@ -126,7 +126,7 @@ watch(formError, (e) => {
 	if (e === 'filesInvalid' || e === 'sizeInvalid' || e === 'totalInvalid') restrictionsOpen.value = true
 })
 
-const { creating: creatingFolder, createFolder } = useCreateFolder((id) => { form.value.folderId = id })
+const { creating: creatingFolder, createFolder, cancel: cancelFolder } = useCreateFolder((id) => { form.value.folderId = id })
 
 const folderItems = computed(() => [
 	{ label: t('uploadRequests.libraryTop'), value: null as string | null },
@@ -137,6 +137,7 @@ const folderItems = computed(() => [
 
 watch(open, (v) => {
 	if (!v) return
+	cancelFolder()
 	form.value = uploadLinkForm()
 	submitted.value = false
 	error.value = null
