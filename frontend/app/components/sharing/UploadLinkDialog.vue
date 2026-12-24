@@ -27,11 +27,11 @@
 				</UFormField>
 				<UFormField :label="t('uploadRequests.folderLabel')" name="folder">
 					<USelectMenu
-						v-model="form.folderId" :items="folderItems" value-key="value" class="w-full" :search-input="{ placeholder: t('uploadRequests.folderSearch') }"
+						v-model="form.folderId" :items="folderItems" value-key="value" class="w-full" :search-input="{ placeholder: t('folders.searchOrCreate') }"
 						:create-item="{ position: 'bottom', when: 'always' }" :loading="creatingFolder" data-testid="upload-link-folder" @create="createFolder"
 					>
 						<template #create-item-label="{ item }">
-							{{ t('uploadRequests.createFolder', { name: item }) }}
+							{{ t('folders.createNamed', { name: item }) }}
 						</template>
 					</USelectMenu>
 				</UFormField>
@@ -101,9 +101,7 @@ const open = defineModel<boolean>('open', { default: false })
 
 const { t } = useI18n()
 const copy = useCopyLink()
-const notifyError = useErrorToast()
-const { folders, ensure, path, create } = useFolders()
-const creatingFolder = ref(false)
+const { folders, ensure, path } = useFolders()
 
 const form = ref(uploadLinkForm())
 const submitted = ref(false)
@@ -128,21 +126,7 @@ watch(formError, (e) => {
 	if (e === 'filesInvalid' || e === 'sizeInvalid' || e === 'totalInvalid') restrictionsOpen.value = true
 })
 
-async function createFolder(text: string) {
-	const name = text.trim()
-	if (!name || creatingFolder.value) return
-	creatingFolder.value = true
-	try {
-		const folder = await create(name, null)
-		form.value.folderId = folder.id
-	}
-	catch (e) {
-		notifyError(t('uploadRequests.createFolderError'), e)
-	}
-	finally {
-		creatingFolder.value = false
-	}
-}
+const { creating: creatingFolder, createFolder } = useCreateFolder((id) => { form.value.folderId = id })
 
 const folderItems = computed(() => [
 	{ label: t('uploadRequests.libraryTop'), value: null as string | null },

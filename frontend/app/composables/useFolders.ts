@@ -9,6 +9,17 @@ export function useFolders() {
 		return folder
 	}
 
+	/** The folder at a path such as `Bills / 2026`, making the folders it lacks. Null when the path is empty. */
+	async function createPath(text: string) {
+		await ensure()
+		let folder = null as Folder | null
+		for (const name of text.split('/').map(part => part.trim()).filter(Boolean)) {
+			const parentId: string | null = folder?.id ?? null
+			folder = children(parentId).find(f => f.name.toLowerCase() === name.toLowerCase()) ?? await create(name, parentId)
+		}
+		return folder
+	}
+
 	const byId = computed(() => new Map(folders.value.map(f => [f.id, f])))
 
 	function children(parentId: string | null) {
@@ -42,5 +53,5 @@ export function useFolders() {
 		return result
 	}
 
-	return { folders, loaded, refresh, ensure, create, byId, children, path, subtree }
+	return { folders, loaded, refresh, ensure, create, createPath, byId, children, path, subtree }
 }

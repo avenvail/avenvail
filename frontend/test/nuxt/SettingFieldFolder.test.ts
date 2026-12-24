@@ -1,7 +1,8 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, defineComponent, h, provide, reactive } from 'vue'
 import { AutomationsSettingField } from '#components'
+import * as Api from '~/api/generated'
 import type { SettingSchema } from '~/utils/workflow'
 
 const folder: SettingSchema = { 'x-type': 'folder', 'x-editor': 'folder', 'x-editor-with': ['originalFolder'] }
@@ -24,10 +25,32 @@ async function mountFolder(settings: Record<string, unknown>, schema = folder) {
 		menu.vm.$emit('update:modelValue', value)
 		await wrapper.vm.$nextTick()
 	}
-	return { wrapper, values, items, choose, original: () => items().find(i => i.label === label) }
+	const create = (text: string) => { menu.vm.$emit('create', text) }
+	return { wrapper, values, items, choose, create, original: () => items().find(i => i.label === label) }
 }
 
 describe('SettingField folder', () => {
+	afterEach(() => {
+		vi.mocked(Api.createFolder).mockReset()
+		vi.mocked(Api.listFolders).mockReset()
+	})
+
+	it('creates a typed folder inside existing ones and chooses it', async () => {
+		const folders = [{ id: 'f-bills', name: 'Bills', parentId: null as string | null }]
+		vi.mocked(Api.listFolders).mockImplementation((async () => ({ data: { items: [...folders] } })) as never)
+		vi.mocked(Api.createFolder).mockImplementation((async ({ body }: { body: { name: string, parentId: string | null } }) => {
+			const folder = { id: `f-${body.name}`, ...body }
+			folders.push(folder)
+			return { data: folder }
+		}) as never)
+		const { values, create, items } = await mountFolder({ originalFolder: true })
+
+		create(' bills / 2026/12 ')
+		await vi.waitFor(() => expect(values).toEqual({ folder: { id: 'f-12' }, originalFolder: undefined }))
+		expect(vi.mocked(Api.createFolder).mock.calls.map(c => c[0].body)).toEqual([{ name: '2026', parentId: 'f-bills' }, { name: '12', parentId: 'f-2026' }])
+		expect(items().map(i => i.label)).toContain('Bills / 2026 / 12')
+	})
+
 	it('offers the original\'s folder and clears a chosen folder', async () => {
 		const { wrapper, values, choose, original } = await mountFolder({ folder: { id: 'a' } })
 		await choose(original()!.value)

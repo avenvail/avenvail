@@ -7,10 +7,17 @@
 		:icon="selected?.icon"
 		:disabled="ctx.readonly"
 		:size="size"
-		:search-input="{ placeholder: t('automations.values.searchFolders') }"
+		:search-input="{ placeholder: t('folders.searchOrCreate') }"
+		:create-item="{ position: 'bottom', when: 'always' }"
+		:loading="creating"
 		class="w-full"
 		data-testid="folder-picker"
-	/>
+		@create="createFolder"
+	>
+		<template #create-item-label="{ item }">
+			{{ t('folders.createNamed', { name: item }) }}
+		</template>
+	</USelectMenu>
 </template>
 
 <script setup lang="ts">
@@ -53,5 +60,6 @@ const value = computed({
 		if (originalKey.value && (v === original) !== usesOriginal.value) ctx.value.update(originalKey.value, v === original ? true : undefined)
 	},
 })
+const { creating, createFolder } = useCreateFolder((id) => { value.value = id })
 const selected = computed(() => items.value.find(i => i.value === value.value))
 </script>
