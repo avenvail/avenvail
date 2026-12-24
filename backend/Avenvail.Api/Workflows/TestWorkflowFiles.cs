@@ -22,6 +22,7 @@ namespace Avenvail.Api.Workflows;
 public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease lease, RunIdentity run, IOptions<AvenvailOptions> options) : IWorkflowFiles
 {
     private int _sequence;
+    private FileEmail? _email;
 
     public async Task<WorkflowFile> GetAsync(FileRef file, CancellationToken ct)
     {
@@ -215,12 +216,14 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         {
             name += extension;
         }
+        var upload = request.Primary && await SampleAsync(db, ct) is { } sample ? JsonSerializer.Deserialize<WorkflowFile>(sample.Value, WorkflowJson.Options) : null;
         var folder = request.Primary && request.Folder is null && string.IsNullOrWhiteSpace(request.CreatePath)
-            ? await SampleAsync(db, ct) is { } sample ? JsonSerializer.Deserialize<WorkflowFile>(sample.Value, WorkflowJson.Options)!.Folder : null
+            ? upload?.Folder
             : await ResolveFolderAsync(db, request.Folder, request.CreatePath, ct);
         var tags = await MergeTagsAsync(db, [], request.Tags ?? [], request.TagNames ?? [], ct);
+        _email = await WorkflowFiles.SourceEmailAsync(scope.ServiceProvider, db, run, request, item, _email, ct);
         var file = new WorkflowFile(fileId, name, item.Name, Path.GetExtension(name).TrimStart('.').ToLowerInvariant(), item.MimeType, FileCategories.Of(item.MimeType),
-            item.Size, DateTime.UtcNow, item.TakenAt, item.Width, item.Height, folder, tags, 1);
+            item.Size, DateTime.UtcNow, item.TakenAt, item.Width, item.Height, folder, tags, 1, Email: upload?.Email ?? _email?.ToValue());
         var saved = new SavedFile(file, request.Share || request.Primary ? options.Value.Url($"/s/test-{run.RunId:N}") : null);
         db.WorkflowTestFiles.Add(new WorkflowTestFile { RunId = run.RunId, FileId = fileId, Value = JsonSerializer.Serialize(file, WorkflowJson.Options), ContentId = item.Id });
         db.WorkflowOperations.Add(new WorkflowOperation { Key = key, RunId = run.RunId, Result = JsonSerializer.Serialize(saved, WorkflowJson.Options) });

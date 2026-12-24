@@ -49,6 +49,17 @@ export function emailValues(now: string, id = 'email-0') {
 	}
 }
 
+/** Sample files that came from an email, as if a workflow had saved its attachments. */
+const sourceEmails: Record<string, { from: string, fromName: string, subject: string }> = {
+	'Dishwasher manual.pdf': { from: 'support@appliances.example', fromName: 'Example Appliances', subject: 'Your new dishwasher: manual and warranty' },
+}
+
+/** The email a file was saved from, which steps read as the file's `email`. */
+export function sourceEmail(name: string, savedAt: string) {
+	const email = sourceEmails[name]
+	return email ? { ...email, date: new Date(Date.parse(savedAt) - 60_000).toISOString(), messageId: `manual@${email.from.split('@')[1]}` } : undefined
+}
+
 /** The attachments of the email a step works on. */
 export function attachmentsOf(content: unknown) {
 	return (emails.find(e => fileName(e) === (content as { name?: string } | null)?.name) ?? emails[0]!).attachments

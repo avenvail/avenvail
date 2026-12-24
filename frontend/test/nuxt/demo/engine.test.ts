@@ -333,6 +333,31 @@ describe('demo runs', () => {
 	})
 })
 
+describe('demo files from an email', () => {
+	const definition: Definition = {
+		schemaVersion: 2,
+		kind: 'library',
+		trigger: { type: 'avenvail.core.file-uploaded@1' },
+		steps: [
+			{ id: 'check', type: 'avenvail.core.condition@1', settings: { rules: [{ value: { ref: 'subject.email.from' }, operator: 'exists' }] } },
+			{ id: 'rename', type: 'avenvail.core.rename@1', settings: { name: { template: '{{ trigger.file.email.subject | default: \'No email\' }}' } } },
+		],
+		edges: [{ from: 'trigger', to: 'check' }, { from: 'check', port: 'true', to: 'rename' }, { from: 'check', port: 'false', to: 'rename' }],
+	}
+
+	it.each([
+		['Dishwasher manual.pdf', 'true', 'Your new dishwasher: manual and warranty.pdf'],
+		['Tea with lemon.jpg', 'false', 'No email.jpg'],
+	])('%s', async (name, port, renamed) => {
+		const store = demoStore()
+		const { run, done } = startRunAsync(store, store.state.workflows[0]!, definition, fileNamed(store, name), { test: true, delayMs: 0 })
+		await done
+		expect(run.run.state).toBe('succeeded')
+		expect(run.steps.find(s => s.stepId === 'check')!.port).toBe(port)
+		expect(run.history.find(h => h.stepId === 'rename')!.outputs).toEqual({ name: renamed })
+	})
+})
+
 describe('demo dates', () => {
 	it('spreads uploads over weeks with the newest a few minutes ago', () => {
 		const now = Date.parse('2027-03-10T12:00:00Z')

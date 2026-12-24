@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
+using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Files;
 
@@ -41,6 +42,8 @@ public sealed class FileEmail
         Date = Date,
         MessageId = MessageId,
     };
+
+    public SourceEmail ToValue() => new(From, FromName, Subject, Date, MessageId);
 
     public static void Configure(ModelBuilder model) => model.Entity<FileEmail>(e =>
     {

@@ -516,10 +516,19 @@ public sealed record WorkflowFile(
     IReadOnlyList<TagValue> Tags,
     int Revision,
     IReadOnlyDictionary<string, JsonElement>? Fields = null,
-    IReadOnlyList<AttachmentValue>? Attachments = null)
+    IReadOnlyList<AttachmentValue>? Attachments = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SourceEmail? Email = null)
 {
     public string Type => "file";
 }
+
+/// <summary>
+/// The email a file was saved from. A file that didn't come from one has no such value, rather than an empty one, so a
+/// workflow can check for it. Only the file's owner may see it.
+/// </summary>
+/// <param name="From">The sender's address, which can be faked.</param>
+/// <param name="Date">When the mailbox received the email, or the date the sender wrote when it didn't come from a mailbox.</param>
+public sealed record SourceEmail(string? From, string? FromName, string Subject, DateTime? Date, string? MessageId);
 
 public sealed record FieldRef(Guid Id);
 

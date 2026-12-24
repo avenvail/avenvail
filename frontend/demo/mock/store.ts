@@ -1,6 +1,7 @@
 import type * as Api from '~/api/generated'
 import { demoStorageEvent } from '~/utils/demo'
 import { attachDocumentText, boundedText, documentTextName, processingItem, readsText } from './documents'
+import { sourceEmail } from './mailbox'
 import { transcribeSample } from './transcripts'
 
 /** What `demo/scripts/snapshot.mjs` saved from a real instance. `public/demo-seed.json` is checked against the API contract. */
@@ -34,6 +35,8 @@ export interface DemoFile {
 	attachmentTexts: Record<string, { text: string, from: string | null }>
 	origin: string | null
 	trashedAt: string | null
+	/** The email it was saved from. Only workflow steps read it. */
+	email?: ReturnType<typeof sourceEmail>
 }
 
 export interface DemoState {
@@ -134,6 +137,7 @@ export function stateFromSnapshot(snapshot: Snapshot, now = Date.now()): DemoSta
 			attachmentTexts: {},
 			origin: origin ?? null,
 			trashedAt: null,
+			email: sourceEmail(detail.name, detail.createdAt),
 		})),
 		shares: s.shares,
 		uploadLinks: s.uploadLinks,

@@ -316,7 +316,7 @@ public sealed class WorkflowFiles(
             }
         }
 
-        var email = await EmailAsync(sp, db, request, item, ct);
+        var email = _email = await SourceEmailAsync(sp, db, run, request, item, _email, ct);
         var writer = sp.GetRequiredService<BlobWriter>();
         WrittenBlob blob;
         var adopted = writer.CanAdopt && item is { Baseline: false, BlobId: null, Kind: WorkingItemKinds.Content or WorkingItemKinds.Staged, Pending: false };
@@ -458,7 +458,8 @@ public sealed class WorkflowFiles(
     /// The email the saved content came from: the one the request names, or the content itself when it's the email that
     /// started the run. Files from the same email get the same details, whichever run saves them.
     /// </summary>
-    private async Task<FileEmail?> EmailAsync(IServiceProvider sp, AvenvailDbContext db, SaveFileRequest request, WorkingItem item, CancellationToken ct)
+    /// <param name="last">What the previous save returned, since a step often saves several files from one email.</param>
+    internal static async Task<FileEmail?> SourceEmailAsync(IServiceProvider sp, AvenvailDbContext db, RunIdentity run, SaveFileRequest request, WorkingItem item, FileEmail? last, CancellationToken ct)
     {
         static bool StartedRun(WorkingItem i) => i is { Baseline: true, StepId: null, MimeType: ContentTypes.Email };
         var message = request.Email is { } named
@@ -469,31 +470,31 @@ public sealed class WorkflowFiles(
             return null;
         }
         var sha = Convert.FromHexString(message.Sha256);
-        if (_email is { } cached && cached.Sha256.AsSpan().SequenceEqual(sha))
+        if (last is not null && last.Sha256.AsSpan().SequenceEqual(sha))
         {
-            return cached;
+            return last;
         }
-        _email = await db.FileEmails.AsNoTracking().Where(e => e.OwnerId == run.OwnerId && e.Sha256 == sha).OrderBy(e => e.FileId).FirstOrDefaultAsync(ct);
-        if (_email is null)
+        var known = await db.FileEmails.AsNoTracking().Where(e => e.OwnerId == run.OwnerId && e.Sha256 == sha).OrderBy(e => e.FileId).FirstOrDefaultAsync(ct);
+        if (known is not null)
         {
-            await using var content = await WorkingItems.OpenAsync(sp, message, ct);
-            using var email = await EmailReader.OpenHeadersAsync(content, ct);
-            var received = run.SubjectFileId is null && StartedRun(message)
-                ? (DateTime?)JsonNode.Parse(await db.WorkflowRuns.Where(r => r.Id == run.RunId).Select(r => r.TriggerData).SingleAsync(ct))?["receivedAt"]
-                : null;
-            var sender = email.From.FirstOrDefault();
-            _email = new FileEmail
-            {
-                OwnerId = run.OwnerId,
-                Sha256 = sha,
-                From = Cut(sender?.Address),
-                FromName = Cut(sender?.Name),
-                Subject = Cut(email.Subject) ?? "",
-                Date = received?.ToUniversalTime() ?? email.Date?.UtcDateTime,
-                MessageId = Cut(email.MessageId),
-            };
+            return known;
         }
-        return _email;
+        await using var content = await WorkingItems.OpenAsync(sp, message, ct);
+        using var email = await EmailReader.OpenHeadersAsync(content, ct);
+        var received = run.SubjectFileId is null && StartedRun(message)
+            ? (DateTime?)JsonNode.Parse(await db.WorkflowRuns.Where(r => r.Id == run.RunId).Select(r => r.TriggerData).SingleAsync(ct))?["receivedAt"]
+            : null;
+        var sender = email.From.FirstOrDefault();
+        return new FileEmail
+        {
+            OwnerId = run.OwnerId,
+            Sha256 = sha,
+            From = Cut(sender?.Address),
+            FromName = Cut(sender?.Name),
+            Subject = Cut(email.Subject) ?? "",
+            Date = received?.ToUniversalTime() ?? email.Date?.UtcDateTime,
+            MessageId = Cut(email.MessageId),
+        };
     }
 
     private static string? Cut(string? text) => text is null ? null : TextLimits.Preview(EmailReader.Visible(text), FileEmail.MaxTextLength);

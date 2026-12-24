@@ -225,7 +225,7 @@ const props = defineProps<{
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
 	/** Whether the step reads the email that started the run, directly or through earlier steps. */
-	sendsEmail?: boolean
+	sendsEmail?: 'run' | 'file'
 	usages?: (output: string, value: string) => string[]
 	renameBranch?: (from: string, to: string, stillUsed: boolean) => void
 }>()
