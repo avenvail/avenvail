@@ -61,8 +61,9 @@ export function useStepSummary() {
 	function names(path: string, from: number, choices?: ValueChoice[]) {
 		const parts = path.split('.')
 		return parts.slice(from).map((part, i) => {
-			const choice = choices && findChoice(choices, parts.slice(0, from + i + 1).join('.'))
-			return choice ? choiceName(choice) : field(part)
+			const at = parts.slice(0, from + i + 1).join('.')
+			const choice = choices && findChoice(choices, at)
+			return choice ? choiceName(choice) : field(fileEmailLabel(at) ?? part)
 		})
 	}
 
@@ -82,7 +83,7 @@ export function useStepSummary() {
 	}
 
 	function templateText(template: string) {
-		return template.replace(/\{\{\s*([\w.]+)[^}]*\}\}/g, (_, path: string) => `{${field(path.split('.').pop() ?? path)}}`)
+		return template.replace(/\{\{\s*([\w.]+)[^}]*\}\}/g, (_, path: string) => `{${field(fileEmailLabel(path) ?? path.split('.').pop() ?? path)}}`)
 	}
 
 	function value(v: unknown, sourceLabel: (source: string) => string, choices?: ValueChoice[]): string {

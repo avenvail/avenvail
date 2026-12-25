@@ -184,15 +184,22 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         var key = WorkflowFiles.SaveKey(run, request, ref _sequence);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
-        await using var tx = await WorkflowFence.BeginAsync(db, lease, run.RunId, mutation: true, ct);
-        var recorded = await db.WorkflowOperations.Where(o => o.Key == key).Select(o => o.Result).SingleOrDefaultAsync(ct);
-        if (recorded is not null)
+        if (await RecordedAsync(db, key, ct) is { } done)
         {
-            await tx.CommitAsync(ct);
-            return JsonSerializer.Deserialize<SavedFile>(recorded, WorkflowJson.Options)!;
+            return done;
         }
         var item = await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == request.Content.Id && i.RunId == run.RunId && i.OwnerId == run.OwnerId, ct)
             ?? throw new NodeException("resource_unavailable", "That working file belongs to another run or is gone.");
+        if (request.Replaces is null)
+        {
+            _email = await WorkflowFiles.SourceEmailAsync(scope.ServiceProvider, db, run, request, item, _email, ct);
+        }
+        await using var tx = await WorkflowFence.BeginAsync(db, lease, run.RunId, mutation: true, ct);
+        if (await RecordedAsync(db, key, ct) is { } raced)
+        {
+            await tx.CommitAsync(ct);
+            return raced;
+        }
         if (request.Replaces is { } replaces)
         {
             return await ReplaceAsync(db, tx, replaces.Id, item, request, key, ct);
@@ -221,7 +228,6 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
             ? upload?.Folder
             : await ResolveFolderAsync(db, request.Folder, request.CreatePath, ct);
         var tags = await MergeTagsAsync(db, [], request.Tags ?? [], request.TagNames ?? [], ct);
-        _email = await WorkflowFiles.SourceEmailAsync(scope.ServiceProvider, db, run, request, item, _email, ct);
         var file = new WorkflowFile(fileId, name, item.Name, Path.GetExtension(name).TrimStart('.').ToLowerInvariant(), item.MimeType, FileCategories.Of(item.MimeType),
             item.Size, DateTime.UtcNow, item.TakenAt, item.Width, item.Height, folder, tags, 1, Email: upload?.Email ?? _email?.ToValue());
         var saved = new SavedFile(file, request.Share || request.Primary ? options.Value.Url($"/s/test-{run.RunId:N}") : null);
@@ -231,6 +237,11 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         await tx.CommitAsync(ct);
         return saved;
     }
+
+    private static async Task<SavedFile?> RecordedAsync(AvenvailDbContext db, string key, CancellationToken ct) =>
+        await db.WorkflowOperations.Where(o => o.Key == key).Select(o => o.Result).SingleOrDefaultAsync(ct) is { } recorded
+            ? JsonSerializer.Deserialize<SavedFile>(recorded, WorkflowJson.Options)
+            : null;
 
     private async Task<SavedFile> ReplaceAsync(AvenvailDbContext db, IDbContextTransaction tx, Guid fileId, WorkingItem item, SaveFileRequest request, string key, CancellationToken ct)
     {

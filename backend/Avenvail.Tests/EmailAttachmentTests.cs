@@ -300,6 +300,8 @@ public sealed partial class EmailReceivedTests
             Assert.DoesNotContain(page.Headers.Concat(page.Content.Headers).SelectMany(h => h.Value), v => v.Contains(Marker));
         }
         Assert.DoesNotContain(Marker, (await ApiAsync(HttpMethod.Get, "/api/v1/shares")).GetRawText());
+        Assert.DoesNotContain(Marker, (await ApiAsync(HttpMethod.Get, $"/api/v1/files/{bill}")).GetRawText());
+        Assert.DoesNotContain(Marker, (await ApiAsync(HttpMethod.Get, "/api/v1/files")).GetRawText());
         Assert.DoesNotContain(Marker, (await ApiAsync(HttpMethod.Get, $"/api/v1/files/{bill}/shares")).GetRawText());
 
         await ApiAsync(HttpMethod.Delete, $"/api/v1/files/{bill}", expected: HttpStatusCode.NoContent);
@@ -393,6 +395,25 @@ public sealed partial class EmailReceivedTests
         Assert.Equal(2, (await RunsAsync(workflow)).Count);
     }
 
+    [Fact]
+    public async Task Text_without_a_fallback_fails_when_the_email_or_its_detail_is_missing()
+    {
+        var workflow = await LibraryAsync("avenvail.core.file-uploaded@1", [Echo("{{ subject.email.fromName }}")], """[{ "from": "trigger", "to": "echo" }]""");
+        var fallback = await LibraryAsync("avenvail.core.file-uploaded@1", [Echo("{{ subject.email.from }} {{ subject.email.fromName | default: 'no name' }}")],
+            """[{ "from": "trigger", "to": "echo" }]""");
+        var note = await UploadAsync("hello", "note.txt");
+        await DeliverAsync(await CreateAsync([SaveAttachments()]), Mail(Part("one.pdf", "%PDF-1")).Replace($"\"{Marker} Sender\" <{Marker}@example.com>", $"{Marker}@example.com"));
+
+        var runs = await RunsAsync(workflow);
+        Assert.Equal(2, runs.Count);
+        foreach (var run in runs)
+        {
+            Assert.Equal(RunState.Failed, run.State);
+            Assert.Equal("input_missing", await WithDb(db => db.WorkflowStepRuns.Where(s => s.RunId == run.Id && s.StepId == "echo").Select(s => s.ErrorCode).SingleAsync()));
+        }
+        Assert.Equal($"{Marker}@example.com no name", await EchoedAsync((await RunsAsync(fallback)).Single(r => r.SubjectFileId != note).Id));
+    }
+
     [Theory]
     [InlineData("standard", true)]
     [InlineData("failures", true)]
@@ -432,6 +453,22 @@ public sealed partial class EmailReceivedTests
         var reads = await LibraryAsync("avenvail.core.manual@1", [Step("rename", "avenvail.core.rename@1", """{ "name": "renamed" }"""), Echo(EmailEcho)],
             """[{ "from": "trigger", "to": "rename" }, { "from": "rename", "to": "echo" }]""");
         Assert.Equal(EmailEchoed, await EchoedAsync(await TestAsync(reads, file)));
+    }
+
+    [Fact]
+    public async Task An_intake_test_reads_the_email_of_the_file_it_uses()
+    {
+        await DeliverAsync(await CreateAsync([SaveAttachments()]), Mail(Part("one.pdf", "%PDF-1")));
+        var file = await WithDb(db => db.Files.Select(f => f.Id).SingleAsync());
+        var definition = JsonNode.Parse("""
+            { "schemaVersion": 2, "kind": "intake", "trigger": { "type": "avenvail.core.file-received@1" },
+              "steps": [{ "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }],
+              "edges": [{ "from": "trigger", "to": "save" }, { "from": "save", "to": "echo" }] }
+            """)!;
+        definition["steps"]!.AsArray().Add(Echo("{{ subject.email.from }}|{{ steps.save.file.email.subject }}"));
+        var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Intake", kind = "intake", definition }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+        Assert.Equal($"{Marker}@example.com|{Marker} bill", await EchoedAsync(await TestAsync(workflow, file)));
     }
 
     /// <summary>Passes calls on to <c>Inner</c>, with the stream of the email replaced.</summary>

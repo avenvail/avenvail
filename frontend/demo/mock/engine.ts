@@ -184,7 +184,7 @@ type Schema = Partial<Pick<ObjectSchema, 'properties' | 'required'>> & { items?:
 
 /**
  * Resolves a step's settings: `{ ref }` reads a value, `{ template }` renders text, anything else is literal. Like the
- * server, a setting the schema doesn't require is left out when its value is missing.
+ * server, a setting the schema doesn't require is left out when its value is missing, or is null and the setting can't be.
  */
 export function resolve(setting: unknown, values: Values, timeZone = 'UTC', version = 1, schema?: Schema): unknown {
 	if (Array.isArray(setting)) return setting.map(item => resolve(item, values, timeZone, version, schema?.items as Schema | undefined))
@@ -197,8 +197,14 @@ export function resolve(setting: unknown, values: Values, timeZone = 'UTC', vers
 			return value
 		}
 		if (keys.length === 1 && typeof o.template === 'string') return render(o.template, values, timeZone, version)
+		const kept = (key: string, value: unknown) => {
+			const spec = schema?.properties?.[key]
+			if (!spec || schema.required?.includes(key) || !isRefBinding(value)) return true
+			const target = lookup(values, value.ref)
+			return target.found && (target.value !== null || !!spec['x-nullable'])
+		}
 		return Object.fromEntries(Object.entries(o)
-			.filter(([k, v]) => !schema?.properties?.[k] || schema.required?.includes(k) || !isRefBinding(v) || lookup(values, v.ref).found)
+			.filter(([k, v]) => kept(k, v))
 			.map(([k, v]) => [k, resolve(v, values, timeZone, version, schema?.properties?.[k])]))
 	}
 	return setting
@@ -992,7 +998,7 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 		}
 		case 'avenvail.core.set-values': {
 			const values = (s.values as { name: string, value: unknown }[] | undefined) ?? []
-			return { port: 'next', outputs: Object.fromEntries(values.map(v => [v.name, v.value])) }
+			return { port: 'next', outputs: Object.fromEntries(values.filter(v => v.value !== undefined).map(v => [v.name, v.value])) }
 		}
 		case 'avenvail.core.generate-value': {
 			const kind = s.kind as string | undefined
