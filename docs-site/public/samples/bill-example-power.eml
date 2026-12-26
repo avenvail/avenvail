@@ -1,0 +1,18 @@
+From: Example Power <billing@power.example>
+To: maya@example.com
+Subject: Your January bill is ready
+Date: Mon, 04 Jan 2027 09:12:00 +0000
+Message-ID: <january-2027@power.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><body>
+<h1>Example Power</h1>
+<p>Hi Maya, your January bill is ready.</p>
+<table>
+<tr><td>Amount due</td><td><b>$84.20</b></td></tr>
+<tr><td>Due date</td><td>January 15, 2027</td></tr>
+<tr><td>Electricity used</td><td>612 kWh</td></tr>
+</table>
+<p>This is a made-up bill for testing Avenvail.</p>
+</body></html>

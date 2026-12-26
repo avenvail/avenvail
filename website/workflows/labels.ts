@@ -5,6 +5,7 @@ export const integrations: Record<string, { label: string, icon: string, docs: s
 	'transcription': { label: 'Transcription', icon: 'i-lucide-audio-lines', docs: '/transcription/connections' },
 	'notify': { label: 'Notifications', icon: 'i-lucide-bell', docs: '/connections/notifications' },
 	'email': { label: 'Email', icon: 'i-lucide-mail', docs: '/connections/email' },
+	'inbox': { label: 'Email inbox', icon: 'i-lucide-mail-open', docs: '/connections/email-inbox' },
 	'avenvail.webdav.files': { label: 'WebDAV and Nextcloud', icon: 'i-lucide-hard-drive', docs: '/connections/storage' },
 	'avenvail.s3.objects': { label: 'S3 storage', icon: 'i-lucide-cloud', docs: '/connections/storage' },
 	'avenvail.paperless.documents': { label: 'Paperless-ngx', icon: 'i-simple-icons-paperlessngx', docs: '/connections/photos-and-documents' },

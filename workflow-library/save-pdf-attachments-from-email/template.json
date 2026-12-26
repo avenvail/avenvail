@@ -1,0 +1,116 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.email.save-pdf-attachments",
+  "name": "Save PDF attachments from email",
+  "description": "Saves the PDFs attached to new email in one folder of your mailbox to Bills, each as its own file. Logos and other attachments are left out.",
+  "icon": "paperclip",
+  "category": "document-processing",
+  "keywords": [
+    "email",
+    "mail",
+    "inbox",
+    "imap",
+    "gmail",
+    "attachment",
+    "pdf",
+    "bills",
+    "invoices",
+    "statements"
+  ],
+  "overview": [
+    "A new email with a PDF arrives in the mailbox folder you choose. Email that's already there is left alone.",
+    "If you set a sender or a subject, email that doesn't match is skipped.",
+    "Each PDF is saved in Bills as its own file. Avenvail goes by what a file contains, not by its name. Nothing changes in the mailbox."
+  ],
+  "inputs": [
+    {
+      "key": "mailbox-folder",
+      "type": "text",
+      "name": "Mailbox folder",
+      "description": "The folder or label to watch. One that a rule in your mail app sorts email into works best.",
+      "maxLength": 500
+    },
+    {
+      "key": "from",
+      "type": "text",
+      "name": "Only from",
+      "description": "A sender's address, or a whole domain such as example.com. Leave it empty for any sender.",
+      "required": false,
+      "maxLength": 254
+    },
+    {
+      "key": "subject",
+      "type": "text",
+      "name": "Only with this in the subject",
+      "description": "A word or phrase, such as invoice. Leave it empty for any subject.",
+      "required": false,
+      "maxLength": 200
+    }
+  ],
+  "resources": [
+    {
+      "key": "mailbox",
+      "type": "connection",
+      "name": "Email inbox"
+    },
+    {
+      "key": "bills",
+      "type": "folder",
+      "name": "Bills",
+      "description": "PDFs are saved here. The bill templates that remind you or fill a calendar watch a folder with this name."
+    }
+  ],
+  "definition": {
+    "schemaVersion": 2,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.email-received@1",
+      "settings": {
+        "connection": {
+          "resource": "mailbox"
+        },
+        "folder": {
+          "input": "mailbox-folder"
+        },
+        "from": [
+          {
+            "input": "from"
+          }
+        ],
+        "subject": [
+          {
+            "input": "subject"
+          }
+        ],
+        "attachments": "types",
+        "attachmentTypes": [
+          "application/pdf"
+        ]
+      }
+    },
+    "steps": [
+      {
+        "id": "save",
+        "type": "avenvail.documents.save-email-attachments@1",
+        "settings": {
+          "content": {
+            "ref": "trigger.message"
+          },
+          "fileTypes": [
+            "application/pdf"
+          ],
+          "folder": {
+            "resource": "bills"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "save"
+      }
+    ]
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.email.save-emails",
+  "name": "Save emails from a folder",
+  "description": "Saves each new email that arrives in one folder of your mailbox to your library, with its attachments inside, so you can search it and keep it after you delete it from the mailbox.",
+  "icon": "mail-open",
+  "category": "document-processing",
+  "keywords": [
+    "email",
+    "mail",
+    "inbox",
+    "imap",
+    "gmail",
+    "eml",
+    "archive",
+    "bills",
+    "ebill",
+    "newsletters",
+    "label"
+  ],
+  "overview": [
+    "A new email arrives in the mailbox folder you choose. Email that's already there is left alone.",
+    "If you set a sender, a subject or an attachment rule, email that doesn't match is skipped.",
+    "The original email is saved in Emails as an .eml file. Search finds it by its text, sender and subject. Nothing changes in the mailbox."
+  ],
+  "inputs": [
+    {
+      "key": "mailbox-folder",
+      "type": "text",
+      "name": "Mailbox folder",
+      "description": "The folder or label to watch. One that a rule in your mail app sorts email into works best.",
+      "maxLength": 500
+    },
+    {
+      "key": "from",
+      "type": "text",
+      "name": "Only from",
+      "description": "A sender's address, or a whole domain such as example.com. Leave it empty for any sender.",
+      "required": false,
+      "maxLength": 254
+    },
+    {
+      "key": "subject",
+      "type": "text",
+      "name": "Only with this in the subject",
+      "description": "A word or phrase, such as bill. Leave it empty for any subject.",
+      "required": false,
+      "maxLength": 200
+    },
+    {
+      "key": "attachments",
+      "type": "choice",
+      "name": "Attachments",
+      "description": "Choose Without attachments when another workflow saves the attachments, so a bill isn't kept twice.",
+      "default": "any",
+      "options": [
+        {
+          "value": "any",
+          "label": "With or without"
+        },
+        {
+          "value": "without",
+          "label": "Without attachments"
+        },
+        {
+          "value": "with",
+          "label": "With attachments"
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "key": "mailbox",
+      "type": "connection",
+      "name": "Email inbox"
+    },
+    {
+      "key": "emails",
+      "type": "folder",
+      "name": "Emails",
+      "description": "Emails are saved here."
+    }
+  ],
+  "definition": {
+    "schemaVersion": 2,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.email-received@1",
+      "settings": {
+        "connection": {
+          "resource": "mailbox"
+        },
+        "folder": {
+          "input": "mailbox-folder"
+        },
+        "from": [
+          {
+            "input": "from"
+          }
+        ],
+        "subject": [
+          {
+            "input": "subject"
+          }
+        ],
+        "attachments": {
+          "input": "attachments"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "save",
+        "type": "avenvail.core.save-file@1",
+        "settings": {
+          "content": {
+            "ref": "trigger.message"
+          },
+          "folder": {
+            "resource": "emails"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "save"
+      }
+    ]
+  }
+}
