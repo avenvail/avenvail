@@ -109,7 +109,7 @@ describe('demo API', () => {
 		}
 		const { body: workflow } = await api('POST', '/api/v1/workflows', { name: 'Receipts', definition })
 		const { body } = await api('GET', `/api/v1/workflows/${workflow.id}/mail/preview`)
-		expect(body.items.map((e: { matches: boolean, missed: string[] }) => [e.matches, e.missed])).toEqual([[true, []], [false, ['attachments']], [false, ['from']], [false, ['from', 'attachments']]])
+		expect(body.items.map((e: { matches: boolean, missed: string[] }) => [e.matches, e.missed])).toEqual([[true, []], [false, ['attachments']], [false, ['from']], [false, ['from', 'attachments']], [false, ['from', 'attachments']]])
 		expect((await api('GET', `/api/v1/connections/${connection.id}/mailbox`)).body).toMatchObject({ problem: null, workflows: [] })
 	})
 

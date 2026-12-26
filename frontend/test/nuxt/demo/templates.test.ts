@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { startRunAsync } from '../../../demo/mock/engine'
+import { formatDate, startRunAsync } from '../../../demo/mock/engine'
 import { setField } from '../../../demo/mock/library'
+import { emailValues } from '../../../demo/mock/mailbox'
 import { listen, parseDefinition, sendable } from '../../../demo/mock/workflows'
 import { libraryTemplates, templateCatalog } from '../../../demo/mock/templates'
 import { demoApi, demoStore, fileNamed } from './helpers'
@@ -56,6 +57,30 @@ describe('demo workflow templates', () => {
 		await done
 		expect(run.run.state).toBe('succeeded')
 		expect(run.history.find(h => h.stepId === 'save')).toMatchObject({ state: 'succeeded', port: 'next' })
+	})
+
+	it.each([
+		['avenvail.homeassistant.important-emails', 'email-0', { notify: 'notify.mobile_app_maya_phone' }, ['check', 'notify']],
+		['avenvail.homeassistant.email-appointments', 'email-4', { calendar: 'calendar.family' }, ['check', 'extract', 'upcoming', 'has-time', 'add']],
+	])('tests %s on %s to the last step', async (templateId, email, inputs, ran) => {
+		const store = demoStore()
+		const of = (type: string) => ({ id: store.state.connections.find(c => c.typeId.startsWith(type))!.id })
+		const { body } = await demoApi(store)('POST', '/api/v1/workflows/import', {
+			templateId,
+			resources: { mailbox: of('avenvail.email.imap'), ai: of('avenvail.ai.'), homeassistant: of('avenvail.homeassistant.') },
+			inputs: { 'mailbox-folder': 'INBOX', ...inputs },
+		})
+		const { draft } = (await demoApi(store)('GET', `/api/v1/workflows/${body.id}`)).body
+		const trigger = emailValues(store.now(), email)!
+		const { run, done } = startRunAsync(store, store.state.workflows.find(w => w.workflow.id === body.id)!, parseDefinition(draft), null, { test: true, delayMs: 0, trigger })
+		await done
+		expect(run.run.state, JSON.stringify(run.history.map(h => [h.stepId, h.errorCode, h.errorMessage]))).toBe('succeeded')
+		expect(run.history.filter(h => h.state === 'succeeded' && h.stepId !== 'trigger').map(h => h.stepId)).toEqual(ran)
+	})
+
+	it('writes the weekday like the server', () => {
+		expect(formatDate('2027-01-05T10:00:00Z', 'dddd yyyy-MM-dd', 'UTC', 2)).toBe('Tuesday 2027-01-05')
+		expect(formatDate('2027-01-05T02:00:00Z', 'ddd d', 'America/Chicago', 2)).toBe('Mon 4')
 	})
 
 	it('creates a numbered field when the one with the template key cannot hold its values', async () => {
