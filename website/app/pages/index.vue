@@ -158,7 +158,7 @@
 						Let workflows handle the busywork
 					</h2>
 					<p class="text-lg leading-relaxed text-default lg:col-span-4 lg:col-start-9 lg:self-end">
-						Wire up steps in a visual editor to handle routine cleanup and routing. Workflows can run on upload, after processing finishes, when a tag or field changes, on a schedule, from an inbound webhook, or whenever you trigger them manually.
+						Wire up steps in a visual editor to handle routine cleanup and routing. Workflows can run on upload, after processing finishes, when a tag or field changes, on a schedule, when an email arrives, from an inbound webhook, or whenever you trigger them manually.
 					</p>
 				</div>
 
@@ -353,6 +353,7 @@ const integrations = [
 		{ name: 'Flameshot, Spectacle and ishare', icon: 'i-lucide-camera' },
 		{ name: 'HTTP API with scoped tokens', icon: 'i-lucide-braces' },
 		{ name: 'Watched folders for Syncthing, scanners and rclone', icon: 'i-lucide-folder-sync' },
+		{ name: 'Email from Gmail or another IMAP inbox', icon: 'i-lucide-mail-open' },
 	] },
 	{ title: 'Send files to', items: [
 		{ name: 'Immich', icon: 'i-simple-icons-immich' },

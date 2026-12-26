@@ -2968,6 +2968,7 @@
         "transcription": "Transcription",
         "notification": "Notifications",
         "email": "Email",
+        "inbox": "Email inbox",
         "http": "HTTP",
         "webdav": "WebDAV",
         "s3": "S3 storage",

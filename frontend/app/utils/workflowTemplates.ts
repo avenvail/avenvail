@@ -26,6 +26,7 @@ export const templateCapabilities: { id: string, key: string, icon: string }[] =
 	{ id: 'transcription', key: 'transcription', icon: 'i-lucide-audio-lines' },
 	{ id: 'notification', key: 'notification', icon: 'i-lucide-bell' },
 	{ id: 'email', key: 'email', icon: 'i-lucide-mail' },
+	{ id: 'inbox', key: 'inbox', icon: 'i-lucide-mail-open' },
 	{ id: 'http', key: 'http', icon: 'i-lucide-globe' },
 	{ id: 'avenvail.webdav.files', key: 'webdav', icon: 'i-lucide-hard-drive' },
 	{ id: 'avenvail.s3.objects', key: 's3', icon: 'i-lucide-cloud' },

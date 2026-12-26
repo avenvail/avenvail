@@ -1290,6 +1290,270 @@
     "layout": null
   },
   {
+    "id": "avenvail.email.save-emails",
+    "slug": "save-emails-from-a-folder",
+    "pluginId": "avenvail.email",
+    "name": "Save emails from a folder",
+    "description": "Saves each new email that arrives in one folder of your mailbox to your library, with its attachments inside, so you can search it and keep it after you delete it from the mailbox.",
+    "icon": "mail-open",
+    "category": "document-processing",
+    "keywords": [
+      "email",
+      "mail",
+      "inbox",
+      "imap",
+      "gmail",
+      "eml",
+      "archive",
+      "bills",
+      "ebill",
+      "newsletters",
+      "label"
+    ],
+    "capabilities": [
+      "inbox"
+    ],
+    "overview": [
+      "A new email arrives in the mailbox folder you choose. Email that\u0027s already there is left alone.",
+      "If you set a sender, a subject or an attachment rule, email that doesn\u0027t match is skipped.",
+      "The original email is saved in Emails as an .eml file. Search finds it by its text, sender and subject. Nothing changes in the mailbox."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.email-received@1",
+    "stepTypes": [
+      "avenvail.core.save-file@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "mailbox",
+        "type": "connection",
+        "name": "Email inbox",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "inbox",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": true
+      },
+      {
+        "key": "emails",
+        "type": "folder",
+        "name": "Emails",
+        "description": "Emails are saved here.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [
+      {
+        "key": "mailbox-folder",
+        "type": "text",
+        "name": "Mailbox folder",
+        "description": "The folder or label to watch. One that a rule in your mail app sorts email into works best.",
+        "required": true,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 500,
+        "suggestions": {
+          "resource": "mailbox",
+          "list": "folders",
+          "filter": null,
+          "ignoreCase": false
+        }
+      },
+      {
+        "key": "from",
+        "type": "text",
+        "name": "Only from",
+        "description": "A sender\u0027s address, or a whole domain such as example.com. Leave it empty for any sender.",
+        "required": false,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 254,
+        "suggestions": null
+      },
+      {
+        "key": "subject",
+        "type": "text",
+        "name": "Only with this in the subject",
+        "description": "A word or phrase, such as bill. Leave it empty for any subject.",
+        "required": false,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 200,
+        "suggestions": null
+      },
+      {
+        "key": "attachments",
+        "type": "choice",
+        "name": "Attachments",
+        "description": "Choose Without attachments when another workflow saves the attachments, so a bill isn\u0027t kept twice.",
+        "required": true,
+        "default": "any",
+        "options": [
+          {
+            "value": "any",
+            "label": "With or without"
+          },
+          {
+            "value": "without",
+            "label": "Without attachments"
+          },
+          {
+            "value": "with",
+            "label": "With attachments"
+          }
+        ],
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": null,
+        "suggestions": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.email.save-pdf-attachments",
+    "slug": "save-pdf-attachments-from-email",
+    "pluginId": "avenvail.email",
+    "name": "Save PDF attachments from email",
+    "description": "Saves the PDFs attached to new email in one folder of your mailbox to Bills, each as its own file. Logos and other attachments are left out.",
+    "icon": "paperclip",
+    "category": "document-processing",
+    "keywords": [
+      "email",
+      "mail",
+      "inbox",
+      "imap",
+      "gmail",
+      "attachment",
+      "pdf",
+      "bills",
+      "invoices",
+      "statements"
+    ],
+    "capabilities": [
+      "inbox"
+    ],
+    "overview": [
+      "A new email with a PDF arrives in the mailbox folder you choose. Email that\u0027s already there is left alone.",
+      "If you set a sender or a subject, email that doesn\u0027t match is skipped.",
+      "Each PDF is saved in Bills as its own file. Avenvail goes by what a file contains, not by its name. Nothing changes in the mailbox."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.email-received@1",
+    "stepTypes": [
+      "avenvail.documents.save-email-attachments@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "mailbox",
+        "type": "connection",
+        "name": "Email inbox",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "inbox",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": true
+      },
+      {
+        "key": "bills",
+        "type": "folder",
+        "name": "Bills",
+        "description": "PDFs are saved here. The bill templates that remind you or fill a calendar watch a folder with this name.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [
+      {
+        "key": "mailbox-folder",
+        "type": "text",
+        "name": "Mailbox folder",
+        "description": "The folder or label to watch. One that a rule in your mail app sorts email into works best.",
+        "required": true,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 500,
+        "suggestions": {
+          "resource": "mailbox",
+          "list": "folders",
+          "filter": null,
+          "ignoreCase": false
+        }
+      },
+      {
+        "key": "from",
+        "type": "text",
+        "name": "Only from",
+        "description": "A sender\u0027s address, or a whole domain such as example.com. Leave it empty for any sender.",
+        "required": false,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 254,
+        "suggestions": null
+      },
+      {
+        "key": "subject",
+        "type": "text",
+        "name": "Only with this in the subject",
+        "description": "A word or phrase, such as invoice. Leave it empty for any subject.",
+        "required": false,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 200,
+        "suggestions": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
     "id": "avenvail.homeassistant.voice-memo-tasks",
     "slug": "add-voice-memo-tasks-to-home-assistant",
     "pluginId": "avenvail.homeassistant",
