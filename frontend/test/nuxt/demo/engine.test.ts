@@ -1,6 +1,6 @@
 import type { Definition } from '../../../demo/mock/engine'
 import { describe, expect, it } from 'vitest'
-import { evaluateRule, mediaEdit, mediaOutputs, ruleResult, render, seconds, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
+import { evaluateRule, mediaEdit, mediaOutputs, ruleResult, render, resolve, seconds, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
 import { stateFromSnapshot, withOrigin } from '../../../demo/mock/store'
 import { backfill, parseDefinition, validate } from '../../../demo/mock/workflows'
 import { demoStore, fileNamed, snapshot } from './helpers'
@@ -330,6 +330,51 @@ describe('demo runs', () => {
 		const store = demoStore()
 		const route = parseDefinition({ ...definition, steps: [{ id: 'route', type: 'avenvail.core.switch@1', settings: { value: 'a', cases: [{ port: 'fine', value: 'a' }, { port: 'error', value: 'b' }] } }], edges: [{ from: 'trigger', to: 'route' }] })
 		expect(validate(store, route, 'library').filter(i => i.code === 'switch_branch_reserved').map(i => i.path)).toEqual(['/cases/1/port'])
+	})
+})
+
+describe('demo files from an email', () => {
+	const definition: Definition = {
+		schemaVersion: 2,
+		kind: 'library',
+		trigger: { type: 'avenvail.core.file-uploaded@1' },
+		steps: [
+			{ id: 'check', type: 'avenvail.core.condition@1', settings: { rules: [{ value: { ref: 'subject.email.from' }, operator: 'exists' }] } },
+			{ id: 'rename', type: 'avenvail.core.rename@1', settings: { name: { template: '{{ trigger.file.email.subject | default: \'No email\' }}' } } },
+		],
+		edges: [{ from: 'trigger', to: 'check' }, { from: 'check', port: 'true', to: 'rename' }, { from: 'check', port: 'false', to: 'rename' }],
+	}
+
+	it.each([
+		['Dishwasher manual.pdf', 'true', 'Your new dishwasher: manual and warranty.pdf'],
+		['Tea with lemon.jpg', 'false', 'No email.jpg'],
+	])('%s', async (name, port, renamed) => {
+		const store = demoStore()
+		const { run, done } = startRunAsync(store, store.state.workflows[0]!, definition, fileNamed(store, name), { test: true, delayMs: 0 })
+		await done
+		expect(run.run.state).toBe('succeeded')
+		expect(run.steps.find(s => s.stepId === 'check')!.port).toBe(port)
+		expect(run.history.find(h => h.stepId === 'rename')!.outputs).toEqual({ name: renamed })
+	})
+
+	it('sets no value from a missing one, so a later step that needs it fails', async () => {
+		const store = demoStore()
+		const { run, done } = startRunAsync(store, store.state.workflows[0]!, {
+			...definition,
+			steps: [
+				{ id: 'set', type: 'avenvail.core.set-values@1', settings: { values: [{ name: 'sender', value: { ref: 'subject.email.from' } }, { name: 'taken', value: { ref: 'subject.takenAt' } }] } },
+				{ id: 'rename', type: 'avenvail.core.rename@1', settings: { name: { ref: 'steps.set.sender' } } },
+			],
+			edges: [{ from: 'trigger', to: 'set' }, { from: 'set', to: 'rename' }],
+		}, fileNamed(store, 'debounce.ts'), { test: true, delayMs: 0 })
+		await done
+		expect(run.history.find(h => h.stepId === 'set')!.outputs).toStrictEqual({ taken: null })
+		expect(run.steps.find(s => s.stepId === 'rename')).toMatchObject({ state: 'failed', errorCode: 'input_missing' })
+	})
+
+	it('leaves out an optional setting that can\'t be null when its value is', () => {
+		const schema = { properties: { size: { 'x-type': 'number' }, label: { 'x-type': 'string', 'x-nullable': true } } } as unknown as ObjectSchema
+		expect(resolve({ size: { ref: 'subject.width' }, label: { ref: 'subject.width' } }, { subject: { width: null } }, 'UTC', 2, schema)).toStrictEqual({ label: null })
 	})
 })
 

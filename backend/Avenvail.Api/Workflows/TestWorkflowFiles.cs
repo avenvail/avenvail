@@ -22,6 +22,7 @@ namespace Avenvail.Api.Workflows;
 public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease lease, RunIdentity run, IOptions<AvenvailOptions> options) : IWorkflowFiles
 {
     private int _sequence;
+    private FileEmail? _email;
 
     public async Task<WorkflowFile> GetAsync(FileRef file, CancellationToken ct)
     {
@@ -183,15 +184,22 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         var key = WorkflowFiles.SaveKey(run, request, ref _sequence);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
-        await using var tx = await WorkflowFence.BeginAsync(db, lease, run.RunId, mutation: true, ct);
-        var recorded = await db.WorkflowOperations.Where(o => o.Key == key).Select(o => o.Result).SingleOrDefaultAsync(ct);
-        if (recorded is not null)
+        if (await RecordedAsync(db, key, ct) is { } done)
         {
-            await tx.CommitAsync(ct);
-            return JsonSerializer.Deserialize<SavedFile>(recorded, WorkflowJson.Options)!;
+            return done;
         }
         var item = await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == request.Content.Id && i.RunId == run.RunId && i.OwnerId == run.OwnerId, ct)
             ?? throw new NodeException("resource_unavailable", "That working file belongs to another run or is gone.");
+        if (request.Replaces is null)
+        {
+            _email = await WorkflowFiles.SourceEmailAsync(scope.ServiceProvider, db, run, request, item, _email, ct);
+        }
+        await using var tx = await WorkflowFence.BeginAsync(db, lease, run.RunId, mutation: true, ct);
+        if (await RecordedAsync(db, key, ct) is { } raced)
+        {
+            await tx.CommitAsync(ct);
+            return raced;
+        }
         if (request.Replaces is { } replaces)
         {
             return await ReplaceAsync(db, tx, replaces.Id, item, request, key, ct);
@@ -215,12 +223,13 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         {
             name += extension;
         }
+        var upload = request.Primary && await SampleAsync(db, ct) is { } sample ? JsonSerializer.Deserialize<WorkflowFile>(sample.Value, WorkflowJson.Options) : null;
         var folder = request.Primary && request.Folder is null && string.IsNullOrWhiteSpace(request.CreatePath)
-            ? await SampleAsync(db, ct) is { } sample ? JsonSerializer.Deserialize<WorkflowFile>(sample.Value, WorkflowJson.Options)!.Folder : null
+            ? upload?.Folder
             : await ResolveFolderAsync(db, request.Folder, request.CreatePath, ct);
         var tags = await MergeTagsAsync(db, [], request.Tags ?? [], request.TagNames ?? [], ct);
         var file = new WorkflowFile(fileId, name, item.Name, Path.GetExtension(name).TrimStart('.').ToLowerInvariant(), item.MimeType, FileCategories.Of(item.MimeType),
-            item.Size, DateTime.UtcNow, item.TakenAt, item.Width, item.Height, folder, tags, 1);
+            item.Size, DateTime.UtcNow, item.TakenAt, item.Width, item.Height, folder, tags, 1, Email: upload?.Email ?? _email?.ToValue());
         var saved = new SavedFile(file, request.Share || request.Primary ? options.Value.Url($"/s/test-{run.RunId:N}") : null);
         db.WorkflowTestFiles.Add(new WorkflowTestFile { RunId = run.RunId, FileId = fileId, Value = JsonSerializer.Serialize(file, WorkflowJson.Options), ContentId = item.Id });
         db.WorkflowOperations.Add(new WorkflowOperation { Key = key, RunId = run.RunId, Result = JsonSerializer.Serialize(saved, WorkflowJson.Options) });
@@ -228,6 +237,11 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         await tx.CommitAsync(ct);
         return saved;
     }
+
+    private static async Task<SavedFile?> RecordedAsync(AvenvailDbContext db, string key, CancellationToken ct) =>
+        await db.WorkflowOperations.Where(o => o.Key == key).Select(o => o.Result).SingleOrDefaultAsync(ct) is { } recorded
+            ? JsonSerializer.Deserialize<SavedFile>(recorded, WorkflowJson.Options)
+            : null;
 
     private async Task<SavedFile> ReplaceAsync(AvenvailDbContext db, IDbContextTransaction tx, Guid fileId, WorkingItem item, SaveFileRequest request, string key, CancellationToken ct)
     {

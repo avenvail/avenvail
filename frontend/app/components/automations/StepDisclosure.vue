@@ -4,7 +4,7 @@
 		<div class="space-y-0.5">
 			<p>{{ note }}</p>
 			<p v-if="email && node.dataTransmitted !== 'none'" class="text-default" data-testid="step-sends-email">
-				{{ t('automations.inspector.sendsEmail') }}
+				{{ t(`automations.inspector.sendsEmail.${email}`) }}
 			</p>
 			<p v-if="node.retrySafety !== 'safe'" class="text-meta">
 				{{ t(`automations.inspector.retry.${node.retrySafety}`) }}
@@ -14,7 +14,7 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ node: NodeItem, settings: Record<string, unknown>, email?: boolean }>()
+const props = defineProps<{ node: NodeItem, settings: Record<string, unknown>, email?: 'run' | 'file' }>()
 const { t } = useI18n()
 const catalogue = useWorkflowNodes()
 const store = useConnections()

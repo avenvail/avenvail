@@ -168,6 +168,11 @@ export const valueFields: Partial<Record<ValueType, [string, ValueType][]>> = {
 	'working-attachment': [['id', 'string'], ['name', 'string'], ['kind', 'string'], ['size', 'number']],
 }
 
+/** The email a file was saved from (Avenvail.Plugins SourceEmail). Other files have no email value at all. */
+const emailFields: [string, ValueType, string][] = [
+	['from', 'string', 'emailFrom'], ['fromName', 'string', 'emailFromName'], ['subject', 'string', 'emailSubject'], ['date', 'date-time', 'emailDate'], ['messageId', 'string', 'emailMessageId'],
+]
+
 const fieldValueTypes: Record<FieldType, ValueType> = {
 	'text': 'string',
 	'long-text': 'string',
@@ -243,33 +248,54 @@ export function defaultHistory(definition: Pick<WorkflowDefinition, 'trigger'>) 
 const plainEmailValues = new Set(['receivedAt', 'textTruncated', 'attachmentCount'])
 const templateTag = /\{\{(.*?)\}\}/gs
 const templatePath = /\b(trigger|steps)\.([\w-]+)/g
+const fileEmailPath = /\b(?:subject|trigger\.file|steps\.[\w-]+\.(?:file|original))\.email\b/
 
-/** What a step's settings read: names of trigger values and ids of earlier steps. */
-function reads(settings: unknown, found = { trigger: new Set<string>(), steps: new Set<string>() }) {
+const jsonTag = /^\s*([\w.-]+)\s*\|(?:.*\|)?\s*json\b/s
+
+type SchemaPart = Partial<Pick<SettingSchema, 'x-type' | 'properties' | 'items'>>
+
+/**
+ * What a step's settings read: names of trigger values, ids of earlier steps, and whether that includes the email a file
+ * came from. A whole file includes it as JSON or in a setting that takes any value; elsewhere only its id, name or text is used.
+ */
+function reads(settings: unknown, schema: SchemaPart | undefined, holdsFile: (path: string) => boolean, found = { trigger: new Set<string>(), steps: new Set<string>(), fileEmail: false }) {
 	if (isRefBinding(settings) || isTemplate(settings)) {
 		const texts = isRefBinding(settings) ? [settings.ref] : [...settings.template.matchAll(templateTag)].map(m => m[1]!)
+		const whole = isRefBinding(settings) ? (schema?.['x-type'] === 'any' ? texts : []) : texts.flatMap(text => jsonTag.exec(text)?.[1] ?? [])
+		found.fileEmail ||= texts.some(text => fileEmailPath.test(text)) || whole.some(holdsFile)
 		for (const [, source, name] of texts.flatMap(text => [...text.matchAll(templatePath)])) found[source as 'trigger' | 'steps'].add(name!)
 	}
 	else if (settings && typeof settings === 'object') {
-		for (const value of Object.values(settings)) reads(value, found)
+		for (const [key, value] of Object.entries(settings)) reads(value, Array.isArray(settings) ? schema?.items as SchemaPart | undefined : schema?.properties?.[key], holdsFile, found)
 	}
 	return found
 }
 
-/** Whether a step reads the email that started the run, directly or through what earlier steps made of it. */
-export function readsEmail(definition: WorkflowDefinition, stepId: string) {
-	if (!startsFromEmail(definition)) return false
+/** Whether a step reads the email that started the run or that a file came from, directly or through what earlier steps made of it. */
+export function readsEmail(definition: WorkflowDefinition, stepId: string, nodeOf: (id: string) => Pick<NodeItem, 'settings' | 'outputs'> | null | undefined) {
+	const fromEmail = startsFromEmail(definition)
+	const holdsFile = (path: string) => {
+		if (path === 'subject' || (fromEmail && path === triggerId)) return true
+		const parts = path.split('.')
+		const [id, output, ...rest] = parts[0] === 'steps' ? parts.slice(1) : parts
+		return !rest.length && !!nodeOf(id ?? '')?.outputs.some(o => o.type === 'file' && (!output || o.name === output))
+	}
 	const seen = new Set<string>()
 	const pending = [stepId]
 	while (pending.length) {
 		const id = pending.pop()!
 		if (seen.has(id)) continue
 		seen.add(id)
-		const used = reads(definition.steps.find(s => s.id === id)?.settings)
-		if ([...used.trigger].some(name => !plainEmailValues.has(name))) return true
+		const used = reads(definition.steps.find(s => s.id === id)?.settings, nodeOf(id)?.settings, holdsFile)
+		if (used.fileEmail || (fromEmail && [...used.trigger].some(name => !plainEmailValues.has(name)))) return true
 		pending.push(...used.steps)
 	}
 	return false
+}
+
+/** The label of a value in the email a file came from, such as "emailMessageId" for "subject.email.messageId". */
+export function fileEmailLabel(path: string) {
+	return fileEmailPath.test(path) ? emailFields.find(([name]) => path.endsWith(`.email.${name}`))?.[2] : undefined
 }
 
 export class WorkflowGraph {
@@ -427,13 +453,24 @@ export interface ValueChoice {
 
 function expand(path: string, type: ValueType, source: string, label: string, mayBeMissing: boolean, depth = 0): ValueChoice {
 	const fields = depth < 2 ? valueFields[type] : undefined
+	const children = fields?.map(([name, fieldType]) => expand(`${path}.${name}`, fieldType, source, name, mayBeMissing, depth + 1))
+	if (type === 'file') {
+		children?.push({
+			path: `${path}.email`,
+			type: 'object',
+			source,
+			label: 'sourceEmail',
+			mayBeMissing: true,
+			children: emailFields.map(([name, fieldType, label]) => expand(`${path}.email.${name}`, fieldType, source, label, true, depth + 2)),
+		})
+	}
 	return {
 		path,
 		type,
 		source,
 		label,
 		mayBeMissing,
-		children: fields?.map(([name, fieldType]) => expand(`${path}.${name}`, fieldType, source, name, mayBeMissing, depth + 1)),
+		children,
 	}
 }
 

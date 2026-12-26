@@ -48,6 +48,7 @@ public static class FileValues
             .Select(t => new TagValue(t.TagId, t.Tag.Name))
             .ToListAsync(ct);
         var folder = file.FolderId is { } folderId ? await FolderAsync(db, folderId, ct) : null;
+        var email = await db.FileEmails.AsNoTracking().SingleOrDefaultAsync(e => e.FileId == fileId && e.OwnerId == ownerId, ct);
         var value = new WorkflowFile(
             file.Id,
             file.DisplayName,
@@ -64,7 +65,8 @@ public static class FileValues
             tags,
             file.Revision,
             (await FieldStore.ValuesAsync(db, fileId, ct)).ToDictionary(f => f.Key, f => FieldValueNodes.ToElement(f.Value)),
-            await Attachments.ValuesAsync(db, fileId, ct));
+            await Attachments.ValuesAsync(db, fileId, ct),
+            email?.ToValue());
         return (JsonObject)JsonSerializer.SerializeToNode(value, WorkflowJson.Options)!;
     }
 

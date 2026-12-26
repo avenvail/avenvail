@@ -300,12 +300,175 @@ public sealed partial class EmailReceivedTests
             Assert.DoesNotContain(page.Headers.Concat(page.Content.Headers).SelectMany(h => h.Value), v => v.Contains(Marker));
         }
         Assert.DoesNotContain(Marker, (await ApiAsync(HttpMethod.Get, "/api/v1/shares")).GetRawText());
+        Assert.DoesNotContain(Marker, (await ApiAsync(HttpMethod.Get, $"/api/v1/files/{bill}")).GetRawText());
+        Assert.DoesNotContain(Marker, (await ApiAsync(HttpMethod.Get, "/api/v1/files")).GetRawText());
         Assert.DoesNotContain(Marker, (await ApiAsync(HttpMethod.Get, $"/api/v1/files/{bill}/shares")).GetRawText());
 
         await ApiAsync(HttpMethod.Delete, $"/api/v1/files/{bill}", expected: HttpStatusCode.NoContent);
         Assert.Equal(3, await WithDb(db => db.FileEmails.CountAsync()));
         await ApiAsync(HttpMethod.Delete, $"/api/v1/trash/{bill}", expected: HttpStatusCode.NoContent);
         Assert.False(await WithDb(db => db.FileEmails.AnyAsync(l => l.FileId == bill)));
+    }
+
+    private async Task<Guid> LibraryAsync(string trigger, JsonArray steps, string edges, string history = "standard")
+    {
+        await _factory.LoginAsync();
+        var definition = new JsonObject
+        {
+            ["schemaVersion"] = 2,
+            ["kind"] = "library",
+            ["trigger"] = new JsonObject { ["type"] = trigger },
+            ["steps"] = steps,
+            ["edges"] = JsonNode.Parse(edges),
+            ["options"] = new JsonObject { ["history"] = history },
+        };
+        var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Files", definition }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/publish");
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/enable");
+        return workflow;
+    }
+
+    private Task<List<WorkflowRun>> RunsAsync(Guid workflow) => WithDb(db => db.WorkflowRuns.AsNoTracking().Where(r => r.WorkflowId == workflow).OrderBy(r => r.CreatedAt).ToListAsync());
+
+    private Task<string?> PortAsync(Guid run, string step) => WithDb(db => db.WorkflowStepRuns.Where(s => s.RunId == run && s.StepId == step).Select(s => s.Port).SingleAsync());
+
+    private const string EmailEcho = "{{ trigger.file.email.from | default: 'nobody' }}|{{ subject.email.fromName | optional }}|{{ subject.email.subject | optional }}"
+        + "|{{ subject.email.date | optional | date: 'yyyy-MM-dd HH:mm' }}|{{ trigger.file.email.messageId | optional }}";
+
+    private const string EmailEchoed = $"{Marker}@example.com|{Marker} Sender|{Marker} bill|2026-10-15 10:00|{Marker}@mail.example";
+
+    [Fact]
+    public async Task Another_workflow_reads_the_email_each_saved_file_came_from()
+    {
+        JsonArray Steps() =>
+        [
+            Echo(EmailEcho),
+            Step("check", "avenvail.core.condition@1", $$"""{ "rules": [{ "value": { "ref": "subject.email.from" }, "operator": "ends-with", "operand": "@example.com" }] }"""),
+            Step("switch", "avenvail.core.switch@1", $$"""{ "value": { "ref": "trigger.file.email.from" }, "cases": [{ "port": "known", "value": "{{Marker}}@example.com" }] }"""),
+            Step("rename", "avenvail.core.rename@1", """{ "name": { "template": "{{ subject.email.subject | default: 'not mail' }} {{ subject.name }}" } }"""),
+        ];
+        const string Edges = """
+            [{ "from": "trigger", "to": "echo" }, { "from": "echo", "to": "check" }, { "from": "check", "port": "true", "to": "switch" }, { "from": "check", "port": "false", "to": "rename" },
+             { "from": "switch", "port": "known", "to": "rename" }]
+            """;
+        var before = await CreateAsync([SaveAttachments()]);
+        await DeliverAsync(before, Mail(Part("old.pdf", "%PDF-0")));
+        var old = await WithDb(db => db.Files.Select(f => f.Id).SingleAsync());
+
+        var second = await LibraryAsync("avenvail.core.file-uploaded@1", Steps(), Edges);
+        var first = await CreateAsync([SaveAttachments(), Step("original", "avenvail.core.save-file@1", """{ "content": { "ref": "trigger.message" }, "name": "original" }""")]);
+        await DeliverAsync(first, Mail(Part("one.pdf", "%PDF-1"), Part("two.pdf", "%PDF-2")));
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{second}/runs", new { fileIds = new[] { old } });
+        await DrainAsync();
+
+        var runs = await RunsAsync(second);
+        Assert.Equal(4, runs.Count);
+        foreach (var run in runs)
+        {
+            Assert.Equal(RunState.Succeeded, run.State);
+            Assert.Equal(EmailEchoed, await EchoedAsync(run.Id));
+            Assert.Equal(("true", "known"), (await PortAsync(run.Id, "check"), await PortAsync(run.Id, "switch")));
+        }
+        Assert.Equal([$"{Marker} bill old.pdf", $"{Marker} bill one.pdf", $"{Marker} bill original.eml", $"{Marker} bill two.pdf"],
+            (await WithDb(db => db.Files.Select(f => f.DisplayName).ToListAsync())).Order(StringComparer.Ordinal));
+
+        var note = await UploadAsync("hello", "note.txt");
+        await DrainAsync();
+
+        var plain = (await RunsAsync(second)).Single(r => r.SubjectFileId == note);
+        Assert.Equal((RunState.Succeeded, "nobody||||", "false"), (plain.State, await EchoedAsync(plain.Id), await PortAsync(plain.Id, "check")));
+        Assert.Equal("not mail note.txt", await WithDb(db => db.Files.Where(f => f.Id == note).Select(f => f.DisplayName).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task A_file_that_did_not_come_from_an_email_has_no_email_value()
+    {
+        var workflow = await LibraryAsync("avenvail.core.file-uploaded@1",
+            [Step("check", "avenvail.core.condition@1", """{ "rules": [{ "value": { "ref": "subject.email" }, "operator": "exists" }] }""")], """[{ "from": "trigger", "to": "check" }]""");
+        var note = await UploadAsync("hello", "note.txt");
+        await DeliverAsync(await CreateAsync([SaveAttachments()]), Mail(Part("one.pdf", "%PDF-1")));
+
+        foreach (var run in await RunsAsync(workflow))
+        {
+            Assert.Equal(run.SubjectFileId == note ? "false" : "true", await PortAsync(run.Id, "check"));
+        }
+        Assert.Equal(2, (await RunsAsync(workflow)).Count);
+    }
+
+    [Fact]
+    public async Task Text_without_a_fallback_fails_when_the_email_or_its_detail_is_missing()
+    {
+        var workflow = await LibraryAsync("avenvail.core.file-uploaded@1", [Echo("{{ subject.email.fromName }}")], """[{ "from": "trigger", "to": "echo" }]""");
+        var fallback = await LibraryAsync("avenvail.core.file-uploaded@1", [Echo("{{ subject.email.from }} {{ subject.email.fromName | default: 'no name' }}")],
+            """[{ "from": "trigger", "to": "echo" }]""");
+        var note = await UploadAsync("hello", "note.txt");
+        await DeliverAsync(await CreateAsync([SaveAttachments()]), Mail(Part("one.pdf", "%PDF-1")).Replace($"\"{Marker} Sender\" <{Marker}@example.com>", $"{Marker}@example.com"));
+
+        var runs = await RunsAsync(workflow);
+        Assert.Equal(2, runs.Count);
+        foreach (var run in runs)
+        {
+            Assert.Equal(RunState.Failed, run.State);
+            Assert.Equal("input_missing", await WithDb(db => db.WorkflowStepRuns.Where(s => s.RunId == run.Id && s.StepId == "echo").Select(s => s.ErrorCode).SingleAsync()));
+        }
+        Assert.Equal($"{Marker}@example.com no name", await EchoedAsync((await RunsAsync(fallback)).Single(r => r.SubjectFileId != note).Id));
+    }
+
+    [Theory]
+    [InlineData("standard", true)]
+    [InlineData("failures", true)]
+    [InlineData("minimal", false)]
+    public async Task Run_history_shows_the_email_unless_it_is_minimal(string history, bool shown)
+    {
+        var workflow = await LibraryAsync("avenvail.core.file-uploaded@1",
+            [Echo(EmailEcho), Step("quote", "example.email-test.quote-error@1", """{ "text": { "ref": "subject.email.subject" } }""")],
+            """[{ "from": "trigger", "to": "echo" }, { "from": "echo", "to": "quote" }]""", history);
+        await DeliverAsync(await CreateAsync([SaveAttachments()]), Mail(Part("one.pdf", "%PDF-1")));
+
+        var run = Assert.Single(await RunsAsync(workflow));
+        var detail = await ApiAsync(HttpMethod.Get, $"/api/v1/workflow-runs/{run.Id}");
+        var list = await ApiAsync(HttpMethod.Get, $"/api/v1/workflows/{workflow}/runs");
+
+        Assert.Equal(EmailEchoed, await EchoedAsync(run.Id));
+        Assert.Equal(RunState.Failed, run.State);
+        Assert.Equal(shown, detail.GetRawText().Contains(Marker));
+        Assert.Equal(shown, list.GetRawText().Contains(Marker));
+        Assert.Equal(shown, _logs.Entries.Any(l => l.Contains(Marker)));
+        Assert.Equal(history == "standard", detail.GetProperty("history").EnumerateArray().Any(h => h.GetProperty("stepId").GetString() == "echo" && h.GetRawText().Contains(Marker)));
+    }
+
+    [Fact]
+    public async Task A_test_reads_the_same_email_as_a_run()
+    {
+        var saves = await CreateAsync([Step("save", "avenvail.core.save-file@1", """{ "content": { "ref": "trigger.message" } }"""),
+            Echo("{{ steps.save.file.email.from }}|{{ steps.save.file.email.subject }}|{{ steps.save.file.email.messageId }}")]);
+        var message = Mail(Part("one.pdf", "%PDF-1"));
+        var sample = await UploadAsync(message, "sample.eml");
+
+        Assert.Equal($"{Marker}@example.com|{Marker} bill|{Marker}@mail.example", await EchoedAsync(await TestAsync(saves, sample)));
+        Assert.False(await WithDb(db => db.FileEmails.AnyAsync()));
+
+        await DeliverAsync(await CreateAsync([SaveAttachments()]), message);
+        var file = await WithDb(db => db.Files.Where(f => f.DisplayName == "one.pdf").Select(f => f.Id).SingleAsync());
+        var reads = await LibraryAsync("avenvail.core.manual@1", [Step("rename", "avenvail.core.rename@1", """{ "name": "renamed" }"""), Echo(EmailEcho)],
+            """[{ "from": "trigger", "to": "rename" }, { "from": "rename", "to": "echo" }]""");
+        Assert.Equal(EmailEchoed, await EchoedAsync(await TestAsync(reads, file)));
+    }
+
+    [Fact]
+    public async Task An_intake_test_reads_the_email_of_the_file_it_uses()
+    {
+        await DeliverAsync(await CreateAsync([SaveAttachments()]), Mail(Part("one.pdf", "%PDF-1")));
+        var file = await WithDb(db => db.Files.Select(f => f.Id).SingleAsync());
+        var definition = JsonNode.Parse("""
+            { "schemaVersion": 2, "kind": "intake", "trigger": { "type": "avenvail.core.file-received@1" },
+              "steps": [{ "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }],
+              "edges": [{ "from": "trigger", "to": "save" }, { "from": "save", "to": "echo" }] }
+            """)!;
+        definition["steps"]!.AsArray().Add(Echo("{{ subject.email.from }}|{{ steps.save.file.email.subject }}"));
+        var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Intake", kind = "intake", definition }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+        Assert.Equal($"{Marker}@example.com|{Marker} bill", await EchoedAsync(await TestAsync(workflow, file)));
     }
 
     /// <summary>Passes calls on to <c>Inner</c>, with the stream of the email replaced.</summary>

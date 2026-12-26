@@ -5,7 +5,8 @@ import { addTag, setField } from './library'
 import { attachmentsOf, emailValues, mimeMatches } from './mailbox'
 import { fold, typeOf, words } from './search'
 import { simulatedInDemo } from '~/utils/demo'
-import { defaultHistory, startsFromEmail } from '~/utils/workflow'
+import type { ObjectSchema } from '~/utils/workflow'
+import { defaultHistory, isRefBinding, startsFromEmail } from '~/utils/workflow'
 import { textOf } from './documents'
 import { imageDescriptions } from './samples'
 import { hasTranscript, sampleRecording, transcriptText } from './transcripts'
@@ -179,9 +180,14 @@ export function render(template: string, values: Values, timeZone = 'UTC', versi
 	})
 }
 
-/** Resolves a step's settings: `{ ref }` reads a value, `{ template }` renders text, anything else is literal. */
-export function resolve(setting: unknown, values: Values, timeZone = 'UTC', version = 1): unknown {
-	if (Array.isArray(setting)) return setting.map(item => resolve(item, values, timeZone, version))
+type Schema = Partial<Pick<ObjectSchema, 'properties' | 'required'>> & { items?: unknown }
+
+/**
+ * Resolves a step's settings: `{ ref }` reads a value, `{ template }` renders text, anything else is literal. Like the
+ * server, a setting the schema doesn't require is left out when its value is missing, or is null and the setting can't be.
+ */
+export function resolve(setting: unknown, values: Values, timeZone = 'UTC', version = 1, schema?: Schema): unknown {
+	if (Array.isArray(setting)) return setting.map(item => resolve(item, values, timeZone, version, schema?.items as Schema | undefined))
 	if (setting && typeof setting === 'object') {
 		const o = setting as Record<string, unknown>
 		const keys = Object.keys(o)
@@ -191,7 +197,15 @@ export function resolve(setting: unknown, values: Values, timeZone = 'UTC', vers
 			return value
 		}
 		if (keys.length === 1 && typeof o.template === 'string') return render(o.template, values, timeZone, version)
-		return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, resolve(v, values, timeZone, version)]))
+		const kept = (key: string, value: unknown) => {
+			const spec = schema?.properties?.[key]
+			if (!spec || schema.required?.includes(key) || !isRefBinding(value)) return true
+			const target = lookup(values, value.ref)
+			return target.found && (target.value !== null || !!spec['x-nullable'])
+		}
+		return Object.fromEntries(Object.entries(o)
+			.filter(([k, v]) => kept(k, v))
+			.map(([k, v]) => [k, resolve(v, values, timeZone, version, schema?.properties?.[k])]))
 	}
 	return setting
 }
@@ -225,6 +239,7 @@ export function fileValue(store: DemoStore, file: DemoFile) {
 		revision: d.revision,
 		fields: Object.fromEntries(d.fields.map(f => [f.key, f.value])),
 		attachments: d.attachments.map(a => ({ id: a.id, name: a.name, kind: a.kind, size: a.size, createdAt: a.createdAt })),
+		...(file.email ? { email: file.email } : {}),
 	}
 }
 
@@ -830,6 +845,7 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 			file: file ? fileValue(store, file) : null,
 			...(tagIds.length ? { tag: store.state.tags.find(t => t.id === tagIds[0]) ?? null } : {}),
 		},
+		...(file ? { subject: fileValue(store, file) } : {}),
 		steps: {},
 		run: { id: run.run.id, startedAt: run.run.startedAt, workflowId: run.run.workflowId, test: run.run.test },
 		owner: { id: store.state.me.id, username: store.state.me.name },
@@ -866,7 +882,7 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 		let log: string | null = null
 		try {
 			if (!node) throw new StepError('node_unknown', `There is no step type ${def.type}.`)
-			settings = resolve(def.settings ?? {}, values, run.run.timeZone, definition.schemaVersion) as Record<string, unknown>
+			settings = resolve(def.settings ?? {}, values, run.run.timeZone, definition.schemaVersion, node.settings as unknown as ObjectSchema) as Record<string, unknown>
 			const result = isSimulated(node)
 				? { ...sampleOutputs(store, node, settings, file), log: options.test ? placeholderLog : simulatedLog }
 				: runLibraryStep(store, node, settings, file, options.test, origin, calendarZone)
@@ -899,7 +915,7 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 		}
 		step.completedAt = tick()
 		;(values.steps as Values)[id] = outputs
-		if (file) (values.trigger as Values).file = fileValue(store, file)
+		if (file) (values.trigger as Values).file = values.subject = fileValue(store, file)
 		record(run, def, step, settings, outputs, log)
 		store.changed('runs.changed', { runIds: [run.run.id] })
 		if (failed) break
@@ -982,7 +998,7 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 		}
 		case 'avenvail.core.set-values': {
 			const values = (s.values as { name: string, value: unknown }[] | undefined) ?? []
-			return { port: 'next', outputs: Object.fromEntries(values.map(v => [v.name, v.value])) }
+			return { port: 'next', outputs: Object.fromEntries(values.filter(v => v.value !== undefined).map(v => [v.name, v.value])) }
 		}
 		case 'avenvail.core.generate-value': {
 			const kind = s.kind as string | undefined

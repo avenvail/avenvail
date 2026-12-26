@@ -493,7 +493,7 @@ const stepBindings = computed(() => {
 		testHistory: testHistory.value,
 		sourceLabel,
 		sourceIcon,
-		sendsEmail: readsEmail(definition.value, step.id),
+		sendsEmail: !readsEmail(definition.value, step.id, nodeOf) ? undefined : startsFromEmail(definition.value) ? 'run' as const : 'file' as const,
 		usages: (output: string, value: string) => usages(step.id, output, value),
 		renameBranch: (from: string, to: string, stillUsed: boolean) => {
 			if (definition.value) definition.value.edges = renameBranchEdges(definition.value.edges, step.id, from, to, stillUsed)

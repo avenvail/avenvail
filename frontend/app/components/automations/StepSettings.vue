@@ -224,8 +224,8 @@ const props = defineProps<{
 	testHistory: HistoryItem[]
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
-	/** Whether the step reads the email that started the run, directly or through earlier steps. */
-	sendsEmail?: boolean
+	/** Whose email the step reads, directly or through earlier steps: the one that started the run, or the one a file came from. */
+	sendsEmail?: 'run' | 'file'
 	usages?: (output: string, value: string) => string[]
 	renameBranch?: (from: string, to: string, stillUsed: boolean) => void
 }>()

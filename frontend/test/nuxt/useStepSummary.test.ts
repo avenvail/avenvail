@@ -45,6 +45,12 @@ async function setup() {
 }
 
 describe('useStepSummary', () => {
+	it('names the values of the email a file came from like the value picker does', async () => {
+		const { result } = await withSetup(() => useStepSummary())
+		expect(result.refText('subject.email.messageId', x => x)).toBe('Email › Message ID')
+		expect(result.value({ template: '{{ trigger.file.email.messageId | optional }}' }, x => x)).toBe('{Message ID}')
+	})
+
 	it('loads folders instead of calling a chosen folder "All files"', async () => {
 		const folders = deferred<unknown>()
 		api.listFolders!.mockImplementation(() => folders.promise)

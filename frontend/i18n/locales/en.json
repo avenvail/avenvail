@@ -2265,6 +2265,12 @@
       "tags": "Tags",
       "fields": "Fields",
       "attachments": "Attachments",
+      "sourceEmail": "Email",
+      "emailFrom": "From",
+      "emailFromName": "From name",
+      "emailSubject": "Subject",
+      "emailDate": "Date",
+      "emailMessageId": "Message ID",
       "revision": "Revision",
       "path": "Path",
       "startedAt": "Started",
@@ -2591,7 +2597,10 @@
         "settings": "the {items}"
       },
       "sendsTo": "Sends {data} to {where}.",
-      "sendsEmail": "That includes content from the email that started the run.",
+      "sendsEmail": {
+        "run": "That includes content from the email that started the run.",
+        "file": "That includes details of the email the file came from."
+      },
       "changesOutside": "Makes a change at {where}.",
       "toHost": "{name} ({host})",
       "toService": "the connection you choose",
