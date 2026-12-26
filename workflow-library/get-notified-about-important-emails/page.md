@@ -12,7 +12,7 @@ When the AI isn't sure, you get the notification anyway, because a missed email 
 
 - Hear about fewer emails: disconnect the **Unsure** exit of **AI detect**, or raise its **Minimum confidence**.
 - Use ntfy, Discord or another service: replace the last step with **Send notification**.
-- Keep the important ones: add **Save file** after **AI detect** with **Content** set to the trigger's `message`.
+- Keep the important ones: connect **Save file** to the **Yes** and **Unsure** exits of **AI detect**, with **Content** set to the trigger's `message`.
 
 ## Set it up
 

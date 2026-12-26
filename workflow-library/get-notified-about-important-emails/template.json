@@ -1,7 +1,7 @@
 {
   "format": "avenvail.workflow-template",
   "version": 1,
-  "id": "avenvail.email.important-emails",
+  "id": "avenvail.homeassistant.important-emails",
   "name": "Get notified about important emails",
   "description": "AI reads each new email in one folder of your mailbox and decides whether it's important. If it is, your phone gets a notification through the Home Assistant app that says who it's from and why it matters.",
   "icon": "mail-warning",
@@ -127,7 +127,7 @@
             "template": "Email from {{ trigger.from | default: 'an unknown sender' }}"
           },
           "message": {
-            "template": "{{ trigger.subject | optional | truncate: 200 }}\n{{ steps.check.reason | optional }}"
+            "template": "Subject: {{ trigger.subject | optional | truncate: 200 }}\n{{ steps.check.reason | default: 'This email may need your attention.' | truncate: 1000 }}"
           }
         }
       }

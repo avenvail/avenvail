@@ -43,7 +43,7 @@ public sealed partial class AiWorkflowTests
     [Fact]
     public async Task The_important_email_template_notifies_for_important_and_unsure_emails()
     {
-        var workflow = await EmailTemplateAsync("avenvail.email.important-emails", new() { ["notify"] = "notify.mobile_app_pixel_9", ["important"] = "Only school closures." });
+        var workflow = await EmailTemplateAsync("avenvail.homeassistant.important-emails", new() { ["notify"] = "notify.mobile_app_pixel_9", ["important"] = "Only school closures." });
 
         _answers.Enqueue("""{"answer":"yes","confidence":0.95,"reason":"The school is closed tomorrow."}""");
         await DeliverEmailAsync(workflow, "School closed", "No school tomorrow.");
@@ -52,15 +52,20 @@ public sealed partial class AiWorkflowTests
         _answers.Enqueue("""{"answer":"yes","confidence":0.55,"reason":"It might be about school."}""");
         await DeliverEmailAsync(workflow, "", new string('é', 30_000));
 
+        _answers.Enqueue("""{"answer":"yes","confidence":0.95,"reason":""}""");
+        await DeliverEmailAsync(workflow, "", "Call me.");
+        _answers.Enqueue($$"""{"answer":"yes","confidence":0.95,"reason":"{{new string('x', 5_000)}}"}""");
+        await DeliverEmailAsync(workflow, "Long", "Hello.");
+
         var calls = HomeAssistantCalls();
         Assert.All(calls, c => Assert.Equal("/api/services/notify/mobile_app_pixel_9", c.Path));
         Assert.All(calls, c => Assert.Equal("Email from desk@dentist.example", (string?)c.Body["title"]));
-        Assert.Equal(["School closed\nThe school is closed tomorrow.", "It might be about school."], calls.Select(c => ((string?)c.Body["message"])?.Trim()));
+        Assert.Equal(["Subject: School closed\nThe school is closed tomorrow.", "Subject: \nIt might be about school.", "Subject:", "Subject: Long\n" + new string('x', 1_000)], calls.Select(c => (string?)c.Body["message"]));
         var asked = Chats()[0].ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         Assert.Contains("Only school closures.", asked);
         Assert.Contains("From: Bright Smiles <desk@dentist.example>", asked);
         Assert.Contains("Sent on: Tuesday 2027-01-05", asked);
-        await AssertAllSucceededAsync(workflow, 3);
+        await AssertAllSucceededAsync(workflow, 5);
     }
 
     [Fact]
@@ -87,9 +92,9 @@ public sealed partial class AiWorkflowTests
         Assert.Equal(["Dentist check-up", "Sofa delivery"], calls.Select(c => (string?)c.Body["summary"]));
         Assert.Equal("2027-01-15T09:30:00", (string?)calls[0].Body["start_date_time"]);
         Assert.Equal("12 Mill Lane", (string?)calls[0].Body["location"]);
-        Assert.Equal("Bring your insurance card.\n\nFrom the email “Your visit” sent by desk@dentist.example.", ((string?)calls[0].Body["description"])?.Trim());
+        Assert.Equal("Bring your insurance card.\n\nFrom an email sent by desk@dentist.example.\nYour visit", ((string?)calls[0].Body["description"])?.Trim());
         Assert.Equal("2027-01-05", (string?)calls[1].Body["start_date"]);
-        Assert.Equal("The email doesn't give a time. From the email “Delivery” sent by desk@dentist.example.", ((string?)calls[1].Body["description"])?.Trim());
+        Assert.Equal("The email doesn't give a time. From an email sent by desk@dentist.example.\nDelivery", ((string?)calls[1].Body["description"])?.Trim());
         await AssertAllSucceededAsync(workflow, 5);
     }
 }

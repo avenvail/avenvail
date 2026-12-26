@@ -1290,162 +1290,6 @@
     "layout": null
   },
   {
-    "id": "avenvail.email.important-emails",
-    "slug": "get-notified-about-important-emails",
-    "pluginId": "avenvail.email",
-    "name": "Get notified about important emails",
-    "description": "AI reads each new email in one folder of your mailbox and decides whether it\u0027s important. If it is, your phone gets a notification through the Home Assistant app that says who it\u0027s from and why it matters.",
-    "icon": "mail-warning",
-    "category": "notifications",
-    "keywords": [
-      "email",
-      "mail",
-      "inbox",
-      "imap",
-      "gmail",
-      "important",
-      "urgent",
-      "priority",
-      "home assistant",
-      "phone",
-      "notification",
-      "alert"
-    ],
-    "capabilities": [
-      "ai",
-      "avenvail.homeassistant.api",
-      "inbox"
-    ],
-    "overview": [
-      "A new email arrives in the mailbox folder you choose. Email that\u0027s already there is left alone.",
-      "AI reads the sender, the subject and the beginning of the text, and decides whether the email is important by your description.",
-      "Important emails, and ones the AI isn\u0027t sure about, send a notification to your phone with the sender, the subject and the reason. Nothing is saved to your library, and nothing changes in the mailbox."
-    ],
-    "kind": "library",
-    "triggerType": "avenvail.core.email-received@1",
-    "stepTypes": [
-      "avenvail.ai.detect@1",
-      "avenvail.homeassistant.notify@1"
-    ],
-    "available": true,
-    "unavailable": null,
-    "missing": [],
-    "resources": [
-      {
-        "key": "mailbox",
-        "type": "connection",
-        "name": "Email inbox",
-        "description": null,
-        "required": true,
-        "fieldKey": null,
-        "fieldType": null,
-        "fieldOptions": null,
-        "capability": "inbox",
-        "capabilityVersion": 1,
-        "features": [],
-        "limitsTrigger": true
-      },
-      {
-        "key": "ai",
-        "type": "connection",
-        "name": "AI connection",
-        "description": null,
-        "required": true,
-        "fieldKey": null,
-        "fieldType": null,
-        "fieldOptions": null,
-        "capability": "ai.chat",
-        "capabilityVersion": 1,
-        "features": [],
-        "limitsTrigger": false
-      },
-      {
-        "key": "homeassistant",
-        "type": "connection",
-        "name": "Home Assistant connection",
-        "description": null,
-        "required": true,
-        "fieldKey": null,
-        "fieldType": null,
-        "fieldOptions": null,
-        "capability": "avenvail.homeassistant.api",
-        "capabilityVersion": 1,
-        "features": [],
-        "limitsTrigger": false
-      }
-    ],
-    "inputs": [
-      {
-        "key": "mailbox-folder",
-        "type": "text",
-        "name": "Mailbox folder",
-        "description": "The folder or label to watch. Every new email in it that passes the filter below is sent to your AI connection.",
-        "required": true,
-        "default": null,
-        "options": null,
-        "min": null,
-        "max": null,
-        "integer": false,
-        "maxLength": 500,
-        "suggestions": {
-          "resource": "mailbox",
-          "list": "folders",
-          "filter": null,
-          "ignoreCase": false
-        }
-      },
-      {
-        "key": "from",
-        "type": "text",
-        "name": "Only from",
-        "description": "A sender\u0027s address, or a whole domain such as example.com. Leave it empty for any sender.",
-        "required": false,
-        "default": null,
-        "options": null,
-        "min": null,
-        "max": null,
-        "integer": false,
-        "maxLength": 254,
-        "suggestions": null
-      },
-      {
-        "key": "important",
-        "type": "text",
-        "name": "What counts as important",
-        "description": "Say what you want to hear about and what you don\u0027t, in your own words.",
-        "required": true,
-        "default": "Important: a personal message that asks me to do or answer something, even about family or home; a payment or delivery that failed; a problem with an account; a change to something I booked. Not important: advertising of any kind, including a sale that ends soon; newsletters; receipts; routine updates.",
-        "options": null,
-        "min": null,
-        "max": null,
-        "integer": false,
-        "maxLength": 1000,
-        "suggestions": null
-      },
-      {
-        "key": "notify",
-        "type": "text",
-        "name": "Phone",
-        "description": "Your phone\u0027s notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone. Leave it empty to choose the phone in the editor.",
-        "required": false,
-        "default": null,
-        "options": null,
-        "min": null,
-        "max": null,
-        "integer": false,
-        "maxLength": 200,
-        "suggestions": {
-          "resource": "homeassistant",
-          "list": "phones",
-          "filter": null,
-          "ignoreCase": false
-        }
-      }
-    ],
-    "definition": null,
-    "layout": null
-  },
-  {
     "id": "avenvail.email.save-emails",
     "slug": "save-emails-from-a-folder",
     "pluginId": "avenvail.email",
@@ -1853,6 +1697,162 @@
         "integer": true,
         "maxLength": null,
         "suggestions": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.homeassistant.important-emails",
+    "slug": "get-notified-about-important-emails",
+    "pluginId": "avenvail.homeassistant",
+    "name": "Get notified about important emails",
+    "description": "AI reads each new email in one folder of your mailbox and decides whether it\u0027s important. If it is, your phone gets a notification through the Home Assistant app that says who it\u0027s from and why it matters.",
+    "icon": "mail-warning",
+    "category": "notifications",
+    "keywords": [
+      "email",
+      "mail",
+      "inbox",
+      "imap",
+      "gmail",
+      "important",
+      "urgent",
+      "priority",
+      "home assistant",
+      "phone",
+      "notification",
+      "alert"
+    ],
+    "capabilities": [
+      "ai",
+      "avenvail.homeassistant.api",
+      "inbox"
+    ],
+    "overview": [
+      "A new email arrives in the mailbox folder you choose. Email that\u0027s already there is left alone.",
+      "AI reads the sender, the subject and the beginning of the text, and decides whether the email is important by your description.",
+      "Important emails, and ones the AI isn\u0027t sure about, send a notification to your phone with the sender, the subject and the reason. Nothing is saved to your library, and nothing changes in the mailbox."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.email-received@1",
+    "stepTypes": [
+      "avenvail.ai.detect@1",
+      "avenvail.homeassistant.notify@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "mailbox",
+        "type": "connection",
+        "name": "Email inbox",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "inbox",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": true
+      },
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "homeassistant",
+        "type": "connection",
+        "name": "Home Assistant connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "avenvail.homeassistant.api",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [
+      {
+        "key": "mailbox-folder",
+        "type": "text",
+        "name": "Mailbox folder",
+        "description": "The folder or label to watch. Every new email in it that passes the filter below is sent to your AI connection.",
+        "required": true,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 500,
+        "suggestions": {
+          "resource": "mailbox",
+          "list": "folders",
+          "filter": null,
+          "ignoreCase": false
+        }
+      },
+      {
+        "key": "from",
+        "type": "text",
+        "name": "Only from",
+        "description": "A sender\u0027s address, or a whole domain such as example.com. Leave it empty for any sender.",
+        "required": false,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 254,
+        "suggestions": null
+      },
+      {
+        "key": "important",
+        "type": "text",
+        "name": "What counts as important",
+        "description": "Say what you want to hear about and what you don\u0027t, in your own words.",
+        "required": true,
+        "default": "Important: a personal message that asks me to do or answer something, even about family or home; a payment or delivery that failed; a problem with an account; a change to something I booked. Not important: advertising of any kind, including a sale that ends soon; newsletters; receipts; routine updates.",
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 1000,
+        "suggestions": null
+      },
+      {
+        "key": "notify",
+        "type": "text",
+        "name": "Phone",
+        "description": "Your phone\u0027s notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone. Leave it empty to choose the phone in the editor.",
+        "required": false,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 200,
+        "suggestions": {
+          "resource": "homeassistant",
+          "list": "phones",
+          "filter": null,
+          "ignoreCase": false
+        }
       }
     ],
     "definition": null,

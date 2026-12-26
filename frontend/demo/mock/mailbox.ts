@@ -24,6 +24,10 @@ const emails: SampleEmail[] = [
 		text: 'Here are the two I promised!',
 		attachments: [{ name: 'IMG_2231.jpg', mimeType: 'image/jpeg', size: 2_481_152 }, { name: 'IMG_2234.jpg', mimeType: 'image/jpeg', size: 2_190_336 }],
 	},
+	{
+		from: 'desk@dentist.example', fromName: 'Example Dental', to: 'maya@example.com', subject: 'Dental check-up confirmed', daysAgo: 9,
+		text: 'Hi Maya,\n\nYour appointment is confirmed for {upcoming} at 14:30.\n\nPlace: 12 Mill Lane\nNotes: Bring your insurance card.', attachments: [],
+	},
 ]
 
 export function mimeMatches(types: string[], mimeType: string) {
@@ -43,7 +47,7 @@ export function emailValues(now: string, id = 'email-0') {
 	if (!email) return null
 	return {
 		from: email.from, fromName: email.fromName, to: [email.to], cc: [], subject: email.subject,
-		receivedAt: receivedAt(email, now), messageId: `${id}@${email.from.split('@')[1]}`, text: email.text, textTruncated: false,
+		receivedAt: receivedAt(email, now), messageId: `${id}@${email.from.split('@')[1]}`, text: email.text.replace('{upcoming}', new Date(Date.parse(now) + 9 * 86_400_000).toISOString().slice(0, 10)), textTruncated: false,
 		attachmentCount: email.attachments.length, attachments: email.attachments,
 		message: { type: 'content', name: fileName(email), mimeType: 'message/rfc822', size: sizeOf(email) },
 	}

@@ -201,16 +201,16 @@
             "input": "calendar"
           },
           "title": {
-            "template": "{{ steps.extract.what | default: 'Appointment' }}"
+            "template": "{{ steps.extract.what | default: 'Appointment' | truncate: 200 }}"
           },
           "starts": {
             "template": "{{ steps.extract.date }}T{{ steps.extract.time }}"
           },
           "location": {
-            "template": "{{ steps.extract.place | optional }}"
+            "template": "{{ steps.extract.place | optional | truncate: 300 }}"
           },
           "description": {
-            "template": "{{ steps.extract.notes | optional }}\n\nFrom the email “{{ trigger.subject | optional | truncate: 200 }}” sent by {{ trigger.from | default: 'an unknown sender' }}."
+            "template": "{{ steps.extract.notes | optional | truncate: 1000 }}\n\nFrom an email sent by {{ trigger.from | default: 'an unknown sender' }}.\n{{ trigger.subject | optional | truncate: 200 }}"
           }
         }
       },
@@ -225,16 +225,16 @@
             "input": "calendar"
           },
           "title": {
-            "template": "{{ steps.extract.what | default: 'Appointment' }}"
+            "template": "{{ steps.extract.what | default: 'Appointment' | truncate: 200 }}"
           },
           "starts": {
             "template": "{{ steps.extract.date }}"
           },
           "location": {
-            "template": "{{ steps.extract.place | optional }}"
+            "template": "{{ steps.extract.place | optional | truncate: 300 }}"
           },
           "description": {
-            "template": "{{ steps.extract.notes | optional }}\n\nThe email doesn't give a time. From the email “{{ trigger.subject | optional | truncate: 200 }}” sent by {{ trigger.from | default: 'an unknown sender' }}."
+            "template": "{{ steps.extract.notes | optional | truncate: 1000 }}\n\nThe email doesn't give a time. From an email sent by {{ trigger.from | default: 'an unknown sender' }}.\n{{ trigger.subject | optional | truncate: 200 }}"
           }
         }
       }

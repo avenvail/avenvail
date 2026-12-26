@@ -12,7 +12,8 @@ Reminders for something already booked are left alone, so they don't add a secon
 
 - Read fewer emails: sort confirmations into a mailbox folder with a rule, or fill in **Only from** with your clinic's domain.
 - Get a notification too: add **Send to the Home Assistant app** after both calendar steps.
-- Keep the confirmation: add **Save file** after **AI detect** with **Content** set to the trigger's `message`, and search finds it by its text.
+- Keep the confirmation: connect **Save file** to the **Yes** exit of **AI detect**, with **Content** set to the trigger's `message`, and search finds it by its text.
+- Use a specialized model: if your AI connection offers [extraction models](https://docs.avenvail.dev/ai#extraction-models-and-language-models), as Cloudflare Workers AI and OpenRouter do, set **Method** in **AI extract** to **Extraction model**. It gives a confidence for each value.
 
 ## Set it up
 

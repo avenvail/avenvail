@@ -98,13 +98,14 @@ function legacyDate(iso: string, timeZone: string) {
 	if (!Number.isNaN(instant.getTime())) return fromDate(instant, dateOnly ? 'UTC' : timeZone)
 }
 
-/** Formats a date with the .NET custom format letters the server uses (yyyy, MM, dd, HH, mm, ss). */
+/** Formats a date with the .NET custom format letters the server uses (yyyy, MM, dddd, dd, HH, mm, ss). */
 export function formatDate(iso: string, format: string, timeZone = 'UTC', version = 1) {
 	if (iso === '') return ''
 	const d = version === 1 ? legacyDate(iso, timeZone) : workflowDate(iso, timeZone) ?? legacyDate(iso, timeZone)
 	if (!d) throw new StepError('template_value_invalid', `'${iso}' isn't a date.`)
 	const pad = (n: number, w = 2) => String(n).padStart(w, '0')
 	const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+	const weekday = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay()]!
 	const tokens: Record<string, string> = {
 		yyyy: String(d.year),
 		yy: pad(d.year % 100),
@@ -112,6 +113,8 @@ export function formatDate(iso: string, format: string, timeZone = 'UTC', versio
 		MMM: months[d.month - 1]!.slice(0, 3),
 		MM: pad(d.month),
 		M: String(d.month),
+		dddd: weekday,
+		ddd: weekday.slice(0, 3),
 		dd: pad(d.day),
 		d: String(d.day),
 		HH: pad(d.hour),
@@ -119,7 +122,7 @@ export function formatDate(iso: string, format: string, timeZone = 'UTC', versio
 		mm: pad(d.minute),
 		ss: pad(d.second),
 	}
-	return format.replace(/'([^']*)'|yyyy|yy|MMMM|MMM|MM|M|dd|d|HH|H|mm|ss/g, (match, quoted: string | undefined) => quoted ?? tokens[match] ?? match)
+	return format.replace(/'([^']*)'|yyyy|yy|MMMM|MMM|MM|M|dddd|ddd|dd|d|HH|H|mm|ss/g, (match, quoted: string | undefined) => quoted ?? tokens[match] ?? match)
 }
 
 function slug(s: string) {
@@ -341,7 +344,7 @@ function keywords(source: string, count: number) {
 function extractValue(source: string, type: string, key: string) {
 	const lines = source.split('\n').map(l => l.trim()).filter(Boolean)
 	if (type === 'date') {
-		const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(source)
+		const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(source.replace(/^Sent on: .*$/m, ''))
 		if (iso) return iso[0]
 		const us = /\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/.exec(source)
 		return us ? `${us[3]}-${us[1]!.padStart(2, '0')}-${us[2]!.padStart(2, '0')}` : null
@@ -353,6 +356,9 @@ function extractValue(source: string, type: string, key: string) {
 		return Number.isNaN(value) ? null : value
 	}
 	if (type === 'boolean') return null
+	if (key === 'time') return /\b([01]\d|2[0-3]):[0-5]\d\b/.exec(source)?.[0] ?? null
+	const labeled = lines.find(l => fold(l).startsWith(`${fold(key === 'what' ? 'subject' : key)}: `))
+	if (labeled) return labeled.slice(labeled.indexOf(':') + 1).trim()
 	if (/merchant|store|vendor|company|title|name/i.test(key)) {
 		const first = lines[0]
 		return first ? first.replace(/\b([A-Z])([A-Z]+)\b/g, (_, a: string, b: string) => a + b.toLowerCase()) : null
