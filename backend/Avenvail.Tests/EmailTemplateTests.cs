@@ -26,6 +26,28 @@ public sealed partial class MailboxTests
     private static string Html(string from, string subject, string html) =>
         $"From: {from}\r\nTo: me@example.com\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n{html}\r\n";
 
+    private static string HtmlWithALogo(string from, string subject) => $"""
+        From: {from}
+        To: me@example.com
+        Subject: {subject}
+        MIME-Version: 1.0
+        Content-Type: multipart/related; boundary=related
+
+        --related
+        Content-Type: text/html; charset=utf-8
+
+        <p>Amount due: $52.00</p><img src="cid:logo">
+        --related
+        Content-Type: image/png
+        Content-ID: <logo>
+        Content-Disposition: inline; filename="logo.png"
+        Content-Transfer-Encoding: base64
+
+        {Logo}
+        --related--
+
+        """.ReplaceLineEndings("\r\n");
+
     private static string TwoPdfsAndALogo(string from, string subject)
     {
         static string Pdf(string name, string text) =>
@@ -71,12 +93,14 @@ public sealed partial class MailboxTests
         await CheckAsync();
 
         _box.Add("Your power bill", raw: Html("billing@example.com", "Your power bill", "<h1>Example Power</h1><p>Amount due: <b>$84.20</b></p>"));
+        _box.Add("Your gas bill", raw: HtmlWithALogo("billing@example.com", "Your gas bill"));
+        _box.Add("Your other bill", from: "billing@other.example", raw: Html("billing@other.example", "Your other bill", "<p>Amount due: $10</p>"));
         _box.Add("20% off this week", raw: Html("billing@example.com", "20% off this week", "<p>Save now</p>"));
         _box.Add("Your water bill", raw: TwoPdfsAndALogo("billing@example.com", "Your water bill"));
         await CheckAsync();
         await CheckAsync();
 
-        Assert.Equal(["Bills/sewer.pdf", "Bills/water.pdf", "Emails/Your power bill.eml"], await SavedAsync());
+        Assert.Equal(["Bills/sewer.pdf", "Bills/water.pdf", "Emails/Your gas bill.eml", "Emails/Your power bill.eml"], await SavedAsync());
         var found = await ApiAsync(HttpMethod.Get, "/api/v1/files?q=84.20");
         Assert.Equal("Your power bill.eml", Assert.Single(found.GetProperty("items").EnumerateArray()).GetProperty("name").GetString());
     }

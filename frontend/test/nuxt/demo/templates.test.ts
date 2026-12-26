@@ -39,16 +39,19 @@ describe('demo workflow templates', () => {
 		expect(JSON.stringify(detail.draft)).not.toContain('"resource"')
 	})
 
-	it('adds the email templates with a mailbox folder and leaves empty filters out', async () => {
+	it.each([
+		['avenvail.email.save-pdf-attachments', { bills: { create: true } }, {}, { attachments: 'types' }],
+		['avenvail.email.save-emails', { emails: { create: true } }, { attachments: 'without' }, { attachments: 'without' }],
+	])('adds %s with a mailbox folder and leaves empty filters out', async (templateId, folder, inputs, settings) => {
 		const store = demoStore()
 		const mailbox = store.state.connections.find(c => c.typeId === 'avenvail.email.imap')!
 		const { body } = await demoApi(store)('POST', '/api/v1/workflows/import', {
-			templateId: 'avenvail.email.save-pdf-attachments',
-			resources: { mailbox: { id: mailbox.id }, bills: { create: true } },
-			inputs: { 'mailbox-folder': 'Receipts', 'from': 'garden.example', 'subject': null },
+			templateId,
+			resources: { mailbox: { id: mailbox.id }, ...folder },
+			inputs: { 'mailbox-folder': 'Receipts', 'from': 'garden.example', 'subject': null, ...inputs },
 		})
 		const { draft } = (await demoApi(store)('GET', `/api/v1/workflows/${body.id}`)).body
-		expect(draft.trigger.settings).toMatchObject({ connection: { id: mailbox.id }, folder: 'Receipts', from: ['garden.example'], subject: [] })
+		expect(draft.trigger.settings).toMatchObject({ connection: { id: mailbox.id }, folder: 'Receipts', from: ['garden.example'], subject: [], ...settings })
 		const { run, done } = startRunAsync(store, store.state.workflows.find(w => w.workflow.id === body.id)!, parseDefinition(draft), null, { test: true, delayMs: 0 })
 		await done
 		expect(run.run.state).toBe('succeeded')
