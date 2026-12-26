@@ -58,6 +58,24 @@ describe('demo workflow templates', () => {
 		expect(run.history.find(h => h.stepId === 'save')).toMatchObject({ state: 'succeeded', port: 'next' })
 	})
 
+	it.each([
+		['avenvail.email.important-emails', { notify: 'notify.mobile_app_maya_phone' }],
+		['avenvail.homeassistant.email-appointments', { calendar: 'calendar.family' }],
+	])('tests %s on a sample email', async (templateId, inputs) => {
+		const store = demoStore()
+		const of = (type: string) => ({ id: store.state.connections.find(c => c.typeId.startsWith(type))!.id })
+		const { body } = await demoApi(store)('POST', '/api/v1/workflows/import', {
+			templateId,
+			resources: { mailbox: of('avenvail.email.imap'), ai: of('avenvail.ai.'), homeassistant: of('avenvail.homeassistant.') },
+			inputs: { 'mailbox-folder': 'INBOX', 'from': 'garden.example', ...inputs },
+		})
+		const detail = (await demoApi(store)('GET', `/api/v1/workflows/${body.id}`)).body
+		expect(detail.issues ?? []).toEqual([])
+		const { run, done } = startRunAsync(store, store.state.workflows.find(w => w.workflow.id === body.id)!, parseDefinition(detail.draft), null, { test: true, delayMs: 0 })
+		await done
+		expect(run.run.state, JSON.stringify(run.history.map(h => [h.stepId, h.errorCode, h.errorMessage]))).toBe('succeeded')
+	})
+
 	it('creates a numbered field when the one with the template key cannot hold its values', async () => {
 		const store = demoStore()
 		const api = demoApi(store)

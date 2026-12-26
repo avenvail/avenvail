@@ -1,0 +1,152 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.email.important-emails",
+  "name": "Get notified about important emails",
+  "description": "AI reads each new email in one folder of your mailbox and decides whether it's important. If it is, your phone gets a notification through the Home Assistant app that says who it's from and why it matters.",
+  "icon": "mail-warning",
+  "category": "notifications",
+  "keywords": [
+    "email",
+    "mail",
+    "inbox",
+    "imap",
+    "gmail",
+    "important",
+    "urgent",
+    "priority",
+    "home assistant",
+    "phone",
+    "notification",
+    "alert"
+  ],
+  "overview": [
+    "A new email arrives in the mailbox folder you choose. Email that's already there is left alone.",
+    "AI reads the sender, the subject and the beginning of the text, and decides whether the email is important by your description.",
+    "Important emails, and ones the AI isn't sure about, send a notification to your phone with the sender, the subject and the reason. Nothing is saved to your library, and nothing changes in the mailbox."
+  ],
+  "inputs": [
+    {
+      "key": "mailbox-folder",
+      "type": "text",
+      "name": "Mailbox folder",
+      "description": "The folder or label to watch. Every new email in it that passes the filter below is sent to your AI connection.",
+      "maxLength": 500
+    },
+    {
+      "key": "from",
+      "type": "text",
+      "name": "Only from",
+      "description": "A sender's address, or a whole domain such as example.com. Leave it empty for any sender.",
+      "required": false,
+      "maxLength": 254
+    },
+    {
+      "key": "important",
+      "type": "text",
+      "name": "What counts as important",
+      "description": "Say what you want to hear about and what you don't, in your own words.",
+      "default": "Important: a personal message that asks me to do or answer something, even about family or home; a payment or delivery that failed; a problem with an account; a change to something I booked. Not important: advertising of any kind, including a sale that ends soon; newsletters; receipts; routine updates.",
+      "maxLength": 1000
+    },
+    {
+      "key": "notify",
+      "type": "text",
+      "name": "Phone",
+      "description": "Your phone's notify action in Home Assistant, such as notify.mobile_app_pixel_9. The Home Assistant app adds one for each phone. Leave it empty to choose the phone in the editor.",
+      "required": false,
+      "maxLength": 200
+    }
+  ],
+  "resources": [
+    {
+      "key": "mailbox",
+      "type": "connection",
+      "name": "Email inbox"
+    },
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "homeassistant",
+      "type": "connection",
+      "name": "Home Assistant connection"
+    }
+  ],
+  "definition": {
+    "schemaVersion": 2,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.email-received@1",
+      "settings": {
+        "connection": {
+          "resource": "mailbox"
+        },
+        "folder": {
+          "input": "mailbox-folder"
+        },
+        "from": [
+          {
+            "input": "from"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "id": "check",
+        "type": "avenvail.ai.detect@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "question": "Is this email important enough to interrupt the person who received it?",
+          "text": {
+            "template": "From: {{ trigger.fromName | optional | truncate: 100 }} <{{ trigger.from | optional | truncate: 254 }}>\nSent on: {{ trigger.receivedAt | date: 'dddd yyyy-MM-dd' }}\nSubject: {{ trigger.subject | optional | truncate: 200 }}\n\n{{ trigger.text | optional | truncate: 3400 }}"
+          },
+          "instructions": {
+            "input": "important"
+          },
+          "whenTooLong": "use-start"
+        }
+      },
+      {
+        "id": "notify",
+        "type": "avenvail.homeassistant.notify@1",
+        "settings": {
+          "connection": {
+            "resource": "homeassistant"
+          },
+          "phone": {
+            "input": "notify"
+          },
+          "title": {
+            "template": "Email from {{ trigger.from | default: 'an unknown sender' }}"
+          },
+          "message": {
+            "template": "{{ trigger.subject | optional | truncate: 200 }}\n{{ steps.check.reason | optional }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "check"
+      },
+      {
+        "from": "check",
+        "port": "yes",
+        "to": "notify"
+      },
+      {
+        "from": "check",
+        "port": "unsure",
+        "to": "notify"
+      }
+    ]
+  }
+}
