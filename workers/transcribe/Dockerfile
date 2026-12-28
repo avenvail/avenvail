@@ -2,12 +2,12 @@
 # Build from the repository root: docker build -f workers/transcribe/Dockerfile .
 # The CUDA image (amd64): docker build --target cuda -f workers/transcribe/Dockerfile .
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:624589046f9171f87f3976dedc1467a3d1ae34898cf3fbe7056e7164b86271eb AS aspnet
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:71f8a18b46c3ef17d1b9b5eb1dcaa99a81c67e3f3c9a450e617d7e2781127a27 AS aspnet
 
 # The .NET runtime the CUDA image copies, from the image matching its Ubuntu 24.04 base.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4 AS aspnet-noble
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb AS aspnet-noble
 
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS build
 ARG TARGETARCH
 WORKDIR /src
 COPY global.json Directory.Build.props ./
@@ -37,7 +37,7 @@ RUN dotnet restore workers/transcribe/Avenvail.Transcribe.Worker/Avenvail.Transc
 
 # Runs the worker's tests against the image's ffmpeg, including whisper.cpp itself with its tiny test model:
 # docker build --target test -f workers/transcribe/Dockerfile .
-FROM mcr.microsoft.com/dotnet/sdk:10.0-resolute@sha256:a291396c6f8008e53f2feae3c2b1a5f6e7413207ca56b21e72536e41a6215ac1 AS test
+FROM mcr.microsoft.com/dotnet/sdk:10.0-resolute@sha256:2f692499d06717e99ff5015fa81fb7b62850abcff58bb3934f453d1c3c300995 AS test
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libgomp1 && rm -rf /var/lib/apt/lists/*
 ADD --checksum=sha256:c486fb9f14a28b1c1dc252741a431646cc573450c900b9d9c406e10294aa01e6 \
     https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/models/for-tests-ggml-tiny.bin /test-models/for-tests-ggml-tiny.bin
