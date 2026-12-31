@@ -17,7 +17,7 @@
     <PackageReference Include="Whisper.net" Version="1.9.6" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
     <PackageReference Include="Whisper.net.Runtime.NoAvx" Version="1.9.6" />
-    <PackageReference Include="Whisper.net.Runtime.Cuda12.Linux" Version="1.9.1" Condition="'$(TranscribeRuntime)' == 'cuda'" />
+    <PackageReference Include="Whisper.net.Runtime.Cuda12.Linux" Version="1.9.6" Condition="'$(TranscribeRuntime)' == 'cuda'" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\shared\Avenvail.Workers.Shared\Avenvail.Workers.Shared.csproj" />
