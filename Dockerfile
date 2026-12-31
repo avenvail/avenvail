@@ -4,7 +4,7 @@
 # until the natives stage drops other platforms' native libraries.
 
 # --- Frontend: static Nuxt SPA ------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS frontend
+FROM --platform=$BUILDPLATFORM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS frontend
 RUN npm install -g pnpm@12.29.0
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
@@ -14,7 +14,7 @@ COPY workflow-library/ ../workflow-library/
 RUN pnpm generate
 
 # --- Backend: ASP.NET Core ----------------------------------------------------
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS backend
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS backend
 WORKDIR /src
 COPY global.json Directory.Build.props ./
 COPY backend/Avenvail.Api/Avenvail.Api.csproj backend/Avenvail.Api/
@@ -30,7 +30,7 @@ RUN dotnet publish backend/Avenvail.Api/Avenvail.Api.csproj -c Release -o /app -
     -p:UseAppHost=false -p:InformationalVersion=$VERSION -p:OpenApiGenerateDocuments=false
 
 # --- Native libraries: keep only the target's own (the publish carries every platform's) ---
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS natives
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS natives
 ARG TARGETARCH
 COPY --from=backend /app /app
 RUN keep="linux-$(echo "$TARGETARCH" | sed 's/amd64/x64/')" \
@@ -38,7 +38,7 @@ RUN keep="linux-$(echo "$TARGETARCH" | sed 's/amd64/x64/')" \
     && find /app/runtimes -mindepth 1 -maxdepth 1 ! -name "$keep" -exec rm -rf {} +
 
 # --- Runtime: non-root, one port, one data mount -------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb
 ARG REVISION=""
 LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later" \
       org.opencontainers.image.source="https://github.com/avenvail/avenvail" \
